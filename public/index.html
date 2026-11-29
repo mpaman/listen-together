@@ -125,6 +125,7 @@
 
   <main class="layout">
     <section class="stage" aria-labelledby="now-title">
+      <div class="player-card">
       <div class="screen">
         <div id="player"></div>
         <!-- บังไม่ให้คลิกตัวเล่นตรงๆ: ทุกคำสั่งต้องผ่านปุ่มของห้อง จะได้ sync ทุกคน -->
@@ -179,10 +180,6 @@
             <svg class="icon" aria-hidden="true"><use href="#i-lyrics"/></svg>เนื้อเพลง
           </button>
         </div>
-        <button type="button" class="room-btn screen-full-btn" id="screen-full" aria-pressed="false" title="ดูจอเต็มจอ (Esc ออก)">
-          <svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
-          <span>เต็มจอ</span>
-        </button>
         <!-- ปุ่ม "จอไม่ดับ" (Wake Lock) ปิดไว้ก่อน (2026-11-24): ยังออกจากแอปแล้วฟังต่อแบบ Spotify ไม่ได้อยู่ดี (YouTube embed หยุดเมื่อไม่อยู่บนจอ)
              จะเปิดกลับ: เอาคอมเมนต์ออกทั้งที่นี่ และบรรทัด createWakeLock ใน app.js
         <button type="button" class="room-btn wake-btn" id="wake-toggle" aria-pressed="false" title="กันหน้าจอดับเอง (มือถือจอดับแล้วเพลงหยุด)" hidden>
@@ -208,7 +205,15 @@
           <input id="seek" type="range" min="0" max="1000" value="0" aria-label="ตำแหน่งเพลง" />
           <span id="t-total" class="time time-end">0:00</span>
         </div>
+        <!-- แถวปุ่มในการ์ด (Man ขอ 11-29): ลำโพงซ้ายสุด · เล่น/ข้ามตรงกลาง · เต็มจอขวาสุด ให้สมมาตรรอบปุ่มเล่น -->
         <div class="controls">
+          <!-- เสียงของเครื่องนี้เท่านั้น ไม่กระทบคนอื่นในห้อง (เลยไม่ล็อกตอนมี host เหมือนปุ่มคุมเพลงอื่น) -->
+          <div class="volume" role="group" aria-label="เสียงเพลง (เฉพาะเครื่องนี้)">
+            <button class="volume-btn" id="vol-btn" type="button" aria-label="ปิดเสียงเพลง" aria-pressed="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg>
+            </button>
+            <input class="volume-slider" id="vol-slider" type="range" min="0" max="100" step="1" value="80" aria-label="ระดับเสียงเพลง" />
+          </div>
           <button class="ctrl" id="btn-prev" type="button" aria-label="เพลงก่อนหน้า">
             <svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg>
           </button>
@@ -219,15 +224,12 @@
           <button class="ctrl" id="btn-next" type="button" aria-label="เพลงถัดไป">
             <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
           </button>
-        </div>
-        <!-- เสียงของเครื่องนี้เท่านั้น ไม่กระทบคนอื่นในห้อง (เลยไม่ล็อกตอนมี host เหมือนปุ่มคุมเพลงอื่น) -->
-        <div class="volume" role="group" aria-label="เสียงเพลง (เฉพาะเครื่องนี้)">
-          <button class="volume-btn" id="vol-btn" type="button" aria-label="ปิดเสียงเพลง" aria-pressed="false">
-            <svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg>
+          <button type="button" class="ctrl screen-full-btn" aria-label="ดูจอเต็มจอ" id="screen-full" aria-pressed="false" title="ดูจอเต็มจอ (Esc ออก)">
+            <svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
           </button>
-          <input class="volume-slider" id="vol-slider" type="range" min="0" max="100" step="1" value="80" aria-label="ระดับเสียงเพลง" />
         </div>
       </div>
+      </div><!-- /player-card -->
 
       <!-- มินิเกมลาน 3D: ซ่อนไว้ กดปุ่ม "เล่นเกม" ถึงเปิดทับทั้งจอ — ตัวเล่น YouTube ข้างหลังไม่ถูกแตะ เพลงเลยเล่นต่อ -->
       <div class="game" id="game" role="dialog" aria-modal="true" aria-labelledby="game-title" hidden>

@@ -246,6 +246,16 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
 }
 
 /* ---------- stage ---------- */
+/* การ์ดเพลง (Man ส่งแบบมา 11-29): ปก/MV + ชื่อ + แถบเวลา + ปุ่ม อยู่ในกล่องเดียว ปุ่มลำโพงอยู่ในแถวปุ่ม
+   ยังใช้ธีมมืด+เขียวเดิม (แบบที่ส่งมาเป็นธีมสว่าง+ส้ม ถ้าเปลี่ยนจะขัดกับทั้งเว็บ) · ชั้นพื้นผิวไล่จากบนลงล่างให้ดูลอยกว่าพื้นหลัง */
+.player-card {
+  position: relative;
+  padding: clamp(12px, 1.6vw, 18px) clamp(12px, 1.6vw, 18px) clamp(16px, 2vw, 22px);
+  border-radius: 28px;
+  background: linear-gradient(180deg, var(--surface) 0%, rgba(27, 27, 48, 0.72) 100%);
+  box-shadow: 0 0 0 1px var(--line), 0 30px 70px -30px rgba(0, 0, 0, 0.85);
+}
+.player-card .screen { border-radius: 20px; }
 .screen {
   position: relative;
   aspect-ratio: 16 / 9;
@@ -265,7 +275,7 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
 }
 .screen-empty[hidden] { display: none; }
 
-.now { margin: 20px 0 4px; min-height: 7.2rem; }
+.now { margin: 18px 0 2px; min-height: 6.4rem; text-align: center; }
 .eyebrow {
   margin: 0;
   font-size: 0.75rem;
@@ -277,7 +287,7 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
   margin: 6px 0 4px;
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: clamp(1.5rem, 1rem + 1.8vw, 2.3rem);
+  font-size: clamp(1.35rem, 1rem + 1.2vw, 1.9rem);
   line-height: 1.25;
   text-wrap: balance;
   overflow-wrap: anywhere;
@@ -323,7 +333,12 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
 #seek::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 10px; background: var(--text); }
 #seek:hover::-webkit-slider-thumb, #seek:active::-webkit-slider-thumb { transform: scale(1.2); }
 
-.controls { display: flex; justify-content: center; align-items: center; gap: 20px; margin-top: 10px; }
+/* ลำโพง | ก่อนหน้า | เล่น | ถัดไป | เต็มจอ — ปุ่มข้างสุดเล็ก/จางกว่า ให้ปุ่มเล่นเป็นจุดเด่นเดียว */
+.controls { display: flex; justify-content: center; align-items: center; gap: clamp(10px, 2.4vw, 22px); margin-top: 12px; }
+.controls .volume { margin: 0; }
+.controls .screen-full-btn { width: 44px; height: 44px; color: var(--muted); border-radius: 999px; }
+.controls .screen-full-btn:hover { color: var(--text); }
+.controls .screen-full-btn .icon { width: 20px; height: 20px; }
 .ctrl {
   position: relative;
   display: grid;
@@ -336,8 +351,8 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
 .ctrl:hover { background: var(--surface-2); }
 .ctrl .icon { width: 22px; height: 22px; }
 .ctrl-main {
-  width: 64px;
-  height: 64px;
+  width: 68px;
+  height: 68px;
   background: var(--amber);
   color: var(--on-accent);
   box-shadow: 0 8px 24px -8px rgba(34, 197, 94, 0.55);
@@ -1098,7 +1113,7 @@ body.is-playing .ctrl-main:hover { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0.14)
 /* ---------- จอ: ฟังอย่างเดียว / เนื้อเพลง (2026-11-24) ----------
    แนว Spotify: พื้นเป็นสีจากปกเพลง (เบลอ + มืดลง) · เนื้อเพลงตัวใหญ่หนา บรรทัดที่ร้องอยู่สว่างสุด
    ที่ผ่านไปแล้วจางครึ่ง ที่ยังไม่ถึงจางกว่า · ไม่ขยายตัวอักษรตอนไฮไลต์ (กันบรรทัดดันกันกระตุก) */
-.view-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.view-bar { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
 .view-switch { flex: 0 1 400px; }
 .view-switch button { min-height: 36px; }
 .wake-btn[aria-pressed='true'] { border-color: var(--amber); color: var(--text); }
@@ -1742,6 +1757,17 @@ kbd {
 }
 .volume-mini:hover .volume-slider,
 .volume-mini:focus-within .volume-slider { transform: translate(0, -50%) scaleX(1); }
+/* ในการ์ดเพลง: ลำโพงอยู่ซ้ายสุดของแถวปุ่ม ถ้าเด้งออกด้านข้างจะทับปุ่มก่อนหน้า/เล่น
+   (มือถือแตะแล้ว focus ค้าง = กดเล่นไม่ได้จนกว่าจะแตะที่อื่น) → เด้งขึ้นด้านบนแทน ทับแค่แถบเวลาชั่วคราว */
+.controls .volume .volume-slider {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: -6px;
+  transform: translateY(6px) scale(0.94);
+  transform-origin: left bottom;
+}
+.controls .volume:hover .volume-slider,
+.controls .volume:focus-within .volume-slider { transform: none; }
 @media (prefers-reduced-motion: reduce) {
   .volume .volume-slider { transition: opacity var(--t-fast) linear 0.25s; }
 }

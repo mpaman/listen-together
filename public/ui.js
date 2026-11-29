@@ -16,6 +16,11 @@ export const formatTime = (sec) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
+// ชื่อคลิป YouTube มักพ่วง "(Official MV)" / "【OFFICIAL MV】" / "[Official Music Video]" มายาวจนล้นการ์ด
+// ตัดเฉพาะวงเล็บที่เป็นคำประกอบคลิป · วงเล็บที่เป็นส่วนของชื่อเพลง (เช่น "(feat. X)", "(Ost. ละคร)") คงไว้
+const CLIP_NOISE_RE = /\s*[(\[【「《][^)\]】」》]*\b(official|mv|m\/v|music video|lyrics?|lyric video|audio|visuali[sz]er|4k|hd|remaster(ed)?)\b[^)\]】」》]*[)\]】」》]/gi;
+export const displayTitle = (title) => String(title ?? '').replace(CLIP_NOISE_RE, '').replace(/\s{2,}/g, ' ').trim() || String(title ?? '');
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -247,7 +252,8 @@ export function renderMode(mode) {
 export function renderNowPlaying(room) {
   const item = currentItem(room);
   $('now-eyebrow').textContent = !item ? 'ยังไม่มีเพลง' : room.isPlaying ? 'กำลังเล่น' : 'หยุดไว้';
-  $('now-title').textContent = item ? item.title : 'ห้องยังเงียบอยู่';
+  $('now-title').textContent = item ? displayTitle(item.title) : 'ห้องยังเงียบอยู่';
+  $('now-title').title = item ? item.title : ''; // ชื่อเต็มยังดูได้ตอนชี้
   $('now-sub').textContent = item ? queueSub(item) : 'ค้นเพลงแล้วกด + เพื่อเริ่ม';
   $('screen-empty').hidden = Boolean(item);
   $('btn-play').setAttribute('aria-label', room.isPlaying ? 'หยุดชั่วคราว' : 'เล่น');
@@ -258,7 +264,8 @@ export function renderProgress(room, duration, now, isDragging) {
   const pos = currentItem(room) ? Math.min(expectedPosition(room, now), duration || Infinity) : 0;
   const pct = duration > 0 ? pos / duration : 0;
   $('t-now').textContent = formatTime(pos);
-  $('t-total').textContent = formatTime(duration);
+  // เวลาที่เหลือแบบ -2:36 ตามแบบการ์ดที่ Man ส่งมา (11-29) · ยังไม่รู้ความยาว = 0:00
+  $('t-total').textContent = duration > 0 ? `-${formatTime(duration - pos)}` : '0:00';
   const seek = $('seek');
   if (!isDragging) seek.value = String(Math.round(pct * 1000));
   seek.style.setProperty('--pct', `${(Number(seek.value) / 10).toFixed(1)}%`);
