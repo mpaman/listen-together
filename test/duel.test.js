@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   act, attack, championOf, createArena, forfeit, joinQueue, leaveQueue, meleeHits, publicMatch,
-  matchOf, MAX_MATCHES, queueNames, setPose, setPracticeWeapon, shotHits, slamHits, stepDuel, swapWeapon, winsOf,
+  matchOf, MAX_MATCHES, queueNames, setPose, setPracticeWeapon, shotHits, slamHits, stepDuel, winsOf,
 } from '../server/duel.js';
 import {
   ARENA_MAPS, inPillar, MAP_KINDS, SPAWNS,
-  cleanLoadout, COUNTDOWN_MS, DEFAULT_LOADOUT, FIGHT_MS, HP_MAX, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHIELD, STAMINA, SWAP_MS, WEAPONS,
+  cleanClass, COUNTDOWN_MS, DEFAULT_CLASS, FIGHT_MS, HP_MAX, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHIELD, STAMINA, SWAP_MS, WEAPONS,
 } from '../public/arena-rules.js';
 
 // เริ่มแมตช์ A vs B แล้วข้ามนับถอยหลังให้เข้าช่วงสู้เลย
@@ -35,7 +35,7 @@ test('คนเดียวกดเข้าคิว = รอ · คนที�
   assert.equal(res.match.phase, 'countdown');
   assert.deepEqual(queueNames(arena), []);
   assert.equal(res.match.fighters.a.hp, HP_MAX);
-  assert.equal(res.match.fighters.a.weapon, DEFAULT_LOADOUT[0]); // เริ่มด้วยอาวุธหลัก
+  assert.equal(res.match.fighters.a.weapon, DEFAULT_CLASS); // ไม่ได้เลือกอาชีพ = อาชีพเริ่มต้น
 });
 
 test('กดซ้ำไม่เข้าคิวสองรอบ · ยกเลิกคิวได้', () => {
@@ -197,29 +197,17 @@ test('หมดเวลา: เลือดมากกว่าชนะ · �
   assert.equal(draw.winner, null);
 });
 
-test('เลือกอาวุธหลัก/รองก่อนเข้าลาน · เริ่มด้วยอาวุธหลัก · ค่าผิดใช้ชุดเริ่มต้น', () => {
+test('เลือกอาชีพก่อนเข้าลาน = ถืออาวุธนั้น · ค่าผิดใช้อาชีพเริ่มต้น · ชุดหลัก/รองแบบเก่าใช้อาวุธหลัก', () => {
   const arena = createArena({ map: 'stone' });
-  joinQueue(arena, 'a', 'A', 0, ['hammer', 'staff']);
-  joinQueue(arena, 'b', 'B', 0, ['spear', 'spear']); // ซ้ำกัน = ไม่ถูก
-  assert.deepEqual(arena.match.fighters.a.loadout, ['hammer', 'staff']);
+  joinQueue(arena, 'a', 'A', 0, 'hammer');
+  joinQueue(arena, 'b', 'B', 0, 'axe'); // อาวุธที่ถอดออกไปแล้ว
+  assert.equal(arena.match.fighters.a.cls, 'hammer');
   assert.equal(arena.match.fighters.a.weapon, 'hammer');
-  assert.deepEqual(arena.match.fighters.b.loadout, DEFAULT_LOADOUT);
-  assert.deepEqual(cleanLoadout(['fists', 'bow']), DEFAULT_LOADOUT);
-  assert.deepEqual(cleanLoadout('x'), DEFAULT_LOADOUT);
-  assert.deepEqual(cleanLoadout(['axe', 'bow']), DEFAULT_LOADOUT); // อาวุธที่ถอดออกไปแล้ว (เครื่องที่ยังจำค่าเก่า)
-});
-
-test('สลับอาวุธ: ได้อีกอัน · ต้องรอแป๊บก่อนตี', () => {
-  const arena = createArena({ map: 'stone' });
-  joinQueue(arena, 'a', 'A', 0, ['sword', 'bow']);
-  joinQueue(arena, 'b', 'B', 0);
-  const t = COUNTDOWN_MS;
-  stepDuel(arena, t);
-  const match = arena.match;
-  assert.deepEqual(swapWeapon(match, 'a', undefined, t), { weapon: 'bow', slot: 1 });
-  assert.equal(attack(match, 'a', 0, t + 10), null);
-  assert.ok(attack(match, 'a', 0, t + SWAP_MS));
-  assert.equal(swapWeapon(match, 'a', 1, t + 2000), null); // ถืออันนี้อยู่แล้ว
+  assert.equal(arena.match.fighters.b.cls, DEFAULT_CLASS);
+  assert.equal(cleanClass(['staff', 'bow']), 'staff'); // หน้าเว็บเก่าที่ยังเปิดค้างส่งชุดมา
+  assert.equal(cleanClass('fists'), DEFAULT_CLASS); // หมัดไม่ใช่อาชีพ
+  assert.equal(cleanClass(null), DEFAULT_CLASS);
+  assert.equal(publicMatch(arena.match, 0).fighters[0].cls, 'hammer');
 });
 
 test('สตามินา: ตี/บล็อกไม่ใช้ · กลิ้งใช้ · ไม่พอกลิ้งไม่ได้ · แดชปิดอยู่ · พักแล้วฟื้น', () => {
@@ -389,18 +377,18 @@ test('เลือดเติมไม่เกินเต็ม', () => {
   assert.equal(match.fighters.a.hp, HP_MAX);
 });
 
-test('เปลี่ยนอาวุธได้เฉพาะโหมดลองอาวุธ · ชิ้นไหนก็ได้ · ซ้ำกับอีกช่อง = สลับช่อง', () => {
+test('เปลี่ยนอาชีพได้เฉพาะโหมดลองอาวุธ · สกิลพร้อมใช้ทันที · ต้องรอแป๊บก่อนตี', () => {
   const { match, t } = fighting();
-  match.fighters.a.loadout = ['sword', 'bow'];
   assert.equal(setPracticeWeapon(match, 'a', 'hammer', t), null); // แมตช์จริงไม่ได้
   match.practice = true;
   assert.equal(setPracticeWeapon(match, 'a', 'nope', t), null);
-  assert.deepEqual(setPracticeWeapon(match, 'a', 'hammer', t), { weapon: 'hammer', slot: 0 });
-  assert.deepEqual(match.fighters.a.loadout, ['hammer', 'bow']);
+  match.fighters.a.skillReadyAt = t + 9999;
+  assert.deepEqual(setPracticeWeapon(match, 'a', 'hammer', t), { weapon: 'hammer' });
+  assert.equal(match.fighters.a.cls, 'hammer');
   assert.equal(match.fighters.a.weapon, 'hammer');
+  assert.equal(match.fighters.a.skillReadyAt, 0);
   assert.equal(attack(match, 'a', 0, t + 10), null); // รอ SWAP_MS ก่อนตี
-  setPracticeWeapon(match, 'a', 'bow', t + 1000);
-  assert.deepEqual(match.fighters.a.loadout, ['bow', 'hammer']);
+  assert.ok(attack(match, 'a', 0, t + SWAP_MS));
 });
 
 test('โหมดลองอาวุธ ยาไม่ลด', () => {

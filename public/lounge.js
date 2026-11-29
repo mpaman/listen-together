@@ -65,7 +65,6 @@ const STUCK_MS = 600; // แตะพื้นให้เดินแต่ต�
 const ORBIT_SPEED = 0.008;
 const TAP_SLOP = 8; // px ที่นิ้ว/เมาส์ขยับได้แล้วยังนับเป็น "แตะ" (เกินนี้ = ลาก)
 const LOOK_SPEED = 0.0028; // ล็อกเมาส์ในลานประลอง: ขยับเมาส์ 1 px = หมุนกล้องเท่านี้ (rad)
-const WHEEL_SWAP_MS = 220; // ล้อเมาส์หมุนทีเดียวยิงหลาย event → สลับอาวุธได้ครั้งเดียวในช่วงนี้
 const desktopQuery = matchMedia('(hover: hover) and (pointer: fine)');
 const PITCH_DEFAULT = Math.atan2(12, 8.5);
 const PITCH_MIN = 0.22;
@@ -177,7 +176,7 @@ function createTag(layer, name, isMe) {
   };
 }
 
-export function createLounge(container, { onPose, onGesture, onNotice, onPick, onDrop, onScreenQuad, onDuelPose, onDuelAttack, onDuelSwap, onDuelAct, onDuelPracticeWeapon, onRest }) {
+export function createLounge(container, { onPose, onGesture, onNotice, onPick, onDrop, onScreenQuad, onDuelPose, onDuelAttack, onDuelSkill, onDuelAct, onDuelPracticeWeapon, onRest }) {
   const canvas = container.querySelector('canvas');
   const layer = container.querySelector('.lounge-layer');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -473,7 +472,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   function toggleSit() {
     const entry = me();
     if (!entry) return;
-    if (duel?.inArena()) return duel.swap(); // E ในลานประลอง = สลับอาวุธ
+    if (duel?.inArena()) return; // ในลานประลองไม่มีที่นั่ง (ปุ่มท่าสู้จัดการใน duel.key แล้ว)
     if (fishingAction(entry)) return; // ริมน้ำ/ปลายสะพาน: E = เหวี่ยงเบ็ด / ดึงเบ็ด
     if (entry.sit !== null) return standUp();
     const best = nearestFreeSeat();
@@ -1235,7 +1234,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     notice: (text) => onNotice(text),
     send: {
       attack: (ry) => onDuelAttack?.({ ry }),
-      swap: (slot) => onDuelSwap?.({ slot }),
+      skill: (ry) => onDuelSkill?.({ ry }),
       act: (type, on) => onDuelAct?.({ type, on }),
       practiceWeapon: (kind) => onDuelPracticeWeapon?.({ kind }),
     },
@@ -1347,14 +1346,9 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next));
     placeCamera();
   }
-  let lastWheelSwap = 0;
+  // ล้อเมาส์ = ซูม (เดิมในลานใช้สลับอาวุธ · ระบบอาชีพไม่มีการสลับแล้ว)
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault(); // ไม่งั้นหน้าเว็บเลื่อนไปด้วย
-    if (combat.isLocked() && duel.inArena()) {
-      if (e.timeStamp - lastWheelSwap > WHEEL_SWAP_MS) duel.swap();
-      lastWheelSwap = e.timeStamp;
-      return;
-    }
     setZoom(zoom * Math.exp(e.deltaY * 0.0012));
   }, { passive: false });
   const touches = new Map(); // pointerId → {x, y}
@@ -1609,6 +1603,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       close: (ev) => duel.close(ev),
       pose: (ev) => duel.pose(ev),
       act: (ev) => duel.act(ev),
+      skill: (ev) => duel.skill(ev),
+      parry: (ev) => duel.parry(ev),
       stamina: (values) => duel.stamina(values),
       dodge: (ev) => duel.dodge(ev),
       healed: (ev) => duel.healed(ev),

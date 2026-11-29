@@ -3,7 +3,8 @@
 // ลูกศรเดินได้เสมอ ไม่ต้องตั้ง · Esc ใช้ออกจากล็อกเมาส์/ปิดแผง จึงตั้งเป็นปุ่มอื่นไม่ได้
 const STORE_KEY = 'duel-keys';
 // v2: กลิ้งย้ายจาก C ไป Shift · เพิ่มล็อกเป้า (Tab) — ค่าที่เก็บไว้ก่อนหน้า (ไม่มี v) ต้องย้ายให้
-const STORE_VERSION = 2;
+// v3: ระบบอาชีพ (2026-11-29) ตัดสลับอาวุธ/ช่อง 1-2 · ปุ่มสลับอาวุธเดิม (Q) กลายเป็นปุ่มสกิล
+const STORE_VERSION = 3;
 
 // ลำดับ = ลำดับแถวในหน้าตั้งค่า · group = หัวข้อ
 export const KEY_ACTIONS = [
@@ -17,9 +18,7 @@ export const KEY_ACTIONS = [
   { id: 'roll', label: 'กลิ้งหลบ', group: 'ต่อสู้', def: 'ShiftLeft' },
   { id: 'lockon', label: 'ล็อกเป้า (กดเปิด/ปิด)', group: 'ต่อสู้', def: 'Tab' },
   { id: 'heal', label: 'ดื่มยาเติมเลือด', group: 'ต่อสู้', def: 'KeyE' },
-  { id: 'swap', label: 'สลับอาวุธ', group: 'ต่อสู้', def: 'KeyQ' },
-  { id: 'slot1', label: 'อาวุธหลัก', group: 'ต่อสู้', def: 'Digit1' },
-  { id: 'slot2', label: 'อาวุธรอง', group: 'ต่อสู้', def: 'Digit2' },
+  { id: 'skill', label: 'ใช้สกิลอาชีพ', group: 'ต่อสู้', def: 'KeyQ' },
   { id: 'fullscreen', label: 'เต็มจอ + ล็อกเมาส์', group: 'ต่อสู้', def: 'Enter' },
 ];
 const DEFAULTS = Object.fromEntries(KEY_ACTIONS.map((a) => [a.id, a.def]));
@@ -38,6 +37,8 @@ function load() {
     }
     // ค่าเก่าที่ยังใช้ C กลิ้งตามค่าเริ่มต้นเดิม → ย้ายไป Shift (คนที่ตั้ง C ให้ท่าอื่นเอง ไม่แตะ)
     if (raw.v !== STORE_VERSION && raw.keys?.roll === 'KeyC') keys.roll = DEFAULTS.roll;
+    // คนที่เคยย้ายปุ่มสลับอาวุธไปปุ่มอื่น → ใช้ปุ่มนั้นเป็นปุ่มสกิล (มือชินตำแหน่งเดิม)
+    if (typeof raw.keys?.skill !== 'string' && typeof raw.keys?.swap === 'string' && !FORBIDDEN.has(raw.keys.swap)) keys.skill = raw.keys.swap;
     // ค่าที่เก็บไว้ชนกันเอง (แก้ localStorage มือ) → ใช้ค่าเริ่มต้นทั้งชุด ดีกว่าปุ่มเดียวทำสองอย่าง
     const unique = new Set(Object.values(keys)).size === Object.keys(keys).length;
     return { v: STORE_VERSION, keys: unique ? keys : { ...DEFAULTS }, mouseSwap: raw.mouseSwap === true };

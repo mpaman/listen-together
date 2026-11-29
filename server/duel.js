@@ -2,8 +2,8 @@
 // server เป็นคนตัดสินดาเมจทั้งหมด (คนตีแค่บอกว่า "ฟันแล้ว" คนโดนแค่ส่งตำแหน่ง) → โกงยิงโดนเองไม่ได้
 // ฟังก์ชันในไฟล์นี้ไม่แตะ socket/เวลาเครื่อง: รับ now เข้ามา คืนรายการเหตุการณ์ ให้ index.js เป็นคนกระจาย
 import {
-  ARENA_HALF, BLOCK_ARC, BODY_HEIGHT, BODY_RADIUS, clampArena, cleanLoadout, COUNTDOWN_MS, DASH_ENABLED, DASH_MS, FIGHT_MS, SHIELD,
-  HP_MAX, inPillar, obstaclesOf, pickMap, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHOT_HEIGHT, SLAM_DODGE_Y, SPAWNS, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS,
+  ARENA_HALF, BLOCK_ARC, BODY_HEIGHT, BODY_RADIUS, CLASS_SKILL, clampArena, cleanClass, COUNTDOWN_MS, DASH_ENABLED, DASH_MS, FIGHT_MS, SHIELD,
+  HP_MAX, inPillar, obstaclesOf, pickMap, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHOT_HEIGHT, SKILL_RECOVER_MS, SKILLS, SLAM_DODGE_Y, SPAWNS, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS,
 } from '../public/arena-rules.js';
 import { RESTS } from './avatar.js';
 
@@ -40,9 +40,9 @@ const tagged = (match, events) => events.map((e) => ({ ...e, matchId: match.id }
 
 // ---------- คิว ----------
 // กดเข้าคิว: ถ้ามีคนรออยู่แล้วและลานว่าง → เริ่มแมตช์ทันที · คืน { queued } หรือ { match }
-export function joinQueue(arena, id, name, now, loadout) {
+export function joinQueue(arena, id, name, now, cls) {
   if (isFighter(arena, id)) return { error: 'กำลังประลองอยู่' };
-  if (!arena.queue.some((q) => q.id === id)) arena.queue.push({ id, name, loadout: cleanLoadout(loadout) });
+  if (!arena.queue.some((q) => q.id === id)) arena.queue.push({ id, name, cls: cleanClass(cls) });
   const match = startIfReady(arena, now);
   return match ? { match } : { queued: true };
 }
@@ -66,11 +66,12 @@ export function startIfReady(arena, now) {
 export function createMatch(arena, pair, now, extra = {}) {
   arena.seq += 1;
   const fighters = {};
-  pair.forEach(({ id, name, look, loadout }, side) => {
+  pair.forEach(({ id, name, look, cls }, side) => {
     const spawn = SPAWNS[side];
-    const kit = cleanLoadout(loadout);
+    const kind = cleanClass(cls);
+    // weapon = อาวุธในมือ = อาชีพ (ชื่อเดียวกัน) · skillReadyAt = สกิล Q ใช้ได้อีกเมื่อไหร่
     fighters[id] = {
-      id, name, side, hp: HP_MAX, loadout: kit, slot: 0, weapon: kit[0], readyAt: 0,
+      id, name, side, hp: HP_MAX, cls: kind, weapon: kind, readyAt: 0, skillReadyAt: 0, parryUntil: 0, slowUntil: 0, spinUntil: 0,
       stamina: STAMINA.max, spentAt: 0, blocking: false, rollUntil: 0, stunUntil: 0, potions: POTION.count, drinkUntil: 0,
       pose: { x: spawn.x, y: 0, z: spawn.z, ry: spawn.ry }, ...(look ? { look } : {}),
     };
@@ -107,7 +108,7 @@ export function publicMatch(match, now) {
     fighters: match.order.map((id) => {
       const f = match.fighters[id];
       return {
-        id, name: f.name, side: f.side, hp: f.hp, weapon: f.weapon, loadout: f.loadout, slot: f.slot,
+        id, name: f.name, side: f.side, hp: f.hp, cls: f.cls, weapon: f.weapon, skillIn: Math.max(0, f.skillReadyAt - now),
         stamina: Math.round(f.stamina), blocking: f.blocking, potions: f.potions, drinking: f.drinkUntil > now, pose: f.pose, ...(f.look ? { look: f.look, npc: true } : {}),
       };
     }),
@@ -135,20 +136,6 @@ export function setPose(match, id, raw) {
     rest: RESTS.includes(raw.rest) ? raw.rest : null, // นั่ง/นอนยั่ว: แค่ท่า ไม่มีผลกับดาเมจ
   };
   return f.pose;
-}
-
-// ---------- สลับอาวุธ ----------
-// slot 0 = หลัก, 1 = รอง · ไม่ส่ง slot = สลับไปอีกอัน · หลังสลับต้องรอ SWAP_MS ก่อนตี
-export function swapWeapon(match, id, rawSlot, now) {
-  const f = match?.fighters[id];
-  if (!f || match.phase === 'over' || busy(f, now)) return null;
-  const slot = rawSlot === 0 || rawSlot === 1 ? rawSlot : 1 - f.slot;
-  if (slot === f.slot) return null;
-  f.slot = slot;
-  f.weapon = f.loadout[slot];
-  f.blocking = false;
-  f.readyAt = Math.max(f.readyAt, now + SWAP_MS);
-  return { weapon: f.weapon, slot };
 }
 
 // ---------- สตามินา / บล็อก / กลิ้ง / แดช ----------
@@ -179,18 +166,45 @@ function finishDrinks(match, now, events) {
   }
 }
 
-// โหมดลองอาวุธ: เปลี่ยนอาวุธในมือเป็นชิ้นไหนก็ได้ระหว่างซ้อม (Man ขอ 11-28 ลองให้ครบทุกชิ้นโดยไม่ต้องออกจากลาน)
-// แทนช่องที่ถืออยู่ · ถ้าอีกช่องเป็นชิ้นนั้นอยู่แล้ว = สลับช่องกัน (สองช่องไม่ซ้ำกันเหมือนตอนเลือกก่อนเข้า)
+// โหมดลองอาวุธ: เปลี่ยนอาชีพเป็นอันไหนก็ได้ระหว่างซ้อม (Man ขอ 11-28 ลองให้ครบทุกชิ้นโดยไม่ต้องออกจากลาน)
+// เปลี่ยนแล้วสกิลพร้อมใช้ทันที จะได้ลองสกิลของอาชีพใหม่เลย
 export function setPracticeWeapon(match, id, kind, now) {
   const f = match?.fighters[id];
   if (!f || !match.practice || match.phase !== 'fight' || !WEAPON_KINDS.includes(kind) || busy(f, now)) return null;
-  const other = 1 - f.slot;
-  if (f.loadout[other] === kind) f.loadout = f.slot === 0 ? [kind, f.loadout[0]] : [f.loadout[1], kind];
-  else f.loadout = f.loadout.map((k, i) => (i === f.slot ? kind : k));
-  f.weapon = kind;
+  f.cls = f.weapon = kind;
+  f.skillReadyAt = 0;
   f.blocking = false;
   f.readyAt = Math.max(f.readyAt, now + SWAP_MS);
-  return { weapon: kind, slot: f.slot };
+  return { weapon: kind };
+}
+
+// ---------- สกิล Q ----------
+// กดสกิล: เช็ค cooldown แล้วตั้งให้ออกผลหลังง้าง (เหมือนท่าตี) · ry = ทิศที่เล็ง
+// คืน { skill, ry, windup, ms, lunge? } ให้ทุกเครื่องเล่นท่า หรือ null ถ้ายังใช้ไม่ได้
+// lunge = ระยะพุ่ง (กระแทกโล่) · ตัวคนพุ่งเองในเครื่อง (ตำแหน่งมากับ pose) · บอทให้ duel-bot.js ขยับเอง
+export function useSkill(match, id, rawRy, now) {
+  const f = match?.fighters[id];
+  if (!f || match.phase !== 'fight' || now < f.skillReadyAt || busy(f, now)) return null;
+  const key = CLASS_SKILL[f.cls];
+  const s = SKILLS[key];
+  if (!s) return null;
+  const ry = Number.isFinite(rawRy) ? wrapAngle(rawRy) : f.pose.ry;
+  f.skillReadyAt = now + s.cd;
+  f.blocking = false;
+  f.pose.ry = round(ry);
+  if (s.type === 'parry') {
+    f.parryUntil = now + s.window;
+    return { skill: key, ry: round(ry), windup: 0, ms: s.window };
+  }
+  const windup = s.windup ?? 0;
+  // ท่าที่กินเวลานาน (หมุนค้อน) ตีปกติไม่ได้จนจบท่า
+  const ms = s.ticks ? windup + s.ticks * s.every : windup;
+  f.readyAt = Math.max(f.readyAt, now + ms + SKILL_RECOVER_MS);
+  if (s.ticks) {
+    f.spinUntil = now + ms;
+    for (let i = 1; i <= s.ticks; i += 1) match.pending.push({ by: id, skill: key, ry, at: now + windup + (i - 1) * s.every });
+  } else match.pending.push({ by: id, skill: key, ry, at: now + windup });
+  return { skill: key, ry: round(ry), windup, ms, ...(s.lunge ? { lunge: s.lunge } : {}) };
 }
 
 // คนเล่นกดท่า: block (on = ยก/ลดการ์ด) · roll · dash
@@ -286,29 +300,51 @@ function guarding(target, from) {
   return (fx * dx + fz * dz) / d >= Math.cos(((BLOCK_ARC / 2) * Math.PI) / 180);
 }
 
-function applyHit(match, by, target, kind, from, events, now) {
-  const weapon = WEAPONS[kind];
+// ค่าท่าที่ใช้ตัดสินดาเมจ: อาวุธปกติ หรือสกิล (โครงเดียวกัน dmg/knock/pierce + stun/slow ของสกิล) · key = ชื่อท่าที่ส่งให้หน้าเว็บ
+const specOf = (p) => (p.skill ? { key: p.skill, ...SKILLS[p.skill] } : { key: p.kind, ...WEAPONS[p.kind] });
+
+function applyHit(match, by, target, spec, from, events, now) {
   // ช่วงต้นของการกลิ้ง = อมตะ
   if (now < target.rollUntil) {
     events.push({ type: 'dodge', by, target: target.id });
     return;
   }
-  let dmg = weapon.dmg;
-  let knock = weapon.knock;
+  // นักดาบตั้งท่าสวนกลับอยู่: ไม่เสียเลือด · ท่าประชิด/รอบตัว = สวนกลับใส่คนตี (ลูกยิงแค่กันได้ เพราะคนยิงอยู่ไกล)
+  // ใช้ได้ครั้งเดียวต่อการตั้งท่า (ลูกกระจาย 3 ดอกโดนพร้อมกัน ดอกที่ 2–3 เข้าตามปกติ)
+  if (!spec.counter && now < target.parryUntil) {
+    target.parryUntil = 0;
+    events.push({ type: 'parry', by, target: target.id });
+    const attacker = match.fighters[by];
+    const p = SKILLS.parry;
+    if (spec.type !== 'shot' && attacker) applyHit(match, target.id, attacker, { key: 'parry', type: 'melee', dmg: p.counter, knock: 1.2, stun: p.stun, counter: true }, target.pose, events, now);
+    return;
+  }
+  let dmg = spec.dmg;
+  let knock = spec.knock;
   let blocked = false;
   if (guarding(target, from)) {
     const shield = WEAPONS[target.weapon];
-    const wallCost = Math.round(SHIELD.cost * (1 + 2 * (weapon.pierce ?? 0)));
+    const wallCost = Math.round(SHIELD.cost * (1 + 2 * (spec.pierce ?? 0)));
     if (shield.wall && target.stamina >= wallCost) {
       // โล่ใหญ่ + สตามินาพอ = รับได้เกือบหมด เหลือแค่ chip
       spend(target, wallCost, now);
       dmg = Math.min(dmg, SHIELD.chip);
-    } else dmg -= Math.round(dmg * shield.guard * (1 - (weapon.pierce ?? 0)));
+    } else dmg -= Math.round(dmg * shield.guard * (1 - (spec.pierce ?? 0)));
     knock *= 0.35;
     blocked = true;
   }
   target.hp = Math.max(0, target.hp - dmg);
-  events.push({ type: 'hit', by, target: target.id, weapon: kind, dmg, blocked, hp: target.hp, stamina: Math.round(target.stamina), ...knockbackOf(from, target.pose, knock) });
+  // มึน: บล็อกได้ = ไม่มึน (ยกการ์ดรับกระแทกโล่ทันก็ไม่เสียจังหวะ) · ช้า: โดนแม้บล็อก (น้ำแข็ง/มีดเฉี่ยวก็ยังช้า)
+  const stun = !blocked && spec.stun ? spec.stun : 0;
+  if (stun) {
+    target.stunUntil = Math.max(target.stunUntil, now + stun);
+    target.blocking = false;
+  }
+  if (spec.slow) target.slowUntil = Math.max(target.slowUntil, now + spec.slow);
+  events.push({
+    type: 'hit', by, target: target.id, weapon: spec.key, dmg, blocked, hp: target.hp, stamina: Math.round(target.stamina),
+    ...(stun ? { stun } : {}), ...(spec.slow ? { slow: spec.slow } : {}), ...knockbackOf(from, target.pose, knock),
+  });
   if (target.hp > 0) return;
   // โหมดลองอาวุธ: หุ่นเลือดหมดแล้วฟื้นเต็ม ไม่จบแมตช์
   if (match.practice) {
@@ -333,21 +369,33 @@ function resolvePending(match, now, events) {
     if (match.phase !== 'fight') break;
     const attacker = match.fighters[p.by];
     const target = opponentOf(match, p.by);
-    const weapon = WEAPONS[p.kind];
-    if (weapon.type === 'shot') {
-      const { fx, fz } = facingOf(p.ry);
-      match.shotSeq += 1;
-      const shot = {
-        id: match.shotSeq, by: p.by, kind: p.kind, born: p.at,
-        x: attacker.pose.x + fx * 0.5, y: attacker.pose.y + SHOT_HEIGHT, z: attacker.pose.z + fz * 0.5,
-        vx: fx * weapon.speed, vz: fz * weapon.speed,
-      };
-      match.shots.push(shot);
-      events.push({ type: 'shot', id: shot.id, by: p.by, kind: p.kind, x: round(shot.x), y: round(shot.y), z: round(shot.z), vx: round(shot.vx), vz: round(shot.vz), life: weapon.life });
+    const spec = specOf(p);
+    if (spec.type === 'shot') {
+      // ยิงกระจาย = หลายลูกแผ่เป็นพัดรอบทิศที่เล็ง · ลูกปกติ count ไม่มี = 1 ลูก
+      const count = spec.count ?? 1;
+      for (let i = 0; i < count; i += 1) {
+        const ry = p.ry + (i - (count - 1) / 2) * (spec.spread ?? 0);
+        const { fx, fz } = facingOf(ry);
+        match.shotSeq += 1;
+        // look = หน้าตาลูก (ธนู/มีด/ลูกไฟ) · ลูกจากสกิลใช้ค่าของสกิล (spec) ตอนโดน ไม่ใช่ค่าอาวุธ
+        const shot = {
+          id: match.shotSeq, by: p.by, kind: p.kind ?? null, skill: p.skill ?? null, look: spec.look ?? p.kind, born: p.at,
+          x: attacker.pose.x + fx * 0.5, y: attacker.pose.y + SHOT_HEIGHT, z: attacker.pose.z + fz * 0.5,
+          vx: fx * spec.speed, vz: fz * spec.speed,
+        };
+        match.shots.push(shot);
+        events.push({ type: 'shot', id: shot.id, by: p.by, kind: shot.look, x: round(shot.x), y: round(shot.y), z: round(shot.z), vx: round(shot.vx), vz: round(shot.vz), life: spec.life });
+      }
       continue;
     }
-    const hits = weapon.type === 'slam' ? slamHits : meleeHits;
-    if (hits(attacker.pose, target.pose, p.ry, weapon)) applyHit(match, p.by, target, p.kind, attacker.pose, events, now);
+    if (spec.type === 'around') {
+      // รอบตัวเป็นวง (หมุนค้อน/วงน้ำแข็ง): อยู่ในรัศมี + ความสูงพอๆ กัน · กระโดดข้ามไม่ได้เพราะไม่ใช่ทุบพื้น
+      const d = Math.hypot(target.pose.x - attacker.pose.x, target.pose.z - attacker.pose.z);
+      if (d <= spec.radius + BODY_RADIUS && Math.abs(target.pose.y - attacker.pose.y) <= 1.3) applyHit(match, p.by, target, spec, attacker.pose, events, now);
+      continue;
+    }
+    const hits = spec.type === 'slam' ? slamHits : meleeHits;
+    if (hits(attacker.pose, target.pose, p.ry, spec)) applyHit(match, p.by, target, spec, attacker.pose, events, now);
   }
 }
 
@@ -356,7 +404,7 @@ const SHOT_STEP = 0.2; // เดินลูกทีละไม่เกิน
 function moveShots(match, dt, now, events) {
   const alive = [];
   for (const shot of match.shots) {
-    const weapon = WEAPONS[shot.kind];
+    const weapon = specOf(shot);
     const target = opponentOf(match, shot.by);
     const steps = Math.max(1, Math.ceil((weapon.speed * dt) / SHOT_STEP));
     let gone = null;
@@ -364,7 +412,7 @@ function moveShots(match, dt, now, events) {
       shot.x += (shot.vx * dt) / steps;
       shot.z += (shot.vz * dt) / steps;
       if (match.phase === 'fight' && shotHits(shot, target.pose, weapon.radius)) {
-        applyHit(match, shot.by, target, shot.kind, { x: shot.x - shot.vx, z: shot.z - shot.vz }, events, now);
+        applyHit(match, shot.by, target, weapon, { x: shot.x - shot.vx, z: shot.z - shot.vz }, events, now);
         gone = 'hit';
       } else if (inPillar(shot.x, shot.z, weapon.radius * 0.4, match.obstacles)) gone = 'pillar';
       else if (Math.abs(shot.x) > ARENA_HALF + 1 || Math.abs(shot.z) > ARENA_HALF + 1 || now - shot.born > weapon.life * 1000) gone = 'away';

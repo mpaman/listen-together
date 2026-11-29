@@ -277,21 +277,17 @@
           </section>
           <section class="lounge-panel duel-menu" id="duel-panel" role="dialog" aria-labelledby="duel-title" hidden>
             <header class="panel-head"><h3 id="duel-title">ลานประลอง</h3><button type="button" class="icon-btn panel-close" aria-label="ปิดเมนูประลอง"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></header>
-            <div class="loadout">
-              <div class="loadout-slots" role="group" aria-label="อาวุธที่จะพกเข้าลาน">
-                <button type="button" class="loadout-slot" data-slot="0" aria-pressed="true"><small>อาวุธหลัก · กด 1</small><strong></strong></button>
-                <button type="button" class="loadout-slot" data-slot="1" aria-pressed="false"><small>อาวุธรอง · กด 2</small><strong></strong></button>
-              </div>
-              <p class="loadout-help">กดช่องด้านบน แล้วเลือกการ์ดอาวุธ · ชี้เมาส์ที่การ์ดเพื่อดูว่าทำอะไรได้</p>
-              <div class="loadout-grid" id="loadout-grid"></div>
-              <div class="loadout-detail" id="loadout-detail" aria-live="polite"></div>
+            <div class="class-pick">
+              <p class="loadout-help">เลือกอาชีพ 1 อัน = ได้อาวุธ 1 ชิ้น + สกิล Q · ชี้เมาส์ที่การ์ดเพื่อดูว่าทำอะไรได้ · ชุด/ตัวละครแต่งได้อิสระ ไม่เกี่ยวกับอาชีพ</p>
+              <div class="class-grid" id="class-grid" role="group" aria-label="อาชีพที่จะใช้ในลาน"></div>
+              <div class="loadout-detail" id="class-detail" aria-live="polite"></div>
             </div>
             <div class="duel-modes">
             <button type="button" class="duel-option" data-duel="queue"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><span><strong id="duel-queue-label">หาคู่ (คนจริง)</strong><small id="duel-queue-sub">รอเพื่อนในห้องกดประลองด้วย แล้วเข้าลาน 1v1</small></span></button>
             <button type="button" class="duel-option" data-duel="npc"><svg class="icon" aria-hidden="true"><use href="#i-robot"/></svg><span><strong>สู้กับ NPC</strong><small>NPC เข้าลานมาสู้ด้วยทันที ไม่ต้องรอใคร · 90 วิ</small></span></button>
-            <button type="button" class="duel-option" data-duel="dummy"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg><span><strong>ลองอาวุธ</strong><small>ตีหุ่นซ้อมที่ไม่ตีกลับ · ไม่จับเวลา · ลอง 2 ชิ้นที่เลือกไว้</small></span></button>
+            <button type="button" class="duel-option" data-duel="dummy"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg><span><strong>ลองอาชีพ</strong><small>ตีหุ่นซ้อมที่ไม่ตีกลับ · ไม่จับเวลา · เปลี่ยนอาชีพในลานได้</small></span></button>
             </div>
-            <label class="duel-npc-pick"><span>อาวุธของ NPC</span><select id="duel-npc-weapon"></select></label>
+            <label class="duel-npc-pick"><span>อาชีพของ NPC</span><select id="duel-npc-weapon"></select></label>
           </section>
         </div>
         <div class="lounge-bar">
@@ -300,7 +296,7 @@
             <button type="button" class="act" data-gesture="punch" title="ต่อย (F)"><svg class="icon" aria-hidden="true"><use href="#i-punch"/></svg><span>ต่อย</span></button>
             <button type="button" class="act" data-act="sit" title="นั่ง/ลุก (E)"><svg class="icon" aria-hidden="true"><use href="#i-sit"/></svg><span>นั่ง</span></button>
             <button type="button" class="act" data-act="drop" title="วางของที่ถือ (G)"><svg class="icon" aria-hidden="true"><use href="#i-drop"/></svg><span>วางของ</span></button>
-            <button type="button" class="act" data-act="duel" aria-haspopup="dialog" aria-expanded="false" title="ประลอง (คอมเท่านั้น): หาคู่ · สู้กับ NPC · ลองอาวุธ"><svg class="icon" aria-hidden="true"><use href="#i-sword"/></svg><span>ประลอง</span></button>
+            <button type="button" class="act" data-act="duel" aria-haspopup="dialog" aria-expanded="false" title="ประลอง (คอมเท่านั้น): หาคู่ · สู้กับ NPC · ลองอาชีพ"><svg class="icon" aria-hidden="true"><use href="#i-sword"/></svg><span>ประลอง</span></button>
             <span class="emotes" role="group" aria-label="อีโมต">
               <button type="button" class="emo" data-rest="sit" aria-pressed="false" aria-label="นั่งพื้น (C) กดอีกทีลุก" title="นั่งพื้นตรงนี้ (C) · กดอีกทีลุก"><svg class="icon" aria-hidden="true"><use href="#i-floor-sit"/></svg></button>
               <button type="button" class="emo" data-rest="lie" aria-pressed="false" aria-label="นอน (Z) กดอีกทีลุก" title="นอนตรงนี้ (Z) · กดอีกทีลุก"><svg class="icon" aria-hidden="true"><use href="#i-lie"/></svg></button>

@@ -95,13 +95,62 @@ export const WEAPONS = {
 };
 export const WEAPON_KINDS = Object.keys(WEAPONS).filter((kind) => kind !== 'fists');
 
-export const DEFAULT_LOADOUT = ['sword', 'bow'];
-// อาวุธหลัก/รองต้องเป็นอาวุธที่มีจริงและไม่ซ้ำกัน · ผิดรูป → ใช้ชุดเริ่มต้น
-export function cleanLoadout(raw) {
-  if (!Array.isArray(raw)) return [...DEFAULT_LOADOUT];
-  const [main, sub] = raw;
-  if (!WEAPON_KINDS.includes(main) || !WEAPON_KINDS.includes(sub) || main === sub) return [...DEFAULT_LOADOUT];
-  return [main, sub];
+// ---------- อาชีพ (Man ขอ 2026-11-29) ----------
+// เดิมเลือกอาวุธหลัก+รองแล้วสลับไปมา Man ว่าเล่นยาก → เลือกอาวุธเดียว แล้วอาวุธนั้นเป็นตัวกำหนดอาชีพ
+// ชื่อคีย์อาชีพ = ชื่อคีย์อาวุธ (sword = นักดาบ) จะได้ไม่ต้องมีสองชุดที่ต้องจับคู่กันเอง · โมเดล/ชุดใช้อะไรก็ได้ ไม่ผูกกับอาชีพ
+// Phase 1 = สกิล Q อาชีพละ 1 ท่า · R กับค่าติดตัวรอ Phase 2
+export const CLASS_KINDS = WEAPON_KINDS;
+export const DEFAULT_CLASS = 'sword';
+
+// type ของสกิล: parry = ตั้งท่ารับ (ไม่มีท่าตี) · melee = ฟันพัดข้างหน้าเหมือนอาวุธ · around = รอบตัวเป็นวง · shot = ยิงลูก
+// ค่ากลางที่ใช้เหมือน WEAPONS: dmg / range / arc / windup / knock / pierce · cd = cooldown (ms)
+// stun = คนโดนมึนกี่ ms (ทำอะไรไม่ได้) · slow = คนโดนเดินช้าลงกี่ ms (คูณ SLOW_MOVE)
+// ทุกท่าที่แรงต้องมีสัญญาณให้หลบได้ (Man: "ต้องหลบได้") → มี windup เสมอ ยกเว้นสวนกลับซึ่งเป็นท่ารับ
+export const SKILLS = {
+  parry: {
+    cls: 'sword', name: 'สวนกลับ', type: 'parry', window: 400, cd: 8000, counter: 15, stun: 500,
+    hint: 'ตั้งท่ารับ 0.4 วิ ถ้าโดนตีช่วงนี้ไม่เสียเลือด แล้วสวนกลับ 15 + มึน (ลูกยิงแค่กันได้ ไม่สวน)',
+  },
+  bash: {
+    cls: 'shield', name: 'กระแทกโล่', type: 'melee', dmg: 8, range: 2, arc: 80, windup: 200, knock: 1.4, lunge: 1.5, stun: 500, cd: 8000, anim: 'jab',
+    // พุ่งแค่ 1.5 m (แดชเดิม 3 m ที่ Man ปิดเพราะโกง) และต้องง้างก่อน อีกฝ่ายเห็นแล้วกลิ้งหลบได้
+    hint: 'พุ่งไปข้างหน้า 1.5 m กระแทกให้มึน 0.5 วิ',
+  },
+  whirl: {
+    cls: 'hammer', name: 'หมุนค้อน', type: 'around', dmg: 6, radius: 2, windup: 150, ticks: 5, every: 300, knock: 0.6, move: 0.6, cd: 10000, anim: 'slam',
+    hint: 'หมุนตีรอบตัว 1.5 วิ ครั้งละ 6 · ระหว่างหมุนเดินช้า ตีปกติไม่ได้',
+  },
+  sweep: {
+    cls: 'spear', name: 'กวาดหอก', type: 'melee', dmg: 9, range: 2.5, arc: 180, windup: 220, knock: 2.6, cd: 8000, anim: 'slash',
+    // แก้จุดอ่อนหอกที่แทงได้แนวแคบ: คนที่เข้ามาด้านข้างก็กวาดออกได้
+    hint: 'ฟาดครึ่งวงกลมข้างหน้า 2.5 m กระเด็นไกล',
+  },
+  volley: {
+    cls: 'bow', name: 'ยิงกระจาย', type: 'shot', dmg: 8, count: 3, spread: 0.26, speed: 20, radius: 0.35, life: 1.2, windup: 280, knock: 0.6, cd: 7000, anim: 'shoot', look: 'bow',
+    hint: 'ยิง 3 ดอกเป็นพัด ดอกละ 8 · โดนเสาบังเหมือนธนูปกติ',
+  },
+  frost: {
+    cls: 'staff', name: 'วงน้ำแข็ง', type: 'around', dmg: 6, radius: 2.5, windup: 180, knock: 1.2, slow: 2000, cd: 9000, anim: 'cast',
+    // ไว้หนีสายประชิดที่เข้ามาติดตัว (จอมเวทเลือดน้อย ยิงช้า)
+    hint: 'ระเบิดน้ำแข็งรอบตัว 2.5 m อีกฝ่ายเดินช้าลงครึ่งหนึ่ง 2 วิ',
+  },
+  knife: {
+    cls: 'dagger', name: 'มีดบิน', type: 'shot', dmg: 10, speed: 16, radius: 0.3, life: 1, windup: 140, knock: 0.4, slow: 1200, cd: 10000, anim: 'jab', look: 'knife',
+    // ไว้ตามคนที่ยืนยิงจากไกล (มีดคู่ระยะสั้นมาก)
+    hint: 'ปามีด 10 ดาเมจ อีกฝ่ายเดินช้า 1.2 วิ',
+  },
+};
+// อาชีพ → สกิล Q
+export const CLASS_SKILL = Object.fromEntries(Object.entries(SKILLS).map(([key, s]) => [s.cls, key]));
+// ชื่ออาชีพ (โชว์ในเมนู/หน้าชื่อ)
+export const CLASS_NAMES = { sword: 'นักดาบ', shield: 'ผู้พิทักษ์', hammer: 'คนเถื่อน', spear: 'ทหารหอก', bow: 'นักธนู', staff: 'จอมเวท', dagger: 'นักฆ่า' };
+export const SLOW_MOVE = 0.5; // โดนทำให้ช้า = เดินเร็วเท่านี้
+
+// อาชีพที่ส่งมาจากหน้าเว็บ · รับชุดอาวุธแบบเก่า ([หลัก, รอง]) ด้วย ใช้อาวุธหลักเป็นอาชีพ (เครื่องที่ยังเปิดหน้าเก่าค้างไว้)
+// ผิดรูป → อาชีพเริ่มต้น
+export function cleanClass(raw) {
+  const kind = Array.isArray(raw) ? raw[0] : raw;
+  return CLASS_KINDS.includes(kind) ? kind : DEFAULT_CLASS;
 }
 
 // ---------- สตามินา / ท่าหลบ ----------
@@ -124,7 +173,8 @@ export const ROLL_IFRAME_MS = 330; // ช่วงแรกของการก
 export const ROLL_DIST = 3.4; // กลิ้งไปไกลกี่ m
 export const DASH_MS = 170;
 export const DASH_DIST = 3;
-export const SWAP_MS = 350; // สลับอาวุธแล้วต้องรอแป๊บนึงก่อนตี
+export const SWAP_MS = 350; // โหมดลองอาวุธ: เปลี่ยนอาวุธแล้วต้องรอแป๊บนึงก่อนตี
+export const SKILL_RECOVER_MS = 250; // ใช้สกิลแล้วต้องรอเท่านี้หลังจบท่าถึงตีปกติได้ (กันกดสกิล+ตีซ้อนกันในจังหวะเดียว)
 export const BLOCK_ARC = 150; // บล็อกได้เฉพาะที่มาจากด้านหน้า (องศารวม)
 export const BLOCK_MOVE = 0.5; // ยกการ์ดอยู่เดินช้าลง
 

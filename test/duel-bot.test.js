@@ -182,16 +182,21 @@ test('โหมดลองอาวุธ: หุ่นไม่เดิน �
   assert.equal(arena.wins.size, 0);
 });
 
-test('บอทถืออาวุธยิงตอนอยู่ไกล สลับเป็นอาวุธประชิดตอนเข้าใกล้', () => {
-  const arena = createArena({ map: 'stone' });
-  const { match } = startBotMatch(arena, 'a', 'A', 'normal', 0, LOOK, seeded(2));
-  const bot = match.fighters[match.botId];
-  bot.loadout = ['sword', 'bow'];
-  const me = match.fighters.a;
-  let now = run(arena, 0, COUNTDOWN_MS + 1500, () => { me.pose.x = 0; me.pose.z = 8; me.hp = 100; bot.pose.x = 0; bot.pose.z = -8; });
-  assert.equal(bot.weapon, 'bow');
-  run(arena, now, 1500, () => { me.pose.x = bot.pose.x; me.pose.z = bot.pose.z + 1.5; me.hp = 100; });
-  assert.equal(bot.weapon, 'sword');
+test('บอทใช้สกิล Q ของอาชีพเมื่อเข้าจังหวะ แล้วติด cooldown', () => {
+  for (const [cls, far] of [['spear', false], ['bow', true], ['hammer', false], ['staff', false], ['dagger', true], ['shield', false]]) {
+    const arena = createArena({ map: 'snow' });
+    const { match } = startBotMatch(arena, 'a', 'A', 'hard', 0, LOOK, seeded(4), undefined, cls);
+    const bot = match.fighters[match.botId];
+    const me = match.fighters.a;
+    let used = null;
+    run(arena, 0, COUNTDOWN_MS + 6000, (now) => {
+      me.pose.x = bot.pose.x;
+      me.pose.z = bot.pose.z + (far ? 6 : 1.6);
+      me.hp = 100;
+      if (!used && bot.skillReadyAt > 0) used = now;
+    });
+    assert.ok(used, `${cls} ไม่ได้ใช้สกิล`);
+  }
 });
 
 test('บอทถือโล่ใหญ่ยกโล่รับท่าฟันได้ (เดิมเช็คแค่ guard ≥ 0.6 → ไม่เคยยกโล่เลย)', () => {
@@ -199,7 +204,7 @@ test('บอทถือโล่ใหญ่ยกโล่รับท่า�
   const { match } = startBotMatch(arena, 'a', 'A', 'normal', 0, LOOK, seeded(3), undefined);
   const me = match.fighters.a;
   const bot = match.fighters[match.botId];
-  Object.assign(bot, { loadout: ['shield', 'bow'], slot: 0, weapon: 'shield' });
+  Object.assign(bot, { cls: 'shield', weapon: 'shield', skillReadyAt: 1e12 }); // ปิดสกิล ดูแค่การยกโล่
   me.weapon = 'sword';
   let blocked = false;
   run(arena, 0, COUNTDOWN_MS + 15000, (now) => {
@@ -213,21 +218,18 @@ test('บอทถือโล่ใหญ่ยกโล่รับท่า�
   assert.ok(blocked);
 });
 
-test('เลือกอาวุธให้ NPC ได้ (ไว้ทดสอบ) · ช่องรองประเภทเดียวกัน บอทจะได้ไม่สลับ · ชื่อผิด = สุ่มตามเดิม', () => {
-  assert.deepEqual(botKitFor('hammer'), ['hammer', 'sword']);
-  assert.deepEqual(botKitFor('sword'), ['sword', 'dagger']);
-  assert.deepEqual(botKitFor('bow'), ['bow', 'staff']);
-  assert.deepEqual(botKitFor('staff'), ['staff', 'bow']);
+test('เลือกอาชีพให้ NPC ได้ (ไว้ทดสอบ) · ชื่อผิด = สุ่มตามระดับ', () => {
+  assert.equal(botKitFor('hammer'), 'hammer');
   assert.equal(botKitFor('fists'), null);
   assert.equal(botKitFor('<script>'), null);
   assert.equal(botKitFor(undefined), null);
 
   const arena = createArena({ map: 'stone' });
   const { match } = startBotMatch(arena, 'a', 'A', 'normal', 0, LOOK, seeded(1), undefined, 'spear');
-  assert.deepEqual(match.fighters[match.botId].loadout, ['spear', 'sword']);
+  assert.equal(match.fighters[match.botId].cls, 'spear');
   assert.equal(match.fighters[match.botId].weapon, 'spear');
 
   const other = createArena({ map: 'stone' });
   const { match: random } = startBotMatch(other, 'b', 'B', 'normal', 0, LOOK, seeded(1), undefined, 'nope');
-  assert.ok(BOT_LEVELS.normal.kits.some((kit) => kit.join() === random.fighters[random.botId].loadout.join()));
+  assert.ok(BOT_LEVELS.normal.kits.includes(random.fighters[random.botId].cls));
 });

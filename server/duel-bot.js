@@ -1,15 +1,15 @@
 // NPC คู่ซ้อมในลานประลอง: คิดบน server ทุก tick (ใช้กฎเดียวกับคนจริงทุกอย่าง — เก็บอาวุธ ติด cooldown โดนตีเลือดลด)
 // ความยากต่างกันที่ "ความไวในการตอบสนอง / ความแม่นในการเล็ง / โอกาสหลบ / ความเร็ว" ไม่ได้โกงดาเมจ
 // ไม่แตะ socket: คืนเหตุการณ์ให้ index.js กระจาย เหมือน duel.js
-import { act, attack, createMatch, MAX_MATCHES, matchOf, swapWeapon } from './duel.js';
-import { BODY_RADIUS, clampArena, cleanLoadout, inPillar, POTION, ROLL_DIST, ROLL_MS, SLAM_DODGE_Y, STAMINA, WEAPON_KINDS, WEAPONS } from '../public/arena-rules.js';
+import { act, attack, createMatch, MAX_MATCHES, matchOf, useSkill } from './duel.js';
+import { BODY_RADIUS, CLASS_SKILL, clampArena, cleanClass, inPillar, POTION, ROLL_DIST, ROLL_MS, SKILLS, SLAM_DODGE_Y, SLOW_MOVE, STAMINA, WEAPON_KINDS, WEAPONS } from '../public/arena-rules.js';
 
-// kits = ชุดอาวุธ (หลัก, รอง) ที่บอทระดับนั้นสุ่มใช้
+// kits = อาชีพที่บอทระดับนั้นสุ่มใช้ · skill = โอกาสใช้สกิล Q เมื่อจังหวะเหมาะ (ต่อรอบคิด)
 export const BOT_LEVELS = {
-  easy: { name: 'NPC มือใหม่', react: 650, aimErr: 0.35, dodge: 0.15, speed: 0.75, kits: [['sword', 'bow'], ['hammer', 'staff']] },
-  normal: { name: 'NPC นักสู้', react: 380, aimErr: 0.14, dodge: 0.5, speed: 1, kits: [['sword', 'bow'], ['spear', 'bow'], ['hammer', 'staff'], ['shield', 'bow']] },
-  dummy: { name: 'หุ่นซ้อม', react: 1e9, aimErr: 0, dodge: 0, speed: 0, kits: [['sword', 'bow']] }, // โหมดลองอาวุธ: ยืนนิ่ง ไม่ตีกลับ
-  hard: { name: 'NPC แชมป์', react: 200, aimErr: 0.05, dodge: 0.85, speed: 1.2, kits: [['dagger', 'bow'], ['spear', 'bow'], ['sword', 'staff']] },
+  easy: { name: 'NPC มือใหม่', react: 650, aimErr: 0.35, dodge: 0.15, speed: 0.75, skill: 0.25, kits: ['sword', 'hammer', 'bow'] },
+  normal: { name: 'NPC นักสู้', react: 380, aimErr: 0.14, dodge: 0.5, speed: 1, skill: 0.5, kits: WEAPON_KINDS },
+  dummy: { name: 'หุ่นซ้อม', react: 1e9, aimErr: 0, dodge: 0, speed: 0, skill: 0, kits: ['sword'] }, // โหมดลองอาวุธ: ยืนนิ่ง ไม่ตีกลับ
+  hard: { name: 'NPC แชมป์', react: 200, aimErr: 0.05, dodge: 0.85, speed: 1.2, skill: 0.8, kits: ['dagger', 'spear', 'sword', 'staff'] },
 };
 export const isBotId = (id) => typeof id === 'string' && id.startsWith('npc:');
 
@@ -95,14 +95,18 @@ function inStrikeRange(kind, me, them, ry, obstacles) {
   return d <= w.range + BODY_RADIUS * 0.6 && facing > Math.cos(((w.arc / 2) * Math.PI) / 180);
 }
 
-// ระยะห่างจากคู่ → ควรถืออาวุธไหน (มีทั้งระยะประชิดและยิงไกล: ไกลใช้ยิง ใกล้ใช้ฟัน)
-function wantedSlot(bot, d) {
-  const types = bot.loadout.map((k) => WEAPONS[k].type === 'shot');
-  if (types[0] === types[1]) return bot.slot;
-  const ranged = types.indexOf(true);
-  if (d > 4.5) return ranged;
-  if (d < 3) return 1 - ranged;
-  return bot.slot;
+// จังหวะนี้ควรใช้สกิล Q ไหม (danger = ท่าของคู่ที่กำลังมา) · สวนกลับใช้ตอนโดนฟันประชิดเท่านั้น ที่เหลือดูระยะ
+export function skillFits(key, d, danger, clearLine) {
+  switch (key) {
+    case 'parry': return danger?.kind === 'melee' || danger?.kind === 'slam';
+    case 'bash': return d < 3;
+    case 'whirl': return d < 2.3;
+    case 'sweep': return d < 2.8;
+    case 'frost': return d < 2.6;
+    case 'volley': return d > 3.5 && d < 12 && clearLine;
+    case 'knife': return d > 3 && d < 10 && clearLine;
+    default: return false;
+  }
 }
 
 // เดิน 1 tick ของบอท · คืนเหตุการณ์ (swing / state / act) ให้ index.js กระจาย
@@ -135,10 +139,12 @@ export function stepBot(match, botId, now, dt) {
   // คิดใหม่ตามรอบความไว (ระดับง่าย = ช้ากว่า → หลบไม่ทัน ตีช้า)
   if (now >= brain.nextThinkAt) {
     brain.nextThinkAt = now + cfg.react * (0.7 + brain.rand() * 0.6);
-    const slot = wantedSlot(bot, dist);
-    if (slot !== bot.slot && swapWeapon(match, botId, slot, now)) events.push({ type: 'state' });
     const danger = threat(match, botId, me, now);
-    if (danger && now >= brain.dodgeUntil && brain.rand() < cfg.dodge) {
+    const key = CLASS_SKILL[bot.cls];
+    // สกิล Q: เข้าจังหวะ + สุ่มผ่านตามระดับ → ใช้แทนการหลบรอบนี้ (สวนกลับ = รับท่าที่มา)
+    const skilled = key && now >= bot.skillReadyAt && now >= bot.readyAt && skillFits(key, dist, danger, !blockedLine(me, them, match.obstacles)) && brain.rand() < cfg.skill
+      && useBotSkill(match, botId, brain, angleTo(me, them) + (brain.rand() - 0.5) * 2 * cfg.aimErr, now, events);
+    if (!skilled && danger && now >= brain.dodgeUntil && brain.rand() < cfg.dodge) {
       // โล่ใหญ่ (wall) บล็อกได้แทบหมด → ต้องนับว่าการ์ดดีด้วย (เดิมเช็คแค่ guard ≥ 0.6 → บอทถือโล่ไม่เคยยกโล่เลย)
       const sturdy = WEAPONS[bot.weapon].guard >= 0.6 || Boolean(WEAPONS[bot.weapon].wall);
       // อาวุธบล็อกดี + โดนฟันระยะประชิด → ครึ่งหนึ่งยกการ์ดรับ อีกครึ่งกลิ้งหลบ (ให้เดาทางยาก)
@@ -171,7 +177,9 @@ export function stepBot(match, botId, now, dt) {
   }
 
   const drinking = now < bot.drinkUntil;
-  const speed = (WALK + 1) * cfg.speed * WEAPONS[bot.weapon].move * (bot.blocking ? 0.5 : 1) * (drinking ? POTION.move : 1);
+  const spinning = now < bot.spinUntil;
+  const speed = (WALK + 1) * cfg.speed * WEAPONS[bot.weapon].move * (bot.blocking ? 0.5 : 1) * (drinking ? POTION.move : 1)
+    * (now < bot.slowUntil ? SLOW_MOVE : 1) * (spinning ? SKILLS.whirl.move : 1) * (now < bot.stunUntil ? 0 : 1);
   if (now < brain.dodgeUntil && brain.dodgeDir) {
     step(me, brain.dodgeDir.x, brain.dodgeDir.z, brain.rollSpeed || RUN * cfg.speed, dt, match.obstacles);
   } else {
@@ -179,7 +187,7 @@ export function stepBot(match, botId, now, dt) {
     const dx = them.x - me.x;
     const dz = them.z - me.z;
     const d = dist || 1;
-    const want = preferredRange(bot.weapon);
+    const want = spinning ? 0 : preferredRange(bot.weapon); // หมุนค้อนอยู่ = เดินเข้าหาคู่
     const radial = d > want + 0.3 ? 1 : d < want - 0.6 ? -1 : 0;
     const orbit = WEAPONS[bot.weapon].type === 'shot' ? 0.8 : 0.35;
     step(me, (dx / d) * radial + (-dz / d) * brain.strafe * orbit, (dz / d) * radial + (dx / d) * brain.strafe * orbit, speed, dt, match.obstacles);
@@ -196,18 +204,28 @@ export function stepBot(match, botId, now, dt) {
   return events;
 }
 
-// เริ่มแมตช์ซ้อม คน vs NPC (เฉพาะตอนลานว่าง) · ไม่นับสถิติชนะ
-// level 'dummy' = โหมดลองอาวุธ (หุ่นไม่ตอบโต้ ไม่จับเวลา เลือดหมดฟื้นใหม่ · ออกเองด้วย duel:quit)
-// คนเลือกอาวุธให้ NPC เอง (ไว้ทดสอบว่าสู้กับอาวุธนั้นยังไง · Man ขอ 11-28)
-// ช่องรองเป็นอาวุธประเภทเดียวกัน (ประชิด↔ประชิด / ยิง↔ยิง) → บอทไม่สลับ ถืออันที่เลือกตลอด
-// ชื่ออาวุธผิด/ไม่ส่งมา = null (สุ่มชุดตามระดับเหมือนเดิม)
-export function botKitFor(kind) {
-  if (!WEAPON_KINDS.includes(kind)) return null;
-  if (WEAPONS[kind].type === 'shot') return [kind, kind === 'bow' ? 'staff' : 'bow'];
-  return [kind, kind === 'sword' ? 'dagger' : 'sword'];
+// บอทใช้สกิล: กระแทกโล่ต้องพุ่งเอง (คนจริงพุ่งในเครื่องตัวเอง) → ใช้ทางเดียวกับกลิ้ง (dodgeDir/rollSpeed)
+function useBotSkill(match, botId, brain, ry, now, events) {
+  const res = useSkill(match, botId, ry, now);
+  if (!res) return false;
+  events.push({ type: 'skill', id: botId, ...res });
+  if (res.lunge) {
+    brain.dodgeDir = { x: Math.sin(res.ry), z: Math.cos(res.ry) };
+    brain.dodgeUntil = now + res.windup;
+    brain.rollSpeed = res.lunge / (res.windup / 1000);
+  }
+  return true;
 }
 
-export function startBotMatch(arena, id, name, level, now, look, rand = Math.random, loadout = undefined, botWeapon = undefined) {
+// เริ่มแมตช์ซ้อม คน vs NPC (เฉพาะตอนลานว่าง) · ไม่นับสถิติชนะ
+// level 'dummy' = โหมดลองอาวุธ (หุ่นไม่ตอบโต้ ไม่จับเวลา เลือดหมดฟื้นใหม่ · ออกเองด้วย duel:quit)
+// คนเลือกอาชีพให้ NPC เอง (ไว้ทดสอบว่าสู้กับอาชีพนั้นยังไง · Man ขอ 11-28)
+// ชื่อผิด/ไม่ส่งมา = null (สุ่มตามระดับเหมือนเดิม)
+export function botKitFor(kind) {
+  return WEAPON_KINDS.includes(kind) ? kind : null;
+}
+
+export function startBotMatch(arena, id, name, level, now, look, rand = Math.random, cls = undefined, botWeapon = undefined) {
   if (matchOf(arena, id)) return { error: 'กำลังประลองอยู่' };
   if (arena.matches.size >= MAX_MATCHES) return { error: 'ลานเต็ม รอแมตช์อื่นจบก่อน' };
   if (!BOT_LEVELS[level]) return { error: 'ไม่มีโหมดนี้' };
@@ -215,7 +233,7 @@ export function startBotMatch(arena, id, name, level, now, look, rand = Math.ran
   const botId = `npc:${arena.seq + 1}`;
   const kits = BOT_LEVELS[level].kits;
   const botKit = botKitFor(botWeapon) ?? kits[Math.floor(rand() * kits.length)];
-  const match = createMatch(arena, [{ id, name, loadout: cleanLoadout(loadout) }, { id: botId, name: BOT_LEVELS[level].name, look, loadout: botKit }], now, { brain: createBrain(level, rand), botId, ...(level === 'dummy' ? { practice: true } : {}) });
+  const match = createMatch(arena, [{ id, name, cls: cleanClass(cls) }, { id: botId, name: BOT_LEVELS[level].name, look, cls: botKit }], now, { brain: createBrain(level, rand), botId, ...(level === 'dummy' ? { practice: true } : {}) });
   return { match };
 }
 

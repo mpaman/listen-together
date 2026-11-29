@@ -1,5 +1,5 @@
-// ลานประลอง 1v1 ฝั่งหน้าเว็บ: วาดลาน + ลูกธนู/ลูกไฟ + แถบเลือด/สตามินา + ช่องอาวุธ 1/2 + ป้ายแพ้ชนะ
-// ท่าของเรา (ตี/บล็อก/กลิ้ง/สลับอาวุธ) เล่นทันทีในเครื่อง แล้วค่อยบอก server · server ตัดสินสตามินา/ดาเมจจริง
+// ลานประลอง 1v1 ฝั่งหน้าเว็บ: วาดลาน + ลูกธนู/ลูกไฟ + แถบเลือด/สตามินา + ช่องอาวุธ/สกิลอาชีพ + ป้ายแพ้ชนะ
+// ท่าของเรา (ตี/บล็อก/กลิ้ง/สกิล) เล่นทันทีในเครื่อง แล้วค่อยบอก server · server ตัดสินสตามินา/ดาเมจจริง
 // สตามินาใช้แค่กลิ้ง · แดชปิดไว้ (DASH_ENABLED ใน arena-rules.js)
 // server ตัดสินดาเมจเอง หน้าเว็บมีหน้าที่ "โชว์" + ส่งตำแหน่ง/การกดโจมตีของเรา
 // ลานอยู่ในฉากเดียวกับลานฟังเพลงแต่ไกลออกไป (ARENA_ORIGIN) → หมอกบังลานฟังเพลงให้เอง ไม่ต้องสร้างฉากใหม่
@@ -8,15 +8,19 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildItem, animateItem } from './lounge-items.js';
 import {
-  ARENA_HALF, ARENA_MAPS, BLOCK_MOVE, BODY_RADIUS, clampArena, DASH_DIST, DASH_ENABLED, DASH_MS, HP_MAX, inPillar, obstaclesOf, POTION, RESULT_MS,
-  ROLL_DIST, ROLL_MS, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS,
+  ARENA_HALF, ARENA_MAPS, BLOCK_MOVE, BODY_RADIUS, clampArena, CLASS_NAMES, CLASS_SKILL, DASH_DIST, DASH_ENABLED, DASH_MS, HP_MAX, inPillar, obstaclesOf, POTION, RESULT_MS,
+  ROLL_DIST, ROLL_MS, SKILL_RECOVER_MS, SKILLS, SLOW_MOVE, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS,
 } from './arena-rules.js';
 import { labelOf, mouseSwapped } from './keybinds.js';
+import { icon } from './game-icons.js';
 
 export const ARENA_ORIGIN = { x: 0, z: 150 };
 const AIM_ASSIST = Math.cos((60 * Math.PI) / 180); // คู่อยู่ในมุม ±60° จากที่หัน → หันไปหาคู่ให้เอง
 const DMG_FLOAT_MS = 900;
-const TIP_MS = 2600; // คำอธิบายอาวุธตอนสลับ โชว์แป๊บเดียวพอ
+const TIP_MS = 3200; // คำอธิบายอาชีพตอนเริ่ม/เปลี่ยน โชว์แป๊บเดียวพอ
+// สีประจำอาชีพ (ไอคอนในช่อง/วงเอฟเฟกต์สกิล) · ตรงกับการ์ดเลือกอาชีพใน style.css
+export const CLASS_COLORS = { sword: '#c0cbdc', shield: '#60a5fa', hammer: '#f97316', spear: '#facc15', bow: '#4ade80', staff: '#fb7185', dagger: '#a78bfa' };
+const hexOf = (css) => Number.parseInt(css.slice(1), 16);
 const FACE_HOLD_MS = 260; // หลังโดนจริงแล้วยังหันทางที่ฟันอีกแป๊บ (ไม่งั้นเดินตีแล้วตัวหมุนกลับทางเดินกลางท่า)
 const LOW_STAMINA = STAMINA.roll; // ต่ำกว่านี้ = กลิ้งไม่ได้ → แถบเปลี่ยนสีเตือน
 export const ARENA_SPEED = 4.2; // ในลานไม่มีวิ่ง → เดินเร็วกว่าลานฟังเพลงนิดนึง
@@ -256,12 +260,12 @@ function buildHud(container) {
     <div class="duel-status" aria-live="polite"></div>
     <div class="duel-kit-stam" role="meter" aria-label="สตามินา" aria-valuemin="0" aria-valuemax="${STAMINA.max}"><i></i></div>
     <div class="duel-slots">
-      <div class="duel-slot" data-slot="0"><kbd>1</kbd><span></span><i class="cd"></i></div>
-      <div class="duel-slot" data-slot="1"><kbd>2</kbd><span></span><i class="cd"></i></div>
+      <div class="duel-slot is-weapon"><span class="duel-ico"></span><span class="duel-slot-nm"></span><i class="cd"></i></div>
+      <div class="duel-slot is-skill"><kbd></kbd><span class="duel-ico"></span><span class="duel-slot-nm"></span><i class="sweep"></i><b class="sec"></b></div>
       <div class="duel-potion"><kbd>E</kbd><span></span></div>
     </div>
     <div class="duel-practice" role="group" aria-label="เปลี่ยนอาวุธในมือ (โหมดลองอาวุธ)" hidden>
-      ${WEAPON_KINDS.map((kind) => `<button type="button" class="duel-pick" data-kind="${kind}">${WEAPONS[kind].name}</button>`).join('')}
+      ${WEAPON_KINDS.map((kind) => `<button type="button" class="duel-pick" data-kind="${kind}" style="--cls:${CLASS_COLORS[kind]}">${icon(kind, 'gi duel-pick-ico')}${CLASS_NAMES[kind]}</button>`).join('')}
     </div>`;
   // ขอบจอแดงตอนเลือดใกล้หมด (อยู่ใต้แถบเลือด/ป้าย · ไม่รับคลิก)
   const vignette = document.createElement('div');
@@ -291,7 +295,8 @@ function buildHud(container) {
     clock: hud.querySelector('.duel-clock'),
     status: kit.querySelector('.duel-status'),
     stam: kit.querySelector('.duel-kit-stam'),
-    slots: [...kit.querySelectorAll('.duel-slot')],
+    weaponSlot: kit.querySelector('.duel-slot.is-weapon'),
+    skillSlot: kit.querySelector('.duel-slot.is-skill'),
   };
 }
 
@@ -306,6 +311,10 @@ export function createDuel(ctx) {
   let saved = null; // ตำแหน่ง/ของในมือในลานฟังเพลงก่อนเข้าลาน
   let readyAt = 0;
   let readyFrom = 0; // เริ่มนับ cooldown ตอนไหน (ไว้วาดแถบในช่องอาวุธ)
+  let skillReadyAt = 0; // สกิล Q ใช้ได้อีกเมื่อไหร่ (เวลาเครื่องเรา)
+  let skillFrom = 0;
+  let slowUntil = 0; // โดนน้ำแข็ง/มีดบิน เดินช้า
+  let spinUntil = 0; // หมุนค้อนอยู่ เดินช้า
   const shots = new Map(); // id → { mesh, vx, vz, until, kind }
   const floats = []; // ตัวเลขดาเมจลอย
   const stamina = new Map(); // id → สตามินาล่าสุด (server ส่งทุก 200 ms · ของเราลดเองทันทีตอนกด)
@@ -371,9 +380,11 @@ export function createDuel(ctx) {
     clearTimeout(tipTimer);
     if (text) tipTimer = setTimeout(() => (ui.tip.hidden = true), TIP_MS);
   }
+  // อาชีพ = อาวุธ + สกิล Q
   function weaponTip(kind) {
     const info = WEAPONS[kind];
-    if (info) showTip(`${info.name}: ${info.hint} · ✔ ${info.pro} · ✘ ${info.con}`);
+    const s = SKILLS[CLASS_SKILL[kind]];
+    if (info) showTip(`${CLASS_NAMES[kind] ?? info.name} · ${info.name}: ${info.hint}${s ? ` · ${labelOf('skill')} ${s.name}: ${s.hint}` : ''}`);
   }
 
   // ---------- เข้า/ออกลาน ----------
@@ -404,6 +415,7 @@ export function createDuel(ctx) {
     }
     ctx.stopWalking();
     readyAt = 0;
+    skillReadyAt = 0;
     resetCombat();
     ui.kit.hidden = false;
     syncHeld();
@@ -415,6 +427,8 @@ export function createDuel(ctx) {
     blockHeld = false;
     stunUntil = 0;
     busyUntil = 0;
+    slowUntil = 0;
+    spinUntil = 0;
     drinkUntil = 0;
     pendingDrink = false;
     motion = null;
@@ -502,6 +516,14 @@ export function createDuel(ctx) {
       if (e && e.loungeHeld === undefined) e.loungeHeld = e.av.held(); // จำของที่ถือในลานฟังเพลงไว้คืนตอนจบ
       // ของเราลดเองในเครื่องอยู่แล้ว → รับค่าจาก state แค่ครั้งแรก (ค่าตรงอยู่แล้วจาก duel:stamina ทุก 200 ms)
       if (Number.isFinite(f.stamina) && (f.id !== ctx.myId() || !stamina.has(f.id))) stamina.set(f.id, f.stamina);
+      // cooldown สกิลของเรา: server บอกเวลาที่เหลือ (ค่าในเครื่องตอนกดเองแม่นกว่า เลยรับแค่ตอนที่ server บอกว่านานกว่า)
+      if (f.id === ctx.myId() && Number.isFinite(f.skillIn)) {
+        const at = performance.now() + f.skillIn;
+        if (f.skillIn === 0 || at > skillReadyAt + 150) {
+          skillReadyAt = f.skillIn === 0 ? 0 : at;
+          skillFrom = at - (SKILLS[CLASS_SKILL[f.cls]]?.cd ?? 1);
+        }
+      }
     }
     renderHud();
   }
@@ -519,7 +541,7 @@ export function createDuel(ctx) {
   // ข้อความบอกปุ่ม (ตามที่ผู้เล่นตั้งไว้ · สลับเมาส์ซ้าย/ขวาแล้วก็บอกตาม)
   function controlsHint() {
     const [hit, guard] = mouseSwapped() ? ['คลิกขวา', 'คลิกซ้าย'] : ['คลิกซ้าย', 'คลิกขวา'];
-    return `${hit}/${labelOf('attack')} ตี · ${guard}/${labelOf('block')} บล็อก · ${labelOf('roll')} กลิ้ง · ${labelOf('lockon')} ล็อกเป้า · ${labelOf('swap')}/${labelOf('slot1')}/${labelOf('slot2')} สลับอาวุธ · ${labelOf('fullscreen')} เต็มจอ`;
+    return `${hit}/${labelOf('attack')} ตี · ${guard}/${labelOf('block')} บล็อก · ${labelOf('roll')} กลิ้ง · ${labelOf('lockon')} ล็อกเป้า · ${labelOf('skill')} สกิลอาชีพ · ${labelOf('fullscreen')} เต็มจอ`;
   }
 
   // แมตช์ใหม่ในห้อง: ของเรา = เข้าลาน · ของคนอื่น = แค่จำไว้ซ่อนตัวเขา + แจ้งในแชท (หลายคู่สู้พร้อมกันได้)
@@ -535,7 +557,7 @@ export function createDuel(ctx) {
     enter();
     showBanner('READY?', 900);
     ctx.notice(next.practice
-      ? `โหมดลองอาวุธ: ตีหุ่นได้เลย · กดปุ่มอาวุธด้านล่างเพื่อเปลี่ยนเป็นชิ้นไหนก็ได้ (ล็อกเมาส์อยู่ กด Esc ก่อน) · ${labelOf('heal')} ดื่มยา (ซ้อมไม่เสียขวด) · ไม่จับเวลา`
+      ? `โหมดลองอาวุธ: ตีหุ่นได้เลย · ${labelOf('skill')} ใช้สกิล · กดปุ่มอาชีพด้านล่างเพื่อเปลี่ยนเป็นอาชีพไหนก็ได้ (ล็อกเมาส์อยู่ กด Esc ก่อน) · ${labelOf('heal')} ดื่มยา (ซ้อมไม่เสียขวด) · ไม่จับเวลา`
       : `ลาน${ARENA_MAPS[next.map]?.name.replace(/^ลาน/, '') ?? 'ประลอง'} · ${controlsHint()} · ${labelOf('heal')} ดื่มยา (${POTION.count} ขวด)`);
     weaponTip(myFighter()?.weapon);
   }
@@ -581,7 +603,20 @@ export function createDuel(ctx) {
     }
     // ภาพค้างแป๊บหนึ่งตอนตีเข้า (hit-stop) ให้รู้สึกว่าตีหนัก · ค้างแค่ท่าทาง/อนุภาค การเดินและ server ไม่หยุด
     if (!reducedMotion.matches) ctx.hitStop(ev.blocked ? 0.04 : 0.05 + 0.06 * Math.min(1, (ev.dmg || 0) / 32));
+    // มึน/ช้าจากสกิล: ป้ายเล็กบนหัว + เกล็ดน้ำแข็งตอนโดนทำให้ช้า
+    if (ev.stun) floatText(entry, 'มึน!', 'is-stun');
+    if (ev.slow) {
+      floatText(entry, 'ช้าลง', 'is-slow');
+      fx.puff(entry.pos.x, entry.viewY + 0.8, entry.pos.z, { n: 10, spread: 1.4, up: 0.8, hex: 0xbfe9ff });
+    }
     if (ev.target === ctx.myId()) {
+      const now = performance.now();
+      if (ev.stun) {
+        stunUntil = Math.max(stunUntil, now + ev.stun);
+        if (blocking) setBlocking(false); // server ลดการ์ดให้แล้ว
+        motion = null;
+      }
+      if (ev.slow) slowUntil = Math.max(slowUntil, now + ev.slow);
       if (!ev.blocked) flashHurt(ev.dmg);
       ctx.knockback(ev.kx, ev.kz, ev.knock);
       if (!reducedMotion.matches) ctx.shake(0.25);
@@ -672,6 +707,79 @@ export function createDuel(ctx) {
     entry.av.play(weapon.anim, { sec: windup / 1000 + 0.35, hitAt: windup / 1000 });
     if (weapon.type === 'slam') telegraph(entry, ry, weapon, windup);
     else if (weapon.type === 'melee') setTimeout(() => inArena && swingTrail(entry, weapon, kind, ry), windup);
+  }
+
+  // ---------- สกิล Q ----------
+  // ภาพของสกิล (ทั้งของเราและคู่) · ตัดสินโดนที่ server · key = ชื่อสกิล · ms = ท่ากินเวลาเท่าไหร่
+  function playSkill(entry, key, windup, ry, ms) {
+    const s = SKILLS[key];
+    if (!entry || !s) return;
+    if (entry.target) entry.target.ry = ry;
+    const hex = hexOf(CLASS_COLORS[s.cls] ?? '#ffffff');
+    if (s.type === 'parry') {
+      // ตั้งท่ารับ: ยกอาวุธค้าง + วงแสงสีอาชีพรอบตัวตลอดช่วงรับ
+      entry.av.setGuard(true);
+      fx.ring(entry.pos.x, entry.viewY + 0.05, entry.pos.z, { hex, radius: 1.1, life: s.window / 1000 });
+      setTimeout(() => entry.av.setGuard(entry === ctx.me() ? blocking : false), s.window);
+      return;
+    }
+    entry.av.play(s.anim ?? 'slash', { sec: (s.ticks ? ms : windup) / 1000 + 0.35, hitAt: windup / 1000 });
+    if (s.type === 'melee') {
+      setTimeout(() => inArena && swingTrail(entry, s, s.cls, ry), windup);
+      return;
+    }
+    if (s.type === 'around') {
+      // วงเตือนบนพื้นตามรัศมีจริง แล้ววงขยายตอนออกผล (หมุนค้อน = ทุกจังหวะ)
+      groundRing(entry.pos.x, entry.pos.z, s.radius, hex, windup + (s.ticks ? (s.ticks - 1) * s.every : 0));
+      const beats = s.ticks ?? 1;
+      for (let i = 0; i < beats; i += 1) {
+        setTimeout(() => {
+          if (!inArena) return;
+          fx.ring(entry.pos.x, entry.viewY + 0.05, entry.pos.z, { hex, radius: s.radius + BODY_RADIUS, life: 0.35 });
+          fx.puff(entry.pos.x, entry.viewY + 0.6, entry.pos.z, { n: 8, spread: s.radius * 1.2, up: 0.8, hex });
+        }, windup + i * (s.every ?? 0));
+      }
+    }
+  }
+  // วงบนพื้นค้างไว้ ms แล้วหาย (บอกขอบเขตท่ารอบตัว ให้อีกฝ่ายถอยออกทัน)
+  function groundRing(x, z, radius, hex, ms) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(radius + BODY_RADIUS - 0.12, radius + BODY_RADIUS, 32, 1),
+      new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.75, depthWrite: false }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.04, z);
+    scene.add(ring);
+    setTimeout(() => {
+      scene.remove(ring);
+      ring.geometry.dispose();
+      ring.material.dispose();
+    }, ms);
+  }
+
+  // server ยืนยันสกิล: ของคู่ = เล่นภาพ · ของเราเล่นไปแล้วตอนกด สนใจแค่ตอนโดนปฏิเสธ (คืน cooldown ตามจริง หยุดพุ่ง)
+  function skillEvent(ev) {
+    if (!inArena) return;
+    if (ev.id === ctx.myId()) {
+      if (!ev.denied) return;
+      const now = performance.now();
+      skillReadyAt = ev.skillIn ? now + ev.skillIn : 0;
+      motion = null;
+      spinUntil = 0;
+      return;
+    }
+    playSkill(ctx.avatars.get(ev.id), ev.skill, ev.windup, ev.ry, ev.ms);
+  }
+
+  // สวนกลับสำเร็จ: ประกายเงิน + ป้ายบนหัวคนรับ
+  function parry(ev) {
+    const entry = inArena && ctx.avatars.get(ev.target);
+    if (!entry) return;
+    floatText(entry, 'สวนกลับ!', 'is-parry');
+    const bx = entry.pos.x + Math.sin(entry.ry) * 0.5;
+    const bz = entry.pos.z + Math.cos(entry.ry) * 0.5;
+    fx.spark(bx, entry.viewY + 1.1, bz, { n: 22, speed: 8, hex: 0xeaf4ff });
+    if (!reducedMotion.matches) ctx.hitStop(0.08);
   }
 
   // ---------- รอยฟัน: แสงจางๆ ตามแนวที่อาวุธกวาดผ่าน ให้เห็นชัดว่ากำลังตี + ระยะเท่าไหร่ ----------
@@ -770,6 +878,7 @@ export function createDuel(ctx) {
     const w = toWorld(ev.x, ev.z);
     const isFire = ev.kind === 'staff';
     const mesh = isFire ? buildFireball() : buildArrow();
+    if (ev.kind === 'knife') mesh.scale.setScalar(0.6); // มีดบิน: ลูกเล็กกว่าธนู (ยังไม่มีโมเดลมีดแยก)
     mesh.position.set(w.x, ev.y, w.z);
     mesh.rotation.y = Math.atan2(ev.vx, ev.vz);
     scene.add(mesh);
@@ -851,6 +960,21 @@ export function createDuel(ctx) {
   // ---------- การกดของเรา ----------
   const canAct = (now) => inArena && match?.phase === 'fight' && !isStunned(now) && now >= busyUntil;
 
+  // ทิศที่จะตี/ใช้สกิล: ล็อกเป้า = ใส่เป้าเสมอ · ไม่ล็อกแต่คู่อยู่ใกล้ทิศที่หัน = หันไปหาให้
+  function aimRy(entry) {
+    const locked = lockTarget();
+    if (locked) return Math.atan2(locked.x - entry.pos.x, locked.z - entry.pos.z);
+    let ry = entry.ry;
+    const other = ctx.avatars.get(opponentId());
+    if (other) {
+      const dx = other.pos.x - entry.pos.x;
+      const dz = other.pos.z - entry.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.01 && (Math.sin(ry) * dx + Math.cos(ry) * dz) / d >= AIM_ASSIST) ry = Math.atan2(dx, dz);
+    }
+    return ry;
+  }
+
   // ตี: เช็ค cooldown ในเครื่องก่อน (กดรัวไม่ส่งรัว) · คู่อยู่ใกล้ทิศที่หัน → หันไปหาให้ · ไม่ใช้สตามินา
   // ยกการ์ดอยู่ตีไม่ได้ ต้องปล่อยการ์ดก่อน (เหมือนเกมต่อสู้ทั่วไป และกันการ์ดค้างผิดจังหวะกับ server)
   function attack() {
@@ -860,16 +984,7 @@ export function createDuel(ctx) {
     if (!entry || !f || !canAct(now) || blocking || now < readyAt) return;
     ctx.standUp?.();
     const weapon = WEAPONS[f.weapon];
-    let ry = entry.ry;
-    const other = ctx.avatars.get(opponentId());
-    const locked = lockTarget();
-    if (locked) ry = Math.atan2(locked.x - entry.pos.x, locked.z - entry.pos.z); // ล็อกเป้า = ตีใส่เป้าเสมอ
-    else if (other) {
-      const dx = other.pos.x - entry.pos.x;
-      const dz = other.pos.z - entry.pos.z;
-      const d = Math.hypot(dx, dz);
-      if (d > 0.01 && (Math.sin(ry) * dx + Math.cos(ry) * dz) / d >= AIM_ASSIST) ry = Math.atan2(dx, dz);
-    }
+    const ry = aimRy(entry);
     readyFrom = now;
     readyAt = now + weapon.cooldown;
     face = { ry, until: now + weapon.windup + FACE_HOLD_MS };
@@ -905,28 +1020,36 @@ export function createDuel(ctx) {
     ctx.send.act(type);
   }
 
-  // สลับอาวุธ: slot 0/1 · ไม่ส่ง = สลับไปอีกอัน · ต้องรอ SWAP_MS ก่อนตีได้
-  function swapTo(slot) {
+  // สกิล Q ของอาชีพ: เช็ค cooldown ในเครื่อง → เล่นท่าทันที → บอก server (ปฏิเสธ = skillEvent คืนค่า)
+  // ยกการ์ดอยู่ก็ใช้ได้ (server ลดการ์ดให้) · กระแทกโล่ = พุ่งไปข้างหน้าเองช่วงง้าง (ใช้ motion แบบเดียวกับกลิ้ง)
+  function useSkill() {
+    const entry = ctx.me();
     const f = myFighter();
     const now = performance.now();
-    if (!f?.loadout || !inArena || match.phase === 'over' || isStunned(now) || now < busyUntil) return;
-    const next = slot ?? 1 - f.slot;
-    if (next === f.slot) return;
-    f.slot = next;
-    f.weapon = f.loadout[next];
-    if (readyAt < now + SWAP_MS) {
+    if (!entry || !f || !canAct(now)) return;
+    const key = CLASS_SKILL[f.cls ?? f.weapon];
+    const s = SKILLS[key];
+    if (!s) return;
+    if (now < skillReadyAt) return flashStatus(`${s.name} อีก ${Math.ceil((skillReadyAt - now) / 1000)} วิ`);
+    ctx.standUp?.();
+    const ry = aimRy(entry);
+    skillFrom = now;
+    skillReadyAt = now + s.cd;
+    if (blocking) setBlocking(false);
+    const windup = s.windup ?? 0;
+    const ms = s.ticks ? windup + s.ticks * s.every : windup;
+    if (s.type !== 'parry') {
       readyFrom = now;
-      readyAt = now + SWAP_MS;
+      readyAt = Math.max(readyAt, now + ms + SKILL_RECOVER_MS);
+      face = { ry, until: now + ms + FACE_HOLD_MS };
     }
-    syncHeld();
-    renderHud();
-    weaponTip(f.weapon);
-    ctx.send.swap(next);
-    // server ลดการ์ดตอนสลับ → ยังกดบล็อกค้างอยู่ก็ยกใหม่ให้
-    if (blocking) {
-      setBlocking(false);
-      if (blockHeld) block(true);
+    if (s.ticks) spinUntil = now + ms;
+    if (s.lunge) {
+      const speed = s.lunge / (windup / 1000);
+      motion = { vx: Math.sin(ry) * speed, vz: Math.cos(ry) * speed, until: now + windup };
     }
+    playSkill(entry, key, windup, ry, ms);
+    ctx.send.skill(ry);
   }
 
   // ดื่มยา: ขวดลดทันทีในเครื่อง (ซ้อม = ไม่ลด) · ระหว่างดื่มเดินช้า ตี/กลิ้ง/บล็อก/สลับอาวุธไม่ได้ (busyUntil)
@@ -964,13 +1087,11 @@ export function createDuel(ctx) {
   function practicePick(kind) {
     const f = myFighter();
     const now = performance.now();
-    if (!match?.practice || !inArena || match.phase !== 'fight' || !f?.loadout || !WEAPONS[kind]) return;
+    if (!match?.practice || !inArena || match.phase !== 'fight' || !f || !WEAPONS[kind]) return;
     if (!canAct(now)) return flashStatus('รอจบท่าก่อน');
     if (f.weapon === kind) return weaponTip(kind);
-    const other = 1 - f.slot;
-    if (f.loadout[other] === kind) f.loadout = f.slot === 0 ? [kind, f.loadout[0]] : [f.loadout[1], kind];
-    else f.loadout = f.loadout.map((k, i) => (i === f.slot ? kind : k));
-    f.weapon = kind;
+    f.cls = f.weapon = kind;
+    skillReadyAt = 0; // เปลี่ยนอาชีพแล้วลองสกิลใหม่ได้ทันที (server ก็ล้างให้)
     if (readyAt < now + SWAP_MS) {
       readyFrom = now;
       readyAt = now + SWAP_MS;
@@ -1076,18 +1197,14 @@ export function createDuel(ctx) {
       case 'block':
         if (!repeat) block(down);
         return true;
-      case 'swap':
-        if (press) swapTo();
+      case 'skill':
+        if (press) useSkill();
         return true;
       case 'heal':
         if (press) drink();
         return true;
       case 'lockon':
         if (press) toggleLockOn();
-        return true;
-      case 'slot1':
-      case 'slot2':
-        if (press) swapTo(action === 'slot1' ? 0 : 1);
         return true;
       default:
         return false;
@@ -1136,20 +1253,33 @@ export function createDuel(ctx) {
       const bar = side.querySelector('.duel-bar i');
       bar.style.transform = `scaleX(${pct})`;
       side.classList.toggle('is-low', pct <= 0.3);
-      side.querySelector('.duel-info').textContent = `${f.hp} HP · ${WEAPONS[f.weapon]?.name ?? ''}${match.practice || !Number.isFinite(f.potions) ? '' : ` · ยา ${f.potions}`}`;
+      side.querySelector('.duel-info').textContent = `${f.hp} HP · ${CLASS_NAMES[f.cls ?? f.weapon] ?? WEAPONS[f.weapon]?.name ?? ''}${match.practice || !Number.isFinite(f.potions) ? '' : ` · ยา ${f.potions}`}`;
     });
     renderStamina();
     renderVignette(myFighter());
     renderPotion();
     renderPractice();
     ui.renderLockHint();
-    ui.slots.forEach((el, i) => (el.querySelector('kbd').textContent = labelOf(i ? 'slot2' : 'slot1')));
-    const f = myFighter();
-    if (!f?.loadout) return;
-    ui.slots.forEach((el, i) => {
-      el.querySelector('span').textContent = WEAPONS[f.loadout[i]].name;
-      el.classList.toggle('is-active', i === f.slot);
-    });
+    renderSlots(myFighter());
+  }
+  // ช่องอาวุธ + ช่องสกิล: ไอคอนย้อมสีอาชีพ · วาดใหม่เฉพาะตอนอาชีพ/ปุ่มเปลี่ยน (innerHTML ทุกเฟรมเปลือง)
+  let slotsKey = '';
+  function renderSlots(f) {
+    const kind = f?.cls ?? f?.weapon;
+    const key = CLASS_SKILL[kind];
+    const k = `${kind}|${labelOf('skill')}`;
+    if (!f || !WEAPONS[kind] || k === slotsKey) return;
+    slotsKey = k;
+    const s = SKILLS[key];
+    const color = CLASS_COLORS[kind] ?? '#ffffff';
+    for (const el of [ui.weaponSlot, ui.skillSlot]) el.style.setProperty('--cls', color);
+    ui.weaponSlot.querySelector('.duel-ico').innerHTML = icon(kind);
+    ui.weaponSlot.querySelector('.duel-slot-nm').textContent = WEAPONS[kind].name;
+    ui.weaponSlot.title = `${CLASS_NAMES[kind]} · ${WEAPONS[kind].hint}`;
+    ui.skillSlot.querySelector('kbd').textContent = labelOf('skill');
+    ui.skillSlot.querySelector('.duel-ico').innerHTML = icon(key);
+    ui.skillSlot.querySelector('.duel-slot-nm').textContent = s?.name ?? '';
+    ui.skillSlot.title = s ? `${s.name}: ${s.hint}` : '';
   }
 
   // ขอบจอแดง: เข้มขึ้นเรื่อยๆ ยิ่งเลือดน้อย · วิกฤต = เต้นเป็นจังหวะหัวใจ (ปิดถ้าเครื่องตั้งลดการเคลื่อนไหว — ทำใน CSS)
@@ -1208,14 +1338,30 @@ export function createDuel(ctx) {
   function renderKit(now) {
     if (ui.kit.hidden) return;
     const f = myFighter();
-    if (f?.loadout) {
+    if (f) {
       const left = readyAt > now ? (readyAt - now) / Math.max(1, readyAt - readyFrom) : 0;
-      ui.slots.forEach((el, i) => (el.querySelector('.cd').style.transform = `scaleX(${i === f.slot ? left : 0})`));
+      ui.weaponSlot.querySelector('.cd').style.transform = `scaleX(${left})`;
+      // สกิล: วงมืดกวาดตามเวลาที่เหลือ + ตัวเลขวินาที (ไม่บอกด้วยสีอย่างเดียว) · พร้อม = กระพริบเบาๆ ครั้งเดียว
+      const sLeft = Math.max(0, skillReadyAt - now);
+      const p = sLeft > 0 ? sLeft / Math.max(1, skillReadyAt - skillFrom) : 0;
+      ui.skillSlot.style.setProperty('--p', p.toFixed(3));
+      const sec = sLeft > 0 ? (sLeft < 3000 ? (sLeft / 1000).toFixed(1) : String(Math.ceil(sLeft / 1000))) : '';
+      const secEl = ui.skillSlot.querySelector('.sec');
+      if (secEl.textContent !== sec) secEl.textContent = sec;
+      const cooling = sLeft > 0;
+      if (ui.skillSlot.classList.contains('is-cd') && !cooling) {
+        ui.skillSlot.classList.remove('is-ready');
+        void ui.skillSlot.offsetWidth; // เริ่มแอนิเมชันใหม่
+        ui.skillSlot.classList.add('is-ready');
+      }
+      ui.skillSlot.classList.toggle('is-cd', cooling);
     }
     if (now < flashUntil) return;
     ui.potion.classList.toggle('is-active', now < drinkUntil);
     if (now < drinkUntil) setStatus('กำลังดื่มยา… (เดินช้า ตีไม่ได้)', false);
     else if (isStunned(now)) setStatus('มึน', true);
+    else if (now < slowUntil) setStatus('โดนทำให้ช้า', true);
+    else if (now < spinUntil) setStatus('หมุนค้อนอยู่ (เดินช้า)', false);
     else if (blocking) setStatus('ยกการ์ดอยู่ (เดินช้าลง)', false);
     else if (myStamina() < STAMINA.roll) setStatus('สตามินาไม่พอกลิ้ง รอฟื้นแป๊บ', true);
     else setStatus('', false);
@@ -1276,21 +1422,22 @@ export function createDuel(ctx) {
     close,
     pose,
     act,
+    skill: skillEvent,
+    parry,
     healed,
     cinematic,
     stamina: updateStamina,
     dodge,
     attack,
     block,
-    swap: () => swapTo(),
-    swapTo,
+    useSkill,
     key,
     motion: () => (inArena ? currentMotion(performance.now()) : null),
     lockTarget,
     // ทิศที่ต้องหันค้างไว้ระหว่างท่าตี (null = ไม่ล็อก)
     faceLock: () => (inArena && face && performance.now() < face.until ? face.ry : null),
     // ใช้ตอน ?debug=1 / ทดสอบ: ดูสถานะการต่อสู้ของเรา
-    debugState: () => ({ inArena, phase: match?.phase, blocking, blockHeld, stunUntil, busyUntil, stamina: myStamina(), readyAt, now: performance.now() }),
+    debugState: () => ({ inArena, phase: match?.phase, blocking, blockHeld, stunUntil, busyUntil, slowUntil, spinUntil, skillReadyAt, stamina: myStamina(), readyAt, now: performance.now() }),
     tick,
     inArena: () => inArena,
     isPractice: () => Boolean(match?.practice),
@@ -1306,7 +1453,8 @@ export function createDuel(ctx) {
       if (!inArena) return 1;
       const now = performance.now();
       if (isStunned(now) || match?.phase === 'over') return 0; // จบแมตช์แล้วยืนนิ่ง (ท่าปิดเกมพาเดินเอง)
-      return WEAPONS[myFighter()?.weapon ?? 'fists'].move * (blocking ? BLOCK_MOVE : 1) * (now < drinkUntil ? POTION.move : 1);
+      return WEAPONS[myFighter()?.weapon ?? 'fists'].move * (blocking ? BLOCK_MOVE : 1) * (now < drinkUntil ? POTION.move : 1)
+        * (now < slowUntil ? SLOW_MOVE : 1) * (now < spinUntil ? SKILLS.whirl.move : 1);
     },
     toLocal,
   };

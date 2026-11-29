@@ -205,8 +205,8 @@ function onDuelButton() {
   panels.open('duel');
 }
 function joinDuelQueue() {
-  // ส่งอาวุธหลัก/รองที่เลือกในเมนูไปด้วย (server เช็คซ้ำ ผิดรูป = ใช้ชุดเริ่มต้น)
-  socket.emit('duel:join', { loadout: panels.loadout() }, (res) => {
+  // ส่งอาชีพที่เลือกในเมนูไปด้วย (server เช็คซ้ำ ผิดรูป = ใช้อาชีพเริ่มต้น)
+  socket.emit('duel:join', { cls: panels.duelClass() }, (res) => {
     if (res?.error) return ui.toast(res.error);
     duelQueued = Boolean(res?.queued);
     renderDuelButton();
@@ -216,9 +216,9 @@ function joinDuelQueue() {
 function onDuelMenu(kind) {
   panels.close();
   if (kind === 'queue') return joinDuelQueue();
-  // สู้ NPC: ส่งอาวุธที่เลือกให้ NPC ไปด้วย (ว่าง = สุ่ม) · ลองอาวุธ (หุ่น) ไม่ตีอยู่แล้ว ไม่ต้องส่ง
+  // สู้ NPC: ส่งอาชีพที่เลือกให้ NPC ไปด้วย (ว่าง = สุ่ม) · ลองอาวุธ (หุ่น) ไม่ตีอยู่แล้ว ไม่ต้องส่ง
   const botWeapon = kind === 'npc' ? panels.npcWeapon() : null;
-  socket.emit('duel:npc', { level: kind === 'dummy' ? 'dummy' : 'normal', loadout: panels.loadout(), botWeapon }, (res) => res?.error && ui.toast(res.error));
+  socket.emit('duel:npc', { level: kind === 'dummy' ? 'dummy' : 'normal', cls: panels.duelClass(), botWeapon }, (res) => res?.error && ui.toast(res.error));
 }
 socket.on('duel:queue', (names) => {
   const before = duelWaiting.length;
@@ -246,6 +246,8 @@ socket.on('duel:end', (ev) => {
   if ('champion' in ev) lounge?.setChampion(ev.champion); // รูปปั้นบนแท่นแชมป์ + สิทธิ์บิน
 });
 socket.on('duel:act', (ev) => lounge?.duel.act(ev));
+socket.on('duel:skill', (ev) => lounge?.duel.skill(ev));
+socket.on('duel:parry', (ev) => lounge?.duel.parry(ev));
 socket.on('duel:stamina', (values) => lounge?.duel.stamina(values));
 socket.on('duel:dodge', (ev) => lounge?.duel.dodge(ev));
 socket.on('duel:healed', (ev) => lounge?.duel.healed(ev));
@@ -497,7 +499,7 @@ async function initLounge() {
       onScreenQuad: onStageQuad,
       onDuelPose: (pose) => joined && socket.emit('duel:pose', pose),
       onDuelAttack: (aim) => joined && socket.emit('duel:attack', aim),
-      onDuelSwap: (slot) => joined && socket.emit('duel:swap', slot),
+      onDuelSkill: (aim) => joined && socket.emit('duel:skill', aim),
       onDuelAct: (act) => joined && socket.emit('duel:act', act),
       onDuelPracticeWeapon: (pick) => joined && socket.emit('duel:practiceWeapon', pick),
       // ท่าค้างเปลี่ยน (กดเอง หรือเดินแล้วเลิกเอง) → ปุ่มที่ค้างอยู่ติดสีตาม
