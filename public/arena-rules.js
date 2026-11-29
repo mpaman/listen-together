@@ -51,6 +51,8 @@ export const SPAWNS = [
 // ค่าตัวเลขปรับ 2026-11-28 จากจำลองบอทชนบอท (ระดับ normal ทุกคู่อาวุธ 150 แมตช์):
 // ก่อนปรับ มีดคู่ชนะ 90% · ดาบ 81% · โล่ 8% → หลังปรับทุกอาวุธอยู่ช่วง 34–52% (หมัด ~20% เพราะเป็นของติดตัวสำรอง)
 // มีดคู่ง้างเดิม 50 ms เร็วกว่าที่ใครจะหลบทัน → เพิ่มเป็น 100 ms · ค้อนดาเมจ 32 = ต้องโดน 4 ที (34 = 3 ที แรงเกิน)
+// ปรับ 2026-11-29 หลังมีปัด/สวน (จำลองระดับ normal 60 แมตช์/คู่): ค้อนชนะ 65% → ค้อน 32→26 + คอมโบที่ 2 ×1.3→×1.15 (เดิมทีเดียว 42)
+// หอกจังหวะ 3 ×1.5→×1.35 · ท่าสวนมีเพดาน +8 → ทุกอาชีพอยู่ช่วง 39–56%
 export const WEAPONS = {
   fists: {
     name: 'หมัด', type: 'melee', dmg: 5, range: 1.4, arc: 70, windup: 80, cooldown: 380, knock: 1, move: 1.05, anim: 'jab',
@@ -68,7 +70,7 @@ export const WEAPONS = {
     pro: 'ฟันรัวที่สุด วิ่งเร็วขึ้น', con: 'ระยะสั้น ทีละนิด',
   },
   hammer: {
-    name: 'ค้อนยักษ์', type: 'slam', dmg: 32, range: 1.5, radius: 1.9, windup: 520, cooldown: 1250, knock: 3.2, move: 0.85, anim: 'slam',
+    name: 'ค้อนยักษ์', type: 'slam', dmg: 26, range: 1.5, radius: 1.9, windup: 520, cooldown: 1250, knock: 3.2, move: 0.85, anim: 'slam',
     guard: 0.8, hint: 'ทุบเป็นวงข้างหน้า มีวงแดงเตือนอีกฝ่าย · ทะลุบล็อกครึ่งหนึ่ง', pierce: 0.5,
     pro: 'แรงสุด ทุบเป็นวง กระเด็นไกล', con: 'ง้างนาน เดินช้า กระโดดหลบได้',
   },
@@ -151,9 +153,9 @@ export const COMBOS = {
   fists: [{}, { anim: 'punchb' }, { anim: 'kick', mult: 1.6, windup: 60, cooldown: 120, knock: 1.8, heavy: true }],
   sword: [{}, { anim: 'slice' }, { anim: 'chop', mult: 1.6, windup: 90, cooldown: 150, knock: 1.8, heavy: true }],
   dagger: [{}, { anim: 'dslice' }, { anim: 'dchop', mult: 1.7, windup: 60, cooldown: 120, knock: 2.2, heavy: true }],
-  spear: [{}, { anim: 'hslice', arc: 90, range: -0.6, mult: 0.8 }, { mult: 1.5, range: 1, windup: 100, cooldown: 150, knock: 1.5, heavy: true }],
+  spear: [{}, { anim: 'hslice', arc: 90, range: -0.6, mult: 0.8 }, { mult: 1.35, range: 1, windup: 100, cooldown: 150, knock: 1.5, heavy: true }],
   shield: [{}, { anim: 'kick' }, { mult: 1.5, windup: 80, cooldown: 150, knock: 2, heavy: true }],
-  hammer: [{}, { anim: 'spinslam', mult: 1.3, radius: 0.6, windup: 120, cooldown: 200, knock: 1.3, heavy: true }],
+  hammer: [{}, { anim: 'spinslam', mult: 1.15, radius: 0.6, windup: 120, cooldown: 200, knock: 1.3, heavy: true }],
 };
 
 // จังหวะถัดไป: ยังอยู่ในช่วงต่อคอมโบ (comboUntil) และยังไม่ครบชุด = +1 · นอกนั้นเริ่มจังหวะแรก (0)
@@ -279,7 +281,9 @@ export const BLOCK_MOVE = 0.5; // ยกการ์ดอยู่เดิน�
 export const PERFECT_BLOCK = { window: 220, rearm: 700, stun: 500 };
 // สวนกลับหลังบล็อก: บล็อกโดน (แบบไหนก็ได้) แล้วตีภายใน window ms = ดาเมจ ×mult และง้างเร็วขึ้น (windup ×speed)
 // ให้คนที่ตั้งรับได้เปลี่ยนเป็นฝ่ายรุก ไม่ใช่แค่ลดดาเมจแล้วยืนเฉย
-export const RIPOSTE = { window: 800, mult: 1.5, speed: 0.5 };
+// ท่าสวนเป็นจังหวะ 1 ของคอมโบเสมอ + ดาเมจเพิ่ม ×mult แต่เพิ่มไม่เกิน cap (11-29 จำลองแล้ว: ค้อนสวน ×1.5 ไม่มีเพดาน = 63 ทีเดียวเกือบตาย)
+export const RIPOSTE = { window: 800, mult: 1.5, cap: 8, speed: 0.5 };
+export const riposteDmg = (dmg) => dmg + Math.min(Math.round(dmg * (RIPOSTE.mult - 1)), RIPOSTE.cap);
 
 // ลูกยิงลอยที่ความสูงอก (ตีนยืน + 1 m) · ตีนคนโดนต้องอยู่ต่ำกว่าลูก และหัวสูงกว่า → กระโดดข้ามลูกธนูได้
 export const SHOT_HEIGHT = 1;

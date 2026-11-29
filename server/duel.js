@@ -2,7 +2,7 @@
 // server เป็นคนตัดสินดาเมจทั้งหมด (คนตีแค่บอกว่า "ฟันแล้ว" คนโดนแค่ส่งตำแหน่ง) → โกงยิงโดนเองไม่ได้
 // ฟังก์ชันในไฟล์นี้ไม่แตะ socket/เวลาเครื่อง: รับ now เข้ามา คืนรายการเหตุการณ์ ให้ index.js เป็นคนกระจาย
 import {
-  ARENA_HALF, attackSpec, BLOCK_ARC, BODY_HEIGHT, BODY_RADIUS, CHARGE, chargePower, chargeSpec, CHARGES, CLASS_CHARGE, PERFECT_BLOCK, RIPOSTE, CLASS_SKILL, COMBO_WINDOW, nextComboStep, clampArena, cleanClass, COUNTDOWN_MS, DASH_ENABLED, DASH_MS, FIGHT_MS, SHIELD,
+  ARENA_HALF, attackSpec, BLOCK_ARC, BODY_HEIGHT, BODY_RADIUS, CHARGE, chargePower, chargeSpec, CHARGES, CLASS_CHARGE, PERFECT_BLOCK, RIPOSTE, riposteDmg, CLASS_SKILL, COMBO_WINDOW, nextComboStep, clampArena, cleanClass, COUNTDOWN_MS, DASH_ENABLED, DASH_MS, FIGHT_MS, SHIELD,
   HP_MAX, inPillar, obstaclesOf, pickMap, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHOT_HEIGHT, SKILL_RECOVER_MS, SKILLS, SLAM_DODGE_Y, SPAWNS, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS,
 } from '../public/arena-rules.js';
 import { RESTS } from './avatar.js';
@@ -254,10 +254,10 @@ export function attack(match, id, rawRy, now) {
   const f = match?.fighters[id];
   if (!f || match.phase !== 'fight' || now < f.readyAt || busy(f, now) || f.chargeFrom) return null;
   const ry = Number.isFinite(rawRy) ? wrapAngle(rawRy) : f.pose.ry;
-  const step = nextComboStep(f.weapon, f.combo, now, f.comboUntil);
-  const spec = attackSpec(f.weapon, step);
-  // เพิ่งบล็อกได้ = ท่าสวน: ง้างเร็วขึ้น ดาเมจคูณ (ใช้ได้ครั้งเดียว)
+  // เพิ่งบล็อกได้ = ท่าสวน: จังหวะ 1 เสมอ ง้างเร็วขึ้น ดาเมจเพิ่ม (ใช้ได้ครั้งเดียว)
   const riposte = now < f.riposteUntil;
+  const step = riposte ? 0 : nextComboStep(f.weapon, f.combo, now, f.comboUntil);
+  const spec = attackSpec(f.weapon, step);
   const windup = riposte ? Math.round(spec.windup * RIPOSTE.speed) : spec.windup;
   f.riposteUntil = 0;
   f.readyAt = now + spec.cooldown;
@@ -362,7 +362,7 @@ export function specOf(p) {
   if (p.charge) return chargeSpec(p.charge, p.power ?? 1);
   if (p.skill) return { key: p.skill, ...SKILLS[p.skill] };
   const spec = attackSpec(p.kind, p.step ?? 0);
-  return p.riposte ? { ...spec, dmg: Math.round(spec.dmg * RIPOSTE.mult), riposte: true } : spec;
+  return p.riposte ? { ...spec, dmg: riposteDmg(spec.dmg), riposte: true } : spec;
 }
 
 // คนตีอยู่ข้างหลังเป้าไหม (แทงหลังของนักฆ่า) · ดูจากทิศที่เป้าหันเทียบกับทิศไปหาคนตี
@@ -402,6 +402,8 @@ function applyHit(match, by, target, spec, from, events, now) {
     knock = 0;
     blocked = perfect = true;
     target.riposteUntil = now + RIPOSTE.window;
+    // ปัดติด = ยกการ์ดใหม่ได้ช่วงปัดทันที (ไม่ต้องรอ rearm) · ไม่งั้นโดนดาบ/มีดตีรัวทุก 0.6 วิ จะปัดได้แค่ครั้งแรก (จำลอง 11-29)
+    target.perfectReadyAt = 0;
     const attacker = match.fighters[by];
     if (attacker && spec.type !== 'shot') {
       stagger = PERFECT_BLOCK.stun;

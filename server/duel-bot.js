@@ -69,7 +69,8 @@ function threat(match, botId, me, now) {
     const speed = Math.hypot(s.vx, s.vz);
     const ahead = (toMe.x * s.vx + toMe.z * s.vz) / speed; // ลูกจะผ่านเราในอีกกี่เมตร
     const side = Math.abs(toMe.x * s.vz - toMe.z * s.vx) / speed; // ห่างจากแนวลูกด้านข้าง
-    if (ahead > 0 && ahead < 5 && side < specOf(s).radius + 0.7) return { kind: 'shot', dir: { x: s.vx / speed, z: s.vz / speed }, arrow: s.look === 'bow' };
+    // at = ลูกจะถึงตัวตอนไหน (ไว้ให้บอทยกการ์ดปัดให้ตรงจังหวะ)
+    if (ahead > 0 && ahead < 5 && side < specOf(s).radius + 0.7) return { kind: 'shot', dir: { x: s.vx / speed, z: s.vz / speed }, arrow: s.look === 'bow', at: now + (ahead / speed) * 1000 };
   }
   return null;
 }
@@ -175,7 +176,8 @@ export function stepBot(match, botId, now, dt) {
       // ปัดจังหวะ (ตามระดับ): รอยกการ์ดให้ตรงช่วงปัด · ไม่ได้ปัด = ยกค้างไว้ก่อนเหมือนเดิม
       // แต่ถ้าเห็นท่าช้าจนเหลือเวลาน้อยกว่าช่วงปัด ยกตอนนี้ก็กลายเป็นปัดฟรี → ให้กลิ้ง/โดนแทน (ระดับง่ายจะได้ไม่ปัดเก่งเกิน)
       const lead = danger.at - now;
-      const parrying = danger.kind === 'melee' && sturdy && brain.rand() < cfg.parry;
+      // ลูกยิงปัดได้ทุกอาวุธ (ปัดไม่สนค่า guard) · เดิมบอทปัดแค่ท่าประชิด → จำลองแล้วสายยิงได้เปรียบเกินจริง
+      const parrying = (danger.kind === 'shot' || (danger.kind === 'melee' && sturdy)) && brain.rand() < cfg.parry;
       if (parrying) {
         if (lead > PARRY_LEAD) brain.parryAt = danger.at - PARRY_LEAD;
         else raiseGuard(match, botId, brain, now, events);

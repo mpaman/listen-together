@@ -1228,11 +1228,12 @@ export function createDuel(ctx) {
     if (hold) attackHeldAt = now;
     if (!entry || !f || !canAct(now) || blocking || chargeFrom || now < readyAt) return;
     ctx.standUp?.();
-    const step = nextComboStep(f.weapon, combo, now, comboUntil);
+    // เพิ่งบล็อกได้ = ท่าสวน: จังหวะ 1 + ง้างเร็วขึ้นเท่ากับ server (ดาเมจ server คิดเอง)
+    const riposte = now < riposteUntil;
+    const step = riposte ? 0 : nextComboStep(f.weapon, combo, now, comboUntil);
     const spec = attackSpec(f.weapon, step);
     const ry = aimRy(entry);
-    // เพิ่งบล็อกได้ = ท่าสวน ง้างเร็วขึ้นเท่ากับ server (ดาเมจ server คิดเอง)
-    const windup = now < riposteUntil ? Math.round(spec.windup * RIPOSTE.speed) : spec.windup;
+    const windup = riposte ? Math.round(spec.windup * RIPOSTE.speed) : spec.windup;
     riposteUntil = 0;
     readyFrom = now;
     readyAt = now + spec.cooldown;

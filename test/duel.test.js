@@ -570,3 +570,20 @@ test('สวนกลับ: โดนตีไม่ได้บล็อกก
   stepDuel(arena, t + WEAPONS.sword.windup); // b ไม่ได้บล็อก โดนเต็ม
   assert.equal(match.fighters.b.riposteUntil, 0);
 });
+
+test('ปัดติดแล้วปัดต่อได้ทันที (ไม่ต้องรอ rearm) · โดนตีรัวก็ปัดได้ทุกครั้งถ้าจังหวะถูก', () => {
+  const { arena, match, t } = facing();
+  attack(match, 'a', 0, t);
+  const first = t + WEAPONS.sword.windup;
+  act(match, 'b', 'block', first - 100, true);
+  assert.equal(stepDuel(arena, first).find((e) => e.type === 'hit').perfect, true);
+  // a หายมึนแล้วตีอีกที ห่างจากการยกครั้งแรกน้อยกว่า rearm
+  act(match, 'b', 'block', first + 50, false);
+  const again = first + PERFECT_BLOCK.stun + 10;
+  match.fighters.b.riposteUntil = 0; // ไม่สวน ดูแค่การปัด
+  attack(match, 'a', 0, again);
+  const second = again + WEAPONS.sword.windup;
+  assert.ok(second - 100 - (first - 100) < PERFECT_BLOCK.rearm);
+  act(match, 'b', 'block', second - 100, true);
+  assert.equal(stepDuel(arena, second).find((e) => e.type === 'hit').perfect, true);
+});
