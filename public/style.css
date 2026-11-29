@@ -1701,10 +1701,47 @@ kbd {
 }
 .volume-slider::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 10px; background: var(--text); }
 .volume-slider:hover::-webkit-slider-thumb, .volume-slider:active::-webkit-slider-thumb { transform: scale(1.2); }
-/* ในแถบเพลงหน้าเกม: เล็กลงให้ชื่อเพลงยังพอมีที่ */
-.volume-mini { margin: 0 0 0 auto; gap: 2px; flex: none; }
+/* เหลือแค่ไอคอนลำโพง แถบเลื่อนลอยออกมาเป็นแคปซูลตอนเอาเมาส์วาง/โฟกัสคีย์บอร์ด (Man ขอ 11-29)
+   ลอยแบบ absolute + opacity/transform → ปุ่มรอบข้างไม่ขยับ · ซ่อนด้วย opacity ไม่ใช่ visibility เพื่อให้ Tab เข้าไปได้ (focus-within จะโชว์เอง)
+   หน่วงตอนหายนิดหน่อย เผื่อเมาส์หลุดออกจากแคปซูลแป๊บเดียว */
+.volume { position: relative; width: fit-content; margin-inline: auto; } /* กว้างเท่าปุ่ม → แคปซูลเกาะข้างไอคอน ไม่ใช่ขอบแถว */
+.volume .volume-slider {
+  position: absolute;
+  top: 50%;
+  left: calc(100% - 4px);
+  z-index: 5;
+  box-sizing: content-box;
+  width: 120px;
+  height: 24px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-6px, -50%) scaleX(0.9);
+  transform-origin: left center;
+  transition: opacity var(--t-fast) ease-out 0.25s, transform var(--t-fast) ease-out 0.25s;
+}
+.volume:hover .volume-slider,
+.volume:focus-within .volume-slider {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(0, -50%) scaleX(1);
+  transition-delay: 0s;
+}
+/* ในแถบเพลงหน้าเกม: ปุ่มชิดขวา → แคปซูลออกทางซ้ายทับชื่อเพลงแทน */
+.volume-mini { margin: 0 0 0 auto; flex: none; }
 .volume-mini .volume-btn { width: 36px; height: 36px; }
-.volume-mini .volume-slider { width: 90px; }
-@media (max-width: 520px) {
-  .volume-mini .volume-slider { display: none; } /* มือถือที่แคบ: เหลือปุ่มปิด/เปิดเสียง ปรับดังใช้ปุ่มเครื่อง */
+.volume-mini .volume-slider {
+  width: 100px;
+  left: auto;
+  right: calc(100% - 4px);
+  transform: translate(6px, -50%) scaleX(0.9);
+  transform-origin: right center;
+}
+.volume-mini:hover .volume-slider,
+.volume-mini:focus-within .volume-slider { transform: translate(0, -50%) scaleX(1); }
+@media (prefers-reduced-motion: reduce) {
+  .volume .volume-slider { transition: opacity var(--t-fast) linear 0.25s; }
 }
