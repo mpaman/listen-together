@@ -269,14 +269,19 @@ function buildNature(scene, rand, blocks) {
 // ---------- เวที ----------
 // ไฟประดับ: หลอดกลมห้อยตามสายโค้ง (สายเป็นท่อบางผ่านจุดเดียวกับหลอด)
 function buildBulbs(scene) {
-  const bulbGeo = new THREE.SphereGeometry(0.075, 10, 8);
+  // หลอดทั้งแถวเป็น InstancedMesh เดียว (เดิมแยกหลอดละชิ้น = สั่งวาด 23 ครั้งต่อเฟรม)
   const points = [];
+  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 10, 8), new THREE.MeshBasicMaterial(), 23);
+  const m = new THREE.Matrix4();
+  const c = new THREE.Color();
   for (let i = 0; i <= 22; i += 1) {
     const x = -4.4 + (i / 22) * 8.8;
     const y = 3.75 - Math.sin((i / 22) * Math.PI * 3) ** 2 * 0.2;
     points.push(new THREE.Vector3(x, y + 0.08, -6.3));
-    mesh(scene, bulbGeo, new THREE.MeshBasicMaterial({ color: i % 3 ? 0xfeae34 : 0xfee761 }), x, y, -6.3, { shadow: false });
+    bulbs.setMatrixAt(i, m.makeTranslation(x, y, -6.3));
+    bulbs.setColorAt(i, c.setHex(i % 3 ? 0xfeae34 : 0xfee761));
   }
+  scene.add(bulbs);
   mesh(scene, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 80, 0.012, 4), 0x181425, 0, 0, 0, { shadow: false });
 }
 

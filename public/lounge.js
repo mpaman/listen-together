@@ -57,6 +57,7 @@ const COYOTE_MS = 120; // เพิ่งเดินตกขอบไปแป
 const STUCK_MS = 600; // แตะพื้นให้เดินแต่ติดหน้าผานานเท่านี้ → เลิกเดิน ไม่ดันกำแพงค้าง
 // หมุนกล้อง (คลิกขวาลาก): yaw = หมุนรอบตัว · pitch = มุมก้ม (ค่าเดิม ≈ 55° จากแนวราบ)
 const ORBIT_SPEED = 0.008;
+const TAP_SLOP = 8; // px ที่นิ้ว/เมาส์ขยับได้แล้วยังนับเป็น "แตะ" (เกินนี้ = ลาก)
 const LOOK_SPEED = 0.0028; // ล็อกเมาส์ในลานประลอง: ขยับเมาส์ 1 px = หมุนกล้องเท่านี้ (rad)
 const WHEEL_SWAP_MS = 220; // ล้อเมาส์หมุนทีเดียวยิงหลาย event → สลับอาวุธได้ครั้งเดียวในช่วงนี้
 const desktopQuery = matchMedia('(hover: hover) and (pointer: fine)');
@@ -1162,9 +1163,12 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   canvas.addEventListener('pointerup', endOrbit);
   canvas.addEventListener('pointercancel', endOrbit);
 
+  // นิ้วเดียวลาก = หมุนกล้อง (มือถือไม่มีคลิกขวา) · ต้องลากเกิน TAP_SLOP ก่อน ไม่งั้นแตะสั้นๆ เพื่อเดินจะกลายเป็นหมุน
+  let swipe = null; // { id, x, y, moved }
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch') return; // ถ่างนิ้วซูม = จอสัมผัสเท่านั้น
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    swipe = touches.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false } : null;
     if (touches.size === 2) pinchFrom = { dist: pinchDist(), zoom };
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -1173,10 +1177,23 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     if (pinchFrom && touches.size === 2) {
       downAt = null; // กำลังถ่างนิ้ว → ปล่อยนิ้วแล้วอย่านับเป็นแตะเพื่อเดิน
       setZoom(pinchFrom.zoom * (pinchFrom.dist / Math.max(1, pinchDist())));
+      return;
     }
+    if (swipe?.id !== e.pointerId) return;
+    const dx = e.clientX - swipe.x;
+    const dy = e.clientY - swipe.y;
+    if (!swipe.moved && Math.hypot(dx, dy) <= TAP_SLOP) return;
+    swipe.moved = true;
+    downAt = null; // ลากหมุนแล้ว ปล่อยนิ้วไม่ต้องเดิน
+    camYaw -= dx * ORBIT_SPEED;
+    camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, camPitch + dy * ORBIT_SPEED));
+    swipe.x = e.clientX;
+    swipe.y = e.clientY;
+    placeCamera();
   });
   const endTouch = (e) => {
     touches.delete(e.pointerId);
+    if (swipe?.id === e.pointerId) swipe = null;
     if (touches.size < 2) pinchFrom = null;
   };
   canvas.addEventListener('pointerup', endTouch);
@@ -1188,7 +1205,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   let downAt = null;
   canvas.addEventListener('pointerdown', (e) => (downAt = e.button === 0 && !combat.isLocked() ? { x: e.clientX, y: e.clientY } : null));
   canvas.addEventListener('pointerup', (e) => {
-    if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 8 || !me()) return;
+    if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > TAP_SLOP || !me()) return;
     downAt = null;
     container.focus({ preventScroll: true });
     // ในลานประลองบนคอม: คลิกลาน = ล็อกเมาส์เข้าโหมดสู้ (ไม่ใช่คลิกเดิน)
@@ -1290,6 +1307,19 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     // ใช้ตอน ?debug=1: ดูตำแหน่งตัวละครทุกตัว
     debug: () => [...avatars.entries()].map(([id, e]) => ({ id, me: id === myId, x: +e.pos.x.toFixed(2), y: +e.pos.y.toFixed(2), z: +e.pos.z.toFixed(2), ry: +e.ry.toFixed(2), sit: e.sit, held: e.av.held(), dancing: Boolean(e.dancing) })),
     // ใช้ตอน ?debug=1 / ทดสอบ: ย้ายตัวเราไปจุดนั้นทันที (pane ถูกซ่อน = เฟรมช้า เดินจริงไม่ทัน)
+    // วัดเวลาวาดจริงต่อเฟรม (ms) โดยสั่งวาดติดกัน n เฟรมแล้วรอการ์ดจอทำเสร็จ (readPixels บังคับรอ)
+    // ใช้ได้แม้ pane/แท็บถูกซ่อน (ตอนซ่อน rAF หยุด ป้าย FPS จึงวัดไม่ได้) · tris = จำนวนสามเหลี่ยมต่อเฟรม
+    debugPerf: (n = 30) => {
+      const gl = renderer.getContext();
+      const px = new Uint8Array(4);
+      render();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const t0 = performance.now();
+      for (let i = 0; i < n; i += 1) render();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const ms = (performance.now() - t0) / n;
+      return { ms: +ms.toFixed(2), fps: Math.round(1000 / ms), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, px: [renderer.domElement.width, renderer.domElement.height], bloom: Boolean(bloom?.composer) };
+    },
     debugRender: () => ({ visible, calls: renderer.info.render.calls, frame: renderer.info.render.frame, cam: camera.position.toArray(), bloom: Boolean(bloom?.composer) }),
     debugAv: (id) => avatars.get(id ?? myId)?.av, // ตรวจท่า/กระดูกของโมเดล (เฉพาะ ?debug)
     debugFx: () => fx, // ทดสอบเอฟเฟกต์ (เปิดได้เฉพาะ ?debug) · ประกายหายเร็วเกินกว่าจะจับภาพตอนตีจริง

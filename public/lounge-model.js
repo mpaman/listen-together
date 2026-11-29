@@ -86,6 +86,10 @@ function boxLook(look) {
 // ของในมือที่มีโมเดลจาก KayKit · ที่เหลือ (ค้อน/หอก/ธนู/กีตาร์/ไมค์…) ใช้ของกล่องเดิม
 const ITEM_MODELS = { sword: 'sword_1handed', dagger: 'dagger', shield: 'shield_square', staff: 'staff' };
 const LEFT_HAND = new Set(['shield']); // โล่ถือมือซ้ายตามที่โมเดลออกแบบมา
+// ของกล่องที่ยาวหรือควรตั้งขึ้น: ถ้าปล่อยชี้หน้าแบบดาบ KayKit ปลายหอก/ค้อนจะเกือบแตะพื้น ดูเหมือนชี้ลง
+// ท่ายืนตอนแอนิเมชันเล่นอยู่ แกน x ของ handslot ชี้ลงพื้น (วัดจาก matrixWorld · ท่า bind ก่อนเล่นแอนิเมชันแกนต่างจากนี้ อย่าวัดตอนนั้น)
+// → หมุน z +90° ให้แกน +y ของของ (ทางปลาย) ชี้ขึ้นฟ้า
+const UPRIGHT = new Set(['hammer', 'spear', 'bow', 'torch', 'mic', 'guitar']);
 
 const loader = new GLTFLoader();
 const classCache = new Map(); // file → Promise<{ scene, clips, upper, splits }>
@@ -373,6 +377,7 @@ export function createAvatar(look) {
     if (!file) { // ของกล่องเดิม: ทำมาให้ด้ามอยู่ที่ 0 ชี้ขึ้น +y · ขยายกลับให้ขนาดเท่าในมือตัวกล่อง
       const item = buildItem(heldKind);
       item.scale.setScalar(1 / MODEL_SCALE);
+      if (UPRIGHT.has(heldKind)) item.rotation.z = Math.PI / 2;
       attach(m.sockets.r, item);
       if (item.userData.dual) {
         const left = buildItem(heldKind);
