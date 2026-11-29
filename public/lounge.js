@@ -1070,6 +1070,10 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   let last = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
+    step(now);
+  }
+  // แยกตัวเฟรมออกจาก rAF → ?debug เรียกทีละเฟรมได้ (วัดเฟรมกระตุกตอน pane ซ่อนที่ rAF แทบไม่วิ่ง)
+  function step(now) {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     // เวลาของท่าทาง/อนุภาค: ช้าลงตอน hit-stop · การเดิน/ส่งตำแหน่ง/นับเวลาใช้ dt จริงเสมอ (ไม่ให้เพี้ยนกับเครื่องอื่น)
@@ -1309,6 +1313,22 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     // ใช้ตอน ?debug=1 / ทดสอบ: ย้ายตัวเราไปจุดนั้นทันที (pane ถูกซ่อน = เฟรมช้า เดินจริงไม่ทัน)
     // วัดเวลาวาดจริงต่อเฟรม (ms) โดยสั่งวาดติดกัน n เฟรมแล้วรอการ์ดจอทำเสร็จ (readPixels บังคับรอ)
     // ใช้ได้แม้ pane/แท็บถูกซ่อน (ตอนซ่อน rAF หยุด ป้าย FPS จึงวัดไม่ได้) · tris = จำนวนสามเหลี่ยมต่อเฟรม
+    // จำลอง n เฟรมห่างกัน 16.7 ms แล้วจับเวลาทีละเฟรม (รวมรอ GPU) → ดูว่าเฟรมไหนพุ่ง
+    debugFrames: (n = 120) => {
+      const gl = renderer.getContext();
+      const px = new Uint8Array(4);
+      const times = [];
+      let t = performance.now();
+      for (let i = 0; i < n; i += 1) {
+        t += 1000 / 60;
+        const t0 = performance.now();
+        step(t);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        times.push(performance.now() - t0);
+      }
+      const sorted = [...times].sort((a, b) => a - b);
+      return { avg: +(times.reduce((a, b) => a + b, 0) / n).toFixed(2), p50: +sorted[n >> 1].toFixed(2), max: +sorted[n - 1].toFixed(2), spikes: times.map((v, i) => [i, +v.toFixed(1)]).filter(([, v]) => v > 3 * sorted[n >> 1] && v > 8) };
+    },
     debugPerf: (n = 30) => {
       const gl = renderer.getContext();
       const px = new Uint8Array(4);

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildBackdrop, buildTerrainMesh, buildWater } from './lounge-ground.js';
-import { cellAt, groundAt, HALF_X, HALF_Z, hash2, inRect, onPath, PARKOUR, POND, STAGE } from './lounge-terrain.js';
+import { BODY_RADIUS, cellAt, groundAt, HALF_X, HALF_Z, hash2, inRect, onPath, PARKOUR, POND, STAGE } from './lounge-terrain.js';
 
 export { HALF_X, HALF_Z } from './lounge-terrain.js';
 
