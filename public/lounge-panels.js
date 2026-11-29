@@ -1,6 +1,6 @@
 // แผงลอยบนลาน 3D: วิธีเล่น (ปุ่ม ?) · แต่งตัว · เมนูประลอง · ตั้งค่าปุ่ม
 // เปิดได้ทีละแผง · Esc/ปุ่ม X ปิดแล้วคืน focus ให้ปุ่มที่กดเปิด · ไม่ปิดเมื่อคลิกฉาก (แต่งตัวอยู่ก็หมุนกล้องดูตัวเองได้)
-import { CLASS_KINDS, CLASS_NAMES, CLASS_SKILL, cleanClass, SHIELD, SKILLS, STAMINA, WEAPONS, WEAPON_KINDS } from './arena-rules.js';
+import { attackSpec, CHARGES, CLASS_CHARGE, CLASS_KINDS, CLASS_NAMES, CLASS_SKILL, cleanClass, COMBOS, SHIELD, SKILLS, STAMINA, WEAPONS, WEAPON_KINDS } from './arena-rules.js';
 import { ICON_CREDIT, icon as gameIcon } from './game-icons.js';
 import { CLASS_COLORS } from './lounge-duel.js';
 import { BODY_COLORS, LOOK_PARTS } from './lounge-avatar.js';
@@ -55,6 +55,8 @@ function desktopGuide() {
     ['ในลานประลอง', [
       ['i-expand', [k('fullscreen')], 'เต็มจอ + ล็อกเมาส์ (เมาส์หมุนกล้อง ไม่หลุดขอบจอ) · Esc ออก'],
       ['i-mouse', [hit, k('attack')], 'โจมตีด้วยอาวุธที่ถือ (คู่อยู่ใกล้ หันไปหาให้เอง) · ไม่ใช้สตามินา'],
+      ['i-sword', [hit, k('attack')], 'กดติดกัน = คอมโบ 3 จังหวะ ท่าเปลี่ยนทุกครั้ง · ที่ 3 แรงสุด · โดนตี/กลิ้ง/ช้าไป = เริ่มใหม่'],
+      ['i-spark', [`${hit}ค้าง`], 'ชาร์จท่าพิเศษของอาชีพ (เดินช้า) · ค้างนานยิ่งแรง · ปล่อยเร็วไป = ยกเลิก · โดนตีระหว่างชาร์จ = หลุด'],
       ['i-shield', [guard, k('block')], `ยกการ์ดบล็อก ลดดาเมจจากด้านหน้า (เดินช้าลง) · โล่ใหญ่บล็อกแล้วโดนแค่ ${SHIELD.chip} แต่ใช้สตามินา ${SHIELD.cost} ต่อครั้ง`],
       ['i-target', [k('lockon')], 'ล็อกเป้า: ตีท่าไหนก็พุ่งไปที่คู่เสมอ (กล้องหมุนเองได้ตามปกติ) · กดอีกทีปลด'],
       ['i-roll', [k('roll')], `กลิ้งหลบ ช่วงแรกโดนอะไรไม่เข้า (สตามินา ${STAMINA.roll})`],
@@ -97,7 +99,8 @@ function guideHtml() {
     sections.push(`<h4>อาชีพในลาน</h4><ul class="guide-weapons">${CLASS_KINDS.map((k) => {
       const w = WEAPONS[k];
       const sk = SKILLS[CLASS_SKILL[k]];
-      return `<li><strong>${esc(CLASS_NAMES[k])} · ${esc(w.name)}</strong> <span class="guide-dmg">${w.dmg} ดาเมจ</span><span class="is-pro">Q ${esc(sk.name)}: ${esc(sk.hint)}</span><span class="is-con">− ${esc(w.con)}</span></li>`;
+      const c = CHARGES[CLASS_CHARGE[k]];
+      return `<li><strong>${esc(CLASS_NAMES[k])} · ${esc(w.name)}</strong> <span class="guide-dmg">${w.dmg} ดาเมจ</span><span class="is-pro">Q ${esc(sk.name)}: ${esc(sk.hint)}</span>${c ? `<span class="is-pro">ค้างตี ${esc(c.name)}: ${esc(c.hint)}</span>` : ''}<span class="is-con">− ${esc(w.con)}</span></li>`;
     }).join('')}</ul><p class="guide-credit">${esc(ICON_CREDIT)}</p>`);
   }
   return sections.join('');
@@ -149,6 +152,19 @@ function loadSavedClass() {
   }
 }
 
+// ท่าชาร์จของอาชีพ (กดตีค้าง) · ไม่มีคูลดาวน์ของตัวเอง ใช้จังหวะเดียวกับการตี
+function chargeRow(kind) {
+  const c = CHARGES[CLASS_CHARGE[kind]];
+  if (!c) return '';
+  return `<div class="cd-skill"><span class="cd-ico">${gameIcon(kind)}</span><p><strong>ค้างตี ${esc(c.name)}</strong> <small>ชาร์จเต็ม ${c.dmg} ดาเมจ</small><br>${esc(c.hint)}</p></div>`;
+}
+// คอมโบ 3 จังหวะ: บอกดาเมจแต่ละจังหวะ ให้เห็นว่าจังหวะ 3 แรงกว่า (ธนู/คทาไม่มีคอมโบ)
+function comboLine(kind) {
+  if (!COMBOS[kind]) return '';
+  const dmg = COMBOS[kind].map((_, i) => attackSpec(kind, i).dmg).join(' → ');
+  return `<p class="wd-meta">คอมโบ 3 จังหวะ: ${dmg} ดาเมจ</p>`;
+}
+
 function createClassPicker() {
   const grid = document.getElementById('class-grid');
   const detail = document.getElementById('class-detail');
@@ -169,6 +185,7 @@ function createClassPicker() {
       <dl class="wd-stats">${rows}</dl>
       <p class="wd-meta">ง้าง ${(w.windup / 1000).toFixed(2)} วิ · เดิน ×${w.move}${extra}</p>
       <div class="cd-skill"><span class="cd-ico">${gameIcon(skillKey)}</span><p><strong><kbd>${esc(labelOf('skill'))}</kbd> ${esc(sk.name)}</strong> <small>คูลดาวน์ ${sk.cd / 1000} วิ</small><br>${esc(sk.hint)}</p></div>
+      ${chargeRow(kind)}${comboLine(kind)}
       <p class="is-pro">+ ${esc(w.pro)}</p><p class="is-con">− ${esc(w.con)}</p>`;
   }
 

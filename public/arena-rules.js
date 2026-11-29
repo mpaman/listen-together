@@ -140,6 +140,100 @@ export const SKILLS = {
     hint: 'ปามีด 10 ดาเมจ อีกฝ่ายเดินช้า 1.2 วิ',
   },
 };
+// ---------- คอมโบ 1-2-3 (Man ขอ 2026-11-29) ----------
+// ตีโดน/วืดแล้วกดต่อภายใน COMBO_WINDOW ms หลังพร้อมตี = จังหวะถัดไป · ช้ากว่านั้น/โดนตี/กลิ้ง/ใช้สกิล = กลับจังหวะ 1
+// แต่ละจังหวะทับค่าอาวุธเฉพาะที่ระบุ: anim = ท่า · mult = คูณดาเมจ · windup/cooldown = บวกเพิ่ม (ms) · knock = คูณระยะกระเด็น
+// range/radius = บวกระยะ · arc = มุมใหม่ · heavy = จังหวะปิดคอมโบ (หน้าเว็บโชว์ effect แรงกว่า)
+// จังหวะสุดท้ายแรงขึ้นแต่ง้างนานขึ้น → อีกฝ่ายเห็นแล้วหลบ/บล็อกทัน (Man: "ต้องหลบได้")
+// ธนู/คทาไม่มีคอมโบ (ยิงไกลใช้ท่าชาร์จแทน)
+export const COMBO_WINDOW = 450;
+export const COMBOS = {
+  fists: [{}, { anim: 'punchb' }, { anim: 'kick', mult: 1.6, windup: 60, cooldown: 120, knock: 1.8, heavy: true }],
+  sword: [{}, { anim: 'slice' }, { anim: 'chop', mult: 1.6, windup: 90, cooldown: 150, knock: 1.8, heavy: true }],
+  dagger: [{}, { anim: 'dslice' }, { anim: 'dchop', mult: 1.7, windup: 60, cooldown: 120, knock: 2.2, heavy: true }],
+  spear: [{}, { anim: 'hslice', arc: 90, range: -0.6, mult: 0.8 }, { mult: 1.5, range: 1, windup: 100, cooldown: 150, knock: 1.5, heavy: true }],
+  shield: [{}, { anim: 'kick' }, { mult: 1.5, windup: 80, cooldown: 150, knock: 2, heavy: true }],
+  hammer: [{}, { anim: 'spinslam', mult: 1.3, radius: 0.6, windup: 120, cooldown: 200, knock: 1.3, heavy: true }],
+};
+
+// จังหวะถัดไป: ยังอยู่ในช่วงต่อคอมโบ (comboUntil) และยังไม่ครบชุด = +1 · นอกนั้นเริ่มจังหวะแรก (0)
+export function nextComboStep(kind, prevStep, now, comboUntil) {
+  const chain = COMBOS[kind];
+  if (!chain || now > comboUntil) return 0;
+  return prevStep + 1 < chain.length ? prevStep + 1 : 0;
+}
+
+// ค่าท่าตีปกติของอาวุธในจังหวะ step (server ใช้ตัดสินดาเมจ · หน้าเว็บใช้เล่นท่า/วาดรอยฟัน → ตรงกันเสมอ)
+export function attackSpec(kind, step = 0) {
+  const w = WEAPONS[kind];
+  const s = COMBOS[kind]?.[step];
+  if (!s) return { ...w, key: kind, step: 0 };
+  return {
+    ...w,
+    key: kind,
+    step,
+    anim: s.anim ?? w.anim,
+    dmg: Math.round(w.dmg * (s.mult ?? 1)),
+    windup: w.windup + (s.windup ?? 0),
+    cooldown: w.cooldown + (s.cooldown ?? 0),
+    knock: w.knock * (s.knock ?? 1),
+    arc: s.arc ?? w.arc,
+    ...(w.range === undefined ? {} : { range: w.range + (s.range ?? 0) }),
+    ...(w.radius === undefined ? {} : { radius: w.radius + (s.radius ?? 0) }),
+    heavy: Boolean(s.heavy),
+  };
+}
+
+// ---------- ท่าชาร์จ: กดโจมตีค้างแล้วปล่อย (Man ขอ 2026-11-29 · ใช้แทนสกิล R ที่วางไว้ Phase 2 จะได้ไม่ต้องเพิ่มปุ่ม) ----------
+// start = กดค้างนานเท่านี้ (ms) หน้าเว็บถึงเริ่มชาร์จ (กดสั้น = ตีปกติ) · min = ชาร์จอย่างน้อยเท่านี้ถึงปล่อยออกท่าได้ (น้อยกว่า = ยกเลิก)
+// full = ชาร์จเต็มที่เวลานี้ · minMult = ดาเมจตอนชาร์จน้อยสุดเทียบกับเต็ม · move = เดินช้าระหว่างชาร์จ · recover = รอหลังจบท่า
+// โดนตีเข้า (ไม่ได้บล็อก) ระหว่างชาร์จ = หลุด ต้องเริ่มใหม่ (ความเสี่ยงที่แลกกับท่าแรง)
+export const CHARGE = { start: 300, min: 400, full: 1000, minMult: 0.6, move: 0.5, recover: 400 };
+// type/ค่ากลางเหมือนสกิล · lunge = พุ่ง (m) · back = คูณดาเมจถ้าอยู่ข้างหลังคู่ · ground = วงบนพื้น กระโดดหลบได้ · size = ขนาดลูกยิงที่วาด
+export const CHARGES = {
+  thrust: {
+    cls: 'sword', name: 'แทงพุ่ง', type: 'melee', dmg: 26, range: 2.4, arc: 40, windup: 120, knock: 2.6, lunge: 2.4, anim: 'jab',
+    hint: 'พุ่งแทงไปข้างหน้า 2.4 m แรงสุด 26',
+  },
+  backstab: {
+    cls: 'dagger', name: 'แทงหลัง', type: 'melee', dmg: 14, range: 1.6, arc: 80, windup: 100, knock: 0.8, lunge: 1.6, back: 2, anim: 'dchop',
+    hint: 'พุ่งแทงคู่ ถ้าอยู่ข้างหลังเขา ดาเมจ ×2',
+  },
+  quake: {
+    cls: 'hammer', name: 'ทุบแผ่นดิน', type: 'around', ground: true, dmg: 28, radius: 3, windup: 220, knock: 3, stun: 700, anim: 'slam',
+    hint: 'ทุบพื้นเป็นวงรอบตัว 3 m โดนแล้วมึน · กระโดดหลบได้',
+  },
+  pierce: {
+    cls: 'spear', name: 'แทงทะลวง', type: 'melee', dmg: 24, range: 4.5, arc: 24, windup: 160, knock: 3, pierce: 1, anim: 'stab',
+    hint: 'แทงไกล 4.5 m ทะลุการบล็อก',
+  },
+  push: {
+    cls: 'shield', name: 'ดันโล่', type: 'melee', dmg: 10, range: 2, arc: 110, windup: 120, knock: 5.5, lunge: 1.2, stun: 300, anim: 'jab',
+    hint: 'ดันโล่ผลักคู่กระเด็นไกลมาก + มึนสั้นๆ',
+  },
+  snipe: {
+    cls: 'bow', name: 'ธนูทะลวง', type: 'shot', dmg: 24, speed: 32, radius: 0.3, life: 1.3, windup: 120, knock: 1.6, pierce: 0.6, anim: 'shoot', look: 'bow', size: 1.5,
+    hint: 'ลูกธนูเร็วมาก แรงสุด 24 ทะลุบล็อกบางส่วน',
+  },
+  meteor: {
+    cls: 'staff', name: 'อุกกาบาต', type: 'shot', dmg: 28, speed: 8, radius: 1.25, life: 2.2, windup: 200, knock: 3, anim: 'cast', look: 'staff', size: 1.7,
+    hint: 'ลูกไฟยักษ์ช้า ลูกใหญ่หลบยาก แรงสุด 28',
+  },
+};
+export const CLASS_CHARGE = Object.fromEntries(Object.entries(CHARGES).map(([key, c]) => [c.cls, key]));
+
+// ชาร์จไว้นานเท่าไหร่ → พลัง 0..1 (null = สั้นเกิน ไม่ออกท่า)
+export function chargePower(heldMs) {
+  if (!(heldMs >= CHARGE.min)) return null;
+  return Math.min(1, (heldMs - CHARGE.min) / (CHARGE.full - CHARGE.min));
+}
+// ค่าท่าชาร์จตามพลัง: ดาเมจไล่จาก minMult → เต็ม · ระยะกระเด็นตามด้วย
+export function chargeSpec(key, power) {
+  const c = CHARGES[key];
+  const k = CHARGE.minMult + (1 - CHARGE.minMult) * power;
+  return { ...c, key, dmg: Math.round(c.dmg * k), knock: c.knock * k, heavy: true, power };
+}
+
 // อาชีพ → สกิล Q
 export const CLASS_SKILL = Object.fromEntries(Object.entries(SKILLS).map(([key, s]) => [s.cls, key]));
 // ชื่ออาชีพ (โชว์ในเมนู/หน้าชื่อ)

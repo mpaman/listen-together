@@ -1,15 +1,15 @@
 // NPC คู่ซ้อมในลานประลอง: คิดบน server ทุก tick (ใช้กฎเดียวกับคนจริงทุกอย่าง — เก็บอาวุธ ติด cooldown โดนตีเลือดลด)
 // ความยากต่างกันที่ "ความไวในการตอบสนอง / ความแม่นในการเล็ง / โอกาสหลบ / ความเร็ว" ไม่ได้โกงดาเมจ
 // ไม่แตะ socket: คืนเหตุการณ์ให้ index.js กระจาย เหมือน duel.js
-import { act, attack, createMatch, MAX_MATCHES, matchOf, useSkill } from './duel.js';
-import { BODY_RADIUS, CLASS_SKILL, clampArena, cleanClass, inPillar, POTION, ROLL_DIST, ROLL_MS, SKILLS, SLAM_DODGE_Y, SLOW_MOVE, STAMINA, WEAPON_KINDS, WEAPONS } from '../public/arena-rules.js';
+import { act, attack, charge, createMatch, MAX_MATCHES, matchOf, specOf, useSkill } from './duel.js';
+import { BODY_RADIUS, CHARGE, CHARGES, CLASS_CHARGE, CLASS_SKILL, clampArena, cleanClass, inPillar, POTION, ROLL_DIST, ROLL_MS, SKILLS, SLAM_DODGE_Y, SLOW_MOVE, STAMINA, WEAPON_KINDS, WEAPONS } from '../public/arena-rules.js';
 
-// kits = อาชีพที่บอทระดับนั้นสุ่มใช้ · skill = โอกาสใช้สกิล Q เมื่อจังหวะเหมาะ (ต่อรอบคิด)
+// kits = อาชีพที่บอทระดับนั้นสุ่มใช้ · skill = โอกาสใช้สกิล Q เมื่อจังหวะเหมาะ (ต่อรอบคิด) · charge = โอกาสกดค้างออกท่าชาร์จ
 export const BOT_LEVELS = {
-  easy: { name: 'NPC มือใหม่', react: 650, aimErr: 0.35, dodge: 0.15, speed: 0.75, skill: 0.25, kits: ['sword', 'hammer', 'bow'] },
-  normal: { name: 'NPC นักสู้', react: 380, aimErr: 0.14, dodge: 0.5, speed: 1, skill: 0.5, kits: WEAPON_KINDS },
-  dummy: { name: 'หุ่นซ้อม', react: 1e9, aimErr: 0, dodge: 0, speed: 0, skill: 0, kits: ['sword'] }, // โหมดลองอาวุธ: ยืนนิ่ง ไม่ตีกลับ
-  hard: { name: 'NPC แชมป์', react: 200, aimErr: 0.05, dodge: 0.85, speed: 1.2, skill: 0.8, kits: ['dagger', 'spear', 'sword', 'staff'] },
+  easy: { name: 'NPC มือใหม่', react: 650, aimErr: 0.35, dodge: 0.15, speed: 0.75, skill: 0.25, charge: 0.1, kits: ['sword', 'hammer', 'bow'] },
+  normal: { name: 'NPC นักสู้', react: 380, aimErr: 0.14, dodge: 0.5, speed: 1, skill: 0.5, charge: 0.25, kits: WEAPON_KINDS },
+  dummy: { name: 'หุ่นซ้อม', react: 1e9, aimErr: 0, dodge: 0, speed: 0, skill: 0, charge: 0, kits: ['sword'] }, // โหมดลองอาวุธ: ยืนนิ่ง ไม่ตีกลับ
+  hard: { name: 'NPC แชมป์', react: 200, aimErr: 0.05, dodge: 0.85, speed: 1.2, skill: 0.8, charge: 0.35, kits: ['dagger', 'spear', 'sword', 'staff'] },
 };
 export const isBotId = (id) => typeof id === 'string' && id.startsWith('npc:');
 
@@ -49,9 +49,12 @@ export function preferredRange(kind) {
 function threat(match, botId, me, now) {
   for (const p of match.pending) {
     if (p.by === botId || p.at - now > 700) continue;
-    const w = WEAPONS[p.kind];
+    const w = specOf(p);
     const atk = match.fighters[p.by].pose;
-    if (w.type === 'slam') {
+    // ท่ารอบตัว (หมุนค้อน/วงน้ำแข็ง/ทุบแผ่นดิน) = เหมือนทุบเป็นวง แต่ศูนย์กลางคือตัวคนตี
+    if (w.type === 'around') {
+      if (Math.hypot(me.x - atk.x, me.z - atk.z) < w.radius + BODY_RADIUS + 0.4) return { kind: 'slam', from: atk };
+    } else if (w.type === 'slam') {
       const cx = atk.x + Math.sin(p.ry) * w.range;
       const cz = atk.z + Math.cos(p.ry) * w.range;
       if (Math.hypot(me.x - cx, me.z - cz) < w.radius + BODY_RADIUS + 0.4) return { kind: 'slam', from: { x: cx, z: cz } };
@@ -65,7 +68,7 @@ function threat(match, botId, me, now) {
     const speed = Math.hypot(s.vx, s.vz);
     const ahead = (toMe.x * s.vx + toMe.z * s.vz) / speed; // ลูกจะผ่านเราในอีกกี่เมตร
     const side = Math.abs(toMe.x * s.vz - toMe.z * s.vx) / speed; // ห่างจากแนวลูกด้านข้าง
-    if (ahead > 0 && ahead < 5 && side < WEAPONS[s.kind].radius + 0.7) return { kind: 'shot', dir: { x: s.vx / speed, z: s.vz / speed }, arrow: s.kind === 'bow' };
+    if (ahead > 0 && ahead < 5 && side < specOf(s).radius + 0.7) return { kind: 'shot', dir: { x: s.vx / speed, z: s.vz / speed }, arrow: s.look === 'bow' };
   }
   return null;
 }
@@ -178,7 +181,7 @@ export function stepBot(match, botId, now, dt) {
 
   const drinking = now < bot.drinkUntil;
   const spinning = now < bot.spinUntil;
-  const speed = (WALK + 1) * cfg.speed * WEAPONS[bot.weapon].move * (bot.blocking ? 0.5 : 1) * (drinking ? POTION.move : 1)
+  const speed = (WALK + 1) * cfg.speed * WEAPONS[bot.weapon].move * (bot.blocking ? 0.5 : 1) * (drinking ? POTION.move : 1) * (bot.chargeFrom ? CHARGE.move : 1)
     * (now < bot.slowUntil ? SLOW_MOVE : 1) * (spinning ? SKILLS.whirl.move : 1) * (now < bot.stunUntil ? 0 : 1);
   if (now < brain.dodgeUntil && brain.dodgeDir) {
     step(me, brain.dodgeDir.x, brain.dodgeDir.z, brain.rollSpeed || RUN * cfg.speed, dt, match.obstacles);
@@ -195,6 +198,7 @@ export function stepBot(match, botId, now, dt) {
 
   // หันหาคู่ + โจมตีเมื่อเข้าระยะ (เล็งพลาดได้ตามระดับ)
   me.ry = round(wrap(turnToward(me.ry, angleTo(me, them), 0.35)));
+  botCharge(match, botId, brain, cfg, dist, now, events);
   if (now >= bot.readyAt && now >= brain.nextAttackAt && !bot.blocking && me.y < SLAM_DODGE_Y && inStrikeRange(bot.weapon, me, them, me.ry, match.obstacles)) {
     const aim = angleTo(me, them) + (brain.rand() - 0.5) * 2 * cfg.aimErr;
     const swing = attack(match, botId, aim, now);
@@ -204,16 +208,48 @@ export function stepBot(match, botId, now, dt) {
   return events;
 }
 
+// ท่าชาร์จของบอท: เข้าระยะ + สุ่มผ่าน → เริ่มชาร์จ ตั้งเวลาปล่อยสุ่มระหว่างขั้นต่ำถึงเต็ม · ถึงเวลาปล่อยเล็งใหม่
+// โดนตีระหว่างชาร์จ server ตัดให้เอง (chargeFrom = 0) → ล้างเวลาปล่อยทิ้ง
+export function chargeFits(key, d, clearLine) {
+  const c = CHARGES[key];
+  if (!c) return false;
+  if (c.type === 'shot') return d > 3 && d < 12 && clearLine;
+  if (c.type === 'around') return d < c.radius;
+  return d < c.range + (c.lunge ?? 0);
+}
+function botCharge(match, botId, brain, cfg, dist, now, events) {
+  const bot = match.fighters[botId];
+  const them = match.fighters[match.order.find((id) => id !== botId)].pose;
+  if (brain.releaseAt && !bot.chargeFrom) brain.releaseAt = 0; // โดนตีหลุดชาร์จ
+  if (brain.releaseAt && now >= brain.releaseAt) {
+    brain.releaseAt = 0;
+    const res = charge(match, botId, false, angleTo(bot.pose, them) + (brain.rand() - 0.5) * 2 * cfg.aimErr, now);
+    if (!res) return;
+    events.push({ type: 'charge', id: botId, ...res });
+    if (res.lunge) lungeBot(brain, res, now);
+    return;
+  }
+  const key = CLASS_CHARGE[bot.cls];
+  if (bot.chargeFrom || !key || bot.blocking || now < brain.nextAttackAt || now < bot.readyAt) return;
+  if (!chargeFits(key, dist, !blockedLine(bot.pose, them, match.obstacles)) || brain.rand() >= cfg.charge * 0.1) return;
+  const res = charge(match, botId, true, undefined, now);
+  if (!res) return;
+  events.push({ type: 'charge', id: botId, ...res });
+  brain.releaseAt = now + CHARGE.min + brain.rand() * (CHARGE.full - CHARGE.min);
+}
+// พุ่งไปทางที่ตี (กระแทกโล่/แทงพุ่ง) · ใช้ทางเดียวกับกลิ้ง
+function lungeBot(brain, res, now) {
+  brain.dodgeDir = { x: Math.sin(res.ry), z: Math.cos(res.ry) };
+  brain.dodgeUntil = now + res.windup;
+  brain.rollSpeed = res.lunge / (Math.max(50, res.windup) / 1000);
+}
+
 // บอทใช้สกิล: กระแทกโล่ต้องพุ่งเอง (คนจริงพุ่งในเครื่องตัวเอง) → ใช้ทางเดียวกับกลิ้ง (dodgeDir/rollSpeed)
 function useBotSkill(match, botId, brain, ry, now, events) {
   const res = useSkill(match, botId, ry, now);
   if (!res) return false;
   events.push({ type: 'skill', id: botId, ...res });
-  if (res.lunge) {
-    brain.dodgeDir = { x: Math.sin(res.ry), z: Math.cos(res.ry) };
-    brain.dodgeUntil = now + res.windup;
-    brain.rollSpeed = res.lunge / (res.windup / 1000);
-  }
+  if (res.lunge) lungeBot(brain, res, now);
   return true;
 }
 

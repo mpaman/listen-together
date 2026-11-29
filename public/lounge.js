@@ -176,7 +176,7 @@ function createTag(layer, name, isMe) {
   };
 }
 
-export function createLounge(container, { onPose, onGesture, onNotice, onPick, onDrop, onScreenQuad, onDuelPose, onDuelAttack, onDuelSkill, onDuelAct, onDuelPracticeWeapon, onRest }) {
+export function createLounge(container, { onPose, onGesture, onNotice, onPick, onDrop, onScreenQuad, onDuelPose, onDuelAttack, onDuelSkill, onDuelCharge, onDuelAct, onDuelPracticeWeapon, onRest }) {
   const canvas = container.querySelector('canvas');
   const layer = container.querySelector('.lounge-layer');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -1203,13 +1203,18 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, camPitch + dy * LOOK_SPEED));
       placeCamera();
     },
-    // ซ้าย = ตี · ขวาค้าง = บล็อก (สลับกันได้ในหน้าตั้งค่าปุ่ม) · -1 = หลุดล็อก (ปล่อยการ์ด)
+    // ซ้าย = ตี (กดค้าง = ชาร์จ ปล่อยแล้วออกท่า) · ขวาค้าง = บล็อก (สลับกันได้ในหน้าตั้งค่าปุ่ม) · -1 = หลุดล็อก (ปล่อยการ์ด/ปล่อยชาร์จ)
     onButton: (button, down) => {
       if (!duel.inArena()) return;
-      if (button === -1) return duel.block(false);
+      if (button === -1) {
+        duel.attackUp();
+        return duel.block(false);
+      }
       const [hit, guard] = mouseSwapped() ? [2, 0] : [0, 2];
-      if (button === hit && down) duel.attack();
-      else if (button === guard) duel.block(down);
+      if (button === hit) {
+        if (down) duel.attack(true);
+        else duel.attackUp();
+      } else if (button === guard) duel.block(down);
     },
     onLockChange: (locked) => {
       if (locked) walkTo = null;
@@ -1235,6 +1240,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     send: {
       attack: (ry) => onDuelAttack?.({ ry }),
       skill: (ry) => onDuelSkill?.({ ry }),
+      charge: (on, ry) => onDuelCharge?.({ on, ry }),
       act: (type, on) => onDuelAct?.({ type, on }),
       practiceWeapon: (kind) => onDuelPracticeWeapon?.({ kind }),
     },
@@ -1604,6 +1610,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       pose: (ev) => duel.pose(ev),
       act: (ev) => duel.act(ev),
       skill: (ev) => duel.skill(ev),
+      charge: (ev) => duel.charge(ev),
       parry: (ev) => duel.parry(ev),
       stamina: (values) => duel.stamina(values),
       dodge: (ev) => duel.dodge(ev),

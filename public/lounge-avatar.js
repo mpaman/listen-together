@@ -163,7 +163,7 @@ Object.assign(GESTURE_SEC, { roll: 0.48, dash: 0.25 });
 Object.assign(GESTURE_SEC, { drink: 1.6, finisher: 1.5, ko: 0.9 });
 // ท่าที่ค่อยๆ ผสมเข้า/ออกจากท่าเดิน (ไม่งั้นแขนวาร์ปจากท่าเดินไปท่าตีในเฟรมเดียว ดูแข็ง)
 // ท่าหมุนรอบตัว (เต้น) ไม่ผสม เพราะผสมตอนจบจะหมุนย้อนกลับ
-const BLEND_IN = new Set(['jab', 'slash', 'stab', 'slam', 'shoot', 'cast', 'punch', 'flinch', 'wave', 'clap', 'drink']);
+const BLEND_IN = new Set(['jab', 'slash', 'stab', 'slam', 'shoot', 'cast', 'slice', 'chop', 'dslice', 'dchop', 'hslice', 'spinslam', 'kick', 'punchb', 'punch', 'flinch', 'wave', 'clap', 'drink']);
 const BLEND_IN_SEC = 0.07;
 const BLEND_OUT_SEC = 0.14;
 const ease = (t) => t * t * (3 - 2 * t); // smoothstep: ออกตัวช้า เร่ง แล้วค่อยหยุด

@@ -247,6 +247,7 @@ socket.on('duel:end', (ev) => {
 });
 socket.on('duel:act', (ev) => lounge?.duel.act(ev));
 socket.on('duel:skill', (ev) => lounge?.duel.skill(ev));
+socket.on('duel:charge', (ev) => lounge?.duel.charge(ev));
 socket.on('duel:parry', (ev) => lounge?.duel.parry(ev));
 socket.on('duel:stamina', (values) => lounge?.duel.stamina(values));
 socket.on('duel:dodge', (ev) => lounge?.duel.dodge(ev));
@@ -500,6 +501,7 @@ async function initLounge() {
       onDuelPose: (pose) => joined && socket.emit('duel:pose', pose),
       onDuelAttack: (aim) => joined && socket.emit('duel:attack', aim),
       onDuelSkill: (aim) => joined && socket.emit('duel:skill', aim),
+      onDuelCharge: (press) => joined && socket.emit('duel:charge', press),
       onDuelAct: (act) => joined && socket.emit('duel:act', act),
       onDuelPracticeWeapon: (pick) => joined && socket.emit('duel:practiceWeapon', pick),
       // ท่าค้างเปลี่ยน (กดเอง หรือเดินแล้วเลิกเอง) → ปุ่มที่ค้างอยู่ติดสีตาม

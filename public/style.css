@@ -1598,6 +1598,9 @@ kbd {
 .duel-dmg.is-stun { color: #fee761; text-shadow: 0 2px 0 #181425; font-size: 0.9rem; }
 .duel-dmg.is-slow { color: #7dd3fc; text-shadow: 0 2px 0 #181425; font-size: 0.9rem; }
 .duel-dmg.is-parry { color: #c0cbdc; text-shadow: 0 2px 0 #181425, 0 0 8px #feae34; font-size: 1rem; }
+/* ท่าหนัก (จังหวะ 3 ของคอมโบ / ท่าชาร์จ): ตัวเลขใหญ่ สีส้ม ให้รู้ว่าตีแรงกว่าปกติ · แทงหลัง = ม่วงสีอาชีพมีดคู่ */
+.duel-dmg.is-heavy { color: #feae34; font-size: 1.55rem; text-shadow: 0 2px 0 #181425, 0 0 10px #e43b44; }
+.duel-dmg.is-backstab { color: #c4b5fd; text-shadow: 0 2px 0 #181425, 0 0 8px #7c3aed; font-size: 1rem; margin-top: -32px; }
 
 /* ยาเติมเลือด: ช่องเล็กต่อท้ายช่องอาวุธ · หมดขวด = จางลง (มีตัวเลขบอก ไม่ใช้สีอย่างเดียว) */
 .duel-slots:has(.duel-potion) { grid-template-columns: 1fr 1.2fr auto; }

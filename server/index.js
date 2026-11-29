@@ -7,7 +7,7 @@ import { cleanGesture, cleanLook, cleanPose, createPerSecondLimiter, randomLook,
 import { startBotMatch, tickBot } from './duel-bot.js';
 import { createItemState, drop, groundList, pickUp, spawnTick } from './items.js';
 import {
-  act as duelAct, allWins, attack as duelAttack, createArena, forfeit, isFighter, joinQueue, leaveQueue, matchOf, setPracticeWeapon, useSkill,
+  act as duelAct, allWins, attack as duelAttack, charge as duelCharge, createArena, forfeit, isFighter, joinQueue, leaveQueue, matchOf, setPracticeWeapon, useSkill,
   championOf, publicMatch, queueNames, setPose as setDuelPose, stepDuel, winsOf,
 } from './duel.js';
 import { appendChat, cleanChatText, createChatLimiter } from './chat.js';
@@ -270,6 +270,7 @@ function emitDuelEvents(roomId, room, events, now) {
       });
     } else if (ev.type === 'swing') fighters.emit('duel:swing', ev);
     else if (ev.type === 'skill') fighters.emit('duel:skill', ev);
+    else if (ev.type === 'charge') fighters.emit('duel:charge', ev);
     else if (ev.type === 'parry') fighters.emit('duel:parry', ev);
     else if (ev.type === 'pose') fighters.volatile.emit('duel:pose', { id: ev.id, ...ev.pose });
     else if (ev.type === 'act') fighters.emit('duel:act', { id: ev.id, act: ev.act, on: ev.on, ms: ev.ms });
@@ -647,6 +648,18 @@ io.on('connection', (socket) => {
     const res = useSkill(match, socket.id, raw?.ry, now);
     if (res) io.to(match.order).emit('duel:skill', { id: socket.id, ...res });
     else socket.emit('duel:skill', { id: socket.id, denied: true, skillIn: Math.max(0, (match.fighters[socket.id]?.skillReadyAt ?? 0) - now) });
+  });
+
+  // ท่าชาร์จ: on = เริ่มชาร์จ (กดค้าง) · off = ปล่อย → ออกท่า/ยกเลิก · ทุกเครื่องเห็นท่าง้าง/แสงชาร์จ
+  // ปฏิเสธ = บอกคนกดคนเดียว (หน้าเว็บหยุดแสงชาร์จ)
+  socket.on('duel:charge', (raw) => {
+    const match = myMatch();
+    const now = Date.now();
+    const on = Boolean(raw?.on);
+    if (!match || !(on ? allowGesture(now) : allowAttack(now))) return;
+    const res = duelCharge(match, socket.id, on, raw?.ry, now);
+    if (res) io.to(match.order).emit('duel:charge', { id: socket.id, ...res });
+    else socket.emit('duel:charge', { id: socket.id, denied: true });
   });
 
   // โหมดลองอาวุธ: เปลี่ยนอาวุธในมือเป็นชิ้นไหนก็ได้ (แมตช์จริงเปลี่ยนไม่ได้ · server เช็ค)
