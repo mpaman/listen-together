@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { BODY_COLORS, buildBottle, buildCrown, crownTier, createAvatar as createBoxAvatar, HAT_COLORS, SEAT_HIP } from './lounge-avatar.js';
-import { buildGearBack, buildGearHat } from './lounge-gear.js';
+import { buildGearBack, buildGearHat, buildGlideWings } from './lounge-gear.js';
 import { WEAPONS } from './arena-rules.js';
 import { animateItem, buildItem } from './lounge-items.js';
 
@@ -253,61 +253,6 @@ function reachHand(model, upper, lower, hand, target, pole, k) {
   aimBone(lower, _E, _H, _T);
 }
 
-// ---------- ร่มร่อน (กางตอนตกจากที่สูงแล้วกด Space) ----------
-// หน่วยของ root (ไม่ย่อ): มือที่ยกขึ้นอยู่ราว y 1.26 · หัวสูงสุด ~1.66 → ผ้าร่มโค้งเหนือหัว ปลายสองข้างต่ำลงมา
-// ผ้าร่ม = ส่วนโค้งของทรงกระบอกที่แกนชี้ไปข้างหน้า (กว้าง 2 ม. ลึก 0.7 ม.) ลายทางสลับสี · geometry ใช้ร่วมทุกตัว
-const GLIDER = { cy: 1.55, r: 1.25, arc: 1.9, depth: 0.7, hand: [0.32, 1.26, 0.04] };
-let gliderParts = null;
-function gliderGeometry() {
-  if (gliderParts) return gliderParts;
-  const segs = 12;
-  // มุม θ ของ CylinderGeometry: x = r·sinθ, z = r·cosθ · หมุนแกน x 90° แล้ว y = −r·cosθ → θ = π คือจุดบนสุด
-  const canopy = new THREE.CylinderGeometry(GLIDER.r, GLIDER.r, GLIDER.depth, segs, 1, true, Math.PI - GLIDER.arc / 2, GLIDER.arc);
-  canopy.rotateX(Math.PI / 2); // แกนทรงกระบอกชี้ไปหน้า-หลัง → โค้งพาดซ้าย-ขวาเหนือหัว
-  canopy.translate(0, GLIDER.cy, 0);
-  // ลายทาง: ทาสีตามตำแหน่งแนวขวาง (x) สลับทุก 1/6 ของความกว้าง
-  const pos = canopy.attributes.position;
-  const colors = [];
-  const a = new THREE.Color(0xff6b5b);
-  const b = new THREE.Color(0xfee761);
-  const span = GLIDER.r * Math.sin(GLIDER.arc / 2);
-  for (let i = 0; i < pos.count; i += 1) {
-    const band = Math.floor(((pos.getX(i) + span) / (2 * span)) * 6 - 1e-6);
-    const c = band % 2 ? b : a;
-    colors.push(c.r, c.g, c.b);
-  }
-  canopy.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  // สายร่ม: จากขอบล่างของผ้า 3 จุดต่อข้าง ลงมารวมที่มือข้างนั้น
-  const pts = [];
-  const [hx, hy, hz] = GLIDER.hand;
-  for (const side of [-1, 1]) {
-    for (const t of [0.35, 0.7, 1]) {
-      const ang = (GLIDER.arc / 2) * t;
-      const x = side * GLIDER.r * Math.sin(ang);
-      const y = GLIDER.cy + GLIDER.r * Math.cos(ang);
-      for (const z of [-GLIDER.depth / 2, GLIDER.depth / 2]) pts.push(x, y, z, side * hx, hy, hz);
-    }
-  }
-  const lines = new THREE.BufferGeometry();
-  lines.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  gliderParts = {
-    canopy,
-    lines,
-    canopyMat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-    lineMat: new THREE.LineBasicMaterial({ color: 0x262b44 }),
-  };
-  return gliderParts;
-}
-function buildGlider() {
-  const { canopy, lines, canopyMat, lineMat } = gliderGeometry();
-  const g = new THREE.Group();
-  const cloth = new THREE.Mesh(canopy, canopyMat);
-  cloth.castShadow = true;
-  g.add(cloth, new THREE.LineSegments(lines, lineMat));
-  g.visible = false;
-  return g;
-}
-
 export function createAvatar(look) {
   const root = new THREE.Group(); // lounge.js ตั้งตำแหน่ง/ทิศของตัวนี้
   const box = createBoxAvatar(boxLook(look)); // ตัวกล่องระหว่างรอโหลด
@@ -335,7 +280,7 @@ export function createAvatar(look) {
   let carryK = 1; // 1 = ถือแบบยกขึ้น (ยืน/เดิน) · 0 = มุมเดิมของ KayKit (ตอนตี/บล็อก)
   let helloK = 0;
   let glideK = 0; // 0 = หุบ · 1 = กางเต็ม (ค่อยๆ กาง/หุบ)
-  let glider = null; // สร้างตอนกางครั้งแรก (คนส่วนใหญ่ไม่เคยกาง ไม่ต้องสร้างทุกตัว)
+  let glideWings = null; // ปีกร่อน สร้างตอนกางครั้งแรก (คนส่วนใหญ่ไม่เคยกาง ไม่ต้องสร้างทุกตัว)
   let clean = null; // ท่าสะอาดจาก mixer (ดู saveClean)
   let squash = 0;
   let clock = Math.random() * 10;
@@ -596,13 +541,13 @@ export function createAvatar(look) {
   function update(dt, opts = {}) {
     const { speed = 0, seated = false, groove = null, air = null, lean = 0, rest = null, glide = false } = opts;
     glideK = approach(glideK, glide ? 1 : 0, dt, glide ? 7 : 12); // กางช้ากว่าหุบนิดหน่อย (ผ้าค่อยๆ พองลม)
-    if (glide && !glider) root.add((glider = buildGlider()));
-    if (glider) {
-      glider.visible = glideK > 0.02;
-      // กาง: ผ้าขยายออกข้างจากกลาง + ลอยขึ้นจากเหนือหัว · โยกเบาๆ ตามลม
-      glider.scale.set(Math.max(0.05, glideK), 0.4 + 0.6 * glideK, 1);
-      glider.rotation.z = Math.sin(clock * 1.7) * 0.05 * glideK - lean * 0.25 * glideK; // เลี้ยว = ร่มเอียงเข้าโค้ง
+    const chest = m?.bones.chest;
+    // ติดกระดูกอก (ปีกขยับตามตัว) · เปลี่ยนคลาส = โมเดล/กระดูกใหม่ → ย้ายปีกไปติดกระดูกใหม่
+    if (glide && chest && glideWings?.group.parent !== chest) {
+      glideWings ??= buildGlideWings();
+      chest.add(glideWings.group);
     }
+    glideWings?.update(glideK, clock, lean);
     sitK = approach(sitK, seated ? 1 : 0, dt, 9);
     if (Math.abs(sitK - (seated ? 1 : 0)) < 0.002) sitK = seated ? 1 : 0;
     if (!m) { // ยังโหลดไม่เสร็จ: ตัวกล่องทำงานเหมือนเดิม
@@ -671,6 +616,7 @@ export function createAvatar(look) {
     holder.position.set(0, (SEAT_HIP - hipTarget) * sitK - squash * 0.08, 0);
     holder.scale.set(1 + squash * 0.06, 1 - squash * 0.1, 1 + squash * 0.06);
     holder.rotation.set(0, 0, -lean * 0.18 * Math.min(1, move) * (1 - sitK));
+    holder.rotation.x = 0.35 * glideK; // ร่อน = โน้มตัวไปข้างหน้าแบบนก
     const dancing = groove !== null && !gesture && W.idle > 0.5;
     if (dancing) {
       const bounce = Math.abs(Math.sin(groove * Math.PI));
@@ -684,7 +630,7 @@ export function createAvatar(look) {
     // ท่าที่ไม่มีคลิป: หมุนกระดูกแขนทับท่าเดิม
     overlayGesture();
     overlayHello();
-    if (glideK > 0.01 && !gesture) hands(_tL.set(0.45, 1.75, 0.05), _tR.set(-0.45, 1.75, 0.05), glideK); // จับสายร่มสองมือเหนือไหล่
+    if (glideK > 0.01 && !gesture) hands(_tL.set(0.72, 1.02, -0.12), _tR.set(-0.72, 1.02, -0.12), glideK); // กางแขนออกข้างตามปีก
     if (dancing) overlayGroove(groove);
 
     if (crown) {

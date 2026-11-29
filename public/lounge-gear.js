@@ -276,3 +276,39 @@ export function buildGearBack(kind, accentIndex = 0) {
   }
   return { group: g, anim };
 }
+
+// ---------- ปีกร่อน (กางตอนตกจากที่สูงแล้วกด Space · ลูกของกระดูก chest) ----------
+// Man ขอเปลี่ยนจากร่มเป็นปีก (11-29) · ขนนกพัดออกด้านข้างแบบปีกนางฟ้า แต่ใหญ่และวางเกือบขนานพื้น (นกร่อนลม)
+// k: 0 = หุบแนบหลัง · 1 = กางสุด · clock = เวลาสะสม (โยกช้าๆ) · lean = เลี้ยว → ปีกเอียงเข้าโค้ง
+const GLIDE_WING_SCALE = 2.0;
+export function buildGlideWings() {
+  const g = new THREE.Group();
+  const white = lam(0xf4f4f4, THREE.DoubleSide);
+  const tip = lam(0xfeae34, THREE.DoubleSide);
+  const sides = [-1, 1].map((side) => {
+    const pivot = group(g, [side * 0.12, 0.15, BACK_Z - 0.05]);
+    const flat = group(pivot, [], [0.75, 0, 0]); // พับแผ่นปีกลงให้แผ่ออกข้างเกือบขนานพื้น ขนลู่ไปหลัง (แกน chest ของ KayKit: ค่าติดลบขนจะชี้ไปหน้า · 1.25 ปีกห้อยเหมือนหาง — ดูจากกล้องจริง 11-29)
+    const inner = group(flat);
+    inner.scale.set(side * GLIDE_WING_SCALE, GLIDE_WING_SCALE, GLIDE_WING_SCALE);
+    for (let i = 0; i < 7; i += 1) { // ขนหลักยาว ไล่จากปลายปีก (ชี้ออกข้าง) มาโคนปีก (ชี้ไปหลัง)
+      const len = 1.25 - i * 0.08;
+      put(inner, slab(featherShape(len, 0.2)), i < 3 ? tip : white, [0.03 * i, 0, -0.008 * i], [0, 0, -(1.45 - i * 0.16)]);
+    }
+    for (let i = 0; i < 5; i += 1) { // ขนคลุมโคนปีกสั้นๆ
+      put(inner, slab(featherShape(0.55, 0.16)), white, [0.02, 0.02, 0.02], [0, 0, -(1.35 - i * 0.2)]);
+    }
+    return { pivot, flat, side };
+  });
+  g.visible = false;
+  const update = (k, clock, lean) => {
+    g.visible = k > 0.02;
+    if (!g.visible) return;
+    const soar = Math.sin(clock * 1.8) * 0.07 * k; // โยกขึ้นลงช้าๆ ไม่กระพือ (ร่อน)
+    for (const { pivot, flat, side } of sides) {
+      pivot.rotation.y = side * 1.3 * (1 - k); // หุบ = ปลายปีกพับไปทางหลังแนบตัว
+      pivot.rotation.z = side * (soar + lean * 0.3 * k);
+      flat.scale.setScalar(0.35 + 0.65 * k);
+    }
+  };
+  return { group: g, update };
+}
