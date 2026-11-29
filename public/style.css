@@ -1213,6 +1213,21 @@ body.is-playing .stage[data-view='cover'] .cover-art { animation: cover-breathe 
 .lyrics-offset { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px; background: rgba(8, 8, 26, 0.55); }
 .lyrics-offset .icon-btn { width: 36px; height: 36px; border-radius: 999px; }
 .lyrics-offset-value { min-width: 5.2em; text-align: center; font-size: 0.8rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.lyrics-tap {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+.lyrics-tap:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+/* คลิปยาวกว่าเนื้อมาก (ฉากเปิด MV) → ชี้ให้เห็นปุ่มนี้ · กำลังรอแตะ → สีเต็ม */
+.lyrics-tap.is-hint { color: var(--amber); }
+.lyrics-tap[aria-pressed='true'] { background: var(--amber); color: #04120a; }
+/* โหมดรอแตะ: ทุกบรรทัดกดได้ แม้ไม่ใช่ host (ไม่ได้ seek ห้อง แค่ปรับเวลาเครื่องนี้) */
+.lyrics-lines.is-tapping .lyric-line { cursor: crosshair; }
 /* ปุ่มเปิด/ปิดคำแปล: ปิด = จาง · เปิด = ตัวหนังสือสี action (บอกสถานะด้วย aria-pressed ไม่ใช่สีอย่างเดียว) */
 .lyrics-th {
   display: inline-flex;

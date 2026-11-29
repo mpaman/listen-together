@@ -151,6 +151,8 @@
                 <button type="button" class="icon-btn" id="lyrics-later" aria-label="ให้เนื้อขึ้นช้าลงครึ่งวินาที" title="เนื้อมาก่อนเสียง">
                   <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
                 </button>
+                <!-- กดแล้วแตะบรรทัดที่ได้ยินอยู่ = ซิงค์ทีเดียวจบ (ปรับเฉพาะเครื่องนี้ ไม่ seek ห้อง) -->
+                <button type="button" class="lyrics-tap" id="lyrics-tap" aria-pressed="false" title="กดแล้วแตะบรรทัดที่กำลังร้องอยู่ เนื้อจะเลื่อนให้ตรงเสียง">ซิงค์</button>
               </div>
               <button type="button" class="lyrics-th" id="lyrics-th" aria-pressed="true" title="แสดงคำแปลไทยใต้เนื้อเพลง" hidden>
                 <svg class="icon" aria-hidden="true"><use href="#i-translate"/></svg>แปลไทย

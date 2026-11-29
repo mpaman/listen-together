@@ -2,8 +2,6 @@
 // docs: https://lrclib.net/docs
 // ทำฝั่ง server (ไม่ให้ browser ยิงตรง) เพราะ: cache ร่วมกันทั้งห้อง คนในห้องขอเพลงเดียวกันยิงจริงแค่ครั้งเดียว
 // และตั้ง User-Agent ตามที่ LRCLIB ขอได้ (browser ตั้งเองไม่ได้)
-import { cleanTitle } from './youtube.js';
-
 const LRCLIB_URL = 'https://lrclib.net/api/search';
 const USER_AGENT = 'listen-together/0.1 (personal project)';
 const FETCH_TIMEOUT_MS = 6000;
@@ -19,13 +17,29 @@ const TIMESTAMP_RE = /\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g;
 // LRCLIB ค้นแบบ "ต้องเจอทุกคำ" → คำเกินมาคำเดียวก็ได้ 0 ผล (ลองจริง 2026-11-26: "ปลายทาง Visualizer" = 0, "ปลายทาง" = 11)
 // cleanTitle ล้างคำพวก official/mv ไปแล้ว ที่นี่ล้างเพิ่มเฉพาะคำที่ทำให้ค้นเนื้อพลาด (ไม่แตะ cleanTitle เพราะใช้กับ dedupe ด้วย)
 const LYRIC_NOISE_RE = /\b(?:m\/v|visuali[sz]er|teaser|performance|special clip)\b/gi;
+// ไม่ใช้ cleanTitle ของ youtube.js เพราะมันตัดคำว่า audio/music ทิ้งทุกที่ → "Bedroom Audio" เหลือ "Bedroom"
+// แล้วไปเจอเนื้อของวงฝรั่งชื่อ Bedroom (เจอจริง 2026-11-29) ที่นี่เลยตัดเฉพาะวงเล็บ + วลี "official ..." + คำที่ไม่มีทางเป็นชื่อเพลง
+const BRACKETS_RE = /[(\[【「《][^)\]】」》]*[)\]】」》]/g;
+const OFFICIAL_RE = /\bofficial(?:\s+(?:music\s+video|lyrics?\s+video|lyrics?|mv|m\/v|audio|video|visuali[sz]er))?\b/gi;
+const SAFE_NOISE_RE = /\b(?:mv|4k|hd|remaster(?:ed)?|live)\b/gi;
+// "ไม่บอกเธอ Ost.Hormones" → ชื่อละคร/หนังไม่อยู่ในชื่อเพลงของ LRCLIB
+const OST_RE = /\s+o\.?s\.?t\b\.?[^-–|]*/gi;
 // "feat. X" / "ft. X" ไปจนจบท่อน — ศิลปินรับเชิญมักไม่อยู่ในชื่อเพลงของ LRCLIB
 const FEAT_RE = /\s(?:feat\.?|ft\.?)\s[^-–|]*/gi;
 const PART_SPLIT_RE = /\s[-–|]\s/;
 const MAX_QUERIES = 3;
 
 const tidy = (s) => s.replace(/\s+/g, ' ').replace(/^[\s\-–|]+|[\s\-–|]+$/g, '').trim();
-const songOnly = (title) => tidy(cleanTitle(title).replace(LYRIC_NOISE_RE, ' ').replace(FEAT_RE, ' '));
+const songOnly = (title) =>
+  tidy(
+    String(title ?? '')
+      .replace(BRACKETS_RE, ' ')
+      .replace(OFFICIAL_RE, ' ')
+      .replace(SAFE_NOISE_RE, ' ')
+      .replace(LYRIC_NOISE_RE, ' ')
+      .replace(FEAT_RE, ' ')
+      .replace(OST_RE, ' '),
+  );
 
 // คำค้นหลัก: ช่อง "<ศิลปิน> - Topic" ของ YouTube Music ชื่อเพลงมักไม่มีศิลปิน → ต่อชื่อศิลปินเข้าไป
 // ช่องอื่น (ค่าย/คนอัปโหลด) ชื่อคลิปมักมีศิลปินอยู่แล้ว ส่วนชื่อช่องมักไม่ใช่ศิลปิน → ใช้แค่ชื่อเพลงที่ล้างแล้ว
@@ -63,20 +77,54 @@ export function parseLrc(lrc) {
 
 const gapOf = (row, duration) => (duration > 0 && row.duration > 0 ? Math.abs(row.duration - duration) : 0);
 
-// เลือกผลที่ดีที่สุด: มีเนื้อแบบซิงค์ + ความยาวใกล้เพลงที่เล่นอยู่ที่สุด
+// เทียบชื่อแบบไม่สนตัวพิมพ์/ช่องว่าง/เครื่องหมาย · \p{M} = สระ/วรรณยุกต์ไทย ต้องเก็บไว้
+const norm = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
+const MIN_MATCH_LEN = 2;
+
+// ชื่อเพลงในผล LRCLIB ตรงกับคลิปไหม — LRCLIB คืนผลเมื่อเจอคำครบ ไม่สนว่าคำนั้นเป็นชื่อศิลปินหรือชื่อเพลง
+// เลยได้เนื้อคนละเพลงของศิลปินเดียวกัน (หรือวงชื่อคล้ายกัน) มาได้ → ต้องมีท่อนที่ไม่ใช่ชื่อศิลปินตรงกับชื่อเพลงจริง
+// ไม่ได้ส่ง want มา = ไม่กรอง (คงพฤติกรรมเดิม)
+function titleMatches(row, want) {
+  if (!want?.title) return true;
+  const artist = norm(row.artistName);
+  const track = artist ? norm(row.trackName).replace(artist, '') : norm(row.trackName);
+  if (track.length < MIN_MATCH_LEN) return false;
+  return songOnly(want.title)
+    .split(PART_SPLIT_RE)
+    .map(norm)
+    .filter((part) => part.length >= MIN_MATCH_LEN && part !== artist)
+    .some((part) => track.includes(part) || part.includes(track));
+}
+
+// เวลาบรรทัดแรกที่มีเนื้อ — ใช้ดูว่าแต่ละชุดบน LRCLIB จับเวลาตรงกันไหม
+function firstVocalAt(row) {
+  const line = parseLrc(row.syncedLyrics).find((l) => l.text);
+  return line ? line.t : null;
+}
+const AGREE_SEC = 1;
+
+const result = (row, synced) => ({
+  synced,
+  plain: synced ? null : String(row.plainLyrics).slice(0, 8000),
+  track: row.trackName,
+  artist: row.artistName,
+  duration: row.duration || 0, // หน้าเว็บใช้เทียบกับความยาวคลิป → เตือนว่า MV มีฉากเปิดยาว
+});
+
+// เลือกผลที่ดีที่สุด: ชื่อตรง + มีเนื้อแบบซิงค์ + เวลาตรงกับชุดส่วนใหญ่ + ความยาวใกล้เพลงที่เล่นอยู่
+// ทำไมดูเสียงข้างมาก: เพลงเดียวกันมีคนอัป LRC หลายชุด บางชุดจับเวลาเพี้ยนไป 10 วิทั้งเพลง (แพ้ทาง: 3 ชุดเริ่ม 19.7 วิ · 2 ชุดเริ่ม 9.9 วิ)
 // ไม่มีแบบซิงค์ที่ความยาวใกล้พอ → ถอยไปใช้เนื้อธรรมดา (โชว์ได้แต่ไม่วิ่งตาม)
-export function pickLyrics(rows, duration) {
-  const list = Array.isArray(rows) ? rows.filter((row) => row && !row.instrumental) : [];
+export function pickLyrics(rows, duration, want) {
+  const list = Array.isArray(rows) ? rows.filter((row) => row && !row.instrumental && titleMatches(row, want)) : [];
   const synced = list
     .filter((row) => row.syncedLyrics && gapOf(row, duration) <= MAX_DURATION_GAP_SEC)
-    .sort((a, b) => gapOf(a, duration) - gapOf(b, duration));
-  if (synced.length) {
-    const best = synced[0];
-    return { synced: parseLrc(best.syncedLyrics), plain: null, track: best.trackName, artist: best.artistName };
-  }
+    .map((row) => ({ row, at: firstVocalAt(row) }));
+  const agreeing = ({ at }) =>
+    at === null ? 0 : synced.filter((o) => o.at !== null && Math.abs(o.at - at) <= AGREE_SEC).length;
+  synced.sort((a, b) => agreeing(b) - agreeing(a) || gapOf(a.row, duration) - gapOf(b.row, duration));
+  if (synced.length) return result(synced[0].row, parseLrc(synced[0].row.syncedLyrics));
   const plain = list.find((row) => row.plainLyrics);
-  if (plain) return { synced: null, plain: String(plain.plainLyrics).slice(0, 8000), track: plain.trackName, artist: plain.artistName };
-  return null;
+  return plain ? result(plain, null) : null;
 }
 
 const cache = new Map(); // key → { at, value }
@@ -122,7 +170,7 @@ export async function findLyrics({ videoId, title, channel, duration }, fetchImp
   // ลองทีละคำค้น หยุดที่อันแรกที่ได้เนื้อ · ไม่เจอเลยก็ cache null (ยิงมากสุด MAX_QUERIES ครั้งต่อเพลงต่อ 6 ชม.)
   let value = null;
   for (const query of queries) {
-    value = pickLyrics(await searchLrclib(query, fetchImpl), duration);
+    value = pickLyrics(await searchLrclib(query, fetchImpl), duration, { title, channel });
     if (value) break;
   }
   writeCache(key, value, now);

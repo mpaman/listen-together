@@ -21,13 +21,26 @@ export function activeIndex(lines, t) {
 // ปรับเวลาเนื้อเพลง (MV มักมีฉากเปิดก่อนเข้าเพลง เนื้อจากอัลบั้มเลยมาก่อนเสียง)
 // ค่าบวก = เลื่อนเนื้อให้ช้าลง · จำแยกต่อเพลง เก็บแค่เพลงล่าสุด MAX_SAVED เพลง กัน localStorage โต
 export const OFFSET_STEP = 0.5;
-export const OFFSET_LIMIT = 30;
+// เดิม 30 วิ ไม่พอสำหรับ MV ที่มีฉากเปิดยาว (เจอคลิปยาวกว่าเพลงต้นฉบับ 34 วิ)
+export const OFFSET_LIMIT = 90;
 const MAX_SAVED = 200;
+// คลิปยาวกว่าเนื้อตั้งแต่เท่านี้ = น่าจะมีฉากเปิด → ชี้ปุ่มซิงค์ให้เห็น · ต่ำกว่านี้มักเป็นแค่ช่วงเงียบท้ายคลิป
+const INTRO_HINT_SEC = 8;
 
 export function clampOffset(value) {
   const n = Math.round((Number(value) || 0) / OFFSET_STEP) * OFFSET_STEP;
   // `|| 0` เปลี่ยน -0 (จากปัด -0.2) เป็น 0 — ไม่งั้นเทียบ/เก็บแล้วดูเหมือนตั้งค่าไว้
   return Math.min(OFFSET_LIMIT, Math.max(-OFFSET_LIMIT, n)) || 0;
+}
+
+// ซิงค์ด้วยการแตะ: ผู้ใช้แตะบรรทัดที่ได้ยินอยู่ตอนนี้ → ค่าเลื่อน = เวลาคลิปตอนนี้ − เวลาของบรรทัดนั้น
+// เร็วกว่ากด +/− ทีละครึ่งวิหลายสิบครั้ง และแม่นพอเพราะคนแตะช้ากว่าเสียงไม่ถึงวิ
+export const syncOffset = (now, lineT) => clampOffset(now - lineT);
+
+export function introGap(videoSec, lyricsSec) {
+  if (!(videoSec > 0) || !(lyricsSec > 0)) return 0;
+  const gap = Math.round(videoSec - lyricsSec);
+  return gap >= INTRO_HINT_SEC ? gap : 0;
 }
 
 // คืน object ใหม่ (ไม่แก้ของเดิม) · ค่า 0 = ลบทิ้ง · เกินจำนวน → ตัดเพลงที่ตั้งไว้นานสุดออก

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeIndex, clampOffset, formatOffset, isMostlyThai, withOffset } from '../public/lyrics-core.js';
+import { activeIndex, clampOffset, formatOffset, introGap, isMostlyThai, syncOffset, withOffset } from '../public/lyrics-core.js';
 
 const lines = [{ t: 10 }, { t: 15 }, { t: 15 }, { t: 30 }];
 
@@ -13,11 +13,11 @@ test('activeIndex: ก่อนบรรทัดแรก = -1 · ตรงเ�
   assert.equal(activeIndex([], 5), -1);
 });
 
-test('clampOffset: ปัดทีละครึ่งวิ และไม่เกิน ±30', () => {
+test('clampOffset: ปัดทีละครึ่งวิ และไม่เกิน ±90 (MV บางเพลงมีฉากเปิดเกินนาที)', () => {
   assert.equal(clampOffset(1.26), 1.5);
   assert.equal(clampOffset(-0.2), 0);
-  assert.equal(clampOffset(99), 30);
-  assert.equal(clampOffset(-99), -30);
+  assert.equal(clampOffset(199), 90);
+  assert.equal(clampOffset(-199), -90);
   assert.equal(clampOffset('abc'), 0);
 });
 
@@ -48,4 +48,18 @@ test('isMostlyThai (เว็บ): ตัดสินโชว์ปุ่มแ
   assert.equal(isMostlyThai(['ปลายทางที่ฉันรอเธอ', 'oh baby']), true);
   assert.equal(isMostlyThai(['사랑해', 'I love you']), false);
   assert.equal(isMostlyThai([]), false);
+});
+
+test('syncOffset: แตะบรรทัดที่ได้ยินอยู่ → เลื่อนเนื้อให้บรรทัดนั้นตรงเวลาตอนนี้', () => {
+  // ได้ยินบรรทัดที่ควรขึ้น 19.7 วิ ตอนคลิปเล่นถึง 53.4 วิ → เนื้อต้องช้าลง 33.5 วิ
+  assert.equal(syncOffset(53.4, 19.7), 33.5);
+  assert.equal(syncOffset(5, 19.7), -14.5);
+  assert.equal(syncOffset(500, 1), 90);
+});
+
+test('introGap: คลิปยาวกว่าเนื้อตั้งแต่ 8 วิขึ้นไป → บอกจำนวนวิ (ไว้เตือนว่าอาจต้องซิงค์)', () => {
+  assert.equal(introGap(243, 209), 34);
+  assert.equal(introGap(214, 209), 0);
+  assert.equal(introGap(243, 0), 0);
+  assert.equal(introGap(0, 209), 0);
 });

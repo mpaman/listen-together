@@ -1,7 +1,7 @@
 // หน้าเนื้อเพลงแบบ Spotify: บรรทัดที่ร้องอยู่สว่าง จอเลื่อนตามเอง กดบรรทัดไหนห้องกระโดดไปตรงนั้น
 // เวลาอ่านจากตัวเล่นของเครื่องนี้ (ไม่ใช่เวลาห้อง) เพราะคือเสียงที่หูได้ยินจริง
 // วาดด้วย requestAnimationFrame เฉพาะตอนเปิดหน้านี้ — ปิดอยู่ไม่กินแบต
-import { activeIndex, clampOffset, formatOffset, isMostlyThai, OFFSET_STEP, withOffset } from './lyrics-core.js';
+import { activeIndex, clampOffset, formatOffset, introGap, isMostlyThai, OFFSET_STEP, syncOffset, withOffset } from './lyrics-core.js';
 
 const OFFSET_KEY = 'listen-together:lyrics-offset';
 const USER_SCROLL_PAUSE_MS = 5000; // ผู้ใช้เลื่อนเอง → หยุดเลื่อนตามชั่วคราว (ไม่แย่งจอขณะกำลังอ่าน)
@@ -60,6 +60,8 @@ export function createLyrics({ getTime, getDuration, onSeek, canSeek }) {
   const followBtn = $('lyrics-follow');
   const offsetLabel = $('lyrics-offset');
   const thBtn = $('lyrics-th');
+  const tapBtn = $('lyrics-tap');
+  let tapping = false; // รอผู้ใช้แตะบรรทัดที่ได้ยินอยู่ (ซิงค์) แทนการ seek
   const cache = new Map(); // videoId → ผลจาก server (null = ไม่มีเนื้อ)
   const thCache = new Map(); // videoId → คำแปลรายบรรทัด (null = แปลไม่ได้/ไม่ต้องแปล)
   let showTh = loadShowTh();
@@ -89,6 +91,20 @@ export function createLyrics({ getTime, getDuration, onSeek, canSeek }) {
   function renderOffset() {
     offsetLabel.textContent = formatOffset(offset());
     $('lyrics-offset-group').hidden = !lines;
+  }
+
+  // ปุ่มซิงค์: ยังไม่เคยปรับ + คลิปยาวกว่าเนื้อมาก (ฉากเปิด MV) → ทำสีให้เห็นว่าน่าจะต้องกด
+  function renderTap(lyricsSec = 0) {
+    tapBtn.setAttribute('aria-pressed', String(tapping));
+    tapBtn.textContent = tapping ? 'แตะบรรทัดที่ได้ยิน' : 'ซิงค์';
+    list.classList.toggle('is-tapping', tapping);
+    if (lyricsSec) tapBtn.classList.toggle('is-hint', !offset() && introGap(getDuration(), lyricsSec) > 0);
+    syncSeekable();
+  }
+
+  function setTapping(on) {
+    tapping = on;
+    renderTap();
   }
 
   function clear(text) {
@@ -204,6 +220,9 @@ export function createLyrics({ getTime, getDuration, onSeek, canSeek }) {
     if (result?.synced?.length) renderSynced(result.synced);
     else if (result?.plain) renderPlain(result.plain);
     else clear('ไม่พบเนื้อเพลงนี้');
+    tapping = false;
+    tapBtn.classList.remove('is-hint');
+    renderTap(result?.synced?.length ? result.duration : 0);
     shownTexts = result?.synced?.length ? result.synced.map((l) => l.text) : result?.plain ? result.plain.split(/\r?\n/) : null;
     scroller.scrollTop = 0;
     syncTranslation();
@@ -283,7 +302,7 @@ export function createLyrics({ getTime, getDuration, onSeek, canSeek }) {
   }
 
   function syncSeekable() {
-    const ok = canSeek();
+    const ok = canSeek() || tapping; // ซิงค์ไม่ได้ seek ห้อง → ทุกคนแตะได้
     for (const node of nodes) node.firstChild.disabled = !ok;
   }
 
@@ -291,6 +310,7 @@ export function createLyrics({ getTime, getDuration, onSeek, canSeek }) {
     if (!item) return;
     offsets = withOffset(offsets, item.videoId, clampOffset(offset() + delta));
     saveOffsets(offsets);
+    tapBtn.classList.remove('is-hint');
     renderOffset();
     shown = -2; // บังคับวาดใหม่ตามเวลาที่ปรับ
   }
@@ -301,8 +321,16 @@ export function createLyrics({ getTime, getDuration, onSeek, canSeek }) {
     const line = lines[Number(btn.dataset.i)];
     userScrollAt = -Infinity; // กดบรรทัด = อยากตามต่อจากตรงนั้น
     followBtn.hidden = true;
-    onSeek(Math.max(0, line.t + offset()));
+    if (!tapping) return onSeek(Math.max(0, line.t + offset()));
+    // โหมดซิงค์: บรรทัดที่แตะ = ที่ได้ยินอยู่ตอนนี้ → ตั้งค่าเลื่อนทีเดียว ไม่ยุ่งกับเวลาห้อง
+    offsets = withOffset(offsets, item.videoId, syncOffset(getTime(), line.t));
+    saveOffsets(offsets);
+    tapBtn.classList.remove('is-hint');
+    renderOffset();
+    shown = -2;
+    setTapping(false);
   });
+  tapBtn.addEventListener('click', () => setTapping(!tapping));
   scroller.addEventListener('wheel', markUserScroll, { passive: true });
   scroller.addEventListener('touchmove', markUserScroll, { passive: true });
   scroller.addEventListener('keydown', (e) => SCROLL_KEYS.has(e.key) && markUserScroll());

@@ -103,3 +103,42 @@ test('findLyrics: คำหลักไม่เจอ → ลองคำสำ
   assert.equal(got.artist, 'บอดี้สแลม');
   assert.deepEqual(urls, ['ปลายทาง Bodyslam', 'ปลายทาง']);
 });
+
+// ---------- เนื้อไม่ตรงท่อน (Man แจ้ง 2026-11-29) ----------
+test('lyricsQuery: ชื่อศิลปินที่มีคำว่า Audio/Music ไม่โดนตัด · ตัด OST ท้ายชื่อ', () => {
+  // เดิมตัด "Audio" ทิ้ง → ค้นได้วงฝรั่ง "Bedroom" เพลง Nothing Lasts
+  assert.equal(lyricsQuery('Bedroom Audio - ไม่บอกเธอ Ost.Hormones (Official MV)', 'CRISPY SOUND OFFICIAL'), 'Bedroom Audio - ไม่บอกเธอ');
+  assert.equal(lyricsQuery('Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)', 'Rick Astley'), 'Rick Astley - Never Gonna Give You Up');
+  assert.equal(lyricsQuery('คนไม่เอาถ่าน - Big Ass【OFFICIAL MV】', 'GMM GRAMMY OFFICIAL'), 'คนไม่เอาถ่าน - Big Ass');
+  assert.equal(lyricsQuery('ปลายทาง Official Audio', 'Bodyslam'), 'ปลายทาง');
+});
+
+test('pickLyrics: ชื่อเพลงในผลต้องตรงกับชื่อคลิป ไม่งั้นทิ้ง (กันได้เนื้อคนละเพลง)', () => {
+  const want = { title: 'Bedroom Audio - ไม่บอกเธอ', channel: 'CRISPY SOUND OFFICIAL' };
+  const wrong = [
+    row({ artistName: 'Bedroom', trackName: 'Nothing Lasts', duration: 292 }),
+    row({ artistName: 'Bedroom Audio', trackName: 'Bedroom Audio - เพลงไม่รัก', duration: 300 }), // ชื่อศิลปินตรงแต่คนละเพลง
+  ];
+  assert.equal(pickLyrics(wrong, 315, want), null);
+  const right = pickLyrics([...wrong, row({ artistName: 'Bedroom Audio', trackName: 'ไม่บอกเธอ', duration: 300, syncedLyrics: '[00:20.00] ok' })], 315, want);
+  assert.equal(right.track, 'ไม่บอกเธอ');
+  // ชื่อเพลงในผลมีภาษาอื่นพ่วง ("Khon mai aow tarn : คนไม่เอาถ่าน") ก็ยังนับว่าตรง
+  assert.ok(pickLyrics([row({ trackName: 'Khon mai aow tarn : คนไม่เอาถ่าน', artistName: 'BIG ASS' })], 250, { title: 'คนไม่เอาถ่าน - Big Ass', channel: 'GMM' }));
+});
+
+test('pickLyrics: หลายเวอร์ชันจับเวลาไม่ตรงกัน → เลือกกลุ่มที่เวลาท่อนแรกตรงกันมากสุด', () => {
+  // แพ้ทาง บน LRCLIB: 3 ชุดเริ่ม 19.7 วิ · 2 ชุดเริ่ม 9.9 วิ ความยาวเท่ากัน
+  const rows = [
+    // ชุดที่เวลาเพี้ยนบังเอิญยาวใกล้คลิปกว่า — แบบเดิมเลือกตามความยาวอย่างเดียวจะได้ชุดนี้
+    row({ duration: 212, syncedLyrics: '[00:09.90] early' }),
+    row({ duration: 212, syncedLyrics: '[00:09.90] early' }),
+    row({ duration: 209, syncedLyrics: '[00:19.69] late' }),
+    row({ duration: 208, syncedLyrics: '[00:19.70] late' }),
+    row({ duration: 209, syncedLyrics: '[00:19.69] late' }),
+  ];
+  assert.equal(pickLyrics(rows, 243).synced[0].text, 'late');
+});
+
+test('pickLyrics: บอกความยาวของเนื้อที่เลือก ให้หน้าเว็บรู้ว่า MV ยาวกว่ากี่วิ', () => {
+  assert.equal(pickLyrics([row({ duration: 209 })], 243).duration, 209);
+});
