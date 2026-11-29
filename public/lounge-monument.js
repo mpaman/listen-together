@@ -1,9 +1,10 @@
 // แท่นแชมป์ (Man 11-29): รูปปั้นทองของคนที่ชนะคนจริงติดกันมากสุดในห้อง ยืนคนเดียวบนแท่นแบบอนุสาวรีย์
-// ตั้งปลายทางเดินฝั่งใต้ (ทางเดินจากเวทีพาไปถึงแท่นพอดี) · หันหน้าไปทางเวที
+// ตั้งไว้นอกรั้วบนเนินหลังเวทีฝั่งขวา (Man 11-29 รอบ 30: ในลานกินที่) · กล้องเริ่มต้นหันมาทางนี้พอดี เห็นตั้งแต่เข้าห้อง
+// เดินไปไม่ถึง จึงไม่ต้องมีกำแพงชน · ขยายทั้งแท่นให้ใหญ่ขึ้นเพื่อให้มองจากในลานเห็นชัด · รูปปั้นหันหน้าเข้าหาลาน (+z)
 // รูปปั้น = ตัวละครจริง (createAvatar) หน้าตาเดียวกับแชมป์ แช่ท่าฉลองไว้ แล้วเปลี่ยนวัสดุเป็นทอง
 import * as THREE from 'three';
 
-export const MONUMENT = { x: 0, z: 14.4, r: 1.15, top: 1.0, height: 3.4 };
+export const MONUMENT = { x: 12, z: -22.5, r: 1.15, top: 1.0, height: 3.4, scale: 1.6 };
 const STATUE_SCALE = 1.25;
 const POSE = 'party'; // ท่าฉลอง (ชูมือ) แช่ไว้กลางท่า
 const FREEZE_AT = 0.55; // วินาทีของท่าที่แช่ไว้
@@ -114,9 +115,11 @@ const meshCount = (root) => {
   return n;
 };
 
-export function buildMonument(scene, createAvatar) {
+// groundY = ความสูงเนินตรงที่ตั้ง (ฐานจมลงนิดหน่อย กันลอยตรงที่เนินเอียง)
+export function buildMonument(scene, createAvatar, groundY = 0) {
   const root = new THREE.Group();
-  root.position.set(MONUMENT.x, 0, MONUMENT.z);
+  root.position.set(MONUMENT.x, groundY - 0.15, MONUMENT.z);
+  root.scale.setScalar(MONUMENT.scale);
   scene.add(root);
   const beam = buildPedestal(root);
   const trophy = buildTrophy();
@@ -141,7 +144,6 @@ export function buildMonument(scene, createAvatar) {
     if (!champion) return;
     const av = createAvatar(champion.look);
     av.root.position.y = MONUMENT.top;
-    av.root.rotation.y = Math.PI; // หันไปทางเวที (-z)
     av.root.scale.setScalar(STATUE_SCALE);
     root.add(av.root);
     av.setCrown?.(champion.wins); // มงกุฎตามจำนวนชนะ (ชุบทองไปพร้อมตัว)

@@ -410,7 +410,7 @@ export function buildWater() {
 
 // ---------- ภูเขาฉากหลัง ----------
 const PAD = 11; // ระยะที่ภูเขาแผ่ออกไปนอกรั้ว
-function backdropHeight(x, z) {
+export function backdropHeight(x, z) {
   // ระยะห่างจากขอบลาน (สูตรเดียวกับแบบ voxel เดิม แต่ต่อเนื่อง ไม่ปัดเป็นขั้น)
   const d = Math.max(-HALF_X - 0.5 - x, x - HALF_X - 0.5, -HALF_Z - 0.5 - z, z - HALF_Z - 0.5);
   const ramp = THREE.MathUtils.clamp((d - 1.5) / 4, 0, 1);

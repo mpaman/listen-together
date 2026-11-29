@@ -20,6 +20,7 @@ import { createCombatInput } from './lounge-lock.js';
 import { actionOf, keyOf, mouseSwapped } from './keybinds.js';
 import { canFly, canGlide, canOpenGlide, FLY, flyVy, glideMove, glideVy } from './lounge-glide.js';
 import { buildMonument, MONUMENT } from './lounge-monument.js';
+import { backdropHeight } from './lounge-ground.js';
 
 const WALK_SPEED = 3;
 const RUN_SPEED = 5.2; // กด Shift ค้าง
@@ -206,8 +207,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   const drawScreen = buildScreen(scene);
   const fx = createFx(scene);
   // แท่นแชมป์ปลายทางเดินฝั่งใต้: ชนได้ถึงความสูงแท่น+รูปปั้น (บินข้ามได้)
-  blocks.push({ box: false, x: MONUMENT.x, z: MONUMENT.z, r: MONUMENT.r + 0.2, y0: 0, y1: MONUMENT.height });
-  const monument = buildMonument(scene, createAvatar);
+  const monument = buildMonument(scene, createAvatar, backdropHeight(MONUMENT.x, MONUMENT.z)); // อยู่นอกรั้ว เดินไม่ถึง ไม่ต้องชน
   let champion = null; // { name, wins, look } จาก server · null = ยังไม่มีใครชนะคนจริง
   const pond = buildPond(scene, fx); // สะพาน/ปลาว่าย/ปลากระโดด + สายเบ็ดของทุกคน
   // พื้นที่ตัวเราเดินอยู่: ลานฟังเพลง (ภูเขา/บันได) หรือลานประลอง (พื้นเรียบ + เสา) · ฟิสิกส์/กล้องเรียกผ่าน land เสมอ

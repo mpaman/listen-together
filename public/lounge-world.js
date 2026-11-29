@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildBackdrop, buildTerrainMesh, buildWater } from './lounge-ground.js';
 import { buildDecor } from './lounge-decor.js';
+import { MONUMENT } from './lounge-monument.js';
 import { BODY_RADIUS, cellAt, groundAt, HALF_X, HALF_Z, hash2, inRect, onPath, PARKOUR, PIER, POND, pondEdge, pushOutOfPond, STAGE } from './lounge-terrain.js';
 
 export { HALF_X, HALF_Z } from './lounge-terrain.js';
@@ -132,6 +133,15 @@ function buildGround(scene, rand) {
 }
 
 // รั้วไม้: เสากลมกลึง + ราวกลม (ราว = ทรงกระบอกยาว 1 หน่วยวางนอน แล้วยืดตามแนว)
+// แนวสายตาจากกลางลานไปแท่นแชมป์ (นอกรั้วหลังเวที) ต้องโล่ง ไม่งั้นต้นสนริมรั้วบังรูปปั้น
+const SIGHT = { x0: MONUMENT.x, z0: MONUMENT.z, x1: 9, z1: -6, clear: 2.4 };
+function blocksMonument(x, z) {
+  const dx = SIGHT.x1 - SIGHT.x0;
+  const dz = SIGHT.z1 - SIGHT.z0;
+  const t = Math.max(0, Math.min(1, ((x - SIGHT.x0) * dx + (z - SIGHT.z0) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - (SIGHT.x0 + dx * t), z - (SIGHT.z0 + dz * t)) < SIGHT.clear;
+}
+
 function buildFence(scene) {
   const posts = [];
   const rails = [];
@@ -195,7 +205,7 @@ function buildNature(scene, rand, blocks) {
   for (let tries = 0; trees.length < 34 && tries < 600; tries += 1) {
     const x = Math.round((rand() * 2 - 1) * (HALF_X - 2)) + 0.5;
     const z = Math.round((rand() * 2 - 1) * (HALF_Z - 2)) + 0.5;
-    if (!free(x, z, 1.5) || trees.some((t) => Math.hypot(t.x - x, t.z - z) < 3.2)) continue;
+    if (!free(x, z, 1.5) || blocksMonument(x, z) || trees.some((t) => Math.hypot(t.x - x, t.z - z) < 3.2)) continue;
     const base = groundAt(x, z);
     if (base >= 4) continue; // ยอดเขาหิมะ ไม่มีต้นไม้
     const h = 1.4 + rand() * 0.8;
