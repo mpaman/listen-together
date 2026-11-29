@@ -19,6 +19,7 @@ import { CHART_REGIONS, fetchPlaylist, fetchTopChart, isAutoMix, isVideoId, keep
 import { isJunk, outcomeOf, recordOutcome } from './taste.js';
 import { findSimilar } from './lastfm.js';
 import { estimateUnits, pickAutofill } from './autofill.js';
+import { fetchUpNext } from './ytmusic.js';
 import { findLyrics } from './lyrics.js';
 import { translateLines } from './translate.js';
 
@@ -330,14 +331,15 @@ const autofillLog = []; // { at, units } ของการเติมเพล
 function takeAutofillBudget(room, now) {
   while (autofillLog.length && now - autofillLog[0].at > DAY_MS) autofillLog.shift();
   if (now - (room.lastFillAt ?? 0) < AUTOFILL_ROOM_COOLDOWN_MS) return null;
-  const used = autofillLog.reduce((sum, entry) => sum + entry.units, 0);
-  const useLastfm = Boolean(LASTFM_KEY) && used + estimateUnits(true) <= AUTOFILL_DAILY_UNITS;
-  const units = estimateUnits(useLastfm);
-  if (used + units > AUTOFILL_DAILY_UNITS) return null;
-  const entry = { at: now, units };
-  autofillLog.push(entry);
   room.lastFillAt = now;
-  return { entry, useLastfm };
+  const used = autofillLog.reduce((sum, entry) => sum + entry.units, 0);
+  const useLastfm = Boolean(API_KEY && LASTFM_KEY) && used + estimateUnits(true) <= AUTOFILL_DAILY_UNITS;
+  const units = estimateUnits(useLastfm);
+  // ไม่มี key / งบวันนี้หมด → ยังเติมได้ด้วย YouTube Music (ขั้น 0 ไม่กินโควตา) แค่ไม่มีทางสำรอง
+  const useYouTube = Boolean(API_KEY) && used + units <= AUTOFILL_DAILY_UNITS;
+  const entry = { at: now, units: useYouTube ? units : 0 };
+  autofillLog.push(entry);
+  return { entry, useLastfm, useYouTube };
 }
 
 // ระหว่างรอผลค้น ห้องอาจเปลี่ยนไปแล้ว (เปลี่ยนโหมด / เปลี่ยนเพลง / มีคนเพิ่มเพลงเอง) → เติมเฉพาะถ้ายังต้องเติมจริง
@@ -347,23 +349,25 @@ const stillNeedsFill = (room, seedId) =>
 // เล่นถึงเพลงสุดท้ายในคิว → ค้นเพลงแนวเดียวกันมาเติมล่วงหน้า (ไม่รอให้เงียบ)
 // fillingFor กันยิงซ้ำต่อเพลงเดิม (ทั้งตอนกำลังค้น และเมื่อค้นแล้วไม่เจอ) — ถ้าไม่ได้ผล ตอนจบเพลง reducer จะวนคิวแทน
 async function maybeAutofill(roomId, room) {
-  if (!API_KEY || !needsAutofill(room.state)) return;
+  if (!needsAutofill(room.state)) return;
   const seed = room.state.queue.find((item) => item.id === room.state.currentId);
   if (!seed || room.fillingFor === seed.id) return;
   const budget = takeAutofillBudget(room, Date.now());
   if (!budget) return;
   room.fillingFor = seed.id;
   try {
-    // เพลงตั้งต้นเลือกจากรสนิยมห้อง (taste.js) · มี Last.fm = เพิ่มศิลปินใหม่ที่คล้ายกัน (autofill.js)
+    // เพลงตั้งต้นเลือกจากรสนิยมห้อง (taste.js) · ต่อด้วยคิว YouTube Music ก่อน ไม่พอค่อยใช้ Last.fm / ค้นชื่อศิลปิน (autofill.js)
     const result = await pickAutofill(
       { seed, history: room.history ?? [], queue: room.state.queue, lastSeedArtist: room.lastSeedArtist, count: AUTOFILL_COUNT },
       {
         useLastfm: budget.useLastfm,
+        useYouTube: budget.useYouTube,
+        upNext: (item) => fetchUpNext(item.videoId),
         search: (q) => search(q, API_KEY),
         keepSongLength: (items) => keepSongLength(items, API_KEY),
         suggestCandidates: (query, exclude) => suggestCandidates(query, exclude, API_KEY),
         findSimilar: (item) => findSimilar(item, LASTFM_KEY),
-        onError: (err) => console.error('[autofill:lastfm]', err.message),
+        onError: (err, stage) => console.error(`[autofill:${stage}]`, err.message),
       },
     );
     budget.entry.units = result.units;

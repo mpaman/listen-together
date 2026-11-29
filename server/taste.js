@@ -216,6 +216,18 @@ export function rankCandidates(cands, baseCtx, count, rand = Math.random) {
     if (score !== null) scored.push({ cand, rank: score + rand() * JITTER });
   }
   scored.sort((a, b) => b.rank - a.rank);
+  return selectRanked(scored, ctx, count);
+}
+
+// เลือกตามลำดับที่ได้มาเลย ไม่ให้คะแนนใหม่ — ใช้กับคิวของ YouTube Music ที่เรียงมาดีแล้ว
+// (ถ้าให้คะแนนแบบผลค้น ช่อง Topic/ศิลปินตั้งต้นจะได้แต้ม แล้วดึงกลับไปศิลปินเดิมอีก) · ยังกรองของปลอม/ซ้ำ/ศิลปินที่ห้องข้ามเหมือนเดิม
+export function pickInOrder(cands, baseCtx, count) {
+  const ctx = withCandidates(baseCtx, cands);
+  const scored = cands.filter((cand) => scoreCandidate(cand, ctx) !== null).map((cand) => ({ cand }));
+  return selectRanked(scored, ctx, count);
+}
+
+function selectRanked(scored, ctx, count) {
   const picked = [];
   const perArtist = new Map();
   const cores = new Set();

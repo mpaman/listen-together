@@ -79,3 +79,47 @@ test('pickAutofill: ค้น YouTube แล้วไม่เจอคลิป
   assert.deepEqual(out.picks.map((p) => p.videoId), [vid('f1'), vid('f2'), vid('f3')]);
   assert.equal(out.units, 301); // ค้น 2 ครั้ง + ขั้น 1 (ไม่ถามความยาวเพราะไม่เจออะไร)
 });
+
+// ---------- ขั้น 0: YouTube Music ----------
+const upPool = [
+  yt('u0', 'ปลายทาง', 'Bodyslam'), // เพลงตั้งต้นเอง (คนละคลิป) → ต้องโดนกันซ้ำ
+  yt('u1', 'แพ้ทาง', 'Labanoon'),
+  yt('u2', 'คนไม่เอาถ่าน', 'Big Ass'),
+  yt('u3', 'สองรัก Karaoke', 'Zeal'), // ของปลอม
+  yt('u4', 'สองรัก', 'Zeal'),
+  yt('u5', 'ร่มสีเทา', 'WhatChaRaWaLee'),
+];
+
+test('pickAutofill: YouTube Music ได้ครบ → ใช้ตามลำดับเดิม ไม่แตะโควตาเลย', async () => {
+  const d = deps({ upNext: async () => upPool });
+  const out = await pickAutofill(input, d);
+  assert.deepEqual(out.picks.map((p) => p.videoId), [vid('u1'), vid('u2'), vid('u4')]);
+  assert.equal(out.fromYtMusic, 3);
+  assert.equal(out.units, 0);
+  assert.deepEqual(d.searched, []);
+});
+
+test('pickAutofill: YouTube Music พัง → onError(stage=ytmusic) แล้วถอยไป Last.fm + ขั้น 1', async () => {
+  const errors = [];
+  const out = await pickAutofill(input, deps({
+    upNext: async () => { throw new Error('400'); },
+    onError: (e, stage) => errors.push(`${stage}:${e.message}`),
+  }));
+  assert.deepEqual(errors, ['ytmusic:400']);
+  assert.deepEqual(out.picks.map((p) => p.videoId), [vid('n1'), vid('f1'), vid('n2')]);
+  assert.equal(out.fromYtMusic, 0);
+});
+
+test('pickAutofill: YouTube Music ได้ไม่ครบ → เติมที่เหลือจากขั้น 1 ต่อท้าย', async () => {
+  const out = await pickAutofill(input, deps({ useLastfm: false, upNext: async () => [yt('u1', 'แพ้ทาง', 'Labanoon')] }));
+  assert.deepEqual(out.picks.map((p) => p.videoId), [vid('u1'), vid('f1'), vid('f2')]);
+  assert.equal(out.units, 101);
+});
+
+test('pickAutofill: ไม่มีงบ YouTube (useYouTube=false) → ได้แค่จาก YouTube Music ไม่ค้นต่อ', async () => {
+  const d = deps({ useYouTube: false, upNext: async () => [yt('u1', 'แพ้ทาง', 'Labanoon')] });
+  const out = await pickAutofill(input, d);
+  assert.deepEqual(out.picks.map((p) => p.videoId), [vid('u1')]);
+  assert.deepEqual(d.searched, []);
+  assert.equal(out.units, 0);
+});
