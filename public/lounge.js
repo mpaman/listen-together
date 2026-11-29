@@ -185,14 +185,26 @@ function createTag(layer, name, isMe, bot = false) {
   };
 }
 
+// เบราว์เซอร์วาดด้วย CPU ไหม (ดูจากชื่อการ์ดจอ) · ใช้ canvas ชั่วคราว แล้วคืน context ทันที (เบราว์เซอร์จำกัดจำนวน context)
+function probeSoftwareGpu() {
+  const probe = document.createElement('canvas');
+  const gl = probe.getContext('webgl2') ?? probe.getContext('webgl');
+  if (!gl) return true;
+  const soft = isSoftwareGpu(gpuNameOf(gl));
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return soft;
+}
+
 export function createLounge(container, { onPose, onGesture, onNotice, onPick, onDrop, onScreenQuad, onDuelPose, onDuelAttack, onDuelSkill, onDuelCharge, onDuelAct, onDuelPracticeWeapon, onRest }) {
   const canvas = container.querySelector('canvas');
   const layer = container.querySelector('.lounge-layer');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-  // เบราว์เซอร์ใช้ CPU วาดแทนการ์ดจอ (ปิดการเร่งด้วยการ์ดจอไว้) → ปิดเงา (วาดฉากซ้ำอีกรอบ กินเครื่องสุด) + ลดความละเอียด + บอกวิธีแก้
-  const softwareGpu = isSoftwareGpu(gpuNameOf(renderer.getContext()));
+  // เบราว์เซอร์ใช้ CPU วาดแทนการ์ดจอ (ปิดการเร่งด้วยการ์ดจอไว้) → ปิดเงา (วาดฉากซ้ำอีกรอบ กินเครื่องสุด) + ลดความละเอียด + ไม่ลบรอยหยัก + บอกวิธีแก้
+  // ต้องรู้ก่อนสร้าง renderer เพราะ antialias ตั้งได้ตอนสร้าง context เท่านั้น → ส่องชื่อการ์ดจอจาก context ชั่วคราวแล้วทิ้ง
+  const softwareGpu = probeSoftwareGpu();
+  // ลบรอยหยักขอบ (MSAA): Man 11-29 "ภาพยังดูเป็น pixel ทั้งที่ปรับสุดแล้ว" · ความละเอียดเต็มจออยู่แล้ว ที่แตกคือขอบเป็นขั้นบันได
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !softwareGpu, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = !softwareGpu;
-  renderer.shadowMap.type = THREE.BasicShadowMap; // เงาขอบแข็ง เข้ากับภาพพิกเซล
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap; // เงาขอบนุ่ม (เดิม Basic ขอบแข็ง เป็นฟันเลื่อยตามพื้น)
   if (softwareGpu) {
     setTimeout(() => onNotice('เบราว์เซอร์วาดภาพด้วย CPU (ปิดการเร่งด้วยการ์ดจออยู่) เกมจะกระตุก · Chrome: Settings › System › เปิด "Use graphics acceleration when available" แล้วเปิด Chrome ใหม่', 'alert'), 1500);
   }
@@ -205,7 +217,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   scene.add(new THREE.HemisphereLight(0xc7d6ff, 0x4a5a32, 1.5));
   const sun = new THREE.DirectionalLight(0xffe2b0, 2.2);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048); // 1024 กว้าง 32 m = เงาหยาบ ขอบเป็นขั้น
   // พื้นผืนเดียวเป็น DoubleSide → หน้าที่หันหาแดดก็ลงเงาด้วย เกิดลายเส้นเงาเฉียงทั่วพื้น (shadow acne) · ดันเงาออกตาม normal นิดเดียวแก้ได้
   sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 60 });
@@ -1012,7 +1024,9 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
         import('three/addons/postprocessing/UnrealBloomPass.js'),
         import('three/addons/postprocessing/OutputPass.js'),
       ]);
-      const composer = new EffectComposer(renderer);
+      // bloom วาดฉากลง render target ของตัวเอง ซึ่งไม่ได้ลบรอยหยักตาม renderer → ต้องสั่ง samples เอง ไม่งั้นลานประลองยังแตก
+      const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+      const composer = new EffectComposer(renderer, target);
       composer.addPass(new RenderPass(scene, camera));
       composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.3, 0.85));
       composer.addPass(new OutputPass()); // แปลงสีกลับเป็น sRGB เหมือนตอนวาดตรง
