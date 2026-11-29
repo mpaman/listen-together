@@ -16,7 +16,8 @@ import { createFx } from './lounge-fx.js';
 import { ARENA_SPEED, createDuel } from './lounge-duel.js';
 import { createCombatInput } from './lounge-lock.js';
 import { actionOf, keyOf, mouseSwapped } from './keybinds.js';
-import { canOpenGlide, glideMove, glideVy } from './lounge-glide.js';
+import { canFly, canGlide, canOpenGlide, FLY, flyVy, glideMove, glideVy } from './lounge-glide.js';
+import { buildMonument, MONUMENT } from './lounge-monument.js';
 
 const WALK_SPEED = 3;
 const RUN_SPEED = 5.2; // กด Shift ค้าง
@@ -202,6 +203,10 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   const { floor, seatHits, speakers, blocks, floorLights } = buildWorld(scene);
   const drawScreen = buildScreen(scene);
   const fx = createFx(scene);
+  // แท่นแชมป์ปลายทางเดินฝั่งใต้: ชนได้ถึงความสูงแท่น+รูปปั้น (บินข้ามได้)
+  blocks.push({ box: false, x: MONUMENT.x, z: MONUMENT.z, r: MONUMENT.r + 0.2, y0: 0, y1: MONUMENT.height });
+  const monument = buildMonument(scene, createAvatar);
+  let champion = null; // { name, wins, look } จาก server · null = ยังไม่มีใครชนะคนจริง
   // พื้นที่ตัวเราเดินอยู่: ลานฟังเพลง (ภูเขา/บันได) หรือลานประลอง (พื้นเรียบ + เสา) · ฟิสิกส์/กล้องเรียกผ่าน land เสมอ
   const LOUNGE_LAND = {
     clampX, clampZ, supportAt, groundAt, blockedAt,
@@ -229,6 +234,10 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     const n = winsByName[entry.name] ?? 0;
     entry.av.setCrown(n);
     entry.tag.setWins(n);
+  }
+  function setChampion(next) {
+    champion = next?.name ? next : null;
+    monument.set(champion);
   }
   function setWins(map) {
     winsByName = { ...(map ?? {}) };
@@ -259,7 +268,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       groundedAt: performance.now(),
       grounded: true,
       stuckSince: null,
-      glide: pose.glide === true, // กางร่มร่อนอยู่ (ตัวเรา: คิดเอง · คนอื่น: มากับ pose)
+      glide: pose.glide === true, // กางปีกร่อนอยู่ (ตัวเรา: คิดเอง · คนอื่น: มากับ pose)
+      fly: pose.fly === true, // กำลังบิน (แชมป์/อยู่คนเดียว)
     };
     av.root.position.copy(entry.pos);
     scene.add(av.root);
@@ -368,7 +378,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   let hitCooldownUntil = 0;
 
   function poseOf(entry) {
-    return { x: entry.pos.x, y: entry.pos.y, z: entry.pos.z, ry: entry.ry, sit: entry.sit, rest: entry.rest, glide: entry.glide };
+    return { x: entry.pos.x, y: entry.pos.y, z: entry.pos.z, ry: entry.ry, sit: entry.sit, rest: entry.rest, glide: entry.glide, fly: entry.fly };
   }
 
   function sendPose(now, force = false) {
@@ -376,7 +386,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     if (!entry || (!force && now - lastSendAt < POSE_SEND_MS)) return;
     if (duel?.inArena()) return sendDuelPose(entry, now);
     const pose = poseOf(entry);
-    const key = `${pose.x.toFixed(2)},${pose.y.toFixed(2)},${pose.z.toFixed(2)},${pose.ry.toFixed(2)},${pose.sit},${pose.rest},${pose.glide}`;
+    const key = `${pose.x.toFixed(2)},${pose.y.toFixed(2)},${pose.z.toFixed(2)},${pose.ry.toFixed(2)},${pose.sit},${pose.rest},${pose.glide},${pose.fly}`;
     if (key === lastSent) return;
     lastSent = key;
     lastSendAt = now;
@@ -470,22 +480,61 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   function jump(entry) {
     if (entry.sit !== null) standUp();
     clearRest(entry);
+    if (entry.fly) { // กดระหว่างบิน = ตีปีกพุ่งขึ้น (จอสัมผัสกดค้างไม่ได้ ใช้แตะรัวแทน)
+      entry.vy = Math.max(entry.vy, FLY.rise);
+      return false;
+    }
     if (performance.now() - entry.groundedAt > COYOTE_MS) return toggleGlide(entry);
     entry.vy = JUMP_SPEED;
     entry.groundedAt = -Infinity;
     return true;
   }
 
-  // กด Space ตอนลอยอยู่ = กาง/หุบร่มร่อน (กระโดด 2 ชั้นไม่มี) · ลานประลองปิดไว้ ไม่งั้นร่อนหนีคู่ต่อสู้ได้
+  // บินได้ไหม (ตัวเรา): อยู่คนเดียวในห้อง หรือเป็นแชมป์ของห้อง · ลานประลองไม่ได้
+  const isFlyer = () => !duel?.inArena() && canFly({ alone: avatars.size <= 1, name: me()?.name, champion });
+  let flyHeld = false; // กด Space ค้าง = บินขึ้น (Shift ค้าง = ลง ใช้ตัวแปร running ร่วมกับวิ่ง)
+  const coarse = matchMedia('(pointer: coarse)');
+  let wingHintAt = -Infinity;
+
+  // กด Space ตอนลอยอยู่ = กาง/หุบปีกร่อน · คนบินได้ = เริ่มบิน (กระโดด 2 ชั้นไม่มี)
+  // ร่อนต้องถือปีกที่เก็บจากพื้นลาน (Man 11-29) · ลานประลองปิดไว้ ไม่งั้นร่อนหนีคู่ต่อสู้ได้
   // คืน false เสมอ → ไม่เล่นท่ากระโดดซ้ำกลางอากาศ
   function toggleGlide(entry) {
     if (duel?.inArena()) return false;
-    const height = entry.pos.y - land.supportAt(entry.pos.x, entry.pos.z);
+    const now = performance.now();
+    const ground = land.supportAt(entry.pos.x, entry.pos.z);
+    const height = entry.pos.y - ground;
+    const flyer = isFlyer();
     if (entry.glide) entry.glide = false;
-    else if (canOpenGlide(height, entry.vy)) entry.glide = true;
+    else if (flyer && height >= 0.3) {
+      entry.fly = true;
+      entry.vy = Math.max(entry.vy, 2.5);
+      fx.ring(entry.pos.x, ground + 0.05, entry.pos.z, { hex: trailColor(entry), radius: 1.4, life: 0.45 });
+      fx.spark(entry.pos.x, entry.pos.y + 0.9, entry.pos.z, { n: 14, speed: 5, hex: trailColor(entry) });
+    } else if (!canGlide({ held: entry.av.held(), flyer })) {
+      if (now - wingHintAt > 4000) onNotice('ร่อนได้ต้องมีปีก: เดินไปเก็บปีกที่วางอยู่บนพื้นลานก่อน');
+      wingHintAt = now;
+      return false;
+    } else if (canOpenGlide(height, entry.vy)) entry.glide = true;
     else return false;
-    sendPose(performance.now(), true);
+    sendPose(now, true);
     return false;
+  }
+
+  // สีประกายตอนบิน/ร่อน ตามปีกที่ใส่
+  const TRAIL = { 'wing-feather': 0xead4aa, 'wing-dragon': 0xf77622, 'wing-crystal': 0x2ce8f5 };
+  const trailColor = (entry) => TRAIL[entry.av.held()] ?? 0xfee761;
+
+  // บอกครั้งเดียวตอนได้สิทธิ์บิน (เพิ่งเป็นแชมป์ / คนอื่นออกจนเหลือคนเดียว)
+  let flyerBefore = false;
+  function noticeFlyer() {
+    if (!me()) return;
+    const now = isFlyer();
+    if (now && !flyerBefore) {
+      const why = champion?.name === me().name ? 'คุณคือแชมป์ของห้อง!' : 'อยู่คนเดียวในห้อง';
+      onNotice(`${why} บินได้: กระโดดแล้วกด Space กลางอากาศ · Space ค้าง = ขึ้น · Shift = ลง`);
+    }
+    flyerBefore = now;
   }
 
   function gesture(type) {
@@ -622,10 +671,16 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       entry.grounded = true;
       return;
     }
+    if (entry.fly && !isFlyer()) entry.fly = false; // หมดสิทธิ์บินกลางอากาศ (มีแชมป์ใหม่/เข้าลาน) → ร่วงตามปกติ
     const floorY = land.supportAt(entry.pos.x, entry.pos.z);
     const wasGrounded = entry.grounded;
-    entry.vy = entry.glide ? glideVy(entry.vy, dt, GRAVITY) : entry.vy - GRAVITY * dt;
+    if (entry.fly) entry.vy = flyVy(entry.vy, dt, { up: flyHeld, down: running, y: entry.pos.y, idle: coarse.matches ? -0.8 : 0 });
+    else entry.vy = entry.glide ? glideVy(entry.vy, dt, GRAVITY) : entry.vy - GRAVITY * dt;
     entry.pos.y += entry.vy * dt;
+    if (entry.pos.y > FLY.ceiling) { // เพดานบิน (server รับ y ได้ไม่เกิน MAX_Y)
+      entry.pos.y = FLY.ceiling;
+      entry.vy = Math.min(entry.vy, 0);
+    }
     entry.grounded = entry.pos.y <= floorY;
     // เดินลงเนินลาด: พื้นต่ำลงทีละนิดทุกเฟรม → ให้ติดพื้นไว้ ไม่งั้นนับเป็นลอยสลับลงพื้นทุกเฟรม (ท่าลอย/ฝุ่นกระพริบ)
     // ตกจากหน้าผา (ต่างเกิน SNAP_DOWN) หรือกำลังกระโดดขึ้น (vy > 0) ยังร่วงตามปกติ
@@ -634,7 +689,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       entry.pos.y = floorY;
       entry.vy = 0;
       entry.groundedAt = now;
-      entry.glide = false; // ถึงพื้น = หุบร่มเอง (sendPose ทุกเฟรมเห็นค่าเปลี่ยนแล้วส่งให้คนอื่นเอง)
+      entry.glide = false; // ถึงพื้น = หุบปีกเอง (sendPose ทุกเฟรมเห็นค่าเปลี่ยนแล้วส่งให้คนอื่นเอง)
+      entry.fly = false; // บินลงถึงพื้น = เลิกบิน
     }
   }
 
@@ -657,7 +713,10 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     const prevX = entry.pos.x;
     const prevZ = entry.pos.z;
     const wish = desiredMove(entry);
-    const { dx, dz, want } = entry.glide ? glideMove(wish, entry.ry) : wish;
+    let move = wish;
+    if (entry.fly) move = { ...wish, want: wish.want * FLY.speedMul };
+    else if (entry.glide) move = glideMove(wish, entry.ry);
+    const { dx, dz, want } = move;
     const len = Math.hypot(dx, dz);
     const vel = entry.vel;
     const forced = duel?.motion(); // กลิ้ง/แดชในลาน: พุ่งด้วยความเร็วคงที่ ไม่สนปุ่มเดินระหว่างท่า
@@ -975,11 +1034,32 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       entry.dustIn = RUN_DUST_EVERY;
       fx.puff(x + back.bx * 0.25, ground, z + back.bz * 0.25, { n: 1 + (Math.random() < 0.4 ? 1 : 0), spread: 0.6, up: 1.1, hex, ...back, back: 1.4, size: 1.1 });
     }
+    flightTrail(entry, dt, airborne, back);
     return {
       air: airborne ? Math.max(-1, Math.min(1, entry.vyEst / 7)) : null, // +1 = พุ่งขึ้น · -1 = ร่วงลง
       lean: Math.max(-1, Math.min(1, entry.turn / 8)),
-      glide: entry.glide && airborne, // ร่มโชว์เฉพาะตอนลอยจริง (คนอื่น: แพ็กเก็ตถึงพื้นมาช้ากว่าภาพนิดหน่อย)
+      glide: entry.glide && airborne, // ปีกโชว์เฉพาะตอนลอยจริง (คนอื่น: แพ็กเก็ตถึงพื้นมาช้ากว่าภาพนิดหน่อย)
+      fly: entry.fly && airborne,
     };
+  }
+
+  // บิน/ร่อน: ประกายลอยจากปลายปีกสองข้างเป็นทาง (บินถี่กว่าร่อน) · บินพุ่งขึ้น = ลมตีปีกฟุ้งใต้ตัว
+  function flightTrail(entry, dt, airborne, back) {
+    entry.trailIn = (entry.trailIn ?? 0) - dt;
+    if (!airborne || !(entry.fly || entry.glide) || entry.trailIn > 0) return;
+    entry.trailIn = entry.fly ? 0.05 : 0.11;
+    const hex = trailColor(entry);
+    const rx = Math.cos(entry.ry); // ทิศข้างตัว (ตั้งฉากกับทิศหน้า sin/cos ry)
+    const rz = -Math.sin(entry.ry);
+    const y = entry.viewY + 1.15;
+    for (const side of [-1, 1]) {
+      const tx = entry.pos.x + rx * side * 1.5 + back.bx * 0.5;
+      const tz = entry.pos.z + rz * side * 1.5 + back.bz * 0.5;
+      fx.rise(tx, y, tz, { n: 1, radius: 0.12, up: entry.fly ? 0.5 : 0.2, hex, size: entry.fly ? 0.9 : 0.6, life: 0.55 });
+    }
+    if (entry.fly && (entry.vyEst ?? 0) > 2 && Math.random() < 0.5) {
+      fx.puff(entry.pos.x, entry.viewY - 0.1, entry.pos.z, { n: 2, spread: 1.6, up: -0.6, hex: 0xffffff, size: 0.8 });
+    }
   }
 
   // วิ่ง → มุมกล้องกว้างขึ้นนิดนึง (รู้สึกเร็ว) · หยุดแล้วค่อยๆ คืน
@@ -1125,6 +1205,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       entry.av.update(animDt, { speed: entry.speed, seated, groove, rest, ...motion });
     }
     fx.update(animDt);
+    monument.update(animDt);
+    noticeFlyer();
     animateGround(now);
     kickFov(dt);
     followCamera(dt);
@@ -1296,6 +1378,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     }
     // Space/Enter บนปุ่มที่โฟกัสอยู่ = กดปุ่มตามปกติ ไม่ใช่กระโดด
     const onButton = isButton(e.target) && (e.code === 'Space' || e.code === 'Enter');
+    if (action === 'jump' && !onButton) flyHeld = true;
     if (MOVE_ACTIONS.has(action)) {
       if (ownsArrows(e.target) && e.code.startsWith('Arrow')) return;
       clearTimeout(releaseTimers.get(action)); // กดซ้ำเร็วๆ อย่าให้การปล่อยครั้งก่อนมาตัด
@@ -1312,6 +1395,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     running = shiftRuns(e);
     const action = actionOf(e.code);
     duel.key(action, false, false); // ปล่อยปุ่มบล็อก = ลดการ์ด
+    if (action === 'jump') flyHeld = false;
     if (!MOVE_ACTIONS.has(action)) return;
     const held = performance.now() - (pressedAt.get(action) ?? 0);
     if (held >= MIN_HOLD_MS) keys.delete(action);
@@ -1320,6 +1404,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   const releaseKeys = () => {
     keys.clear();
     running = false;
+    flyHeld = false;
     duel.block(false); // สลับหน้าต่างตอนยกการ์ดค้าง → ไม่ให้การ์ดค้าง
   };
   window.addEventListener('blur', releaseKeys);
@@ -1373,7 +1458,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     debugDuel: () => duel.debugState(),
     debugItems: () => [...ground.entries()].map(([id, g]) => ({ id, kind: g.kind, x: g.x, z: g.z })),
     // รายชื่อทั้งห้อง (ตอนเข้าห้อง/ต่อใหม่) — ล้างของเก่าทิ้งแล้ววาดใหม่หมด
-    reset(list, you, items = [], duels = [], wins = {}) {
+    reset(list, you, items = [], duels = [], wins = {}, champ = null) {
       duel.close(); // ต่อใหม่ = socket ใหม่ → แมตช์เดิม (ถ้ามี) server ปรับแพ้ไปแล้ว
       for (const id of [...avatars.keys()]) remove(id);
       myId = you;
@@ -1381,9 +1466,11 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       list.forEach(add);
       setItems(items);
       setWins(wins);
+      setChampion(champ);
       for (const m of duels) duel.track(m); // เข้าห้องตอนมีคนประลองอยู่ → ซ่อนตัวคนที่อยู่ในลาน
     },
     setWins,
+    setChampion,
     // เหตุการณ์ลานประลองจาก server (app.js ส่งต่อมา)
     duel: {
       start: (m) => duel.start(m),
@@ -1404,13 +1491,14 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     toggleFullscreen: toggleCombatScreen,
     add,
     remove,
-    pose({ id, x, y, z, ry, sit, rest, glide }) {
+    pose({ id, x, y, z, ry, sit, rest, glide, fly }) {
       const entry = avatars.get(id);
       if (!entry || id === myId) return;
       entry.target = { x, y: Number.isFinite(y) ? y : supportAt(x, z), z, ry };
       entry.sit = sit ?? null;
       entry.rest = rest ?? null;
       entry.glide = glide === true;
+      entry.fly = fly === true;
     },
     look(id, look) {
       avatars.get(id)?.av.setLook(look);

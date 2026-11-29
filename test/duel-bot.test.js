@@ -53,16 +53,18 @@ test('มีคนประลองอยู่ก็ยังสู้ NPC ไ
   assert.deepEqual(new Set(events.filter((e) => e.type === 'pose').map((e) => e.matchId)), new Set([c.match.id, d.match.id]));
 });
 
-test('ชนะ NPC = นับชนะ (ได้มงกุฎ) · ลองอาวุธไม่นับ', () => {
+// Man 11-29: แชมป์บนแท่นต้องมาจากสู้กับคนจริงเท่านั้น → ชนะ NPC ไม่ได้มงกุฎ
+test('ชนะ NPC = ไม่นับ (มงกุฎ/แชมป์มาจากสู้คนจริงเท่านั้น)', () => {
   const arena = createArena({ map: 'stone' });
   const { match } = startBotMatch(arena, 'a', 'A', 'easy', 0, LOOK);
   stepDuel(arena, COUNTDOWN_MS);
   match.fighters[match.botId].hp = 0;
   forfeit(arena, match.botId, COUNTDOWN_MS + 10); // บอทแพ้ (เหมือนเลือดหมด) → คนชนะ
-  assert.equal(arena.wins.get('A'), 1);
+  assert.equal(match.winner, 'A');
+  assert.equal(arena.wins.has('A'), false);
 });
 
-test('แพ้ = มงกุฎหายหมด (ชนะติดกันเริ่มนับใหม่) · แพ้ NPC ก็หาย', () => {
+test('แพ้คนจริง = มงกุฎหายหมด (ชนะติดกันเริ่มนับใหม่) · แพ้ NPC ไม่หาย', () => {
   const arena = createArena({ map: 'stone' });
   arena.wins.set('A', 4);
   arena.wins.set('B', 2);
@@ -72,8 +74,8 @@ test('แพ้ = มงกุฎหายหมด (ชนะติดกัน
   assert.equal(arena.wins.get('A'), 5);
   assert.equal(arena.wins.has('B'), false);
   const { match } = startBotMatch(arena, 'c', 'A', 'easy', 20, LOOK);
-  forfeit(arena, 'c', 30); // A แพ้ NPC
-  assert.equal(arena.wins.has('A'), false);
+  forfeit(arena, 'c', 30); // A แพ้ NPC → ไม่นับ มงกุฎยังอยู่
+  assert.equal(arena.wins.get('A'), 5);
   assert.equal(match.winnerId, match.botId);
 });
 

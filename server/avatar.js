@@ -10,8 +10,8 @@ export const LOOK_PARTS = { body: 11, skin: 6, hat: 8, face: 4, back: 9, outfit:
 export const ROOM_HALF_X = 24;
 export const ROOM_HALF_Z = 18;
 export const SEAT_COUNT = 8;
-// สูงสุดที่ยืนได้ (ยอดเขา 10 ขั้น × 0.5 m) + เผื่อลอยตอนกระโดด — ต้องตรงกับ MAX_LEVEL/LEVEL ใน public/lounge-terrain.js
-export const MAX_Y = 7;
+// สูงสุดที่ลอยได้: ยอดเขา 5 m + บิน (แชมป์) ได้ถึง FLY.ceiling 12 m ใน public/lounge-glide.js → เผื่อไว้นิดหน่อย
+export const MAX_Y = 13;
 export const GESTURES = ['jump', 'punch', 'wave', 'dance', 'laugh', 'love', 'party', 'cry', 'clap', 'angry', 'hit'];
 
 const isIndex = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
@@ -45,6 +45,8 @@ export function cleanPose(raw) {
     rest: RESTS.includes(raw.rest) ? raw.rest : null,
     // กางร่มร่อนอยู่ (ตกจากที่สูงแล้วกด Space กลางอากาศ) · แค่ให้คนอื่นเห็นร่ม ฟิสิกส์คิดที่เครื่องเจ้าของ
     glide: raw.glide === true,
+    // กำลังบิน (แชมป์/อยู่คนเดียว) · ให้คนอื่นเห็นปีกกระพือ + ประกาย
+    fly: raw.fly === true,
   };
 }
 

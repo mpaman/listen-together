@@ -1,14 +1,16 @@
 // ไอเทม/อาวุธ: ใช้ทั้งตอนวางบนพื้นและตอนถือในมือ
 // ทุกชิ้นสร้างให้ "ด้ามจับ" อยู่ที่จุด (0,0,0) แล้วยาวขึ้นไปทาง +y · ด้านหน้า (หน้าโล่/หน้ากีตาร์) หันไปทาง +z
 // ทรงโค้งจริง (ทรงกระบอก/ทรงกลม/ใบมีดรีดจากเส้นรอบรูปแบบลบคม) แทนกล่อง voxel · เหล็กใช้วัสดุมันวาวให้มีจุดสะท้อนแสง
-// ของที่เกิดในลานฟังเพลง = อาวุธชุดเดียวกับลานประลอง (Man 11-29) · รายชื่อมาจาก arena-rules.js ที่เดียว server ใช้ร่วมกัน
+// ของที่เกิดในลานฟังเพลง = ปีก 3 แบบ (Man 11-29 รอบ 28: เอาอาวุธออก เหลือต่อยมือเปล่า) · รายชื่อมาจาก lounge-glide.js ที่ server ใช้ร่วมกัน
+// อาวุธยังสร้างที่นี่ ใช้ในลานประลอง
 // กีตาร์/ไมค์/คบไฟ/ไม้กายสิทธิ์ยังสร้างได้ (คบไฟใช้ประดับลานประลอง) แต่ไม่เกิดบนพื้นแล้ว
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { WEAPON_KINDS, WEAPONS } from './arena-rules.js';
+import { isWing, WING_KINDS, WING_NAMES } from './lounge-glide.js';
+import { buildWingPickup } from './lounge-wings.js';
 
-export const ITEM_KINDS = WEAPON_KINDS;
-export const ITEM_NAMES = Object.fromEntries(WEAPON_KINDS.map((kind) => [kind, WEAPONS[kind].name]));
+export const ITEM_KINDS = WING_KINDS;
+export const ITEM_NAMES = WING_NAMES;
 
 // โทนวัสดุ: เหล็ก 3 ระดับ + ไม้ + หนังพันด้าม + ทอง
 const STEEL = 0xc0cbdc;
@@ -220,6 +222,11 @@ Object.assign(BUILDERS, {
 });
 
 export function buildItem(kind) {
+  if (isWing(kind)) {
+    const wing = buildWingPickup(kind);
+    wing.userData.kind = kind;
+    return wing;
+  }
   const group = new THREE.Group();
   (BUILDERS[kind] ?? BUILDERS.sword)(group);
   group.userData.kind = kind;
@@ -228,6 +235,7 @@ export function buildItem(kind) {
 
 // เปลวไฟ/ดาวกระพริบ (เรียกทุกเฟรมกับของที่มี userData.flame)
 export function animateItem(group, t) {
+  group.userData.flap?.(t); // ปีกบนพื้น: ขยับปีกช้าๆ เหมือนผีเสื้อเกาะ
   for (const [i, flame] of (group.userData.flame ?? []).entries()) {
     flame.scale.setScalar(0.85 + Math.abs(Math.sin(t * 9 + i * 2)) * 0.3);
   }

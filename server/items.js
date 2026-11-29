@@ -1,11 +1,11 @@
-// อาวุธวางในลาน 3D (ชุดเดียวกับลานประลอง) — เก็บมาถือ/ฟาดเล่นในลานฟังเพลง ไม่มีดาเมจ
+// ปีกวางในลาน 3D — เก็บมาใส่หลังแล้วถึงร่อนได้ (Man 11-29: เอาอาวุธบนพื้นลานออก เหลือต่อยมือเปล่า)
 // server เป็นคนตัดสินว่าใครเก็บได้ (กันสองคนเก็บชิ้นเดียวกันพร้อมกัน)
 // ฟังก์ชันในไฟล์นี้ไม่แตะ socket — รับสถานะห้อง คืนผลลัพธ์ ให้ index.js เป็นคนกระจาย
-import { WEAPON_KINDS } from '../public/arena-rules.js';
+import { WING_KINDS } from '../public/lounge-glide.js';
 import { ROOM_HALF_X, ROOM_HALF_Z } from './avatar.js';
 
-// รายชื่อเดียวกับ public/lounge-items.js (ดึงจาก arena-rules.js ทั้งคู่ จะได้ไม่หลุดกัน)
-export const ITEM_KINDS = WEAPON_KINDS;
+// รายชื่อเดียวกับ client (ดึงจาก lounge-glide.js ทั้งคู่ จะได้ไม่หลุดกัน)
+export const ITEM_KINDS = WING_KINDS;
 export const MAX_GROUND_ITEMS = 6;
 export const SPAWN_EVERY_MS = 15_000;
 // ตำแหน่งที่ server รู้มาช้ากว่าจริง ~100–200 ms → เผื่อระยะไว้ (client เก็บตอนห่าง ≤ 1 หน่วย)

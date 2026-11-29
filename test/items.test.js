@@ -79,13 +79,13 @@ test('pickUp: คนแรกได้ คนที่สองที่เก�
 test('pickUp: ถือของอยู่แล้ว → สลับ ของเก่าหล่นที่เท้า', () => {
   const state = createItemState();
   const item = spawnTick(state, SPAWN_EVERY_MS, seq(0.95, 0.95, 0));
-  const u = user(item.x, item.z, 'guitar');
+  const u = user(item.x, item.z, 'wing-crystal');
   const res = pickUp(state, u, item.id);
-  assert.equal(res.held, 'sword');
-  assert.equal(res.dropped.kind, 'guitar');
+  assert.equal(res.held, 'wing-feather');
+  assert.equal(res.dropped.kind, 'wing-crystal');
   assert.deepEqual([res.dropped.x, res.dropped.z], [u.pose.x, u.pose.z]);
   assert.notEqual(res.dropped.id, item.id, 'ของที่หล่นได้ id ใหม่');
-  assert.deepEqual(groundList(state).map((g) => g.kind), ['guitar']);
+  assert.deepEqual(groundList(state).map((g) => g.kind), ['wing-crystal']);
 });
 
 test('drop: วางของที่ถือ · มือเปล่า → null', () => {

@@ -8,7 +8,7 @@ import { startBotMatch, tickBot } from './duel-bot.js';
 import { createItemState, drop, groundList, pickUp, spawnTick } from './items.js';
 import {
   act as duelAct, allWins, attack as duelAttack, createArena, forfeit, isFighter, joinQueue, leaveQueue, matchOf, setPracticeWeapon, swapWeapon,
-  publicMatch, queueNames, setPose as setDuelPose, stepDuel, winsOf,
+  championOf, publicMatch, queueNames, setPose as setDuelPose, stepDuel, winsOf,
 } from './duel.js';
 import { appendChat, cleanChatText, createChatLimiter } from './chat.js';
 import { createRoomState, needsAutofill, reduce } from './room.js';
@@ -209,6 +209,16 @@ const POSE_LIMIT_PER_SEC = 15;
 const ITEM_TICK_MS = 1000;
 
 // ของในลาน: ทุกวินาทีเช็คว่าห้องไหนถึงเวลาวางของใหม่ (เฉพาะห้องที่มีคนอยู่)
+// แชมป์ของห้อง (รูปปั้นบนแท่น + บินได้): ชื่อ + จำนวนชนะ + หน้าตา
+// หน้าตาเอาจากคนที่อยู่ในห้องตอนนี้ก่อน · ออกไปแล้ว = หน้าตาที่จำไว้ตอนจบแมตช์ (รูปปั้นยังตั้งอยู่ เพราะสถิติชนะยังอยู่)
+function championInfo(room) {
+  const top = championOf(room.arena);
+  if (!top) return null;
+  const here = [...room.users.values()].find((u) => u.name === top.name);
+  const look = here?.look ?? room.looks?.get(top.name) ?? null;
+  return look ? { ...top, look } : null;
+}
+
 const emitItems = (roomId, room) => io.to(roomId).emit('items', groundList(room.items));
 setInterval(() => {
   const now = Date.now();
@@ -248,9 +258,14 @@ function emitDuelEvents(roomId, room, events, now) {
     else if (ev.type === 'shot' || ev.type === 'shotEnd') fighters.emit(`duel:${ev.type}`, ev);
     else if (ev.type === 'end') {
       const names = fightersOf(match).map((id) => match.fighters[id].name);
+      room.looks ??= new Map(); // จำหน้าตาไว้ทำรูปปั้น เผื่อแชมป์ออกจากห้องไปแล้ว
+      for (const id of fightersOf(match)) {
+        const look = room.users.get(id)?.look;
+        if (look) room.looks.set(match.fighters[id].name, look);
+      }
       io.to(roomId).emit('duel:end', {
         matchId: match.id, winner: ev.winner, winnerId: ev.winnerId, reason: ev.reason, npc: Boolean(match.brain),
-        wins: winsOf(room.arena, names), allWins: allWins(room.arena),
+        wins: winsOf(room.arena, names), allWins: allWins(room.arena), champion: championInfo(room),
       });
     } else if (ev.type === 'swing') fighters.emit('duel:swing', ev);
     else if (ev.type === 'pose') fighters.volatile.emit('duel:pose', { id: ev.id, ...ev.pose });
@@ -446,7 +461,7 @@ io.on('connection', (socket) => {
     socket.join(roomId);
     // แมตช์ที่กำลังสู้อยู่ (ไว้ซ่อนตัวคนที่อยู่ในลาน) + จำนวนชนะของทุกคน (มงกุฎ)
     const duels = [...room.arena.matches.values()].map((m) => publicMatch(m, Date.now()));
-    ack({ state: snapshot(room), users: userList(room), chat: room.chat, avatars: avatarList(room), items: groundList(room.items), you: socket.id, duels, duelWins: allWins(room.arena), duelQueue: queueNames(room.arena) });
+    ack({ state: snapshot(room), users: userList(room), chat: room.chat, avatars: avatarList(room), items: groundList(room.items), you: socket.id, duels, duelWins: allWins(room.arena), duelQueue: queueNames(room.arena), champion: championInfo(room) });
     socket.to(roomId).emit('users', userList(room));
     socket.to(roomId).emit('avatar:join', avatarOf(socket.id, user));
   });

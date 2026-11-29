@@ -98,7 +98,7 @@ function join() {
   socket.emit('join', { room: roomId, name: $('gate-name').value, look: myLook }, (res) => {
     if (res?.error) return ui.toast(res.error);
     joined = true;
-    lounge?.reset(res.avatars ?? [], res.you, res.items ?? [], res.duels ?? [], res.duelWins ?? {});
+    lounge?.reset(res.avatars ?? [], res.you, res.items ?? [], res.duels ?? [], res.duelWins ?? {}, res.champion ?? null);
     duelQueued = false;
     renderDuelButton(res.duelQueue ?? [], false);
     lastEventSeq = res.state.event?.seq ?? 0; // เหตุการณ์ก่อนเราเข้าห้อง ไม่ต้องเด้ง
@@ -243,6 +243,7 @@ socket.on('duel:hit', (ev) => lounge?.duel.hit(ev));
 socket.on('duel:end', (ev) => {
   lounge?.duel.end(ev);
   if (ev.allWins) lounge?.setWins(ev.allWins); // มงกุฎผู้ชนะ
+  if ('champion' in ev) lounge?.setChampion(ev.champion); // รูปปั้นบนแท่นแชมป์ + สิทธิ์บิน
 });
 socket.on('duel:act', (ev) => lounge?.duel.act(ev));
 socket.on('duel:stamina', (values) => lounge?.duel.stamina(values));

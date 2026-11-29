@@ -416,13 +416,20 @@ function stepMatch(arena, match, now, dt) {
   return events;
 }
 
-// นับชนะติดกัน (มงกุฎ): ชนะคนจริง/NPC +1 · **แพ้ = กลับเป็น 0 มงกุฎหายหมด** (Man ขอ 11-28) · เสมอไม่เปลี่ยน
-// โหมดลองอาวุธ (หุ่น) ไม่นับ · บอทไม่มีมงกุฎ
+// นับชนะติดกัน (มงกุฎ + แท่นแชมป์): ชนะคนจริง +1 · **แพ้ = กลับเป็น 0 มงกุฎหายหมด** (Man ขอ 11-28) · เสมอไม่เปลี่ยน
+// นับเฉพาะคนจริงสู้คนจริง (Man 11-29: แชมป์บนแท่นต้องมาจากสู้กับคน) → แมตช์ NPC / โหมดลองอาวุธ (หุ่น) ไม่นับทั้งชนะและแพ้
 function recordWin(arena, match) {
-  if (!match.winner || match.practice) return;
+  if (!match.winner || match.practice || match.botId) return;
   const loserId = match.order.find((id) => id !== match.winnerId);
-  if (loserId !== match.botId) arena.wins.delete(match.fighters[loserId].name);
-  if (match.winnerId !== match.botId) arena.wins.set(match.winner, (arena.wins.get(match.winner) ?? 0) + 1);
+  arena.wins.delete(match.fighters[loserId].name);
+  arena.wins.set(match.winner, (arena.wins.get(match.winner) ?? 0) + 1);
+}
+
+// แชมป์ของห้อง = ชนะติดกันมากสุด · เท่ากัน = คนที่ถึงจำนวนนั้นก่อน (Map เรียงตามลำดับที่ถูกเพิ่ม) · ยังไม่มีใครชนะ = null
+export function championOf(arena) {
+  let best = null;
+  for (const [name, wins] of arena.wins) if (wins > 0 && (!best || wins > best.wins)) best = { name, wins };
+  return best;
 }
 export const allWins = (arena) => Object.fromEntries(arena.wins);
 

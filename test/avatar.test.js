@@ -89,3 +89,8 @@ test('cleanPose: glide ต้องเป็น true เท่านั้น �
   assert.equal(cleanPose({ ...base, glide: 'yes' }).glide, false);
   assert.equal(cleanPose(base).glide, false);
 });
+
+test('cleanPose: fly ต้องเป็น true จริงๆ ถึงนับว่าบิน', () => {
+  assert.equal(cleanPose({ x: 0, z: 0, ry: 0, fly: true }).fly, true);
+  assert.equal(cleanPose({ x: 0, z: 0, ry: 0, fly: 'yes' }).fly, false);
+});

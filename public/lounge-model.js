@@ -7,7 +7,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { BODY_COLORS, buildBottle, buildCrown, crownTier, createAvatar as createBoxAvatar, HAT_COLORS, SEAT_HIP } from './lounge-avatar.js';
-import { buildGearBack, buildGearHat, buildGlideWings } from './lounge-gear.js';
+import { buildGearBack, buildGearHat } from './lounge-gear.js';
+import { isWing } from './lounge-glide.js';
+import { buildWingRig } from './lounge-wings.js';
 import { WEAPONS } from './arena-rules.js';
 import { animateItem, buildItem } from './lounge-items.js';
 
@@ -280,7 +282,8 @@ export function createAvatar(look) {
   let carryK = 1; // 1 = ถือแบบยกขึ้น (ยืน/เดิน) · 0 = มุมเดิมของ KayKit (ตอนตี/บล็อก)
   let helloK = 0;
   let glideK = 0; // 0 = หุบ · 1 = กางเต็ม (ค่อยๆ กาง/หุบ)
-  let glideWings = null; // ปีกร่อน สร้างตอนกางครั้งแรก (คนส่วนใหญ่ไม่เคยกาง ไม่ต้องสร้างทุกตัว)
+  let flyK = 0; // 0 = ไม่บิน · 1 = บินเต็มที่ (ปีกกระพือ ตัวตั้งตรงกว่าร่อน)
+  let wingRig = null; // ปีกบนหลัง: ปีกที่เก็บจากพื้น (หุบโชว์ไว้ตลอด) หรือปีกแชมป์ (โผล่ตอนร่อน/บิน) · สร้างเมื่อต้องใช้
   let clean = null; // ท่าสะอาดจาก mixer (ดู saveClean)
   let squash = 0;
   let clock = Math.random() * 10;
@@ -409,13 +412,28 @@ export function createAvatar(look) {
     socket.add(obj);
     held.push(obj);
   }
+  // ปีกบนหลังให้ตรงกับสถานะ: ถือปีก = ปีกแบบนั้น (โชว์ตลอด) · ไม่ถือแต่กำลังร่อน/บิน = ปีกแชมป์
+  // ติดกระดูกอก (ขยับตามตัว) · เปลี่ยนคลาส = กระดูกใหม่ → ย้ายไปติดกระดูกใหม่
+  function syncWings(spreading) {
+    const chest = m?.bones.chest;
+    const want = isWing(heldKind) ? heldKind : spreading || glideK > 0.02 ? 'champion' : null;
+    if (!want || !chest) return; // ไม่ต้องใช้ปีก: ปีกเดิม (ถ้ามี) ซ่อนตัวเองใน update (worn=false, k≈0)
+    if (wingRig && wingRig.kind !== want) {
+      wingRig.group.removeFromParent();
+      wingRig = null;
+    }
+    wingRig ??= buildWingRig(want);
+    if (wingRig.group.parent !== chest) chest.add(wingRig.group);
+  }
+
   function setHeld(kind) {
     heldKind = kind ?? null;
-    box.setHeld(heldKind);
+    box.setHeld(isWing(heldKind) ? null : heldKind); // ตัวกล่อง (ระหว่างโหลด) ไม่โชว์ปีก
+    syncWings(false);
     for (const o of held) o.removeFromParent();
     held = [];
     const token = ++heldToken;
-    if (!m || !heldKind || heldKind === 'fists') return;
+    if (!m || !heldKind || heldKind === 'fists' || isWing(heldKind)) return; // ปีกไม่ได้ถือในมือ (ใส่หลังใน syncWings)
     const file = ITEM_MODELS[heldKind];
     const hand = LEFT_HAND.has(heldKind) ? m.sockets.l : m.sockets.r;
     if (!file) { // ของกล่องเดิม: ทำมาให้ด้ามอยู่ที่ 0 ชี้ขึ้น +y · ขยายกลับให้ขนาดเท่าในมือตัวกล่อง
@@ -469,8 +487,9 @@ export function createAvatar(look) {
 
   // ---------- ท่าชั่วคราว ----------
   function gestureDef(type) {
-    if (type === 'jab') return jabClip(heldKind);
-    if (type === 'punch') return punchClip(heldKind);
+    const hand = isWing(heldKind) ? null : heldKind; // ปีกอยู่บนหลัง มือว่าง → ต่อยมือเปล่า
+    if (type === 'jab') return jabClip(hand);
+    if (type === 'punch') return punchClip(hand);
     return GESTURES[type] ?? null;
   }
   function startGestureActions(gs) {
@@ -539,15 +558,14 @@ export function createAvatar(look) {
 
   // ---------- ทุกเฟรม ----------
   function update(dt, opts = {}) {
-    const { speed = 0, seated = false, groove = null, air = null, lean = 0, rest = null, glide = false } = opts;
-    glideK = approach(glideK, glide ? 1 : 0, dt, glide ? 7 : 12); // กางช้ากว่าหุบนิดหน่อย (ผ้าค่อยๆ พองลม)
-    const chest = m?.bones.chest;
-    // ติดกระดูกอก (ปีกขยับตามตัว) · เปลี่ยนคลาส = โมเดล/กระดูกใหม่ → ย้ายปีกไปติดกระดูกใหม่
-    if (glide && chest && glideWings?.group.parent !== chest) {
-      glideWings ??= buildGlideWings();
-      chest.add(glideWings.group);
-    }
-    glideWings?.update(glideK, clock, lean);
+    const { speed = 0, seated = false, groove = null, air = null, lean = 0, rest = null, glide = false, fly = false } = opts;
+    const spread = glide || fly;
+    glideK = approach(glideK, spread ? 1 : 0, dt, spread ? 7 : 12); // กางช้ากว่าหุบนิดหน่อย
+    flyK = approach(flyK, fly ? 1 : 0, dt, 6);
+    syncWings(spread);
+    // บิน: กระพือแรงตอนพุ่งขึ้น เบาลงตอนลอยนิ่ง/ร่อนลง
+    const flap = flyK * (0.35 + 0.65 * Math.max(0, air ?? 0));
+    wingRig?.update(glideK, clock, { lean, flap, worn: isWing(heldKind) });
     sitK = approach(sitK, seated ? 1 : 0, dt, 9);
     if (Math.abs(sitK - (seated ? 1 : 0)) < 0.002) sitK = seated ? 1 : 0;
     if (!m) { // ยังโหลดไม่เสร็จ: ตัวกล่องทำงานเหมือนเดิม
@@ -616,7 +634,7 @@ export function createAvatar(look) {
     holder.position.set(0, (SEAT_HIP - hipTarget) * sitK - squash * 0.08, 0);
     holder.scale.set(1 + squash * 0.06, 1 - squash * 0.1, 1 + squash * 0.06);
     holder.rotation.set(0, 0, -lean * 0.18 * Math.min(1, move) * (1 - sitK));
-    holder.rotation.x = 0.35 * glideK; // ร่อน = โน้มตัวไปข้างหน้าแบบนก
+    holder.rotation.x = 0.35 * glideK * (1 - 0.6 * flyK); // ร่อน = โน้มตัวไปข้างหน้าแบบนก · บิน = ตั้งตรงกว่า
     const dancing = groove !== null && !gesture && W.idle > 0.5;
     if (dancing) {
       const bounce = Math.abs(Math.sin(groove * Math.PI));

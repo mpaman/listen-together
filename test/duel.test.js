@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  act, attack, createArena, forfeit, joinQueue, leaveQueue, meleeHits, publicMatch,
+  act, attack, championOf, createArena, forfeit, joinQueue, leaveQueue, meleeHits, publicMatch,
   matchOf, MAX_MATCHES, queueNames, setPose, setPracticeWeapon, shotHits, slamHits, stepDuel, swapWeapon, winsOf,
 } from '../server/duel.js';
 import {
@@ -444,4 +444,13 @@ test('ลานซากปราสาท: ก้อนกลางลานบ
   for (let i = 0; i < 40; i += 1, now += 50) all.push(...stepDuel(arena, now));
   assert.equal(all.find((e) => e.type === 'shotEnd')?.why, 'pillar');
   assert.equal(all.some((e) => e.type === 'hit'), false);
+});
+
+test('championOf: ชนะติดกันมากสุด · เท่ากัน = คนที่ถึงก่อน · ยังไม่มีใครชนะ = null', () => {
+  const arena = createArena({ map: 'stone' });
+  assert.equal(championOf(arena), null);
+  arena.wins.set('A', 2);
+  arena.wins.set('B', 3);
+  arena.wins.set('C', 3);
+  assert.deepEqual(championOf(arena), { name: 'B', wins: 3 });
 });
