@@ -1786,3 +1786,187 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .volume .volume-slider { transition: opacity var(--t-fast) linear 0.25s; }
 }
+
+/* ==========================================================================
+   เกลา UX 2026-11-29 (ref Figma Community: Musium, Web Music Player UI Kit, Spotify Jam)
+   1) แถบหัวมีลำดับชัด  2) ห้องว่างชูช่องค้นแทนปุ่มเล่น  3) มือถือมีแท็บล่าง + mini-player
+   4) คิวโชว์วงกลมสีของคนที่เพิ่มเพลง
+   ========================================================================== */
+
+/* ---------- 1) แถบหัว: ปุ่มรองเงียบ · ชวนเพื่อนเด่นที่สุด ---------- */
+.topbar-end { gap: 8px; }
+.topbar .game-btn,
+.topbar .home-btn,
+.topbar .host-btn:not([aria-pressed='true']) {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  padding: 0 10px;
+}
+.topbar .game-btn:hover,
+.topbar .home-btn:hover,
+.topbar .host-btn:not([aria-pressed='true']):hover { background: var(--surface-2); color: var(--text); }
+.topbar-sep { width: 1px; height: 24px; margin: 0 4px; background: var(--line); }
+/* ป้ายซิงค์เหลือแค่จุด + ข้อความเล็ก ไม่ต้องเป็นกล่อง (เป็นสถานะ ไม่ใช่ปุ่ม) */
+.topbar .sync { border-color: transparent; background: none; padding: 0 4px; }
+.invite-btn {
+  border-color: rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.1);
+  color: var(--muted);
+}
+.invite-btn:hover { border-color: var(--amber); background: rgba(34, 197, 94, 0.16); }
+.invite-btn .icon { color: var(--amber); }
+.invite-btn .room-btn-hint {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--amber);
+  color: var(--on-accent);
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+
+/* ---------- 2) ห้องว่าง ---------- */
+.now-cta { display: none; }
+body.is-empty .now-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 0 22px;
+}
+body.is-empty .now-cta .icon { width: 18px; height: 18px; }
+/* ปุ่มเล่นยังไม่มีอะไรให้เล่น → ไม่ใช่ action หลักตอนนี้ (กดได้เหมือนเดิม แค่ไม่แย่งสายตา) */
+body.is-empty .ctrl-main,
+body.is-empty .ctrl-main:hover {
+  background: var(--surface-3);
+  color: var(--muted);
+  box-shadow: none;
+}
+body.is-empty .controls .ctrl:not(.ctrl-main),
+body.is-empty .progress { opacity: 0.45; }
+body.is-empty .search {
+  border-color: rgba(34, 197, 94, 0.55);
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.1);
+}
+body.is-empty .search-go { background: var(--amber); color: var(--on-accent); }
+
+/* ---------- 4) คนเพิ่มเพลงในคิว ---------- */
+.song-sub .avatar {
+  display: inline-grid;
+  width: 16px;
+  height: 16px;
+  margin: 0 5px 0 0;
+  font-size: 0.6rem;
+  vertical-align: -3px;
+  box-shadow: none;
+}
+
+/* ---------- 3) มือถือ: แท็บล่าง + mini-player ---------- */
+.mnav { display: none; }
+
+@media (max-width: 720px) {
+  /* แถบหัว: ปุ่มรองเหลือแค่ไอคอน (มี aria/ข้อความซ่อนในปุ่ม) ให้พอดีบรรทัดเดียว */
+  .topbar { gap: 10px; padding: 10px 14px; }
+  .topbar .game-btn span,
+  .topbar .home-btn span,
+  .topbar .host-btn span,
+  .topbar .sync #sync-text,
+  .topbar .people-names,
+  .topbar-sep { display: none; }
+  .topbar .game-btn, .topbar .home-btn, .topbar .host-btn { width: 40px; padding: 0; justify-content: center; }
+  .invite-btn .invite-room { display: none; }
+  .invite-btn .room-btn-hint { display: inline; }
+  .topbar-end { gap: 2px; margin-left: auto; }
+
+  .layout { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .panel { scroll-margin-top: 12px; }
+  .player-card { scroll-margin-top: 12px; }
+  .toasts { bottom: calc(140px + env(safe-area-inset-bottom)); }
+
+  .mnav {
+    display: block;
+    position: fixed;
+    z-index: 15;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 0 10px env(safe-area-inset-bottom);
+    background: linear-gradient(180deg, transparent, rgba(15, 15, 35, 0.92) 30%);
+    pointer-events: none;
+  }
+  .mnav > * { pointer-events: auto; }
+  body.is-gaming .mnav,
+  body:has(.gate:not([hidden])) .mnav { display: none; }
+
+  .mini {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    padding: 6px 6px 6px 6px;
+    border-radius: 16px;
+    background: var(--surface-2);
+    box-shadow: var(--shadow-pop);
+    overflow: hidden;
+    animation: pop-in var(--t-med) var(--ease-out);
+  }
+  .mini[hidden] { display: none; }
+  .mini-meta { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; text-align: left; }
+  .mini-thumb { width: 40px; height: 40px; flex: none; border-radius: 10px; object-fit: cover; }
+  .mini-thumb[hidden] { display: none; }
+  .mini-text { min-width: 0; display: grid; }
+  .mini-title { font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini-sub { font-size: 0.74rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini-play {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 999px;
+    background: var(--amber);
+    color: var(--on-accent);
+  }
+  .mini-play .icon { position: absolute; width: 20px; height: 20px; }
+  .mini-play .icon-pause, body.is-playing .mini-play .icon-play { display: none; }
+  body.is-playing .mini-play .icon-pause { display: block; }
+  body.is-empty .mini-play, body.is-following .mini-play { background: var(--surface-3); color: var(--muted); }
+  /* แถบเวลาเส้นบางที่ขอบล่างการ์ด (แบบ mini-player ของแอปเพลงทั่วไป) */
+  .mini-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--line); }
+  .mini-bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--pct, 0%); background: var(--amber); }
+
+  .tabbar {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-radius: 18px 18px 0 0;
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  .tabbar button {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    min-height: 56px;
+    padding: 8px 0 6px;
+    font-size: 0.74rem;
+    color: var(--faint);
+    transition: color var(--t-fast) ease-out;
+  }
+  .tabbar button[aria-current] { color: var(--amber); }
+  .tabbar .icon { width: 22px; height: 22px; }
+  .tabbar-dot {
+    position: absolute;
+    top: 8px;
+    left: calc(50% + 8px);
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--coral);
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+  .tabbar-dot[hidden] { display: none; }
+}

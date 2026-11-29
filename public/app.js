@@ -15,6 +15,7 @@ import { createStageView } from './stage-view.js';
 import { createScreenFull } from './screen-full.js';
 import { createVolume } from './volume.js';
 import { createMediaSession, registerServiceWorker } from './pwa.js';
+import { createMobileNav } from './mobile-nav.js';
 import * as ui from './ui.js';
 import { quadInside, quadMatrix } from './lounge-screen.js';
 
@@ -879,6 +880,9 @@ async function main() {
   bindSearch();
   bindPeople();
   bindChat();
+  createMobileNav({ showTab });
+  // ห้องว่าง: ปุ่ม "ค้นเพลงแรก" พาไปช่องค้น (มือถือจะเลื่อนลงให้เอง เพราะ focus เลื่อนหาช่องให้)
+  $('now-cta').addEventListener('click', () => $('search-input').focus());
   queueDrag = createQueueDrag($('queue'), {
     onMove: (id, to) => send({ type: 'move', id, to }),
     onEnd: () => queueDirty && room && renderQueue(),

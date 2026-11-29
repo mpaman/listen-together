@@ -88,6 +88,7 @@
       <span class="brand-name">ฟังเพลงกับ <em>chok</em></span>
     </a>
     <div class="topbar-end">
+      <!-- ลำดับความสำคัญ (ref Spotify Jam / Figma Musium): ปุ่มรอง 3 ตัวเงียบ → คนในห้อง → ปุ่มชวนเพื่อนเด่นสุดทางขวา -->
       <button class="room-btn game-btn" id="game-open" type="button" aria-haspopup="dialog" aria-controls="game">
         <svg class="icon" aria-hidden="true"><use href="#i-game"/></svg>
         <span>เล่นเกม</span>
@@ -101,6 +102,7 @@
         <svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>
         <span>ห้องอื่น</span>
       </a>
+      <span class="topbar-sep" aria-hidden="true"></span>
       <span class="sync" id="sync" data-state="off" role="status">
         <span class="sync-dot" aria-hidden="true"></span>
         <span id="sync-text">กำลังเชื่อมต่อ…</span>
@@ -115,9 +117,9 @@
           <ul class="people-list" id="people-list"></ul>
         </div>
       </div>
-      <button class="room-btn" id="copy-link" type="button">
+      <button class="room-btn invite-btn" id="copy-link" type="button">
         <svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>
-        <span>ห้อง <strong id="room-id"></strong></span>
+        <span class="invite-room">ห้อง <strong id="room-id"></strong></span>
         <span class="room-btn-hint" id="copy-hint">ชวนเพื่อน</span>
       </button>
     </div>
@@ -199,6 +201,10 @@
         <p class="eyebrow" id="now-eyebrow">ยังไม่มีเพลง</p>
         <h1 id="now-title" class="now-title">ห้องยังเงียบอยู่</h1>
         <p id="now-sub" class="now-sub">ค้นเพลงแล้วกด + เพื่อเริ่ม</p>
+        <!-- โผล่เฉพาะตอนห้องว่าง: ทางลัดไปช่องค้น (ปุ่มเล่นยังไม่มีอะไรให้เล่น เลยไม่ควรเด่นกว่านี้) -->
+        <button type="button" class="btn-primary now-cta" id="now-cta">
+          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>ค้นเพลงแรก
+        </button>
       </div>
 
       <div class="transport">
@@ -414,6 +420,29 @@
       </div>
     </aside>
   </main>
+
+  <!-- มือถือเท่านั้น (mobile-nav.js): mini-player โผล่ตอนเลื่อนการ์ดเพลงพ้นจอ + แท็บล่าง เพลง/คิว/แชท -->
+  <div class="mnav" id="mnav">
+    <div class="mini" id="mini" hidden>
+      <button type="button" class="mini-meta" id="mini-open" aria-label="กลับไปที่การ์ดเพลง">
+        <img class="mini-thumb" id="mini-thumb" alt="" width="40" height="40" />
+        <span class="mini-text">
+          <span class="mini-title" id="mini-title"></span>
+          <span class="mini-sub" id="mini-sub"></span>
+        </span>
+      </button>
+      <button type="button" class="mini-play" id="mini-play" aria-label="เล่น/หยุดเพลง">
+        <svg class="icon icon-play" aria-hidden="true"><use href="#i-play"/></svg>
+        <svg class="icon icon-pause" aria-hidden="true"><use href="#i-pause"/></svg>
+      </button>
+      <span class="mini-bar" id="mini-bar" aria-hidden="true"></span>
+    </div>
+    <nav class="tabbar" aria-label="ไปยังส่วนต่างๆ">
+      <button type="button" data-go="stage" aria-current="true"><svg class="icon" aria-hidden="true"><use href="#i-disc"/></svg>เพลง</button>
+      <button type="button" data-go="queue"><svg class="icon" aria-hidden="true"><use href="#i-note"/></svg>คิว</button>
+      <button type="button" data-go="chat"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>แชท<span class="tabbar-dot" id="tabbar-dot" hidden></span></button>
+    </nav>
+  </div>
 
   <ol class="toasts" id="toasts" aria-live="polite"></ol>
 

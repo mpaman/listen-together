@@ -224,6 +224,8 @@ export function renderQueue(room, { onJump, onRemove }) {
     row.classList.toggle('is-new', !firstQueueRender && !seenIds.has(item.id));
     seenIds.add(item.id);
     if (item.auto) meta.querySelector('.song-sub').prepend(icon('spark', 'icon icon-inline'));
+    // แบบ Spotify Jam: วงกลมสีของคนที่เพิ่มเพลง ให้เห็นทันทีว่าเพลงไหนของใคร โดยไม่ต้องอ่านชื่อ
+    else if (item.addedBy && !item.blocked) meta.querySelector('.song-sub').prepend(avatar(item.addedBy));
     if (!item.blocked && !isCurrent) {
       row.classList.add('is-clickable');
       meta.setAttribute('role', 'button');
@@ -258,6 +260,13 @@ export function renderNowPlaying(room) {
   $('screen-empty').hidden = Boolean(item);
   $('btn-play').setAttribute('aria-label', room.isPlaying ? 'หยุดชั่วคราว' : 'เล่น');
   document.body.classList.toggle('is-playing', room.isPlaying);
+  // ห้องว่าง: CSS ลดปุ่มเล่นลง แล้วชูช่องค้น + ปุ่ม "ค้นเพลงแรก" แทน
+  document.body.classList.toggle('is-empty', !item);
+  // mini-player บนมือถือใช้ข้อมูลชุดเดียวกับการ์ด จะได้ไม่ต้องฟัง event ห้องซ้ำอีกที่
+  $('mini-title').textContent = item ? displayTitle(item.title) : 'ห้องยังเงียบอยู่';
+  $('mini-sub').textContent = item ? queueSub(item) : 'ค้นเพลงแล้วกด +';
+  if (item?.thumb) $('mini-thumb').src = item.thumb;
+  $('mini-thumb').hidden = !item?.thumb;
 }
 
 export function renderProgress(room, duration, now, isDragging) {
@@ -398,6 +407,7 @@ export function setUnread(count) {
   const badge = $('chat-badge');
   badge.hidden = count === 0;
   badge.textContent = count > 99 ? '99+' : String(count);
+  $('tabbar-dot').hidden = count === 0; // จุดบนแท็บแชทด้านล่าง (มือถือ)
   $('tab-chat').setAttribute('aria-label', count ? `แชท ยังไม่อ่าน ${count} ข้อความ` : 'แชท');
 }
 
