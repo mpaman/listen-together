@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_Y } from '../server/avatar.js';
 import {
-  AIR_STEP, blockedAt, cellAt, eachCell, groundAt, LEVEL, MAX_LEVEL, POND, STAGE, STEP_UP, supportAt,
+  AIR_STEP, blockedAt, cellAt, eachCell, GRID, GRID_RES, gridHeight, groundAt, LEVEL, MAX_LEVEL, POND, slopeAt, STAGE, STEP_UP, supportAt,
 } from '../public/lounge-terrain.js';
 
 // ฟิสิกส์ใน public/lounge.js: กระโดดสูงสุด = v²/2g
@@ -37,8 +37,9 @@ test('ขั้นเตี้ยเดินขึ้นเอง · ขั้�
 test('supportAt: ยืนคร่อมขอบหน้าผา = ยืนบนช่องที่สูงกว่า · blockedAt กันเดินทะลุผนัง', () => {
   // หาขอบที่ต่างกัน ≥ 2 ขั้นสักที่
   let edge = null;
-  eachCell((x, z, level) => {
-    if (!edge && level >= 2 && cellAt(x - 1, z).level === 0) edge = { x, z, level };
+  // หน้าผาเหลือแค่ที่ราบสูง/เสากระโดด (ที่เหลือเป็นเนินลาด 11-29)
+  eachCell((x, z, level, kind) => {
+    if (!edge && (kind === 'pillar' || kind === 'mesa') && level >= 2 && cellAt(x - 1, z).level === 0) edge = { x, z, level };
   });
   assert.ok(edge, 'ต้องมีหน้าผาอย่างน้อย 1 จุด');
   const top = edge.level * LEVEL;
@@ -91,4 +92,31 @@ test('เสากระโดด: ขึ้นจากพื้นตรงๆ
   // ต้นที่ 3 ขึ้นไป (≥ 3 ขั้น) สูงเกินกระโดดจากพื้น
   assert.ok(cellAt(7, 16).level > JUMP_LEVELS);
   assert.equal(cellAt(6, 16).level, 0); // ระหว่างเสาเป็นช่องว่าง
+});
+
+// พื้นลาด (11-29): ความสูงระหว่างจุดตารางต้องตรงกับสามเหลี่ยมที่วาด และไม่มีขั้นสูงเกินก้าวในเนินดิน
+test('ผิวดินลาด: ตรงจุดตารางเป๊ะ · ต่อเนื่อง (ขยับ 5 ซม. สูงต่างกันไม่เกินก้าว)', () => {
+  for (const [i, j] of [[10, 10], [30, 40], [60, 20]]) {
+    assert.equal(slopeAt(GRID.x0 + i * GRID_RES, GRID.z0 + j * GRID_RES), gridHeight(i, j));
+  }
+  let worst = 0;
+  for (let x = -23; x < 23; x += 0.05) {
+    for (const z of [-15, -11, -5, 3, 12.5, 15]) worst = Math.max(worst, Math.abs(slopeAt(x + 0.05, z) - slopeAt(x, z)));
+  }
+  assert.ok(worst < STEP_UP, `ชันสุด ${worst.toFixed(3)} ม. ต่อ 5 ซม.`);
+});
+
+test('เดินขึ้นภูเขาได้โดยไม่ต้องกระโดด (ไล่ทีละ 10 ซม. จากเวทีไปยอดเขา ไม่มีจุดไหนติด)', () => {
+  let x = -8;
+  let z = -5;
+  let y = 0;
+  const [tx, tz] = [-17, -11];
+  for (let k = 0; k < 400 && Math.hypot(tx - x, tz - z) > 0.2; k += 1) {
+    const d = Math.hypot(tx - x, tz - z);
+    const nx = x + ((tx - x) / d) * 0.1;
+    const nz = z + ((tz - z) / d) * 0.1;
+    assert.equal(blockedAt(nx, nz, y), false, `ติดที่ ${nx.toFixed(1)},${nz.toFixed(1)}`);
+    [x, z, y] = [nx, nz, supportAt(nx, nz)];
+  }
+  assert.ok(y > 4, `ยอดเขาสูง ${y}`);
 });

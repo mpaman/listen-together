@@ -11,8 +11,6 @@ function collect(env = {}) {
   buildDecor(new THREE.Scene(), {
     rand: (() => { let s = 1; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })(),
     instanced,
-    free: (x, z, pad) => !inRect(x, z, POND, pad), // เหมือน free() จริงตรงที่กันสระ · ที่เหลือปล่อยหมด
-    grassy: () => true,
     trees: [{ x: -10, z: -10 }, { x: 5, z: -12 }],
     ...env,
   });
@@ -21,7 +19,7 @@ function collect(env = {}) {
 
 test('ของประดับอยู่ในแมพทั้งหมด (ไม่หลุดรั้ว)', () => {
   const items = collect();
-  assert.ok(items.length > 300, `ของประดับน้อยผิดปกติ: ${items.length}`);
+  assert.ok(items.length > 150, `ของประดับน้อยผิดปกติ: ${items.length}`);
   for (const it of items) {
     assert.ok(Math.abs(it.x) <= HALF_X && Math.abs(it.z) <= HALF_Z, `หลุดแมพ ${it.x},${it.z}`);
   }
@@ -34,11 +32,4 @@ test('ของบนบก (y ≥ 0) ไม่ไปอยู่กลางส
     if (it.y < 0) continue;
     assert.ok(!inRect(it.x, it.z, inner), `ของบนบกลอยกลางสระ ${it.x.toFixed(2)},${it.z.toFixed(2)}`);
   }
-});
-
-test('free() ห้ามทุกที่ → เหลือแค่ของในสระ/หินริมทาง (ที่ไม่ได้ขึ้นกับ free)', () => {
-  const items = collect({ free: () => false });
-  // ต้นไม้ยังมี (เห็ดโคนต้นไม่เช็ค free) → อนุญาตเห็ดด้วย · ที่เหลือต้องไม่มีพุ่มไม้/หญ้าสูง/ดอกไม้หลุดมา
-  const landNotPathOrTree = items.filter((it) => it.y >= 0 && !(Math.abs(it.x) <= 1.6 || Math.abs(it.z - 9) <= 1.6) && ![-10, 5].some((tx) => Math.abs(it.x - tx) < 1.2));
-  assert.equal(landNotPathOrTree.length, 0);
 });

@@ -52,6 +52,7 @@ const ZOOM_STEP = 1.15;
 const LOOK_AHEAD = 1.5;
 // กระโดดจริง (มีแรงโน้มถ่วง): สูงสุด ≈ v²/2g ≈ 1.3 m → ขึ้นบล็อกสูง 2 ขั้น (1 m) ได้ แต่ 3 ขั้นต้องหาทางอ้อม
 const GRAVITY = 22;
+const SNAP_DOWN = 0.3; // เดินลงลาดต่ำกว่านี้ต่อเฟรม = ยังติดพื้น
 const JUMP_SPEED = 7.6;
 const COYOTE_MS = 120; // เพิ่งเดินตกขอบไปแป๊บเดียว ยังกดกระโดดได้ (กันรู้สึกว่ากดแล้วไม่ติด)
 const STUCK_MS = 600; // แตะพื้นให้เดินแต่ติดหน้าผานานเท่านี้ → เลิกเดิน ไม่ดันกำแพงค้าง
@@ -195,7 +196,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   scene.fog = new THREE.Fog(SKY, 26, 46);
   const camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 120);
 
-  scene.add(new THREE.HemisphereLight(0xc7d6ff, 0x3e2731, 1.5));
+  // แสงสะท้อนจากพื้นสีเขียวดิน (เดิมม่วงแดง) → ด้านที่หันลงของเนิน/ต้นไม้เป็นเงาโทนธรรมชาติ ไม่ม่วงหม่น
+  scene.add(new THREE.HemisphereLight(0xc7d6ff, 0x4a5a32, 1.5));
   const sun = new THREE.DirectionalLight(0xffe2b0, 2.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -615,9 +617,13 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       return;
     }
     const floorY = land.supportAt(entry.pos.x, entry.pos.z);
+    const wasGrounded = entry.grounded;
     entry.vy -= GRAVITY * dt;
     entry.pos.y += entry.vy * dt;
     entry.grounded = entry.pos.y <= floorY;
+    // เดินลงเนินลาด: พื้นต่ำลงทีละนิดทุกเฟรม → ให้ติดพื้นไว้ ไม่งั้นนับเป็นลอยสลับลงพื้นทุกเฟรม (ท่าลอย/ฝุ่นกระพริบ)
+    // ตกจากหน้าผา (ต่างเกิน SNAP_DOWN) หรือกำลังกระโดดขึ้น (vy > 0) ยังร่วงตามปกติ
+    if (!entry.grounded && wasGrounded && entry.vy <= 0 && entry.pos.y - floorY < SNAP_DOWN) entry.grounded = true;
     if (entry.grounded) {
       entry.pos.y = floorY;
       entry.vy = 0;
@@ -1102,7 +1108,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       if (entry.sit !== null) entry.lastDrop = SEATS[entry.sit].h - SEAT_HIP; // จำไว้ให้ตอนลุก ตัวค่อยๆ ยืดขึ้น ไม่วูบ
       else if (rest === 'sit') entry.lastDrop = FLOOR_SIT_DROP;
       // ก้าวขึ้นขั้นเตี้ย (pos.y กระโดดทีละ 0.5) → ภาพไล่ตามเร็วๆ · ลอย/ตก = ตามจริงทันที
-      const rising = entry.pos.y > entry.viewY && entry.pos.y - entry.viewY < 0.6 && entry.vy === 0;
+      // เดินขึ้นเนินลาด (ต่างทีละไม่กี่ ซม.) ไม่ต้องไล่ ไม่งั้นภาพตามหลังจนเท้าจมพื้นตอนเดินขึ้นเขา
+      const rising = entry.pos.y - entry.viewY > 0.08 && entry.pos.y - entry.viewY < 0.6 && entry.vy === 0;
       entry.viewY = rising ? entry.viewY + (entry.pos.y - entry.viewY) * (1 - Math.exp(-dt * 20)) : entry.pos.y;
       entry.av.root.position.set(entry.pos.x, entry.viewY + (entry.lastDrop ?? 0) * entry.av.sitAmount(), entry.pos.z);
       entry.av.root.rotation.y = entry.ry;

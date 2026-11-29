@@ -265,7 +265,7 @@ function buildNature(scene, rand, blocks) {
     blocks.push({ box: false, x, z, r: s * 0.5, y0: base, y1: base + s * 0.7 });
   }
   instanced(scene, new THREE.DodecahedronGeometry(0.5, 0), rocks, { flat: true });
-  return { free, trees };
+  return { trees };
 }
 
 // ---------- เวที ----------
@@ -419,9 +419,9 @@ export function buildWorld(scene) {
   buildFence(scene);
   const { speakers, seatHits } = buildStage(scene, blocks);
   const floorLights = buildFloorLights(scene);
-  const { free, trees } = buildNature(scene, rand, blocks);
+  const { trees } = buildNature(scene, rand, blocks);
   // ชั้นประดับใช้ RNG ของตัวเอง → เพิ่ม/ลดของประดับแล้วต้นไม้/หิน (ที่ชนได้) ไม่ขยับที่ · ทุกเครื่องยังเห็นตรงกัน
-  buildDecor(scene, { rand: seeded(20261129), instanced, free, grassy, trees });
+  buildDecor(scene, { rand: seeded(20261129), instanced, trees });
   return { floor, speakers, seatHits, blocks, floorLights };
 }
 

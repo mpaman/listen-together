@@ -1,4 +1,7 @@
-// ความสูงพื้นของลาน: แบ่งเป็นช่อง 1×1 แต่ละช่องสูงเป็นขั้นละ LEVEL แบบบล็อก voxel
+// ความสูงพื้นของลาน 2 ชั้น:
+//   1) ผิวดินลาดต่อเนื่อง (ภูเขา/เนิน/ลอน) เก็บเป็นตารางทุก GRID_RES เมตร · ความสูงระหว่างจุดคิดจากสามเหลี่ยมเดียวกับที่วาด
+//      → เท้าแนบพื้นพอดี ไม่จม/ไม่ลอย (เดิมเป็นขั้นบันได voxel ทั้งแมพ ดูเรียบเป็นแผ่นสีเดียว · เปลี่ยน 11-29)
+//   2) หน้าผา (ที่ราบสูงทรายแดง/บันได/เสากระโดด) ยังเป็นขั้นละ LEVEL ขอบตั้งฉาก เพราะออกแบบให้ต้องกระโดดขึ้น
 // คิดจากสูตรคงที่ (hash ของพิกัด ไม่ใช่สุ่มตามลำดับ) → ทุกเครื่องได้ภูเขาหน้าตาเดียวกันและชนตรงกัน
 // แยกจาก lounge-world.js เพราะไม่ต้องใช้ three → เทสใน Node ได้ (test/lounge-terrain.test.js)
 // ขนาดลานต้องตรงกับ server/avatar.js (ROOM_HALF_*) · เวที/สระต้องตรงกับ server/items.js (NO_SPAWN)
@@ -7,8 +10,8 @@ export const HALF_X = 24;
 export const HALF_Z = 18;
 export const STAGE = { x0: -8, x1: 8, z0: -7, z1: 5 };
 export const POND = { x0: 11, x1: 19, z0: 6, z1: 12 };
-export const LEVEL = 0.5; // สูง 1 ขั้น (เมตร)
-export const STEP_UP = 0.55; // เดินขึ้นได้เองแค่ 1 ขั้น · สูงกว่านี้ต้องกระโดด
+export const LEVEL = 0.5; // สูง 1 ขั้นของหน้าผา (เมตร)
+export const STEP_UP = 0.55; // เดินขึ้นหน้าผาได้เองแค่ 1 ขั้น · สูงกว่านี้ต้องกระโดด
 export const MAX_LEVEL = 10;
 export const BODY_RADIUS = 0.28;
 
@@ -37,7 +40,7 @@ export function noise2(x, z, scale, salt = 0) {
 }
 
 // ---------- จุดเด่นของแมพ ----------
-// ภูเขาเป็นวงรี: ยอดแบน ไหล่เขาชัน + ขรุขระด้วย noise → บางช่วงเดินขึ้นได้ บางช่วงต้องกระโดด
+// ภูเขา/เนินเป็นโดมลาดวงรี (ตีนเนินแผ่กว้างกว่ารัศมี 30%) + ผิวขรุขระด้วย noise · เดินขึ้นได้ ไม่ต้องกระโดด
 const HILLS = [
   { x: -17, z: -11, rx: 7.5, rz: 6.5, peak: 9, kind: 'mountain' }, // ภูเขาหิมะ มุมซ้ายบน
   { x: -16, z: 12.5, rx: 6, rz: 5, peak: 4, kind: 'hill' }, // เนินซ้ายล่าง (ทางเดินผ่ากลางเป็นหุบ)
@@ -56,24 +59,10 @@ const PILLARS = [
 const PILLAR_MAP = new Map(PILLARS.map(([x, z, l]) => [`${x},${z}`, l]));
 export const PARKOUR = { x0: 1.5, x1: 10.5, z0: 11.5, z1: 17.5 };
 
-function hillLevel(cx, cz) {
-  let best = { level: 0, kind: 'ground' };
-  for (const h of HILLS) {
-    const d = Math.hypot((cx - h.x) / h.rx, (cz - h.z) / h.rz);
-    if (d >= 1) continue;
-    const rough = (noise2(cx, cz, 2.5, 3) - 0.5) * 2.2;
-    const level = Math.round(h.peak * smooth(Math.min(1, (1 - d) * 1.35)) + rough * (1 - d * 0.5));
-    if (level > best.level) best = { level, kind: h.kind };
-  }
-  return best;
-}
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const rectDist = (x, z, r, pad) => Math.hypot(Math.max(r.x0 - pad - x, 0, x - r.x1 - pad), Math.max(r.z0 - pad - z, 0, z - r.z1 - pad));
 
-// ฉากหลังเวที: ขั้นบันไดดินไล่ขึ้นไปทางเหนือ (ไม่บังจอ เพราะอยู่หลังกำแพงเวที)
-function ridgeLevel(cx, cz) {
-  if (Math.abs(cx) > 10.5 || cz > -8) return 0;
-  return Math.min(6, Math.ceil((-8 - cz) / 1.6));
-}
-
+// ---------- ชั้นหน้าผา (ขั้นละ LEVEL) ----------
 function mesaLevel(cx, cz) {
   if (inRect(cx, cz, MESA)) {
     // ขอบกร่อนนิดๆ ไม่ให้เป็นกล่องเหลี่ยมเป๊ะ
@@ -84,69 +73,120 @@ function mesaLevel(cx, cz) {
   return 0;
 }
 
-// ขั้น + ชนิดของช่องที่ศูนย์กลาง (cx, cz) — ยังไม่รวมโซนที่บังคับให้แบน
-function rawCell(ix, iz) {
-  const cx = ix + 0.5;
-  const cz = iz + 0.5;
+// หน้าผาของช่อง (ix, iz): { level, kind } · level 0 = ไม่มีหน้าผา ใช้ผิวดินลาด
+export function cliffAt(ix, iz) {
   const pillar = PILLAR_MAP.get(`${ix},${iz}`);
   if (pillar !== undefined) return { level: pillar, kind: 'pillar' };
-  if (inRect(cx, cz, PARKOUR)) return { level: 0, kind: 'ground' }; // ช่องว่างระหว่างเสาต้องเป็นพื้นราบ
-  const mesa = mesaLevel(cx, cz);
-  if (mesa) return { level: mesa, kind: 'mesa' };
-  const hill = hillLevel(cx, cz);
-  const ridge = ridgeLevel(cx, cz);
-  // เนินเตี้ยๆ ทั่วลาน (0–1 ขั้น) ให้พื้นไม่แบนเป็นกระดาน
-  const mound = noise2(cx, cz, 5, 1) > 0.68 ? 1 : 0;
-  const level = Math.max(hill.level, ridge, mound);
-  if (level === 0) return { level: 0, kind: 'ground' };
-  if (hill.level === level) return hill;
-  return { level, kind: ridge === level ? 'ridge' : 'hill' };
+  const mesa = mesaLevel(ix + 0.5, iz + 0.5);
+  return mesa ? { level: mesa, kind: 'mesa' } : { level: 0, kind: null };
+}
+const cliffHeight = (x, z) => cliffAt(Math.floor(x), Math.floor(z)).level * LEVEL;
+
+// ---------- ชั้นผิวดินลาด ----------
+// โซนที่ต้องแบน: เวที (ที่นั่ง/ฟลอร์/จอ) · สระ+ขอบหิน · ทางเดิน · ลานเสากระโดด (ช่องว่างระหว่างเสา) · ขอบรั้ว
+// คืน 1 = แบนสนิท · ห่างออกมาค่อยๆ ลดเป็น 0 ภายใน FLAT_FADE เมตร → เนินลาดลงไปหาโซนแบนเอง ไม่เป็นขั้น
+const FLAT_FADE = 2.5;
+function flatMask(x, z) {
+  const pathMain = Math.hypot(Math.max(0, Math.abs(x) - 1.2), Math.max(0, STAGE.z1 - z));
+  const pathCross = Math.max(0, Math.abs(z - 9) - 1.2);
+  const fence = Math.min(Math.max(0, HALF_X - 1.5 - Math.abs(x)), Math.max(0, HALF_Z - 1.5 - Math.abs(z)));
+  const d = Math.min(
+    rectDist(x, z, STAGE, 1.5), rectDist(x, z, POND, 1.2), rectDist(x, z, PARKOUR, 0.5), pathMain, pathCross, fence,
+  );
+  return 1 - smooth(clamp01(d / FLAT_FADE));
 }
 
-// โซนที่ต้องแบนเสมอ: เวที (ที่นั่ง/ฟลอร์/จอ) · สระ+ขอบหิน · ทางเดิน · ขอบรั้ว
-function forcedFlat(cx, cz) {
-  return inRect(cx, cz, STAGE, 1.5)
-    || inRect(cx, cz, POND, 1.2)
-    || onPath(cx, cz)
-    || Math.abs(cx) > HALF_X - 1.5
-    || Math.abs(cz) > HALF_Z - 1.5;
+// ความสูงแต่ละส่วน (เมตร) ก่อนรวม → ใช้ทั้งคิดความสูงและบอกชนิดพื้น (ภูเขา/เนิน/ลาดหลังเวที)
+function parts(x, z) {
+  let hill = 0;
+  let hillKind = 'hill';
+  for (const h of HILLS) {
+    const d = Math.hypot((x - h.x) / h.rx, (z - h.z) / h.rz) / 1.3;
+    if (d >= 1) continue;
+    const t = 1 - d;
+    const dome = h.peak * LEVEL * smooth(Math.min(1, t * 1.25));
+    const rough = ((noise2(x, z, 3, 3) - 0.5) * 0.9 + (noise2(x, z, 1.2, 4) - 0.5) * 0.3) * t;
+    if (dome + rough > hill) {
+      hill = dome + rough;
+      hillKind = h.kind;
+    }
+  }
+  // ลาดหลังเวทีไล่สูงขึ้นไปทางเหนือ (ไม่บังจอ เพราะอยู่หลังกำแพงเวที)
+  const rz = clamp01((-8 - z) / 9);
+  const rx = clamp01((11.5 - Math.abs(x)) / 3);
+  const ridge = 3 * smooth(rz) * smooth(rx) + (noise2(x, z, 2.5, 6) - 0.5) * 0.5 * rz * rx;
+  // ลอนเตี้ยทั่วลาน: หย่อมนูน (noise ใหญ่) + ผิวขรุขระละเอียด → พื้นไม่เป็นโต๊ะเรียบ
+  const base = Math.max(0, noise2(x, z, 6, 1) - 0.4) * 1.5 + noise2(x, z, 2, 7) * 0.14;
+  return { hill, hillKind, ridge, base };
+}
+
+function rawHeight(x, z) {
+  const { hill, ridge, base } = parts(x, z);
+  const h = (Math.max(hill, ridge) + base) * (1 - flatMask(x, z));
+  return Math.min(MAX_LEVEL * LEVEL, Math.max(0, h));
 }
 
 // ---------- ตาราง (คิดครั้งเดียวตอนโหลด) ----------
-const X0 = -HALF_X - 1;
-const Z0 = -HALF_Z - 1;
-const W = HALF_X * 2 + 2;
-const D = HALF_Z * 2 + 2;
-const levels = new Uint8Array(W * D);
-const kinds = new Array(W * D);
-for (let i = 0; i < W; i += 1) {
-  for (let j = 0; j < D; j += 1) {
-    const ix = X0 + i;
-    const iz = Z0 + j;
-    const cell = forcedFlat(ix + 0.5, iz + 0.5) ? { level: 0, kind: 'ground' } : rawCell(ix, iz);
-    levels[i * D + j] = Math.max(0, Math.min(MAX_LEVEL, cell.level));
-    kinds[i * D + j] = cell.kind;
-  }
+// เลยรั้วออกไป 3 ม. ให้พื้นที่วาดลาดลงไปหาทุ่งหญ้านอกรั้วได้ (lounge-ground.js)
+export const GRID_RES = 0.5;
+export const GRID = { x0: -HALF_X - 3, z0: -HALF_Z - 3, nx: (HALF_X + 3) * 4 + 1, nz: (HALF_Z + 3) * 4 + 1 };
+const heights = new Float32Array(GRID.nx * GRID.nz);
+for (let i = 0; i < GRID.nx; i += 1) {
+  for (let j = 0; j < GRID.nz; j += 1) heights[i * GRID.nz + j] = rawHeight(GRID.x0 + i * GRID_RES, GRID.z0 + j * GRID_RES);
+}
+// ความสูงจุดตาราง (i, j) · นอกตาราง = 0
+export function gridHeight(i, j) {
+  if (i < 0 || j < 0 || i >= GRID.nx || j >= GRID.nz) return 0;
+  return heights[i * GRID.nz + j];
 }
 
-// ข้อมูลช่อง (ix, iz) = ช่องที่ครอบ [ix, ix+1) × [iz, iz+1) · นอกตาราง = พื้นราบ
+// ผิวดินลาด ณ (x, z): สามเหลี่ยมเดียวกับ mesh (แบ่งสี่เหลี่ยมตามแนวทแยง a→d) → ตรงกับที่วาดเป๊ะ
+export function slopeAt(x, z) {
+  const gx = (x - GRID.x0) / GRID_RES;
+  const gz = (z - GRID.z0) / GRID_RES;
+  const i = Math.floor(gx);
+  const j = Math.floor(gz);
+  const fx = gx - i;
+  const fz = gz - j;
+  const a = gridHeight(i, j);
+  const b = gridHeight(i + 1, j);
+  const c = gridHeight(i, j + 1);
+  const d = gridHeight(i + 1, j + 1);
+  return fx >= fz ? a + (b - a) * fx + (d - b) * fz : a + (c - a) * fz + (d - c) * fx;
+}
+
+// ข้อมูลช่อง (ix, iz) แบบเดิม (ไว้เลือกสี/ฝุ่น/ปลูกต้นไม้): level = ความสูงกลางช่องปัดเป็นขั้น
 export function cellAt(ix, iz) {
-  const i = ix - X0;
-  const j = iz - Z0;
-  if (i < 0 || j < 0 || i >= W || j >= D) return { level: 0, kind: 'ground' };
-  return { level: levels[i * D + j], kind: kinds[i * D + j] };
+  const cliff = cliffAt(ix, iz);
+  const cx = ix + 0.5;
+  const cz = iz + 0.5;
+  const h = slopeAt(cx, cz);
+  if (cliff.level) return { level: Math.max(cliff.level, Math.round(h / LEVEL)), kind: cliff.kind };
+  const level = Math.round(h / LEVEL);
+  if (level === 0) return { level, kind: 'ground' };
+  const { hill, hillKind, ridge } = parts(cx, cz);
+  return { level, kind: hill >= ridge ? hillKind : 'ridge' };
 }
 
 export const eachCell = (fn) => {
-  for (let i = 0; i < W; i += 1) for (let j = 0; j < D; j += 1) fn(X0 + i, Z0 + j, levels[i * D + j], kinds[i * D + j]);
+  for (let ix = -HALF_X - 1; ix < HALF_X + 1; ix += 1) {
+    for (let iz = -HALF_Z - 1; iz < HALF_Z + 1; iz += 1) {
+      const { level, kind } = cellAt(ix, iz);
+      fn(ix, iz, level, kind);
+    }
+  }
 };
 
-// ความสูงผิวพื้น (เมตร) ตรงจุด (x, z)
-export const groundAt = (x, z) => cellAt(Math.floor(x), Math.floor(z)).level * LEVEL;
+// ความสูงผิวพื้น (เมตร) ตรงจุด (x, z) = ผิวดินลาด หรือหน้าผาถ้าสูงกว่า
+export const groundAt = (x, z) => Math.max(slopeAt(x, z), cliffHeight(x, z));
 
-// พื้นที่รองรับตัวละคร = ช่องที่สูงที่สุดใต้รอยเท้า (สี่เหลี่ยมรอบตัว) → ยืนริมหน้าผาได้ไม่ร่วง
+// พื้นที่รองรับตัวละคร: ผิวดินลาดใต้กลางตัว · หน้าผาใช้ช่องที่สูงที่สุดใต้รอยเท้า → ยืนริมหน้าผาได้ไม่ร่วง
+// (ผิวลาดไม่ใช้มุมรอยเท้า ไม่งั้นยืนบนเนินแล้วตัวลอยเหนือพื้นฝั่งลาดลง)
 export function supportAt(x, z, r = BODY_RADIUS) {
-  return Math.max(groundAt(x - r, z - r), groundAt(x + r, z - r), groundAt(x - r, z + r), groundAt(x + r, z + r));
+  return Math.max(
+    slopeAt(x, z),
+    cliffHeight(x - r, z - r), cliffHeight(x + r, z - r), cliffHeight(x - r, z + r), cliffHeight(x + r, z + r),
+  );
 }
 
 // ตำแหน่งนี้มีผนังสูงเกินกว่าจะก้าวขึ้นจากความสูง y ไหม
