@@ -277,7 +277,7 @@ function buildBulbs(scene) {
   const m = new THREE.Matrix4();
   const c = new THREE.Color();
   for (let i = 0; i <= 22; i += 1) {
-    const x = -4.4 + (i / 22) * 8.8;
+    const x = -3.0 + (i / 22) * 6.0; // พาดเต็มความกว้างผนัง (6.2)
     const y = 3.75 - Math.sin((i / 22) * Math.PI * 3) ** 2 * 0.2;
     points.push(new THREE.Vector3(x, y + 0.08, -6.3));
     bulbs.setMatrixAt(i, m.makeTranslation(x, y, -6.3));
@@ -323,10 +323,11 @@ function buildSofa(side) {
 }
 
 function buildStage(scene, blocks) {
-  // ผนังหลังเวที + กรอบจอ
-  block(scene, 9, 3.6, 0.5, C.dark, 0, 1.8, -6.6, { round: 0.12 });
-  block(scene, 7.6, 2.2, 0.1, 0x181425, 0, 2.0, -6.32, { round: 0.04 });
-  blocks.push({ box: true, x: 0, z: -6.6, hx: 4.5, hz: 0.3 });
+  // ผนังหลังเวที + กรอบจอ (จอ 4.44 × 2.5 ที่ y 0.45–2.95 = MV ใน lounge.js · กรอบเผื่อขอบรอบละ 0.2)
+  // ผนังกว้างแค่เผื่อขอบกรอบนิดหน่อย (เดิม 9 ม. เหลือผนังว่างสองข้างเยอะ) · ลำโพง x ±5.4 ยืนขนาบด้านนอก
+  block(scene, 6.2, 3.6, 0.5, C.dark, 0, 1.8, -6.6, { round: 0.12 });
+  block(scene, 4.84, 2.9, 0.1, 0x181425, 0, 1.7, -6.32, { round: 0.04 });
+  blocks.push({ box: true, x: 0, z: -6.6, hx: 3.1, hz: 0.3 });
   buildBulbs(scene);
 
   // ลำโพง 2 ข้าง (ดอกลำโพงเต้นตามเพลง)

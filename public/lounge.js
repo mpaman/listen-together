@@ -67,8 +67,10 @@ const PITCH_MIN = 0.22;
 const PITCH_MAX = 1.4;
 const CAM_DIST = Math.hypot(12, 8.5);
 const CAM_CLEARANCE = 0.8; // กล้องอยู่สูงกว่าพื้นใต้มันอย่างน้อยเท่านี้ (ไม่มุดเข้าภูเขา)
-// จอ MV บนเวที (16:9 กลางจอตัวหนังสือ) — ต้องอยู่ในกรอบ PlaneGeometry ของ buildScreen (7.2 × 1.8)
-const MV = { halfW: 1.6, y0: 1.1, y1: 2.9, z: -6.24 };
+// จอ MV บนเวที = เต็มบอร์ดทั้งผืน (16:9 เท่ากับ PlaneGeometry ของ buildScreen) · เดิมบอร์ด 4:1 MV อยู่กลาง เหลือที่ว่างสองข้าง Man ว่าไม่สมดุล (11-29)
+// กรอบ/ผนัง/ไฟประดับใน lounge-world.js buildStage อิงขนาดนี้ ถ้าแก้ต้องแก้คู่กัน
+// ขอบบนต้องไม่เกิน ~2.95: ยืนกลางฟลอร์เต้น (z 0.6) กล้องเห็นผนังได้แค่ y ≈ 3.0 · ล้นขอบ = MV ถูกถอดจากจอ (quadInside) → ขยายลงล่าง/ออกข้างแทน
+const MV = { halfW: 2.222, y0: 0.45, y1: 2.95, z: -6.24 };
 
 export const EMOTES = { wave: '👋', dance: '💃', laugh: '😂', love: '❤️', party: '🎉', cry: '😢', clap: '👏', angry: '😡', hit: '💫' };
 
@@ -84,52 +86,42 @@ const clip = (text) => {
 // จอบนเวที: เขียนชื่อเพลงลง canvas ความละเอียดต่ำ แล้วใช้เป็น texture แบบพิกเซล
 function buildScreen(scene) {
   const canvas = document.createElement('canvas');
-  canvas.width = 384;
-  canvas.height = 96;
+  canvas.width = 320;
+  canvas.height = 180;
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = THREE.NearestFilter;
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.8), new THREE.MeshBasicMaterial({ map: texture }));
-  screen.position.set(0, 2.0, -6.26);
+  const w = MV.halfW * 2;
+  const h = MV.y1 - MV.y0;
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture }));
+  screen.position.set(0, (MV.y0 + MV.y1) / 2, MV.z - 0.02);
   scene.add(screen);
 
-  // mv = มีวิดีโอวางทับกลางจออยู่ → ตัวหนังสือจะโดนบัง เลยวาดแถบ EQ สองข้างแทน (beat = ตำแหน่งจังหวะ)
-  function draw(title, isPlaying, mv = false, beat = 0) {
+  // mv = มีวิดีโอวางทับเต็มจออยู่ → ทาพื้นมืดไว้เฉยๆ (โผล่ให้เห็นแค่ตอนวิดีโอยังโหลด)
+  function draw(title, isPlaying, mv = false) {
     const ctx = canvas.getContext('2d');
-    if (mv) return drawEq(ctx, isPlaying, beat);
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = isPlaying ? '#262b44' : '#181425';
+    ctx.fillStyle = isPlaying && !mv ? '#262b44' : '#181425';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (mv) {
+      texture.needsUpdate = true;
+      return;
+    }
     for (let y = 0; y < canvas.height; y += 4) { // เส้นสแกนแบบจอ CRT
       ctx.fillStyle = 'rgba(0,0,0,0.25)';
       ctx.fillRect(0, y, canvas.width, 1);
     }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = isPlaying ? '#feae34' : '#8b9bb4';
     ctx.font = '600 16px "Prompt", "IBM Plex Sans Thai", sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(isPlaying ? '▶ กำลังเล่น' : title ? '❚❚ พักเพลง' : 'ยังไม่มีเพลง', 16, 26);
+    ctx.fillText(isPlaying ? '▶ กำลังเล่น' : title ? '❚❚ พักเพลง' : 'ยังไม่มีเพลง', canvas.width / 2, 70);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '600 26px "Prompt", "IBM Plex Sans Thai", sans-serif';
+    ctx.font = '600 24px "Prompt", "IBM Plex Sans Thai", sans-serif';
     let text = title ?? 'ค้นเพลงแล้วกด + เพื่อเริ่ม';
     while (ctx.measureText(text).width > canvas.width - 32 && text.length > 1) text = `${text.slice(0, -2)}…`;
-    ctx.fillText(text, 16, 62);
-    texture.needsUpdate = true;
-  }
-  // แท่ง EQ แบบพิกเซล ซ้าย 1 ชุด ขวา 1 ชุด (กลางจอ = ที่ของวิดีโอ ปล่อยมืดไว้)
-  function drawEq(ctx, isPlaying, beat) {
-    ctx.fillStyle = '#181425';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const side = Math.floor((canvas.width * (1 - (MV.halfW * 2) / 7.2)) / 2) - 8;
-    const bar = Math.floor(side / 8);
-    for (const x0 of [6, canvas.width - side - 2]) {
-      for (let i = 0; i < 8; i += 1) {
-        const level = isPlaying ? 0.35 + 0.65 * Math.abs(Math.sin(beat * Math.PI * (0.5 + i * 0.13) + i)) : 0.08;
-        const h = Math.max(4, Math.round(((canvas.height - 16) * level) / 4) * 4);
-        ctx.fillStyle = i % 3 === 0 ? '#2ce8f5' : '#22c55e';
-        ctx.fillRect(x0 + i * bar, canvas.height - 8 - h, bar - 3, h);
-      }
-    }
+    ctx.fillText(text, canvas.width / 2, 104);
     texture.needsUpdate = true;
   }
   draw(null, false);
@@ -223,7 +215,6 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   let music = false;
   let screenTitle = null;
   let mvOn = false; // ตัวเล่น YouTube วางทับจอเวทีอยู่ไหม (app.js บอกผ่าน setMv)
-  let lastEqAt = 0;
   let zoom = 1;
 
   let camYaw = 0;
@@ -890,10 +881,6 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       cone.scale.set(1 + kick * 0.3, 1 + kick * 0.3, 1);
       box.scale.set(1 + kick * 0.03, 1 - kick * 0.04, 1 + kick * 0.03);
     }
-    if (mvOn && now - lastEqAt > 100) { // EQ บนจอวาดใหม่ ~10 ครั้ง/วิ พอ (วาด canvas ทุกเฟรมเปลือง)
-      lastEqAt = now;
-      drawScreen(screenTitle, moving, true, beats);
-    }
   }
 
   // ---------- มุมจอ MV บนหน้าจอ (px ในกรอบลาน) → app.js วางตัวเล่น YouTube ทับ ----------
@@ -1431,13 +1418,13 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     setScreen(title, isPlaying) {
       music = isPlaying;
       screenTitle = title;
-      drawScreen(title, isPlaying, mvOn, beats);
+      drawScreen(title, isPlaying, mvOn);
     },
-    // app.js วาง/เอาตัวเล่น YouTube ออกจากจอเวที → สลับจอระหว่างแบบตัวหนังสือกับแบบ EQ ข้างวิดีโอ
+    // app.js วาง/เอาตัวเล่น YouTube ออกจากจอเวที → สลับจอระหว่างแบบตัวหนังสือกับพื้นมืดใต้วิดีโอ
     setMv(on) {
       if (mvOn === on) return;
       mvOn = on;
-      drawScreen(screenTitle, music, on, beats);
+      drawScreen(screenTitle, music, on);
     },
     zoomBy(step) {
       setZoom(zoom * step);

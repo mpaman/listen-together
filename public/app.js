@@ -322,7 +322,7 @@ function initStage() {
   volume.bind($('game-vol-btn'), $('game-vol-slider'));
   screenFull = createScreenFull({
     screen: document.querySelector('.screen'),
-    openBtn: [$('screen-full'), $('game-mv-full')],
+    openBtn: $('screen-full'),
     closeBtn: $('screen-exit'),
     onChange: () => placeStageMv(), // เต็มจอ = ถอดออกจากจอเวที · ออก = แปะกลับ
   });
