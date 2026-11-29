@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { artistFromByline, fetchUpNext, parseClock, parseUpNext } from '../server/ytmusic.js';
+import { artistFromByline, fetchUpNext, parseClock, parseUpNext, parseWebMix, resetSourceOrder } from '../server/ytmusic.js';
 
 const vid = (s) => s.padEnd(11, 'x');
 const row = (id, title, byline, len) => ({
@@ -61,4 +61,54 @@ test('fetchUpNext: ส่ง playlist RDAMVM<id> · status ไม่ ok → thro
   assert.equal(songs.length, 1);
   await assert.rejects(fetchUpNext(vid('seed'), async () => ({ ok: false, status: 400 })), /400/);
   assert.deepEqual(await fetchUpNext('bad id', ok), []);
+});
+
+// ---------- แหล่งสำรอง www.youtube.com ----------
+const webWrap = (rows) => ({ contents: { twoColumnWatchNextResults: { playlist: { playlist: { contents: rows } } } } });
+const webRow = (id, title, channel, len) => ({
+  playlistPanelVideoRenderer: { videoId: vid(id), title: { simpleText: title }, shortBylineText: { runs: [{ text: channel }] }, lengthText: { simpleText: len } },
+});
+
+test('parseWebMix: แกะ Mix ของ www.youtube.com · ตัด " - Topic" · ทิ้งคลิปสั้น', () => {
+  const songs = parseWebMix(webWrap([
+    webRow('b1', 'ใจเหลือเหลือ', 'Dr.Fuu - Topic', '4:35'),
+    webRow('b2', 'teaser', 'X', '0:20'),
+  ]));
+  assert.deepEqual(songs.map((s) => [s.videoId, s.title, s.channel, s.sec]), [[vid('b1'), 'ใจเหลือเหลือ', 'Dr.Fuu', 275]]);
+  assert.deepEqual(parseWebMix({}), []);
+});
+
+test('fetchUpNext: music พัง → ลอง web ต่อ แล้วครั้งหน้าเริ่มที่ web ก่อน', async () => {
+  resetSourceOrder();
+  const hits = [];
+  const fake = async (url) => {
+    hits.push(url.includes('music.') ? 'music' : 'web');
+    if (url.includes('music.')) throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+    return { ok: true, json: async () => webWrap([webRow('b1', 'ใจเหลือเหลือ', 'Dr.Fuu', '4:35')]) };
+  };
+  const logs = [];
+  const first = await fetchUpNext(vid('seed'), fake, (line) => logs.push(line));
+  assert.equal(first.length, 1);
+  assert.deepEqual(hits, ['music', 'web']);
+  assert.match(logs[0], /music: TimeoutError/);
+  hits.length = 0;
+  await fetchUpNext(vid('seed'), fake);
+  assert.deepEqual(hits, ['web']); // ไม่ต้องรอ music timeout ซ้ำ
+  resetSourceOrder();
+});
+
+test('fetchUpNext: ทุกแหล่งพัง → throw รวมเหตุผลทุกแหล่ง', async () => {
+  resetSourceOrder();
+  const down = async (url) => ({ ok: false, status: url.includes('music.') ? 403 : 429 });
+  await assert.rejects(fetchUpNext(vid('seed'), down), /music 403.*web 429/);
+});
+
+test('fetchUpNext: ส่ง User-Agent แบบ browser', async () => {
+  resetSourceOrder();
+  let ua;
+  await fetchUpNext(vid('seed'), async (_u, opts) => {
+    ua = opts.headers['user-agent'];
+    return { ok: true, json: async () => wrap([row('a1', 'แพ้ทาง', 'Labanoon', '4:03')]) };
+  });
+  assert.match(ua, /Chrome/);
 });

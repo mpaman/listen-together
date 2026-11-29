@@ -19,7 +19,7 @@ import { CHART_REGIONS, fetchPlaylist, fetchTopChart, isAutoMix, isVideoId, keep
 import { isJunk, outcomeOf, recordOutcome } from './taste.js';
 import { findSimilar } from './lastfm.js';
 import { estimateUnits, pickAutofill } from './autofill.js';
-import { fetchUpNext } from './ytmusic.js';
+import { fetchUpNext, probeSources } from './ytmusic.js';
 import { findLyrics } from './lyrics.js';
 import { translateLines } from './translate.js';
 
@@ -362,7 +362,7 @@ async function maybeAutofill(roomId, room) {
       {
         useLastfm: budget.useLastfm,
         useYouTube: budget.useYouTube,
-        upNext: (item) => fetchUpNext(item.videoId),
+        upNext: (item) => fetchUpNext(item.videoId, fetch, console.error),
         search: (q) => search(q, API_KEY),
         keepSongLength: (items) => keepSongLength(items, API_KEY),
         suggestCandidates: (query, exclude) => suggestCandidates(query, exclude, API_KEY),
@@ -695,4 +695,7 @@ httpServer.listen(PORT, () => {
   console.log(`🎧 listen-together พร้อมที่ http://localhost:${PORT}`);
   if (!API_KEY) console.log('   (ยังไม่มี YOUTUBE_API_KEY — ค้นหาปิดอยู่ ใช้การวางลิงก์แทนได้)');
   if (API_KEY) console.log(`   ต่อเพลงแนวเดียวกัน: ${LASTFM_KEY ? 'ใช้ Last.fm หาเพลงคล้าย' : 'ค้นจากชื่อศิลปิน (ไม่มี LASTFM_API_KEY)'}`);
+  // ลองแหล่งคิว YouTube ทุกแบบครั้งเดียวตอนเปิด แล้วบันทึกเวลา (ดูใน log ของ Render ว่าแหล่งไหนใช้ได้บนเครื่องนั้น)
+  // ไม่รอผล server เปิดรับคนได้เลย · YTMUSIC_PROBE=0 = ปิด
+  if (process.env.YTMUSIC_PROBE !== '0') probeSources().catch((err) => console.error('[ytmusic:probe]', err.message));
 });
