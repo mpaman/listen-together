@@ -342,14 +342,13 @@ test('หลุดตอนอยู่ในคิว = แค่ออกจ�
   assert.deepEqual(queueNames(arena), []);
 });
 
-test('ยาเติมเลือด: แมตช์ละ 2 ขวด · เลือดเข้าตอนดื่มเสร็จ · ระหว่างดื่มตี/กลิ้งไม่ได้ · เลือดเต็มดื่มไม่ได้', () => {
+test('ยาเติมเลือด: ไม่จำกัดขวด แต่ติด cd · เลือดเข้าตอนดื่มเสร็จ · ระหว่างดื่มตี/กลิ้งไม่ได้ · เลือดเต็มดื่มไม่ได้', () => {
   const { arena, match, t } = fighting();
   const a = match.fighters.a;
-  assert.equal(a.potions, POTION.count);
   assert.equal(act(match, 'a', 'heal', t), null); // เลือดเต็ม
   a.hp = 30;
   const res = act(match, 'a', 'heal', t);
-  assert.deepEqual(res, { act: 'heal', ms: POTION.ms, potions: POTION.count - 1 });
+  assert.deepEqual(res, { act: 'heal', ms: POTION.ms, potionIn: POTION.cd });
   assert.equal(attack(match, 'a', 0, t + 100), null);
   assert.equal(act(match, 'a', 'roll', t + 100), null);
   assert.equal(act(match, 'a', 'heal', t + 100), null); // ดื่มซ้อนไม่ได้
@@ -359,14 +358,36 @@ test('ยาเติมเลือด: แมตช์ละ 2 ขวด · �
   assert.equal(a.hp, 30 + POTION.heal);
   assert.ok(events.some((e) => e.type === 'healed' && e.id === 'a' && e.gain === POTION.heal));
   assert.ok(attack(match, 'a', 0, t + POTION.ms + 1)); // ดื่มเสร็จตีได้
-  // ขวดที่ 2 แล้วหมด
+  // ยังติด cd = ดื่มไม่ได้ · ครบ cd (นับจากตอนยกดื่ม) = ดื่มได้อีก ไม่มีขวดหมด
   a.hp = 10;
-  const t2 = t + 5000;
-  assert.ok(act(match, 'a', 'heal', t2));
-  stepDuel(arena, t2 + POTION.ms);
-  a.hp = 10;
-  assert.equal(act(match, 'a', 'heal', t2 + POTION.ms + 10), null);
-  assert.equal(publicMatch(match, t2).fighters[0].potions, 0);
+  assert.equal(act(match, 'a', 'heal', t + POTION.cd - 1), null);
+  assert.equal(publicMatch(match, t + 5000).fighters[0].potionIn, POTION.cd - 5000);
+  for (let i = 1; i <= 4; i += 1) {
+    a.hp = 10;
+    assert.ok(act(match, 'a', 'heal', t + POTION.cd * i), `ดื่มครั้งที่ ${i + 1}`);
+    stepDuel(arena, t + POTION.cd * i + POTION.ms);
+  }
+});
+
+test('โดนตีระหว่างดื่มยา = ยาหก ไม่ได้เลือด แต่ cd ยังนับ', () => {
+  const { arena, match, t } = fighting();
+  const a = match.fighters.a;
+  const b = match.fighters.b;
+  a.hp = 30;
+  assert.ok(act(match, 'a', 'heal', t));
+  // b ยืนตรงหน้า a แล้วตี
+  b.pose = { x: a.pose.x, y: 0, z: a.pose.z + 1, ry: Math.PI };
+  a.pose.ry = 0;
+  assert.ok(attack(match, 'b', Math.PI, t + 100));
+  const events = stepDuel(arena, t + 100 + WEAPONS[b.weapon].windup);
+  const hit = events.find((e) => e.type === 'hit' && e.target === 'a');
+  assert.ok(hit?.spilled);
+  const after = a.hp;
+  const later = stepDuel(arena, t + POTION.ms + 50);
+  assert.equal(a.hp, after); // ไม่ได้เลือด
+  assert.ok(!later.some((e) => e.type === 'healed'));
+  assert.ok(attack(match, 'a', 0, t + POTION.ms + 60)); // ขยับได้แล้ว
+  assert.equal(act(match, 'a', 'heal', t + POTION.ms + 600), null); // cd ยังนับ
 });
 
 test('เลือดเติมไม่เกินเต็ม', () => {
@@ -391,11 +412,13 @@ test('เปลี่ยนอาชีพได้เฉพาะโหมด�
   assert.ok(attack(match, 'a', 0, t + SWAP_MS));
 });
 
-test('โหมดลองอาวุธ ยาไม่ลด', () => {
+test('โหมดลองอาวุธ ยาก็ติด cd เหมือนแมตช์จริง', () => {
   const { match, t } = fighting();
   match.practice = true;
   match.fighters.a.hp = 50;
-  assert.equal(act(match, 'a', 'heal', t).potions, POTION.count);
+  assert.ok(act(match, 'a', 'heal', t));
+  match.fighters.a.hp = 50;
+  assert.equal(act(match, 'a', 'heal', t + POTION.ms + 10), null);
 });
 
 test('ลาน 3 แบบ: จุดเกิดกับกลางลานว่าง · สิ่งกีดขวางอยู่ในลาน · สุ่มทุกแมตช์', () => {

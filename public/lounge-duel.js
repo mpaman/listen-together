@@ -265,7 +265,7 @@ function buildHud(container) {
     <div class="duel-slots">
       <div class="duel-slot is-weapon"><span class="duel-ico"></span><span class="duel-slot-nm"></span><i class="cd"></i></div>
       <div class="duel-slot is-skill"><kbd></kbd><span class="duel-ico"></span><span class="duel-slot-nm"></span><i class="sweep"></i><b class="sec"></b></div>
-      <div class="duel-potion"><kbd>E</kbd><span></span></div>
+      <div class="duel-potion"><kbd>E</kbd><span>ยา</span><i class="sweep"></i><b class="sec"></b></div>
     </div>
     <div class="duel-practice" role="group" aria-label="เปลี่ยนอาวุธในมือ (โหมดลองอาวุธ)" hidden>
       ${WEAPON_KINDS.map((kind) => `<button type="button" class="duel-pick" data-kind="${kind}" style="--cls:${CLASS_COLORS[kind]}">${icon(kind, 'gi duel-pick-ico')}${CLASS_NAMES[kind]}</button>`).join('')}
@@ -332,7 +332,8 @@ export function createDuel(ctx) {
   let tipTimer = null;
   let bannerTimer = null;
   let drinkUntil = 0; // กำลังดื่มยาถึงเมื่อไหร่ (เดินช้า ตี/กลิ้ง/บล็อกไม่ได้)
-  let pendingDrink = false; // ส่งดื่มยาไปแล้ว รอ server ยืนยัน (ปฏิเสธ = คืนขวด หยุดท่า)
+  let pendingDrink = false; // ส่งดื่มยาไปแล้ว รอ server ยืนยัน (ปฏิเสธ = คืน cd หยุดท่า)
+  let potionReadyAt = 0; // ดื่มยาได้อีกเมื่อไหร่ (เวลาเครื่องเรา)
   let combo = 0; // จังหวะคอมโบล่าสุดของเรา (0,1,2) · นับเองในเครื่องให้ท่าออกทันที server นับแยกเพื่อตัดสินดาเมจ
   let comboUntil = 0; // ต่อคอมโบได้ถึงเมื่อไหร่
   let attackHeldAt = 0; // กดปุ่มตีค้างไว้ตั้งแต่ตอนไหน (0 = ไม่ได้กด) · ค้างเกิน CHARGE.start = เริ่มชาร์จ
@@ -441,6 +442,7 @@ export function createDuel(ctx) {
     spinUntil = 0;
     drinkUntil = 0;
     pendingDrink = false;
+    potionReadyAt = 0;
     motion = null;
     breakFlow();
     clearAuras();
@@ -553,7 +555,7 @@ export function createDuel(ctx) {
     for (const f of match.fighters) {
       if (!f.npc || ctx.avatars.has(f.id)) continue;
       const w = toWorld(f.pose.x, f.pose.z);
-      ctx.addAvatar({ id: f.id, name: `🤖 ${f.name}`, look: f.look, pose: { x: w.x, y: 0, z: w.z, ry: f.pose.ry }, held: null });
+      ctx.addAvatar({ id: f.id, name: f.name, bot: true, look: f.look, pose: { x: w.x, y: 0, z: w.z, ry: f.pose.ry }, held: null });
       ctx.avatars.get(f.id).loungeHeld = null;
     }
   }
@@ -568,7 +570,7 @@ export function createDuel(ctx) {
   function start(next) {
     track(next);
     if (!next.fighters.some((f) => f.id === ctx.myId())) {
-      if (!next.practice) ctx.notice(`⚔️ ${next.fighters[0].name} ปะทะ ${next.fighters[1].name} ในลานประลอง`);
+      if (!next.practice) ctx.notice(`${next.fighters[0].name} ปะทะ ${next.fighters[1].name} ในลานประลอง`, 'sword');
       return;
     }
     setMatch(next);
@@ -577,8 +579,8 @@ export function createDuel(ctx) {
     enter();
     showBanner('READY?', 900);
     ctx.notice(next.practice
-      ? `โหมดลองอาวุธ: ตีหุ่นได้เลย · ${labelOf('skill')} ใช้สกิล · กดปุ่มอาชีพด้านล่างเพื่อเปลี่ยนเป็นอาชีพไหนก็ได้ (ล็อกเมาส์อยู่ กด Esc ก่อน) · ${labelOf('heal')} ดื่มยา (ซ้อมไม่เสียขวด) · ไม่จับเวลา`
-      : `ลาน${ARENA_MAPS[next.map]?.name.replace(/^ลาน/, '') ?? 'ประลอง'} · ${controlsHint()} · ${labelOf('heal')} ดื่มยา (${POTION.count} ขวด)`);
+      ? `โหมดลองอาวุธ: ตีหุ่นได้เลย · ${labelOf('skill')} ใช้สกิล · กดปุ่มอาชีพด้านล่างเพื่อเปลี่ยนเป็นอาชีพไหนก็ได้ (ล็อกเมาส์อยู่ กด Esc ก่อน) · ${labelOf('heal')} ดื่มยา (คูลดาวน์ ${POTION.cd / 1000} วิ) · ไม่จับเวลา`
+      : `ลาน${ARENA_MAPS[next.map]?.name.replace(/^ลาน/, '') ?? 'ประลอง'} · ${controlsHint()} · ${labelOf('heal')} ดื่มยา (ไม่จำกัด คูลดาวน์ ${POTION.cd / 1000} วิ)`);
     weaponTip(myFighter()?.weapon);
   }
   // เข้าห้องตอนมีคนสู้อยู่: จำไว้เฉยๆ ไม่เด้งข้อความ
@@ -617,6 +619,7 @@ export function createDuel(ctx) {
       if (!ATTACK_ANIMS.has(entry.av.gesture())) entry.av.play('flinch');
       floatText(entry, `-${ev.dmg}`, ev.heavy ? 'is-heavy' : '');
       if (ev.backstab) floatText(entry, 'แทงหลัง!', 'is-backstab');
+      if (ev.spilled) spillDrink(entry, ev.target);
       stopAura(ev.target); // โดนตีเข้า = หลุดชาร์จ (server ตัดให้แล้ว)
       if (ev.target === ctx.myId()) breakFlow();
       fx.puff(entry.pos.x, entry.viewY + 1, entry.pos.z, { n: 6, spread: 2, up: 1.5, hex: 0xe43b44 });
@@ -656,6 +659,16 @@ export function createDuel(ctx) {
     }
   }
 
+  // โดนตีระหว่างดื่มยา: ยาหก ไม่ได้เลือด (server ตัดสินแล้ว) · ท่าดื่มถูกท่าสะดุ้งทับเอง · cd ยาไม่คืน
+  function spillDrink(entry, id) {
+    floatText(entry, 'ยาหก!', 'is-spill');
+    fx.puff(entry.pos.x, entry.viewY + 1.2, entry.pos.z, { n: 10, spread: 1.6, up: 0.6, hex: 0x4ade80 });
+    if (id !== ctx.myId()) return;
+    pendingDrink = false;
+    drinkUntil = 0;
+    busyUntil = Math.min(busyUntil, performance.now());
+  }
+
   // โดนตี: ขอบจอแดงวาบ · ดาเมจมากวาบเข้มกว่า (มีด 6 จางๆ · ค้อน 32 เข้มสุด) · บล็อกได้ไม่วาบ จะได้รู้ว่ากันได้
   // ใช้ el.animate() ไม่ใช้ CSS animation: เครื่องที่ตั้งลดการเคลื่อนไหว CSS ทั้งเว็บปิด animation หมด (!important)
   // แต่การวาบสีจางลงไม่ใช่การเคลื่อนที่ และเป็นสัญญาณว่าโดนตี จึงต้องเห็นทุกเครื่อง
@@ -682,12 +695,7 @@ export function createDuel(ctx) {
         if (pendingDrink) cancelDrink();
       }
       if (ev.act === 'block' && ev.on !== blocking) setBlocking(ev.on);
-      if (ev.act === 'heal') {
-        pendingDrink = false;
-        const f = myFighter();
-        if (f && Number.isFinite(ev.potions)) f.potions = ev.potions;
-        renderHud();
-      }
+      if (ev.act === 'heal') pendingDrink = false;
       return;
     }
     const entry = ctx.avatars.get(ev.id);
@@ -707,7 +715,6 @@ export function createDuel(ctx) {
     const f = match?.fighters.find((x) => x.id === ev.id);
     if (!f) return;
     f.hp = ev.hp;
-    if (Number.isFinite(ev.potions)) f.potions = ev.potions;
     if (ev.id === ctx.myId()) {
       pendingDrink = false;
       drinkUntil = 0;
@@ -1097,7 +1104,7 @@ export function createDuel(ctx) {
   function end(ev) {
     const why = { ko: 'น็อก!', time: 'หมดเวลา', left: 'อีกฝ่ายออกจากห้อง' }[ev.reason] ?? '';
     if (!match || ev.matchId !== match.id) { // แมตช์ของคนอื่น
-      ctx.notice(ev.winner ? `🏆 ${ev.winner} ชนะการประลอง (${why})` : 'การประลองจบลงด้วยผลเสมอ');
+      ctx.notice(ev.winner ? `${ev.winner} ชนะการประลอง (${why})` : 'การประลองจบลงด้วยผลเสมอ', 'trophy');
       return;
     }
     match.phase = 'over';
@@ -1121,7 +1128,7 @@ export function createDuel(ctx) {
       const loseId = fighterIds().find((id) => id !== ev.winnerId);
       if (!(ev.reason === 'ko' && ev.winnerId && startFinisher(ev.winnerId, loseId, result))) result();
     } else {
-      ctx.notice(ev.winner ? `🏆 ${ev.winner} ชนะการประลอง (${why})` : `การประลองจบลงด้วยผลเสมอ`);
+      ctx.notice(ev.winner ? `${ev.winner} ชนะการประลอง (${why})` : 'การประลองจบลงด้วยผลเสมอ', 'trophy');
     }
     renderHud();
   }
@@ -1261,29 +1268,28 @@ export function createDuel(ctx) {
     ctx.send.skill(ry);
   }
 
-  // ดื่มยา: ขวดลดทันทีในเครื่อง (ซ้อม = ไม่ลด) · ระหว่างดื่มเดินช้า ตี/กลิ้ง/บล็อก/สลับอาวุธไม่ได้ (busyUntil)
-  // เลือดเข้าตอนดื่มเสร็จ (server ส่ง duel:healed) · เลือดเต็ม/ยาหมด = บอกแล้วไม่ทำ (กันกดพลาดเสียขวด)
+  // ดื่มยา: ไม่จำกัดขวด แต่ติด cd (เริ่มนับทันทีในเครื่อง) · ระหว่างดื่มเดินช้า ตี/กลิ้ง/บล็อก/สลับอาวุธไม่ได้ (busyUntil)
+  // เลือดเข้าตอนดื่มเสร็จ (server ส่ง duel:healed) · เลือดเต็ม/ติด cd = บอกแล้วไม่ทำ
   function drink() {
     const entry = ctx.me();
     const f = myFighter();
     const now = performance.now();
     if (!entry || !f || !canAct(now)) return;
-    if (!(f.potions > 0)) return flashStatus('ยาหมดแล้ว');
+    if (now < potionReadyAt) return flashStatus(`ยาอีก ${Math.ceil((potionReadyAt - now) / 1000)} วิ`);
     if (f.hp >= HP_MAX) return flashStatus('เลือดเต็มอยู่แล้ว');
     if (blocking) setBlocking(false);
     drinkUntil = now + POTION.ms;
     busyUntil = Math.max(busyUntil, drinkUntil);
     pendingDrink = true;
-    if (!match.practice) f.potions -= 1;
+    potionReadyAt = now + POTION.cd;
     entry.av.play('drink', { sec: POTION.ms / 1000 });
     renderHud();
     ctx.send.act('heal');
   }
-  // server ไม่ให้ดื่ม (จังหวะในเครื่องกับ server ต่างกันนิดนึง) → คืนขวด หยุดท่า ขยับได้ทันที
+  // server ไม่ให้ดื่ม (จังหวะในเครื่องกับ server ต่างกันนิดนึง) → คืน cd หยุดท่า ขยับได้ทันที
   function cancelDrink() {
     pendingDrink = false;
-    const f = myFighter();
-    if (f && !match.practice) f.potions += 1;
+    potionReadyAt = 0;
     if (drinkUntil > performance.now()) {
       busyUntil = drinkUntil = 0;
       ctx.me()?.av.stop();
@@ -1464,7 +1470,7 @@ export function createDuel(ctx) {
       const bar = side.querySelector('.duel-bar i');
       bar.style.transform = `scaleX(${pct})`;
       side.classList.toggle('is-low', pct <= 0.3);
-      side.querySelector('.duel-info').textContent = `${f.hp} HP · ${CLASS_NAMES[f.cls ?? f.weapon] ?? WEAPONS[f.weapon]?.name ?? ''}${match.practice || !Number.isFinite(f.potions) ? '' : ` · ยา ${f.potions}`}`;
+      side.querySelector('.duel-info').textContent = `${f.hp} HP · ${CLASS_NAMES[f.cls ?? f.weapon] ?? WEAPONS[f.weapon]?.name ?? ''}`;
     });
     renderStamina();
     renderVignette(myFighter());
@@ -1501,12 +1507,18 @@ export function createDuel(ctx) {
     ui.vignette.classList.toggle('is-critical', level > 0 && pct <= CRITICAL_HP);
   }
   function renderPotion() {
-    const f = myFighter();
-    const n = f?.potions ?? 0;
     ui.potion.querySelector('kbd').textContent = labelOf('heal');
-    ui.potion.querySelector('span').textContent = match?.practice ? 'ยา ∞' : `ยา ×${n}`;
-    ui.potion.classList.toggle('is-empty', !match?.practice && n <= 0);
+    ui.potion.title = `ดื่มยา +${POTION.heal} เลือด · ไม่จำกัดขวด · คูลดาวน์ ${POTION.cd / 1000} วิ`;
     ui.potion.classList.toggle('is-active', performance.now() < drinkUntil);
+  }
+  // ช่องยา: วงมืดกวาด + วินาทีที่เหลือ แบบเดียวกับช่องสกิล
+  function renderPotionCd(now) {
+    const left = Math.max(0, potionReadyAt - now);
+    ui.potion.style.setProperty('--p', (left / POTION.cd).toFixed(3));
+    const sec = left > 0 ? String(Math.ceil(left / 1000)) : '';
+    const secEl = ui.potion.querySelector('.sec');
+    if (secEl.textContent !== sec) secEl.textContent = sec;
+    ui.potion.classList.toggle('is-cd', left > 0);
   }
   function renderPractice() {
     const on = inArena && Boolean(match?.practice);
@@ -1567,6 +1579,7 @@ export function createDuel(ctx) {
       }
       ui.skillSlot.classList.toggle('is-cd', cooling);
     }
+    renderPotionCd(now);
     if (now < flashUntil) return;
     ui.potion.classList.toggle('is-active', now < drinkUntil);
     if (now < drinkUntil) setStatus('กำลังดื่มยา… (เดินช้า ตีไม่ได้)', false);
@@ -1630,7 +1643,7 @@ export function createDuel(ctx) {
     tickFinisher(now);
     if (attackHeldAt && !chargeFrom && now - attackHeldAt >= CHARGE.start) startCharge(now);
     tickAuras(now);
-    // ส่งดื่มยาไปแล้ว server ไม่ตอบเลย (โดนจำกัดความถี่) → ถือว่าไม่ได้ดื่ม คืนขวดในเครื่อง
+    // ส่งดื่มยาไปแล้ว server ไม่ตอบเลย (โดนจำกัดความถี่) → ถือว่าไม่ได้ดื่ม คืน cd ในเครื่อง
     if (pendingDrink && now > drinkUntil + 400) cancelDrink();
     renderKit(now);
     updateLockRing(t);

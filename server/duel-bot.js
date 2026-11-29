@@ -173,7 +173,7 @@ export function stepBot(match, botId, now, dt) {
     }
     if (brain.rand() < 0.15) brain.strafe *= -1;
     // เลือดน้อย + ไม่มีอะไรพุ่งมา + อยู่ห่างคู่ → ดื่มยา (ระหว่างดื่มเดินช้า ตีไม่ได้ เลยต้องห่างก่อน)
-    if (!danger && bot.hp <= 40 && dist > 4 && bot.potions > 0) {
+    if (!danger && bot.hp <= 40 && dist > 4 && now >= bot.potionReadyAt) {
       const res = act(match, botId, 'heal', now);
       if (res) events.push({ type: 'act', id: botId, ...res });
     }

@@ -73,7 +73,7 @@ export function createMatch(arena, pair, now, extra = {}) {
     fighters[id] = {
       id, name, side, hp: HP_MAX, cls: kind, weapon: kind, readyAt: 0, skillReadyAt: 0, parryUntil: 0, slowUntil: 0, spinUntil: 0,
       combo: 0, comboUntil: 0, chargeFrom: 0,
-      stamina: STAMINA.max, spentAt: 0, blocking: false, rollUntil: 0, stunUntil: 0, potions: POTION.count, drinkUntil: 0,
+      stamina: STAMINA.max, spentAt: 0, blocking: false, rollUntil: 0, stunUntil: 0, potionReadyAt: 0, drinkUntil: 0,
       pose: { x: spawn.x, y: 0, z: spawn.z, ry: spawn.ry }, ...(look ? { look } : {}),
     };
   });
@@ -110,7 +110,7 @@ export function publicMatch(match, now) {
       const f = match.fighters[id];
       return {
         id, name: f.name, side: f.side, hp: f.hp, cls: f.cls, weapon: f.weapon, skillIn: Math.max(0, f.skillReadyAt - now),
-        stamina: Math.round(f.stamina), blocking: f.blocking, charging: f.chargeFrom > 0, potions: f.potions, drinking: f.drinkUntil > now, pose: f.pose, ...(f.look ? { look: f.look, npc: true } : {}),
+        stamina: Math.round(f.stamina), blocking: f.blocking, charging: f.chargeFrom > 0, potionIn: Math.max(0, f.potionReadyAt - now), drinking: f.drinkUntil > now, pose: f.pose, ...(f.look ? { look: f.look, npc: true } : {}),
       };
     }),
     weapons: match.weapons,
@@ -147,15 +147,15 @@ function spend(f, cost, now) {
 // มึน / ยังกลิ้งไม่จบท่า / กำลังดื่มยา = ทำอย่างอื่นไม่ได้
 const busy = (f, now) => now < f.stunUntil || now < f.rollUntil + (ROLL_MS - ROLL_IFRAME_MS) || now < f.drinkUntil;
 
-// ดื่มยาเติมเลือด: ขวดหมดทันทีที่ยกดื่ม · เลือดเข้าตอนดื่มเสร็จ (stepMatch → finishDrinks)
-// โหมดลองอาวุธ: ขวดไม่ลด ลองได้เรื่อยๆ · เลือดเต็มแล้วไม่ให้ดื่ม (กันกดพลาดเสียขวด)
+// ดื่มยาเติมเลือด: ไม่จำกัดขวด แต่ cd เริ่มนับทันทีที่ยกดื่ม · เลือดเข้าตอนดื่มเสร็จ (stepMatch → finishDrinks)
+// เลือดเต็มแล้วไม่ให้ดื่ม (กันกดพลาดแล้วเสีย cd ฟรี) · ซ้อมก็ติด cd เหมือนกัน จะได้ซ้อมจังหวะจริง
 function drink(match, f, now) {
-  if (busy(f, now) || f.potions <= 0 || f.hp >= HP_MAX) return null;
-  if (!match.practice) f.potions -= 1;
+  if (busy(f, now) || now < f.potionReadyAt || f.hp >= HP_MAX) return null;
+  f.potionReadyAt = now + POTION.cd;
   f.drinkUntil = now + POTION.ms;
   f.drinkPending = true;
   f.blocking = false;
-  return { act: 'heal', ms: POTION.ms, potions: f.potions };
+  return { act: 'heal', ms: POTION.ms, potionIn: POTION.cd };
 }
 function finishDrinks(match, now, events) {
   for (const f of Object.values(match.fighters)) {
@@ -163,7 +163,7 @@ function finishDrinks(match, now, events) {
     f.drinkPending = false;
     const before = f.hp;
     f.hp = Math.min(HP_MAX, f.hp + POTION.heal);
-    events.push({ type: 'healed', id: f.id, hp: f.hp, gain: f.hp - before, potions: f.potions });
+    events.push({ type: 'healed', id: f.id, hp: f.hp, gain: f.hp - before });
   }
 }
 
@@ -397,6 +397,12 @@ function applyHit(match, by, target, spec, from, events, now) {
   target.hp = Math.max(0, target.hp - dmg);
   // มึน: บล็อกได้ = ไม่มึน (ยกการ์ดรับกระแทกโล่ทันก็ไม่เสียจังหวะ) · ช้า: โดนแม้บล็อก (น้ำแข็ง/มีดเฉี่ยวก็ยังช้า)
   if (!blocked) breakFlow(target);
+  // โดนตีระหว่างดื่มยา = ยาหก ไม่ได้เลือด (Man 11-29) · cd ยังนับต่อ กันกดดื่มซ้ำทันทีกลางวงตี
+  const spilled = !blocked && target.drinkPending;
+  if (spilled) {
+    target.drinkPending = false;
+    target.drinkUntil = 0;
+  }
   const stun = !blocked && spec.stun ? spec.stun : 0;
   if (stun) {
     target.stunUntil = Math.max(target.stunUntil, now + stun);
@@ -405,7 +411,7 @@ function applyHit(match, by, target, spec, from, events, now) {
   if (spec.slow) target.slowUntil = Math.max(target.slowUntil, now + spec.slow);
   events.push({
     type: 'hit', by, target: target.id, weapon: spec.key, dmg, blocked, hp: target.hp, stamina: Math.round(target.stamina),
-    ...(stun ? { stun } : {}), ...(spec.slow ? { slow: spec.slow } : {}), ...(spec.heavy ? { heavy: true } : {}), ...(spec.backstab ? { backstab: true } : {}),
+    ...(stun ? { stun } : {}), ...(spec.slow ? { slow: spec.slow } : {}), ...(spec.heavy ? { heavy: true } : {}), ...(spec.backstab ? { backstab: true } : {}), ...(spilled ? { spilled: true } : {}),
     ...knockbackOf(from, target.pose, knock),
   });
   if (target.hp > 0) return;

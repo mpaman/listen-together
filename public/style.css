@@ -864,6 +864,10 @@ a.room-btn { text-decoration: none; }
 .lounge-tag.is-me .lounge-name { color: var(--amber); }
 /* จำนวนครั้งที่ชนะการประลอง หน้าชื่อ (คู่กับมงกุฎบนหัว) */
 .lounge-crown {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  vertical-align: -0.15em;
   margin-right: 4px;
   color: #feae34;
   font-weight: 600;
@@ -893,7 +897,17 @@ a.room-btn { text-decoration: none; }
   transform: translateX(-50%) rotate(45deg);
   border-radius: 2px;
 }
-.lounge-emote { font-size: 1.6rem; line-height: 1; }
+/* ไอคอนมงกุฎ/หุ่นยนต์หน้าชื่อ · อีโมตบนหัว: ไอคอน SVG ขอบหมึก สีตามอารมณ์ (ไม่ใช้ emoji) */
+.lounge-crown-ico { width: 1.05em; height: 1.05em; }
+.lounge-bot-ico { width: 1.05em; height: 1.05em; margin-right: 3px; vertical-align: -0.17em; color: #8bd3e6; }
+.lounge-emote { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #f4f4f4; color: #262b44; box-shadow: 0 0 0 2px #181425, 0 4px 0 #181425; }
+.lounge-emote-ico { width: 24px; height: 24px; }
+.lounge-emote[data-emote="love"] { color: #e43b44; }
+.lounge-emote[data-emote="party"], .lounge-emote[data-emote="clap"] { color: #f77622; }
+.lounge-emote[data-emote="dance"] { color: #b55088; }
+.lounge-emote[data-emote="cry"] { color: #0099db; }
+.lounge-emote[data-emote="angry"] { color: #c0392b; }
+.lounge-emote[data-emote="hit"] { color: #feae34; }
 .lounge-bubble[hidden], .lounge-emote[hidden] { display: none; }
 .is-pop { animation: bubble-pop 260ms var(--ease-out); }
 @keyframes bubble-pop { from { opacity: 0; scale: 0.6; } }
@@ -1574,11 +1588,11 @@ kbd {
 /* ช่องสกิล: คูลดาวน์ = วงมืดกวาดทวนเข็ม (--p 1→0) + ตัวเลขวินาทีกลางช่อง · พร้อม = ขอบสีอาชีพวาบครั้งเดียว */
 .duel-slot.is-skill { box-shadow: inset 0 0 0 1px var(--cls, var(--line-strong)); }
 .duel-slot.is-skill kbd { position: relative; z-index: 2; }
-.duel-slot .sweep {
+.duel-slot .sweep, .duel-potion .sweep {
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: conic-gradient(rgb(5 5 15 / 0.72) calc(var(--p, 0) * 360deg), transparent 0);
 }
-.duel-slot .sec {
+.duel-slot .sec, .duel-potion .sec {
   position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none;
   color: #fff; font: 800 1rem/1 var(--font-ui); font-variant-numeric: tabular-nums; text-shadow: 0 1px 0 #181425, 0 0 4px #181425;
 }
@@ -1594,6 +1608,7 @@ kbd {
 .duel-tip { bottom: 96px; }
 .duel-dmg.is-blocked { color: #c0cbdc; text-shadow: 0 2px 0 #181425, 0 0 6px #0099db; }
 .duel-dmg.is-dodge { color: #4ade80; text-shadow: 0 2px 0 #181425; font-size: 0.9rem; }
+.duel-dmg.is-spill { color: #86efac; text-shadow: 0 2px 0 #181425, 0 0 6px #e43b44; font-size: 0.95rem; margin-top: -32px; }
 .duel-dmg.is-heal { color: #4ade80; text-shadow: 0 2px 0 #181425, 0 0 6px #14532d; }
 .duel-dmg.is-stun { color: #fee761; text-shadow: 0 2px 0 #181425; font-size: 0.9rem; }
 .duel-dmg.is-slow { color: #7dd3fc; text-shadow: 0 2px 0 #181425; font-size: 0.9rem; }
@@ -1602,15 +1617,16 @@ kbd {
 .duel-dmg.is-heavy { color: #feae34; font-size: 1.55rem; text-shadow: 0 2px 0 #181425, 0 0 10px #e43b44; }
 .duel-dmg.is-backstab { color: #c4b5fd; text-shadow: 0 2px 0 #181425, 0 0 8px #7c3aed; font-size: 1rem; margin-top: -32px; }
 
-/* ยาเติมเลือด: ช่องเล็กต่อท้ายช่องอาวุธ · หมดขวด = จางลง (มีตัวเลขบอก ไม่ใช้สีอย่างเดียว) */
+/* ยาเติมเลือด: ช่องเล็กต่อท้ายช่องสกิล · ติด cd = วงมืดกวาด + วินาที (ใช้ .sweep/.sec ชุดเดียวกับช่องสกิล) */
 .duel-slots:has(.duel-potion) { grid-template-columns: 1fr 1.2fr auto; }
 .duel-potion {
-  display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 10px;
+  position: relative; overflow: hidden; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 10px;
   background: rgb(5 5 15 / 0.8); box-shadow: inset 0 0 0 1px var(--line-strong);
   color: #4ade80; font: 700 0.8rem/1.2 var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .duel-potion kbd { min-width: 20px; height: 20px; }
-.duel-potion.is-empty { color: var(--muted); opacity: 0.6; }
+.duel-potion kbd { position: relative; z-index: 2; }
+.duel-potion.is-cd span { opacity: 0.55; }
 .duel-potion.is-active { box-shadow: inset 0 0 0 2px #4ade80; }
 
 /* โหมดลองอาชีพ: ปุ่มเปลี่ยนอาชีพ (ปุ่มกดได้ แม้กล่อง kit จะไม่รับคลิก) */

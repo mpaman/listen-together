@@ -164,7 +164,7 @@ socket.on('items', (items) => lounge?.setItems(items));
 socket.on('avatar:held', ({ id, kind }) => lounge?.setHeld(id, kind));
 
 // ---------- ลานประลอง 1v1 ----------
-// ปุ่ม ⚔️: กด = เข้าคิว (มีคนรออยู่ = เริ่มเลย) · กดอีกที = ยกเลิก · server ตอบ { queued }
+// ปุ่มประลอง: กด = เข้าคิว (มีคนรออยู่ = เริ่มเลย) · กดอีกที = ยกเลิก · server ตอบ { queued }
 let duelQueued = false;
 let duelWaiting = [];
 let duelBusy = false; // มีคนประลองอยู่ (กดได้ = ต่อคิวรอแมตช์ถัดไป)
@@ -224,7 +224,7 @@ socket.on('duel:queue', (names) => {
   const before = duelWaiting.length;
   renderDuelButton(names);
   // มีคนเพิ่งท้า และเราไม่ได้อยู่ในคิว → เด้งบอก
-  if (names.length > before && !duelQueued && !duelBusy) ui.toast(`⚔️ ${names[names.length - 1]} อยากประลอง! กดปุ่มประลองเพื่อรับคำท้า`);
+  if (names.length > before && !duelQueued && !duelBusy) ui.toast(`${names[names.length - 1]} อยากประลอง! กดปุ่มประลองเพื่อรับคำท้า`, 'sword');
 });
 socket.on('duel:start', (match) => {
   if (match.fighters.some((f) => f.id === socket.id)) {
@@ -494,7 +494,7 @@ async function initLounge() {
     lounge = createLounge($('lounge'), {
       onPose: (pose) => joined && socket.emit('pose', pose),
       onGesture: (type) => joined && socket.emit('gesture', type),
-      onNotice: (text) => ui.toast(text),
+      onNotice: (text, iconName) => ui.toast(text, iconName),
       onPick: (id) => joined && socket.emit('item:pick', id),
       onDrop: () => joined && socket.emit('item:drop'),
       onScreenQuad: onStageQuad,
