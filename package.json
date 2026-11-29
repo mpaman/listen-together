@@ -10,7 +10,9 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server/index.js",
     "dev": "node --watch --env-file-if-exists=.env server/index.js",
-    "test": "node --test"
+    "test": "node --test",
+    "sim:balance": "node tools/duel-sim/balance.mjs",
+    "sim:block": "node tools/duel-sim/block.mjs"
   },
   "dependencies": {
     "express": "^5.3.0",

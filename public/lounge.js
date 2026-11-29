@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { gpuNameOf, isSoftwareGpu } from './gpu-check.js';
 import { HEAD_TOP, SEAT_HIP } from './lounge-avatar.js';
 import { createAvatar } from './lounge-model.js';
+import { icon } from './icons.js';
 
 // นั่งพื้น: สะโพกลงมาเหลือแค่ความหนาขา (~0.11 m) → ขาเหยียดวางราบกับพื้นพอดี
 const FLOOR_SIT_DROP = 0.11 - SEAT_HIP;
@@ -65,7 +66,6 @@ const STUCK_MS = 600; // แตะพื้นให้เดินแต่ต�
 const ORBIT_SPEED = 0.008;
 const TAP_SLOP = 8; // px ที่นิ้ว/เมาส์ขยับได้แล้วยังนับเป็น "แตะ" (เกินนี้ = ลาก)
 const LOOK_SPEED = 0.0028; // ล็อกเมาส์ในลานประลอง: ขยับเมาส์ 1 px = หมุนกล้องเท่านี้ (rad)
-const WHEEL_SWAP_MS = 220; // ล้อเมาส์หมุนทีเดียวยิงหลาย event → สลับอาวุธได้ครั้งเดียวในช่วงนี้
 const desktopQuery = matchMedia('(hover: hover) and (pointer: fine)');
 const PITCH_DEFAULT = Math.atan2(12, 8.5);
 const PITCH_MIN = 0.22;
@@ -77,7 +77,8 @@ const CAM_CLEARANCE = 0.8; // กล้องอยู่สูงกว่า�
 // ขอบบนต้องไม่เกิน ~2.95: ยืนกลางฟลอร์เต้น (z 0.6) กล้องเห็นผนังได้แค่ y ≈ 3.0 · ล้นขอบ = MV ถูกถอดจากจอ (quadInside) → ขยายลงล่าง/ออกข้างแทน
 const MV = { halfW: 2.222, y0: 0.45, y1: 2.95, z: -6.24 };
 
-export const EMOTES = { wave: '👋', dance: '💃', laugh: '😂', love: '❤️', party: '🎉', cry: '😢', clap: '👏', angry: '😡', hit: '💫' };
+// อีโมตบนหัว = ไอคอน SVG ชุดเดียวกับปุ่มอีโมต (Man 11-29 ไม่เอา emoji: แต่ละเครื่องวาดไม่เหมือนกัน + ดูเป็นงาน AI) · สีอยู่ใน style.css [data-emote]
+export const EMOTES = { wave: 'wave', dance: 'note', laugh: 'laugh', love: 'heart', party: 'star', cry: 'sad', clap: 'spark', angry: 'angry', hit: 'spark' };
 
 const clampX = (x) => Math.max(-HALF_X, Math.min(HALF_X, x));
 const clampZ = (z) => Math.max(-HALF_Z, Math.min(HALF_Z, z));
@@ -121,7 +122,7 @@ function buildScreen(scene) {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = isPlaying ? '#feae34' : '#8b9bb4';
     ctx.font = '600 16px "Kanit", "IBM Plex Sans Thai", sans-serif';
-    ctx.fillText(isPlaying ? '▶ กำลังเล่น' : title ? '❚❚ พักเพลง' : 'ยังไม่มีเพลง', canvas.width / 2, 70);
+    ctx.fillText(isPlaying ? '▶︎ กำลังเล่น' : title ? '❚❚ พักเพลง' : 'ยังไม่มีเพลง', canvas.width / 2, 70);
     ctx.fillStyle = '#ffffff';
     ctx.font = '600 24px "Kanit", "IBM Plex Sans Thai", sans-serif';
     let text = title ?? 'ค้นเพลงแล้วกด + เพื่อเริ่ม';
@@ -134,7 +135,8 @@ function buildScreen(scene) {
 }
 
 // ---------- ป้ายชื่อ / bubble / emoji บนหัว (HTML ทับ canvas จะได้ใช้ฟอนต์ไทยสวยๆ) ----------
-function createTag(layer, name, isMe) {
+// bot = NPC/หุ่นซ้อม → ไอคอนหุ่นยนต์หน้าชื่อ
+function createTag(layer, name, isMe, bot = false) {
   const tag = document.createElement('div');
   tag.className = `lounge-tag${isMe ? ' is-me' : ''}`;
   const bubble = document.createElement('div');
@@ -145,15 +147,17 @@ function createTag(layer, name, isMe) {
   emote.hidden = true;
   const label = document.createElement('div');
   label.className = 'lounge-name';
-  const crown = document.createElement('span'); // 👑 จำนวนชนะ (ซ่อนถ้ายังไม่เคยชนะ)
+  const crown = document.createElement('span'); // มงกุฎ + จำนวนชนะ (ซ่อนถ้ายังไม่เคยชนะ)
   crown.className = 'lounge-crown';
   crown.hidden = true;
-  label.append(crown, isMe ? `${name} (คุณ)` : name);
+  label.append(crown, ...(bot ? [icon('robot', 'icon lounge-bot-ico')] : []), isMe ? `${name} (คุณ)` : name);
   tag.append(bubble, emote, label);
   layer.append(tag);
   const timers = {};
-  const flash = (node, key, text, ms) => {
-    node.textContent = text;
+  // content = ข้อความ หรือ element (ไอคอน)
+  const flash = (node, key, content, ms) => {
+    if (typeof content === 'string') node.textContent = content;
+    else node.replaceChildren(content);
     node.hidden = false;
     node.classList.remove('is-pop');
     void node.offsetWidth; // รีสตาร์ทแอนิเมชันเด้ง
@@ -164,10 +168,14 @@ function createTag(layer, name, isMe) {
   return {
     node: tag,
     say: (text) => flash(bubble, 'bubble', clip(text), BUBBLE_MS),
-    emote: (emoji) => flash(emote, 'emote', emoji, EMOTE_MS),
+    emote: (type) => {
+      if (!EMOTES[type]) return;
+      emote.dataset.emote = type;
+      flash(emote, 'emote', icon(EMOTES[type], 'icon lounge-emote-ico'), EMOTE_MS);
+    },
     setWins: (n) => {
       crown.hidden = !(n > 0);
-      crown.textContent = n > 0 ? `👑${n}` : '';
+      crown.replaceChildren(...(n > 0 ? [icon('crown', 'icon lounge-crown-ico'), String(n)] : []));
       crown.title = n > 0 ? `ชนะการประลอง ${n} ครั้ง` : '';
     },
     remove: () => {
@@ -177,16 +185,28 @@ function createTag(layer, name, isMe) {
   };
 }
 
-export function createLounge(container, { onPose, onGesture, onNotice, onPick, onDrop, onScreenQuad, onDuelPose, onDuelAttack, onDuelSwap, onDuelAct, onDuelPracticeWeapon, onRest }) {
+// เบราว์เซอร์วาดด้วย CPU ไหม (ดูจากชื่อการ์ดจอ) · ใช้ canvas ชั่วคราว แล้วคืน context ทันที (เบราว์เซอร์จำกัดจำนวน context)
+function probeSoftwareGpu() {
+  const probe = document.createElement('canvas');
+  const gl = probe.getContext('webgl2') ?? probe.getContext('webgl');
+  if (!gl) return true;
+  const soft = isSoftwareGpu(gpuNameOf(gl));
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return soft;
+}
+
+export function createLounge(container, { onPose, onGesture, onNotice, onPick, onDrop, onScreenQuad, onDuelPose, onDuelAttack, onDuelSkill, onDuelCharge, onDuelAct, onDuelPracticeWeapon, onRest }) {
   const canvas = container.querySelector('canvas');
   const layer = container.querySelector('.lounge-layer');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-  // เบราว์เซอร์ใช้ CPU วาดแทนการ์ดจอ (ปิดการเร่งด้วยการ์ดจอไว้) → ปิดเงา (วาดฉากซ้ำอีกรอบ กินเครื่องสุด) + ลดความละเอียด + บอกวิธีแก้
-  const softwareGpu = isSoftwareGpu(gpuNameOf(renderer.getContext()));
+  // เบราว์เซอร์ใช้ CPU วาดแทนการ์ดจอ (ปิดการเร่งด้วยการ์ดจอไว้) → ปิดเงา (วาดฉากซ้ำอีกรอบ กินเครื่องสุด) + ลดความละเอียด + ไม่ลบรอยหยัก + บอกวิธีแก้
+  // ต้องรู้ก่อนสร้าง renderer เพราะ antialias ตั้งได้ตอนสร้าง context เท่านั้น → ส่องชื่อการ์ดจอจาก context ชั่วคราวแล้วทิ้ง
+  const softwareGpu = probeSoftwareGpu();
+  // ลบรอยหยักขอบ (MSAA): Man 11-29 "ภาพยังดูเป็น pixel ทั้งที่ปรับสุดแล้ว" · ความละเอียดเต็มจออยู่แล้ว ที่แตกคือขอบเป็นขั้นบันได
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !softwareGpu, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = !softwareGpu;
-  renderer.shadowMap.type = THREE.BasicShadowMap; // เงาขอบแข็ง เข้ากับภาพพิกเซล
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap; // เงาขอบนุ่ม (เดิม Basic ขอบแข็ง เป็นฟันเลื่อยตามพื้น)
   if (softwareGpu) {
-    setTimeout(() => onNotice('⚠️ เบราว์เซอร์วาดภาพด้วย CPU (ปิดการเร่งด้วยการ์ดจออยู่) เกมจะกระตุก · Chrome: Settings › System › เปิด "Use graphics acceleration when available" แล้วเปิด Chrome ใหม่'), 1500);
+    setTimeout(() => onNotice('เบราว์เซอร์วาดภาพด้วย CPU (ปิดการเร่งด้วยการ์ดจออยู่) เกมจะกระตุก · Chrome: Settings › System › เปิด "Use graphics acceleration when available" แล้วเปิด Chrome ใหม่', 'alert'), 1500);
   }
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
@@ -197,7 +217,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   scene.add(new THREE.HemisphereLight(0xc7d6ff, 0x4a5a32, 1.5));
   const sun = new THREE.DirectionalLight(0xffe2b0, 2.2);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048); // 1024 กว้าง 32 m = เงาหยาบ ขอบเป็นขั้น
   // พื้นผืนเดียวเป็น DoubleSide → หน้าที่หันหาแดดก็ลงเงาด้วย เกิดลายเส้นเงาเฉียงทั่วพื้น (shadow acne) · ดันเงาออกตาม normal นิดเดียวแก้ได้
   sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 60 });
@@ -248,7 +268,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   }
 
   // ---------- จัดการตัวละคร ----------
-  function add({ id, name, look, pose, held }) {
+  function add({ id, name, look, pose, held, bot = false }) {
     remove(id);
     const av = createAvatar(look);
     av.setHeld(held ?? null);
@@ -257,7 +277,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     const y = Number.isFinite(pose.y) ? pose.y : supportAt(pose.x, pose.z);
     const entry = {
       av,
-      tag: createTag(layer, name, isMe),
+      tag: createTag(layer, name, isMe, bot),
       name,
       pos: new THREE.Vector3(pose.x, y, pose.z),
       ry: pose.ry,
@@ -473,7 +493,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   function toggleSit() {
     const entry = me();
     if (!entry) return;
-    if (duel?.inArena()) return duel.swap(); // E ในลานประลอง = สลับอาวุธ
+    if (duel?.inArena()) return; // ในลานประลองไม่มีที่นั่ง (ปุ่มท่าสู้จัดการใน duel.key แล้ว)
     if (fishingAction(entry)) return; // ริมน้ำ/ปลายสะพาน: E = เหวี่ยงเบ็ด / ดึงเบ็ด
     if (entry.sit !== null) return standUp();
     const best = nearestFreeSeat();
@@ -669,7 +689,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     }
     if (type === 'jump' && !jump(entry)) return;
     entry.av.play(type);
-    if (EMOTES[type]) entry.tag.emote(EMOTES[type]);
+    if (EMOTES[type]) entry.tag.emote(type);
     onGesture(type);
   }
 
@@ -1004,7 +1024,9 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
         import('three/addons/postprocessing/UnrealBloomPass.js'),
         import('three/addons/postprocessing/OutputPass.js'),
       ]);
-      const composer = new EffectComposer(renderer);
+      // bloom วาดฉากลง render target ของตัวเอง ซึ่งไม่ได้ลบรอยหยักตาม renderer → ต้องสั่ง samples เอง ไม่งั้นลานประลองยังแตก
+      const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+      const composer = new EffectComposer(renderer, target);
       composer.addPass(new RenderPass(scene, camera));
       composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.3, 0.85));
       composer.addPass(new OutputPass()); // แปลงสีกลับเป็น sRGB เหมือนตอนวาดตรง
@@ -1204,13 +1226,18 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, camPitch + dy * LOOK_SPEED));
       placeCamera();
     },
-    // ซ้าย = ตี · ขวาค้าง = บล็อก (สลับกันได้ในหน้าตั้งค่าปุ่ม) · -1 = หลุดล็อก (ปล่อยการ์ด)
+    // ซ้าย = ตี (กดค้าง = ชาร์จ ปล่อยแล้วออกท่า) · ขวาค้าง = บล็อก (สลับกันได้ในหน้าตั้งค่าปุ่ม) · -1 = หลุดล็อก (ปล่อยการ์ด/ปล่อยชาร์จ)
     onButton: (button, down) => {
       if (!duel.inArena()) return;
-      if (button === -1) return duel.block(false);
+      if (button === -1) {
+        duel.attackUp();
+        return duel.block(false);
+      }
       const [hit, guard] = mouseSwapped() ? [2, 0] : [0, 2];
-      if (button === hit && down) duel.attack();
-      else if (button === guard) duel.block(down);
+      if (button === hit) {
+        if (down) duel.attack(true);
+        else duel.attackUp();
+      } else if (button === guard) duel.block(down);
     },
     onLockChange: (locked) => {
       if (locked) walkTo = null;
@@ -1232,10 +1259,11 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     addAvatar: add,
     removeAvatar: remove,
     myId: () => myId,
-    notice: (text) => onNotice(text),
+    notice: (text, iconName) => onNotice(text, iconName), // iconName = ไอคอนใน sprite (ไม่ใช้ emoji)
     send: {
       attack: (ry) => onDuelAttack?.({ ry }),
-      swap: (slot) => onDuelSwap?.({ slot }),
+      skill: (ry) => onDuelSkill?.({ ry }),
+      charge: (on, ry) => onDuelCharge?.({ on, ry }),
       act: (type, on) => onDuelAct?.({ type, on }),
       practiceWeapon: (kind) => onDuelPracticeWeapon?.({ kind }),
     },
@@ -1347,14 +1375,9 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next));
     placeCamera();
   }
-  let lastWheelSwap = 0;
+  // ล้อเมาส์ = ซูม (เดิมในลานใช้สลับอาวุธ · ระบบอาชีพไม่มีการสลับแล้ว)
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault(); // ไม่งั้นหน้าเว็บเลื่อนไปด้วย
-    if (combat.isLocked() && duel.inArena()) {
-      if (e.timeStamp - lastWheelSwap > WHEEL_SWAP_MS) duel.swap();
-      lastWheelSwap = e.timeStamp;
-      return;
-    }
     setZoom(zoom * Math.exp(e.deltaY * 0.0012));
   }, { passive: false });
   const touches = new Map(); // pointerId → {x, y}
@@ -1609,6 +1632,9 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       close: (ev) => duel.close(ev),
       pose: (ev) => duel.pose(ev),
       act: (ev) => duel.act(ev),
+      skill: (ev) => duel.skill(ev),
+      charge: (ev) => duel.charge(ev),
+      parry: (ev) => duel.parry(ev),
       stamina: (values) => duel.stamina(values),
       dodge: (ev) => duel.dodge(ev),
       healed: (ev) => duel.healed(ev),
@@ -1635,7 +1661,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       const entry = avatars.get(id);
       if (!entry || id === myId) return;
       entry.av.play(type);
-      if (EMOTES[type]) entry.tag.emote(EMOTES[type]);
+      if (EMOTES[type]) entry.tag.emote(type);
       if (type === 'punch') checkPunched(entry);
     },
     say(id, text) {

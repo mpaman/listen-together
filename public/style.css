@@ -847,6 +847,10 @@ a.room-btn { text-decoration: none; }
 .lounge-tag.is-me .lounge-name { color: var(--accent-text); }
 /* จำนวนครั้งที่ชนะการประลอง หน้าชื่อ (คู่กับมงกุฎบนหัว) */
 .lounge-crown {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  vertical-align: -0.15em;
   margin-right: 4px;
   color: #feae34;
   font-weight: 600;
@@ -876,7 +880,17 @@ a.room-btn { text-decoration: none; }
   transform: translateX(-50%) rotate(45deg);
   border-radius: 2px;
 }
-.lounge-emote { font-size: 1.6rem; line-height: 1; }
+/* ไอคอนมงกุฎ/หุ่นยนต์หน้าชื่อ · อีโมตบนหัว: ไอคอน SVG ขอบหมึก สีตามอารมณ์ (ไม่ใช้ emoji) */
+.lounge-crown-ico { width: 1.05em; height: 1.05em; }
+.lounge-bot-ico { width: 1.05em; height: 1.05em; margin-right: 3px; vertical-align: -0.17em; color: #8bd3e6; }
+.lounge-emote { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #f4f4f4; color: #262b44; box-shadow: 0 0 0 2px #181425, 0 4px 0 #181425; }
+.lounge-emote-ico { width: 24px; height: 24px; }
+.lounge-emote[data-emote="love"] { color: #e43b44; }
+.lounge-emote[data-emote="party"], .lounge-emote[data-emote="clap"] { color: #f77622; }
+.lounge-emote[data-emote="dance"] { color: #b55088; }
+.lounge-emote[data-emote="cry"] { color: #0099db; }
+.lounge-emote[data-emote="angry"] { color: #c0392b; }
+.lounge-emote[data-emote="hit"] { color: #feae34; }
 .lounge-bubble[hidden], .lounge-emote[hidden] { display: none; }
 .is-pop { animation: bubble-pop 260ms var(--ease-out); }
 @keyframes bubble-pop { from { opacity: 0; scale: 0.6; } }
@@ -1474,40 +1488,38 @@ kbd {
 .lounge-panel :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .lounge-panel { animation: none; } }
 
-/* ---------- เลือกอาวุธหลัก/รอง (เมนูประลอง) ---------- */
-/* การ์ด 3×3 · ชี้/โฟกัส = รายละเอียดเปลี่ยนตาม · ช่องที่เลือกมีเลข 1/2 กำกับ (ไม่ใช้สีอย่างเดียว) */
-.lounge-panel.duel-menu { width: min(440px, calc(100% - 20px)); overflow-y: auto; overscroll-behavior: contain; }
-.loadout { display: grid; gap: 8px; }
-.loadout-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.loadout-slot {
-  display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; text-align: left;
-  background: var(--surface); box-shadow: inset 0 0 0 1px var(--line);
-  transition: background-color var(--t-fast) ease-out, box-shadow var(--t-fast) ease-out;
-}
-.loadout-slot small { color: var(--muted); font-size: 0.7rem; }
-.loadout-slot strong { font: 700 0.95rem/1.2 var(--font-display); }
-.loadout-slot:hover { background: var(--surface-2); }
-.loadout-slot[aria-pressed="true"] { background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--amber); }
+/* ---------- เลือกอาชีพ (เมนูประลอง) ---------- */
+/* การ์ด 7 ใบ 4+3 · ไอคอนย้อมสีประจำอาชีพ (--cls) · ที่เลือกอยู่ = ขอบทอง + ติ๊ก (ไม่ใช้สีอย่างเดียว) */
+.lounge-panel.duel-menu { width: min(460px, calc(100% - 20px)); overflow-y: auto; overscroll-behavior: contain; }
+.gi { display: block; width: 100%; height: 100%; fill: currentColor; }
+.class-pick { display: grid; gap: 8px; }
 .loadout-help { margin: 0; color: var(--faint); font-size: 0.72rem; line-height: 1.4; }
-.loadout-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.weapon-card {
-  position: relative; display: grid; gap: 1px; min-height: 58px; padding: 7px 8px; border-radius: 10px; text-align: left;
-  background: var(--surface); box-shadow: inset 0 0 0 1px var(--line);
+.class-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.class-card {
+  position: relative; display: grid; justify-items: start; gap: 1px; min-height: 92px; padding: 8px; border-radius: 10px; text-align: left;
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--text);
   transition: background-color var(--t-fast) ease-out, box-shadow var(--t-fast) ease-out, transform var(--t-fast) ease-out;
 }
-.weapon-card:hover { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.weapon-card:active { transform: scale(0.97); }
-.weapon-card.is-picked { box-shadow: inset 0 0 0 1px #feae34; }
-.weapon-card[aria-pressed="true"] { background: var(--surface-3); box-shadow: inset 0 0 0 2px var(--amber); }
-.wc-type { color: var(--faint); font-size: 0.64rem; }
-.weapon-card strong { font-weight: 600; font-size: 0.84rem; line-height: 1.25; }
-.wc-dmg { color: #fee761; font-size: 0.68rem; font-variant-numeric: tabular-nums; }
-.wc-slot {
-  position: absolute; top: 5px; right: 6px; display: grid; place-items: center; width: 18px; height: 18px;
-  border-radius: 5px; background: #feae34; color: #181425; font: 800 0.7rem/1 var(--font-ui); font-style: normal;
+.class-card:hover { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--cls, var(--line-strong)); }
+.class-card:active { transform: scale(0.97); }
+.class-card[aria-pressed="true"] { background: var(--surface-3); box-shadow: inset 0 0 0 2px var(--amber); }
+.class-card[aria-pressed="true"]::after {
+  content: '✓'; position: absolute; top: 5px; right: 6px; display: grid; place-items: center; width: 18px; height: 18px;
+  border-radius: 5px; background: var(--amber); color: #181425; font: 800 0.7rem/1 var(--font-ui);
 }
+.cc-ico { width: 30px; height: 30px; margin-bottom: 3px; color: var(--cls, var(--text)); }
+.class-card strong { font: 700 0.84rem/1.2 var(--font-display); }
+.cc-weapon { color: var(--muted); font-size: 0.68rem; }
+.cc-skill { color: #fee761; font-size: 0.68rem; }
+.cd-ico { flex: none; width: 22px; height: 22px; color: var(--cls, var(--text)); }
+.cd-skill { display: flex; gap: 8px; align-items: flex-start; margin: 3px 0; padding: 6px 8px; border-radius: 8px; background: var(--surface-2); }
+.cd-skill p { margin: 0; }
+.cd-skill kbd { min-width: 18px; height: 18px; margin-right: 2px; }
+.cd-skill small { color: var(--muted); font-size: 0.68rem; }
+.guide-credit { margin: 8px 0 0; color: var(--faint); font-size: 0.68rem; }
 .loadout-detail { display: grid; gap: 3px; padding: 8px 10px; border-radius: 10px; background: var(--surface); min-height: 150px; font-size: 0.78rem; }
-.wd-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.wd-head { display: flex; align-items: center; gap: 8px; }
+.wd-head .wd-type { margin-left: auto; }
 .wd-head strong { font: 700 0.95rem/1.2 var(--font-display); }
 .wd-type { color: var(--muted); font-size: 0.7rem; }
 .loadout-detail p { margin: 0; line-height: 1.4; }
@@ -1522,7 +1534,7 @@ kbd {
 .wd-meta { color: var(--faint); font-size: 0.7rem; }
 .loadout-detail .is-pro { color: #4ade80; }
 .loadout-detail .is-con { color: var(--coral); }
-/* โหมด 3 ปุ่มเรียงแถวเดียว ให้เห็นพร้อมการ์ดอาวุธไม่ต้องเลื่อน · คำอธิบายยาวย้ายไปอยู่ใน title */
+/* โหมด 3 ปุ่มเรียงแถวเดียว ให้เห็นพร้อมการ์ดอาชีพไม่ต้องเลื่อน · คำอธิบายยาวย้ายไปอยู่ใน title */
 .duel-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .duel-npc-pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 0.8rem; color: var(--muted); }
 .duel-npc-pick select { min-height: 32px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface-2); color: inherit; font: inherit; }
@@ -1531,7 +1543,7 @@ kbd {
 .duel-modes .duel-option strong { font-size: 0.8rem; line-height: 1.25; }
 .duel-modes .duel-option small { display: none; }
 
-/* ---------- HUD ในลาน: สตามินา + ช่องอาวุธ 1/2 + สถานะ ---------- */
+/* ---------- HUD ในลาน: สตามินา + ช่องอาวุธ + ช่องสกิล + สถานะ ---------- */
 .duel-stam { height: 5px; overflow: hidden; border-radius: 3px; background: #1c1a2e; }
 .duel-stam i { display: block; height: 100%; background: #fee761; transform-origin: left; transition: transform 200ms linear; }
 .duel-side[data-side="1"] .duel-stam i { transform-origin: right; }
@@ -1552,28 +1564,65 @@ kbd {
 .duel-slot kbd { min-width: 20px; height: 20px; }
 .duel-slot.is-active { color: var(--text); box-shadow: inset 0 0 0 2px #feae34; }
 .duel-slot .cd { position: absolute; inset: auto 0 0 0; height: 3px; background: #feae34; transform-origin: left; transform: scaleX(0); }
+.duel-slot { color: var(--text); }
+.duel-ico { flex: none; width: 22px; height: 22px; color: var(--cls, var(--text)); }
+.duel-slot-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ช่องสกิล: คูลดาวน์ = วงมืดกวาดทวนเข็ม (--p 1→0) + ตัวเลขวินาทีกลางช่อง · พร้อม = ขอบสีอาชีพวาบครั้งเดียว */
+.duel-slot.is-skill { box-shadow: inset 0 0 0 1px var(--cls, var(--line-strong)); }
+.duel-slot.is-skill kbd { position: relative; z-index: 2; }
+.duel-slot .sweep, .duel-potion .sweep {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: conic-gradient(rgb(5 5 15 / 0.72) calc(var(--p, 0) * 360deg), transparent 0);
+}
+.duel-slot .sec, .duel-potion .sec {
+  position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none;
+  color: #fff; font: 800 1rem/1 var(--font-ui); font-variant-numeric: tabular-nums; text-shadow: 0 1px 0 #181425, 0 0 4px #181425;
+}
+.duel-slot.is-skill.is-cd .duel-ico, .duel-slot.is-skill.is-cd .duel-slot-nm { opacity: 0.55; }
+.duel-slot.is-skill.is-ready { animation: duel-skill-ready 520ms ease-out; }
+@keyframes duel-skill-ready {
+  0% { box-shadow: inset 0 0 0 3px var(--cls, #feae34), 0 0 14px var(--cls, #feae34); }
+  100% { box-shadow: inset 0 0 0 1px var(--cls, var(--line-strong)); }
+}
+@media (prefers-reduced-motion: reduce) { .duel-slot.is-skill.is-ready { animation: none; } }
 .duel-status { min-height: 1.2em; color: var(--text); font: 700 0.78rem/1.2 var(--font-ui); text-align: center; text-shadow: 0 1px 0 #181425; }
 .duel-status.is-bad { color: var(--coral); }
 .duel-tip { bottom: 96px; }
 .duel-dmg.is-blocked { color: #c0cbdc; text-shadow: 0 2px 0 #181425, 0 0 6px #0099db; }
 .duel-dmg.is-dodge { color: #4ade80; text-shadow: 0 2px 0 #181425; font-size: 0.9rem; }
+.duel-dmg.is-spill { color: #86efac; text-shadow: 0 2px 0 #181425, 0 0 6px #e43b44; font-size: 0.95rem; margin-top: -32px; }
 .duel-dmg.is-heal { color: #4ade80; text-shadow: 0 2px 0 #181425, 0 0 6px #14532d; }
+.duel-dmg.is-stun { color: #fee761; text-shadow: 0 2px 0 #181425; font-size: 0.9rem; }
+.duel-dmg.is-slow { color: #7dd3fc; text-shadow: 0 2px 0 #181425; font-size: 0.9rem; }
+/* ปัดได้: ตัวใหญ่ขาว ขอบฟ้า · สวน = เหลือง · "สวนได้!" ป้ายเล็กเตือนคนบล็อกว่าตีได้แล้ว */
+.duel-dmg.is-perfect { color: #ffffff; font-size: 1.6rem; text-shadow: 0 2px 0 #181425, 2px 2px 0 #0099db; }
+.duel-dmg.is-riposte { color: #fee761; font-size: 1.05rem; text-shadow: 0 2px 0 #181425, 2px 2px 0 #e43b44; margin-top: -32px; }
+.duel-dmg.is-riposte-ready { color: #fee761; font-size: 0.85rem; text-shadow: 0 2px 0 #181425; margin-top: -30px; }
+.duel-dmg.is-parry { color: #c0cbdc; text-shadow: 0 2px 0 #181425, 0 0 8px #feae34; font-size: 1rem; }
+/* ท่าหนัก (จังหวะ 3 ของคอมโบ / ท่าชาร์จ): ตัวเลขใหญ่ สีส้ม ให้รู้ว่าตีแรงกว่าปกติ · แทงหลัง = ม่วงสีอาชีพมีดคู่ */
+.duel-dmg.is-heavy { color: #feae34; font-size: 1.55rem; text-shadow: 0 2px 0 #181425, 0 0 10px #e43b44; }
+.duel-dmg.is-backstab { color: #c4b5fd; text-shadow: 0 2px 0 #181425, 0 0 8px #7c3aed; font-size: 1rem; margin-top: -32px; }
 
-/* ยาเติมเลือด: ช่องเล็กต่อท้ายช่องอาวุธ · หมดขวด = จางลง (มีตัวเลขบอก ไม่ใช้สีอย่างเดียว) */
-.duel-slots:has(.duel-potion) { grid-template-columns: 1fr 1fr auto; }
+/* ยาเติมเลือด: ช่องเล็กต่อท้ายช่องสกิล · ติด cd = วงมืดกวาด + วินาที (ใช้ .sweep/.sec ชุดเดียวกับช่องสกิล) */
+.duel-slots:has(.duel-potion) { grid-template-columns: 1fr 1.2fr auto; }
 .duel-potion {
-  display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 10px;
+  position: relative; overflow: hidden; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 10px;
   background: rgb(5 5 15 / 0.8); box-shadow: inset 0 0 0 1px var(--line-strong);
   color: #4ade80; font: 700 0.8rem/1.2 var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .duel-potion kbd { min-width: 20px; height: 20px; }
-.duel-potion.is-empty { color: var(--muted); opacity: 0.6; }
+.duel-potion kbd { position: relative; z-index: 2; }
+.duel-potion.is-cd span { opacity: 0.55; }
 .duel-potion.is-active { box-shadow: inset 0 0 0 2px #4ade80; }
 
-/* โหมดลองอาวุธ: ปุ่มเปลี่ยนอาวุธในมือ (ปุ่มกดได้ แม้กล่อง kit จะไม่รับคลิก) */
+/* โหมดลองอาชีพ: ปุ่มเปลี่ยนอาชีพ (ปุ่มกดได้ แม้กล่อง kit จะไม่รับคลิก) */
 .duel-practice { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; pointer-events: auto; }
 .duel-practice[hidden] { display: none; }
+/* ลองอาชีพ: ปุ่ม 7 อาชีพทำให้ kit สูงขึ้น → ขยาย kit ให้เหลือ 2 แถว แล้วดันป้ายคำแนะนำขึ้นไม่ให้ซ้อนกัน */
+.duel-kit:has(.duel-practice:not([hidden])) { width: min(560px, calc(100% - 24px)); }
+:has(> .duel-kit .duel-practice:not([hidden])) > .duel-tip { bottom: 168px; }
 .duel-pick {
+  display: inline-flex; align-items: center; gap: 5px;
   min-height: 32px; padding: 4px 10px; border: 0; border-radius: 8px; background: rgb(5 5 15 / 0.85);
   box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--muted); font: 600 0.78rem/1.2 var(--font-ui); cursor: pointer;
   transition: color var(--t-fast, 120ms) ease, box-shadow var(--t-fast, 120ms) ease;
@@ -1581,6 +1630,7 @@ kbd {
 .duel-pick:hover { color: var(--text); box-shadow: inset 0 0 0 1px #feae34; }
 .duel-pick:focus-visible { outline: 2px solid #feae34; outline-offset: 2px; }
 .duel-pick.is-active { color: var(--text); box-shadow: inset 0 0 0 2px #feae34; }
+.duel-pick-ico { width: 18px; height: 18px; color: var(--cls, currentColor); }
 
 /* เลือดใกล้หมด: ขอบจอแดง (ความเข้มตั้งจาก JS) · วิกฤต = เต้นตามจังหวะหัวใจ */
 .duel-vignette {

@@ -38,6 +38,15 @@ const GESTURES = {
   slash: { clip: '1H_Melee_Attack_Slice_Diagonal', impact: 0.42 },
   stab: { clip: '2H_Melee_Attack_Stab', impact: 0.4 },
   slam: { clip: '2H_Melee_Attack_Chop', impact: 0.45, full: true },
+  // ท่าคอมโบจังหวะ 2–3 (arena-rules.js § COMBOS) · ใช้คลิปที่มีใน KayKit อยู่แล้ว ไม่ต้องโหลดเพิ่ม
+  slice: { clip: '1H_Melee_Attack_Slice_Horizontal', impact: 0.4 },
+  chop: { clip: '1H_Melee_Attack_Chop', impact: 0.45, full: true },
+  dslice: { clip: 'Dualwield_Melee_Attack_Slice', impact: 0.4 },
+  dchop: { clip: 'Dualwield_Melee_Attack_Chop', impact: 0.45, full: true },
+  hslice: { clip: '2H_Melee_Attack_Slice', impact: 0.42, full: true },
+  spinslam: { clip: '2H_Melee_Attack_Spin', impact: 0.6, full: true },
+  kick: { clip: 'Unarmed_Melee_Attack_Kick', impact: 0.45, full: true },
+  punchb: { clip: 'Unarmed_Melee_Attack_Punch_B', impact: 0.35 },
   // ธนู/ดื่มยา: KayKit ไม่มีท่าง้างธนู (2H_Ranged_Shoot = หน้าไม้ถือระดับอก ธนูหายเข้าหลังตัว · Man 11-29)
   // และ Use_Item ยื่นมือไปหน้าเฉยๆ ไม่ถึงปาก → ทำเองด้วย IK ใน overlayGesture (ขายังเดินตามท่าเดินปกติ)
   shoot: { clip: null },
@@ -74,7 +83,7 @@ function punchClip(held) {
 }
 const punchSec = (held) => GESTURE_SEC[WEAPONS[held]?.anim] ?? GESTURE_SEC.punch;
 // ระยะเวลาเริ่มต้น (ใช้เมื่อผู้เรียกไม่ส่ง sec มา) · ท่าอาวุธ server ส่งความยาวตาม windup มาเอง
-const GESTURE_SEC = { jump: 0.8, punch: 0.5, wave: 1.6, dance: 2.4, clap: 1.4, hit: 0.8, laugh: 1.4, love: 1.4, party: 1.6, cry: 1.6, angry: 1.4, jab: 0.3, slash: 0.45, stab: 0.5, slam: 1, shoot: 0.6, cast: 0.75, flinch: 0.3, roll: 0.48, dash: 0.25, drink: 1.6, finisher: 1.5, ko: 0.9 };
+const GESTURE_SEC = { jump: 0.8, punch: 0.5, wave: 1.6, dance: 2.4, clap: 1.4, hit: 0.8, laugh: 1.4, love: 1.4, party: 1.6, cry: 1.6, angry: 1.4, jab: 0.3, slash: 0.45, stab: 0.5, slam: 1, shoot: 0.6, cast: 0.75, slice: 0.45, chop: 0.55, dslice: 0.4, dchop: 0.5, hslice: 0.55, spinslam: 1.1, kick: 0.5, punchb: 0.35, flinch: 0.3, roll: 0.48, dash: 0.25, drink: 1.6, finisher: 1.5, ko: 0.9 };
 
 // ---------- แต่งตัว (look) ----------
 // หมวก/ของบนหลังปั้นใหม่แบบโค้งใน lounge-gear.js (ไม่เอาของกล่องจากตัวเก่ามาขยายแล้ว — Man 11-28 ไม่อยากให้เหลี่ยม)
@@ -101,7 +110,7 @@ const LEFT_HAND = new Set(['shield']); // โล่ถือมือซ้า�
 // แกน x ของ handslot ขวาชี้ลงพื้น ซ้ายชี้ขึ้น (กระจกกัน · วัดตอนแอนิเมชันเล่นแล้ว) → มือขวาหมุน z บวก มือซ้ายหมุนลบ
 const CARRY_TILT = { sword: 1.0, dagger: 0.9, wand: 0.9, staff: Math.PI / 2, spear: Math.PI / 2, hammer: Math.PI / 2, bow: Math.PI / 2, torch: Math.PI / 2, mic: Math.PI / 2, guitar: Math.PI / 2 };
 // ท่าที่ต้องใช้มุมเดิมของ KayKit (ท่าตี/ท่าใช้อาวุธ)
-const WEAPON_GESTURES = new Set(['punch', 'jab', 'slash', 'stab', 'slam', 'shoot', 'cast', 'finisher']);
+const WEAPON_GESTURES = new Set(['punch', 'jab', 'slash', 'stab', 'slam', 'shoot', 'cast', 'finisher', 'slice', 'chop', 'dslice', 'dchop', 'hslice', 'spinslam', 'kick', 'punchb']);
 // ทิศถือ (แกนตัวละคร +z = หน้า) = มุมตอนยืนที่ CARRY_TILT ปรับไว้แล้ว · ใช้ประคองตอนเดิน/วิ่ง
 // เหตุผล: มุมถือผูกกับข้อมือ แต่ท่าเดิน/วิ่งของ KayKit บิดข้อมือคนละแบบกับท่ายืน → ธนู/ไม้เท้าเอนไปหลังเกือบขนานพื้นแล้วแกว่ง ~70° (Man 11-29 ว่าบัค)
 const CARRY_DIR = { sword: [-0.08, 0.84, 0.53], dagger: [-0.1, 0.78, 0.62], wand: [-0.1, 0.78, 0.62] };
