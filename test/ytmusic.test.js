@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { artistFromByline, fetchUpNext, parseClock, parseUpNext, parseWebMix, resetSourceOrder } from '../server/ytmusic.js';
+import { artistFromByline, BLOCK_MS, fetchUpNext, parseClock, parseUpNext, parseWebMix, resetSourceOrder } from '../server/ytmusic.js';
 
 const vid = (s) => s.padEnd(11, 'x');
 const row = (id, title, byline, len) => ({
@@ -111,4 +111,36 @@ test('fetchUpNext: ส่ง User-Agent แบบ browser', async () => {
     return { ok: true, json: async () => wrap([row('a1', 'แพ้ทาง', 'Labanoon', '4:03')]) };
   });
   assert.match(ua, /Chrome/);
+});
+
+test('fetchUpNext: แหล่งที่ได้ 403 (โดนบล็อก IP) พักไว้ BLOCK_MS ไม่ยิงซ้ำทุกรอบ', async () => {
+  resetSourceOrder();
+  let calls = 0;
+  const blocked = async () => {
+    calls += 1;
+    return { ok: false, status: 403 };
+  };
+  const t0 = 1_000_000;
+  await assert.rejects(fetchUpNext(vid('seed'), blocked, () => {}, () => t0), /403/);
+  assert.equal(calls, 2);
+  // ช่วงพัก: ไม่ยิงเลย throw ทันที ให้ autofill ไป Last.fm เลย
+  await assert.rejects(fetchUpNext(vid('seed'), blocked, () => {}, () => t0 + 60_000), /พัก/);
+  assert.equal(calls, 2);
+  // พ้นช่วงพัก → ลองใหม่
+  await assert.rejects(fetchUpNext(vid('seed'), blocked, () => {}, () => t0 + BLOCK_MS + 1), /403/);
+  assert.equal(calls, 4);
+  resetSourceOrder();
+});
+
+test('fetchUpNext: พังแบบอื่น (timeout/429) ไม่พัก ลองใหม่รอบหน้า', async () => {
+  resetSourceOrder();
+  let calls = 0;
+  const busy = async () => {
+    calls += 1;
+    return { ok: false, status: 429 };
+  };
+  await assert.rejects(fetchUpNext(vid('seed'), busy));
+  await assert.rejects(fetchUpNext(vid('seed'), busy));
+  assert.equal(calls, 4);
+  resetSourceOrder();
 });

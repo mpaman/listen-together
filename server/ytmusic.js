@@ -94,7 +94,11 @@ async function fetchFrom(name, videoId, fetchImpl, { userAgent = true, timeoutMs
     body: JSON.stringify(src.body(videoId)),
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!res.ok) throw new Error(`${name} ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(`${name} ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
   return src.parse(await res.json());
 }
 
@@ -102,12 +106,20 @@ async function fetchFrom(name, videoId, fetchImpl, { userAgent = true, timeoutMs
 const reasonOf = (err) => [err?.name, err?.message, err?.cause?.code].filter(Boolean).join(' / ');
 
 let order = ['music', 'web']; // แหล่งที่ใช้ได้ล่าสุดอยู่หน้า
+// 403 = YouTube บล็อก IP ของเครื่องนี้ (เจอบน Render 2026-11-29 ทุกแหล่งทุกแบบ) ไม่ใช่พังชั่วคราว
+// → พักแหล่งนั้นไว้ ไม่งั้นทุกรอบเติมคิวต้องเสีย ~12 วิรอ 403 ก่อนถอยไป Last.fm
+// พักแค่ชั่วคราว เผื่อ Render ย้าย IP หรือ YouTube ปลดบล็อก จะกลับมาใช้ได้เอง
+export const BLOCK_MS = 6 * 60 * 60 * 1000;
+const BLOCKED_STATUS = 403;
+let blockedUntil = {}; // ชื่อแหล่ง → เวลาที่พ้นช่วงพัก
 
 // ลองทีละแหล่ง · ได้เพลงจากแหล่งไหนก็จบ · พังหมด → throw ให้ autofill ถอยไปขั้นถัดไป
-export async function fetchUpNext(videoId, fetchImpl = fetch, log = () => {}) {
+export async function fetchUpNext(videoId, fetchImpl = fetch, log = () => {}, now = Date.now) {
   if (!isVideoId(videoId)) return [];
+  const ready = order.filter((name) => !(blockedUntil[name] > now()));
+  if (!ready.length) throw new Error('ทุกแหล่งโดนบล็อก (403) พักอยู่');
   const errors = [];
-  for (const name of [...order]) {
+  for (const name of ready) {
     const t0 = Date.now();
     try {
       const songs = await fetchFrom(name, videoId, fetchImpl);
@@ -117,6 +129,7 @@ export async function fetchUpNext(videoId, fetchImpl = fetch, log = () => {}) {
       }
       errors.push(`${name}: ว่าง`);
     } catch (err) {
+      if (err.status === BLOCKED_STATUS) blockedUntil = { ...blockedUntil, [name]: now() + BLOCK_MS };
       errors.push(`${name}: ${reasonOf(err)} (${Date.now() - t0} ms)`);
       log(`[ytmusic] ${errors.at(-1)}`);
     }
@@ -126,6 +139,7 @@ export async function fetchUpNext(videoId, fetchImpl = fetch, log = () => {}) {
 
 export const resetSourceOrder = () => {
   order = ['music', 'web'];
+  blockedUntil = {};
 };
 
 // ตอนเปิด server: ลองทุกแหล่ง ทั้งมีและไม่มี UA แบบ browser แล้วบันทึกเวลา → อ่านจาก log ของ Render ว่าแหล่งไหนใช้ได้จริงบนเครื่องนั้น
