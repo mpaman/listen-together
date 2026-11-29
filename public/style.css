@@ -2033,3 +2033,11 @@ body.is-empty .search { border-color: var(--edge); box-shadow: 3px 3px 0 var(--a
 .theme-btn[data-mode='system'] .icon-system,
 .theme-btn[data-mode='light'] .icon-light,
 .theme-btn[data-mode='dark'] .icon-dark { display: block; }
+
+/* ---------- รูปโปรไฟล์หน้าสัตว์ (animal-avatar.js) ---------- */
+/* svg เต็มวง แล้วให้วงกลมตัดหูสัตว์ส่วนที่ล้น · avatar-more (+N) ยังเป็นตัวเลขเหมือนเดิม */
+.avatar { overflow: hidden; }
+.avatar svg { display: block; width: 100%; height: 100%; }
+/* ชื่อในแชท: สีพื้น avatar เป็นสีอ่อน ใช้เป็นตัวอักษรตรงๆ บนพื้นสว่างจะอ่านไม่ออก → ผสมกับสีตัวอักษรของธีม
+   (ธีมสว่างได้สีเข้มขึ้น ธีมมืดได้สีอ่อน) ยังเห็นว่าเป็นสีเดียวกับวงกลมของคนนั้น */
+.chat-name { color: color-mix(in srgb, var(--hue, var(--muted)) 45%, var(--text)); }

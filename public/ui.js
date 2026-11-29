@@ -1,5 +1,6 @@
 // วาด UI ทั้งหมด — รับข้อมูลเข้ามาแล้ววาด ไม่คุย socket เอง
 // กฎ: ข้อความจากผู้ใช้/YouTube ใส่ด้วย textContent เสมอ (กันชื่อเพลงแปลกๆ แทรก HTML)
+import { animalFor, animalSvg, colorFor, setRoomLooks } from './animal-avatar.js';
 import { icon } from './icons.js';
 import { currentItem, expectedPosition } from './sync.js';
 
@@ -8,7 +9,6 @@ const TOAST_MS = 3200;
 const TOAST_EXIT_MS = 160;
 const MAX_TOASTS = 3;
 const AVATAR_LIMIT = 4;
-const AVATAR_HUES = ['#f2a541', '#5fd4a6', '#f07a6a', '#9fb4ff', '#e3a6e8'];
 const MODE_LABEL = { similar: 'ต่อเพลงแนวเดียวกัน', loop: 'วนคิว', stop: 'หยุด' };
 
 export const formatTime = (sec) => {
@@ -281,37 +281,42 @@ export function renderProgress(room, duration, now, isDragging) {
 }
 
 // ---------- คนในห้อง ----------
-function hueFor(name) {
-  let hash = 0;
-  for (const ch of name) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
-  return AVATAR_HUES[hash % AVATAR_HUES.length];
-}
 
 // ตัดตาม "ตัวอักษรที่ตาเห็น" (grapheme) ไม่ใช่ code point — กันสระ/วรรณยุกต์ไทยหลุดจากพยัญชนะ
 const graphemes = (text) => Array.from(new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(text), (s) => s.segment);
 const SHORT_NAME_LEN = 8;
 const NAMES_IN_BAR = 2;
-const LEADING_THAI_VOWELS = 'เแโใไ';
 
 function shortName(name) {
   const g = graphemes(name);
   return g.length > SHORT_NAME_LEN ? `${g.slice(0, SHORT_NAME_LEN).join('')}…` : name;
 }
 
-// ตัวย่อในวงกลม: "เบส" ควรได้ "บ" ไม่ใช่ "เ" → ข้ามสระหน้าไทย
-function initialOf(name) {
-  const first = graphemes(name).find((g) => /\p{L}/u.test(g) && !LEADING_THAI_VOWELS.includes(g[0]));
-  return (first ?? name[0] ?? '?').toUpperCase();
+// วงกลมโปรไฟล์ = หน้าสัตว์ (แทนตัวอักษรตัวแรก ซึ่งชื่อไทยหลายคนได้ตัวซ้ำกันจนแยกไม่ออก)
+// เก็บชื่อไว้ใน data-name เพื่อวาดใหม่ได้เมื่อการแจกสัตว์/สีในห้องเปลี่ยน
+function paintAvatar(node, name) {
+  node.innerHTML = animalSvg(name); // markup คงที่จาก animal-avatar.js ไม่มีข้อความผู้ใช้
+  node.title = `${name} · ${animalFor(name).name}`;
+  node.style.setProperty('--hue', colorFor(name));
 }
 
 function avatar(name, tag = 'span') {
-  const node = el(tag, 'avatar', initialOf(name));
-  node.style.setProperty('--hue', hueFor(name));
+  const node = el(tag, 'avatar');
+  node.dataset.name = name;
+  paintAvatar(node, name);
   return node;
+}
+
+// คนเข้า/ออกแล้วการแจกเปลี่ยน → ทาสีของที่วาดไปแล้ว (คิว/แชท) ใหม่ให้ตรงกับแถบหัว
+function repaintPeople() {
+  document.querySelectorAll('.avatar[data-name]').forEach((node) => paintAvatar(node, node.dataset.name));
+  document.querySelectorAll('.chat-name[data-name]').forEach((node) => node.style.setProperty('--hue', colorFor(node.dataset.name)));
 }
 
 // แถบบน: วงกลม + ชื่อย่อ 2 คนแรก "+N" · กดแล้ว popover แสดงชื่อเต็มทุกคน
 export function renderUsers(users, myName = '') {
+  setRoomLooks(users); // แจกสัตว์/สีไม่ให้ซ้ำในห้องก่อนวาดทุกครั้งที่รายชื่อเปลี่ยน
+  repaintPeople();
   const avatars = $('avatars');
   avatars.replaceChildren(...users.slice(0, AVATAR_LIMIT).map((name) => avatar(name)));
   if (users.length > AVATAR_LIMIT) avatars.append(el('span', 'avatar avatar-more', `+${users.length - AVATAR_LIMIT}`));
@@ -361,7 +366,10 @@ function chatRow(msg, isMine) {
   if (!isCont) {
     const head = el('div', 'chat-head');
     const name = el('span', 'chat-name', isMine ? 'คุณ' : msg.name);
-    if (!isMine) name.style.setProperty('--hue', hueFor(msg.name));
+    if (!isMine) {
+      name.dataset.name = msg.name;
+      name.style.setProperty('--hue', colorFor(msg.name));
+    }
     head.append(name, el('time', 'chat-time', chatTime(msg.at)));
     li.append(head);
   }
