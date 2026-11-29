@@ -569,6 +569,7 @@ export function createDuel(ctx) {
       fx.puff(bx, entry.viewY + 1.1, bz, { n: 8, spread: 2.2, up: 1.2, hex: 0xc0cbdc });
       fx.spark(bx, entry.viewY + 1.1, bz, { n: 10, speed: 6, hex: 0x9fdcff }); // ประกายฟ้าเงิน = ชนโล่/อาวุธ ไม่ใช่โดนเนื้อ
     } else {
+      if (ev.target === ctx.myId()) ctx.standUp?.(); // โดนตีตอนนอนยั่ว = สะดุ้งลุก
       entry.av.flash();
       // กำลังตีอยู่ = แค่กะพริบ ไม่สะดุ้ง (เดิมท่าสะดุ้งทับท่าตีกลางคัน แขนวาร์ปกลับ ดูแปลก)
       if (!ATTACK_ANIMS.has(entry.av.gesture())) entry.av.play('flinch');
@@ -839,11 +840,12 @@ export function createDuel(ctx) {
     stamina.clear();
   }
 
-  function pose({ id, x, y, z, ry }) {
+  function pose({ id, x, y, z, ry, rest }) {
     const entry = ctx.avatars.get(id);
     if (!entry || !inArena) return;
     const w = toWorld(x, z);
     entry.target = { x: w.x, y, z: w.z, ry };
+    entry.rest = rest ?? null; // คู่ต่อสู้นั่ง/นอนยั่ว
   }
 
   // ---------- การกดของเรา ----------
@@ -856,6 +858,7 @@ export function createDuel(ctx) {
     const f = myFighter();
     const now = performance.now();
     if (!entry || !f || !canAct(now) || blocking || now < readyAt) return;
+    ctx.standUp?.();
     const weapon = WEAPONS[f.weapon];
     let ry = entry.ry;
     const other = ctx.avatars.get(opponentId());
@@ -1059,6 +1062,7 @@ export function createDuel(ctx) {
   function key(action, down, repeat) {
     if (!inArena) return false;
     const press = down && !repeat;
+    if (press && action !== 'lockon' && action !== 'fullscreen') ctx.standUp?.(); // กดท่าสู้ = ลุกจากท่าค้าง
     switch (action) {
       // case 'dash': // ปิดไว้ก่อน (Man ขอ 2026-11-27) · เปิดกลับ: DASH_ENABLED + เพิ่มท่า dash ใน keybinds.js
       //   if (press) evade('dash');

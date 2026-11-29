@@ -16,6 +16,8 @@ const onDance = (x, z) => Math.hypot(x, z - 0.6) <= 3; // = DANCE_FLOOR ใน l
 const hex = (h) => new THREE.Color(h);
 const PAL = {
   grass: [hex(0x4fa83f), hex(0x6dc455), hex(0x3e8948)],
+  dry: hex(0xa8b04a), // หญ้าแห้งเหลืองเป็นหย่อม
+  lush: hex(0x2f7a3e), // หญ้ารกเข้มเป็นหย่อม
   path: [hex(0xdcc193), hex(0xe4a672)],
   plank: [hex(0xb86f50), hex(0xa65f43), hex(0xc27c5a)],
   rug: [hex(0xa22633), hex(0xc42f3c)],
@@ -32,6 +34,13 @@ const PAL = {
 const tmp = new THREE.Color();
 // ผสม 2 สีตาม noise ของตำแหน่งจุดยอด (ไม่ใช่สุ่มรายช่อง) → ช่องติดกันสีต่อกันเนียน ไม่เป็นลายหมากรุก
 const blend = (pair, x, z, scale, salt) => tmp.copy(pair[0]).lerp(pair[1], noise2(x, z, scale, salt));
+
+const smooth = (a, b, v) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+// จุดยอดนี้ติดทางเดินไหม (ระยะ 0.6 จากขอบทาง) → หญ้าริมทางโดนเหยียบจนซีด
+const nearPath = (x, z) => !onPath(x, z) && (onPath(x + 0.6, z) || onPath(x - 0.6, z) || onPath(x, z + 0.6) || onPath(x, z - 0.6));
 
 // ชนิดผิวหน้าบนของช่อง
 function surfaceOf(ix, iz, level, kind) {
@@ -63,6 +72,13 @@ function topColor(surface, ix, iz, x, z, level) {
     default: { // หญ้า: สองโทนไล่ตาม noise ใหญ่ + จุดเข้มประปราย · บนเนินสูงหญ้าซีดลงนิด
       const c = blend(PAL.grass, x, z, 3.5, 1);
       if (noise2(x, z, 1.2, 2) > 0.72) c.lerp(PAL.grass[2], 0.5);
+      // หย่อมใหญ่หญ้าแห้ง/หญ้ารก (scale ต่างจากโทนหลัก) → สนามไม่เป็นผืนเขียวเดียว · ใช้ smoothstep ให้ขอบหย่อมนุ่ม
+      const dry = noise2(x, z, 7, 31);
+      const lush = noise2(x, z, 5.5, 41);
+      c.lerp(PAL.dry, smooth(0.62, 0.85, dry) * 0.55);
+      c.lerp(PAL.lush, smooth(0.6, 0.85, lush) * 0.5);
+      // ริมทางเดิน: ดินโผล่/หญ้าบาง (คนเหยียบบ่อย)
+      if (nearPath(x, z)) c.lerp(PAL.path[0], 0.35);
       return level > 2 ? c.lerp(PAL.stone[1], (level - 2) * 0.08) : c;
     }
   }

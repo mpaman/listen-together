@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { BODY_COLORS, buildBottle, buildCrown, crownTier, createAvatar as createBoxAvatar, HAT_COLORS, SEAT_HIP } from './lounge-avatar.js';
 import { buildGearBack, buildGearHat } from './lounge-gear.js';
+import { WEAPONS } from './arena-rules.js';
 import { animateItem, buildItem } from './lounge-items.js';
 
 export const CLASSES = [
@@ -60,9 +61,13 @@ function jabClip(held) {
   if (held === 'shield') return { clip: 'Block_Attack', impact: 0.35 };
   return { clip: '1H_Melee_Attack_Stab', impact: 0.35 };
 }
+// ถืออาวุธในลานฟังเพลงแล้วกดต่อย = ท่าของอาวุธนั้นแบบเดียวกับในลานประลอง (ค้อนทุบ หอกแทง ธนูยิง ...)
 function punchClip(held) {
-  return held === 'sword' ? { clip: '1H_Melee_Attack_Chop', impact: 0.4 } : { clip: 'Unarmed_Melee_Attack_Punch_A', impact: 0.3 };
+  const anim = WEAPONS[held]?.anim;
+  if (!anim || held === 'fists') return { clip: 'Unarmed_Melee_Attack_Punch_A', impact: 0.3 };
+  return anim === 'jab' ? jabClip(held) : GESTURES[anim];
 }
+const punchSec = (held) => GESTURE_SEC[WEAPONS[held]?.anim] ?? GESTURE_SEC.punch;
 // ระยะเวลาเริ่มต้น (ใช้เมื่อผู้เรียกไม่ส่ง sec มา) · ท่าอาวุธ server ส่งความยาวตาม windup มาเอง
 const GESTURE_SEC = { jump: 0.8, punch: 0.5, wave: 1.6, dance: 2.4, clap: 1.4, hit: 0.8, laugh: 1.4, love: 1.4, party: 1.6, cry: 1.6, angry: 1.4, jab: 0.3, slash: 0.45, stab: 0.5, slam: 1, shoot: 0.6, cast: 0.75, flinch: 0.3, roll: 0.48, dash: 0.25, drink: 1.6, finisher: 1.5, ko: 0.9 };
 
@@ -86,10 +91,12 @@ function boxLook(look) {
 // ของในมือที่มีโมเดลจาก KayKit · ที่เหลือ (ค้อน/หอก/ธนู/กีตาร์/ไมค์…) ใช้ของกล่องเดิม
 const ITEM_MODELS = { sword: 'sword_1handed', dagger: 'dagger', shield: 'shield_square', staff: 'staff' };
 const LEFT_HAND = new Set(['shield']); // โล่ถือมือซ้ายตามที่โมเดลออกแบบมา
-// ของกล่องที่ยาวหรือควรตั้งขึ้น: ถ้าปล่อยชี้หน้าแบบดาบ KayKit ปลายหอก/ค้อนจะเกือบแตะพื้น ดูเหมือนชี้ลง
-// ท่ายืนตอนแอนิเมชันเล่นอยู่ แกน x ของ handslot ชี้ลงพื้น (วัดจาก matrixWorld · ท่า bind ก่อนเล่นแอนิเมชันแกนต่างจากนี้ อย่าวัดตอนนั้น)
-// → หมุน z +90° ให้แกน +y ของของ (ทางปลาย) ชี้ขึ้นฟ้า
-const UPRIGHT = new Set(['hammer', 'spear', 'bow', 'torch', 'mic', 'guitar']);
+// มุมถือตอนยืน/เดิน/วิ่ง (เรเดียน): ท่า idle ของ KayKit ถือของชี้ตรงไปข้างหน้าระดับสะโพกเหมือนแทงหอก ดูแปลก (Man 11-29 ว่าบัค)
+// → ยกขึ้น (ของยาวตั้งตรง ดาบ/มีดเฉียงขึ้น) · ตอนตี/บล็อกค่อยๆ คืนมุม 0 เพราะท่าตีของ KayKit ทำมาสำหรับมุมเดิม
+// แกน x ของ handslot ขวาชี้ลงพื้น ซ้ายชี้ขึ้น (กระจกกัน · วัดตอนแอนิเมชันเล่นแล้ว) → มือขวาหมุน z บวก มือซ้ายหมุนลบ
+const CARRY_TILT = { sword: 1.0, dagger: 0.9, wand: 0.9, staff: Math.PI / 2, spear: Math.PI / 2, hammer: Math.PI / 2, bow: Math.PI / 2, torch: Math.PI / 2, mic: Math.PI / 2, guitar: Math.PI / 2 };
+// ท่าที่ต้องใช้มุมเดิมของ KayKit (ท่าตี/ท่าใช้อาวุธ)
+const WEAPON_GESTURES = new Set(['punch', 'jab', 'slash', 'stab', 'slam', 'shoot', 'cast', 'finisher']);
 
 const loader = new GLTFLoader();
 const classCache = new Map(); // file → Promise<{ scene, clips, upper, splits }>
@@ -238,6 +245,7 @@ export function createAvatar(look) {
   let lieK = 0;
   let airK = 0;
   let guardK = 0;
+  let carryK = 1; // 1 = ถือแบบยกขึ้น (ยืน/เดิน) · 0 = มุมเดิมของ KayKit (ตอนตี/บล็อก)
   let helloK = 0;
   let clean = null; // ท่าสะอาดจาก mixer (ดู saveClean)
   let squash = 0;
@@ -362,6 +370,8 @@ export function createAvatar(look) {
   let held = []; // ของที่ติดมืออยู่ตอนนี้ (ไว้ถอดออก)
   let heldToken = 0;
   function attach(socket, obj) {
+    obj.userData.tilt = (CARRY_TILT[heldKind] ?? 0) * (m && socket === m.sockets.l ? -1 : 1);
+    obj.rotation.z = obj.userData.tilt * carryK;
     socket.add(obj);
     held.push(obj);
   }
@@ -377,7 +387,6 @@ export function createAvatar(look) {
     if (!file) { // ของกล่องเดิม: ทำมาให้ด้ามอยู่ที่ 0 ชี้ขึ้น +y · ขยายกลับให้ขนาดเท่าในมือตัวกล่อง
       const item = buildItem(heldKind);
       item.scale.setScalar(1 / MODEL_SCALE);
-      if (UPRIGHT.has(heldKind)) item.rotation.z = Math.PI / 2;
       attach(m.sockets.r, item);
       if (item.userData.dual) {
         const left = buildItem(heldKind);
@@ -453,7 +462,7 @@ export function createAvatar(look) {
     const def = gestureDef(type);
     if (!def) return;
     stopGestureActions();
-    const dur = sec ?? GESTURE_SEC[type] ?? 1;
+    const dur = sec ?? (type === 'punch' ? punchSec(heldKind) : GESTURE_SEC[type]) ?? 1;
     gesture = { type, t: 0, dur, hold, def, hit: hitAt !== undefined ? Math.min(0.85, hitAt / dur) : null, acts: null };
     startGestureActions(gesture);
     setBottle(type === 'drink');
@@ -585,7 +594,12 @@ export function createAvatar(look) {
       crown.rotation.y = crownT * 0.9;
       crown.position.y = CROWN_Y + Math.sin(crownT * 2.4) * 0.04;
     }
-    for (const o of held) animateItem(o, clock);
+    const swinging = guardOn || (gesture !== null && WEAPON_GESTURES.has(gesture.type));
+    carryK = approach(carryK, swinging ? 0 : 1, dt, swinging ? 30 : 8); // เข้าท่าตีเร็ว (ไม่ให้ตีผิดมุม) · เก็บอาวุธกลับช้ากว่า
+    for (const o of held) {
+      o.rotation.z = o.userData.tilt * carryK;
+      animateItem(o, clock);
+    }
     backAnim?.(dt, { clock, speed: move, air }); // ปีกกระพือ / ผ้าคลุมปลิว / ไฟเจ็ตแพ็ก
     tickFlash(dt);
   }

@@ -1,12 +1,14 @@
 // ไอเทม/อาวุธ: ใช้ทั้งตอนวางบนพื้นและตอนถือในมือ
 // ทุกชิ้นสร้างให้ "ด้ามจับ" อยู่ที่จุด (0,0,0) แล้วยาวขึ้นไปทาง +y · ด้านหน้า (หน้าโล่/หน้ากีตาร์) หันไปทาง +z
 // ทรงโค้งจริง (ทรงกระบอก/ทรงกลม/ใบมีดรีดจากเส้นรอบรูปแบบลบคม) แทนกล่อง voxel · เหล็กใช้วัสดุมันวาวให้มีจุดสะท้อนแสง
-// รายชื่อ ITEM_KINDS ต้องตรงกับ server/items.js
+// ของที่เกิดในลานฟังเพลง = อาวุธชุดเดียวกับลานประลอง (Man 11-29) · รายชื่อมาจาก arena-rules.js ที่เดียว server ใช้ร่วมกัน
+// กีตาร์/ไมค์/คบไฟ/ไม้กายสิทธิ์ยังสร้างได้ (คบไฟใช้ประดับลานประลอง) แต่ไม่เกิดบนพื้นแล้ว
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { WEAPON_KINDS, WEAPONS } from './arena-rules.js';
 
-export const ITEM_KINDS = ['sword', 'guitar', 'mic', 'torch', 'shield', 'wand'];
-export const ITEM_NAMES = { sword: 'ดาบ', guitar: 'กีตาร์', mic: 'ไมค์', torch: 'คบไฟ', shield: 'โล่', wand: 'ไม้กายสิทธิ์' };
+export const ITEM_KINDS = WEAPON_KINDS;
+export const ITEM_NAMES = Object.fromEntries(WEAPON_KINDS.map((kind) => [kind, WEAPONS[kind].name]));
 
 // โทนวัสดุ: เหล็ก 3 ระดับ + ไม้ + หนังพันด้าม + ทอง
 const STEEL = 0xc0cbdc;

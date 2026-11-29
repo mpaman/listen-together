@@ -5,6 +5,7 @@ import {
   ARENA_HALF, BLOCK_ARC, BODY_HEIGHT, BODY_RADIUS, clampArena, cleanLoadout, COUNTDOWN_MS, DASH_ENABLED, DASH_MS, FIGHT_MS, SHIELD,
   HP_MAX, inPillar, obstaclesOf, pickMap, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHOT_HEIGHT, SLAM_DODGE_Y, SPAWNS, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS,
 } from '../public/arena-rules.js';
+import { RESTS } from './avatar.js';
 
 const MAX_Y = 6; // กระโดดในลาน (พื้นเรียบ) สูงสุด ~1.3 m เผื่อไว้
 const round = (v) => Math.round(v * 100) / 100;
@@ -131,6 +132,7 @@ export function setPose(match, id, raw) {
     y: Number.isFinite(raw.y) ? round(Math.min(MAX_Y, Math.max(0, raw.y))) : 0,
     z: round(nz),
     ry: round(wrapAngle(ry)),
+    rest: RESTS.includes(raw.rest) ? raw.rest : null, // นั่ง/นอนยั่ว: แค่ท่า ไม่มีผลกับดาเมจ
   };
   return f.pose;
 }

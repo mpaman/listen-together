@@ -12,6 +12,7 @@ import { createPanels, isDesktop } from './lounge-panels.js';
 import { createHostLink } from './host-link.js';
 import { createLyrics } from './lyrics.js';
 import { createStageView } from './stage-view.js';
+import { createScreenFull } from './screen-full.js';
 import { createMediaSession, registerServiceWorker } from './pwa.js';
 import * as ui from './ui.js';
 import { quadInside, quadMatrix } from './lounge-screen.js';
@@ -49,6 +50,7 @@ let myLook = loadLook();
 let lyrics = null;
 let panels = null; // แผงวิธีเล่น / แต่งตัว / เมนูประลอง
 let stageView = null;
+let screenFull = null; // ดูจอเต็มจอ (screen-full.js)
 let wakeLock = null;
 let mediaSession = null;
 
@@ -314,6 +316,7 @@ function initStage() {
     canSeek: () => joined && !room?.host,
   });
   stageView = createStageView({ onChange: (view) => lyrics.setVisible(view === 'lyrics') });
+  screenFull = createScreenFull({ screen: document.querySelector('.screen'), openBtn: $('screen-full'), closeBtn: $('screen-exit') });
   mediaSession = createMediaSession({
     // ปุ่มบนหน้าจอล็อกส่งคำสั่งเข้าห้อง เหมือนกดปุ่มในเว็บ (ทุกคนในห้องเห็นตาม)
     onAction: ({ type }) => {
@@ -455,6 +458,7 @@ function setGameOpen(open) {
   if (game.hidden === !open) return;
   game.hidden = !open;
   document.body.classList.toggle('is-gaming', open);
+  if (open) screenFull?.exit(); // จอต้องกลับมาเป็นจอปกติ ไม่งั้นทับหน้าเกม/ยกขึ้นเวทีไม่ได้
   if (open) $('lounge').focus({ preventScroll: true });
   else $('game-open').focus();
   placeStageMv();

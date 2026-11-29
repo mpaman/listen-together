@@ -1,10 +1,11 @@
-// ไอเทมแต่งตัวในลาน 3D (ดาบ กีตาร์ ไมค์ ...) — ถือโชว์อย่างเดียว ไม่มีผลกับคนอื่น
+// อาวุธวางในลาน 3D (ชุดเดียวกับลานประลอง) — เก็บมาถือ/ฟาดเล่นในลานฟังเพลง ไม่มีดาเมจ
 // server เป็นคนตัดสินว่าใครเก็บได้ (กันสองคนเก็บชิ้นเดียวกันพร้อมกัน)
 // ฟังก์ชันในไฟล์นี้ไม่แตะ socket — รับสถานะห้อง คืนผลลัพธ์ ให้ index.js เป็นคนกระจาย
+import { WEAPON_KINDS } from '../public/arena-rules.js';
 import { ROOM_HALF_X, ROOM_HALF_Z } from './avatar.js';
 
-// ต้องตรงกับ public/lounge-items.js
-export const ITEM_KINDS = ['sword', 'guitar', 'mic', 'torch', 'shield', 'wand'];
+// รายชื่อเดียวกับ public/lounge-items.js (ดึงจาก arena-rules.js ทั้งคู่ จะได้ไม่หลุดกัน)
+export const ITEM_KINDS = WEAPON_KINDS;
 export const MAX_GROUND_ITEMS = 6;
 export const SPAWN_EVERY_MS = 15_000;
 // ตำแหน่งที่ server รู้มาช้ากว่าจริง ~100–200 ms → เผื่อระยะไว้ (client เก็บตอนห่าง ≤ 1 หน่วย)

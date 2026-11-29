@@ -331,6 +331,14 @@ test('ตำแหน่ง: บีบให้อยู่ในลาน · �
   assert.equal(setPose(match, 'zzz', { x: 0, z: 0, ry: 0 }), null);
 });
 
+// นั่ง/นอนยั่วในลานได้ (11-29) · ค่าที่ไม่ใช่ท่าที่มีจริง → null (ส่งต่อให้คู่ต่อสู้อย่างเดียว ไม่มีผลดาเมจ)
+test('ตำแหน่งในลาน: ส่งท่าค้าง sit/lie/hello ต่อได้ · ค่าแปลก = null', () => {
+  const { match } = fighting();
+  assert.equal(setPose(match, 'a', { x: 0, z: 2, ry: 0, rest: 'lie' }).rest, 'lie');
+  assert.equal(setPose(match, 'a', { x: 0, z: 2, ry: 0, rest: 'fly' }).rest, null);
+  assert.equal(setPose(match, 'a', { x: 0, z: 2, ry: 0 }).rest, null);
+});
+
 test('publicMatch บอกเวลาที่เหลือเป็น ms (ไม่ส่งนาฬิกา server)', () => {
   const { match, t } = fighting();
   const pub = publicMatch(match, t + 1000);

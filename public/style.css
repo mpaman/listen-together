@@ -1632,3 +1632,27 @@ kbd {
 .keys-note { margin: 0; min-height: 1.2em; color: #fee761; font-size: 0.78rem; }
 .panel-cta.is-quiet { background: var(--surface-2); color: var(--text); }
 .panel-cta.is-quiet:hover { background: var(--surface-3); }
+
+/* ---------- จอเต็มจอ (screen-full.js) ----------
+   .is-full ใช้ทั้งสองโหมด · โหมด CSS สำรอง (iPhone) แยกด้วย :not(:fullscreen) */
+.screen.is-full { aspect-ratio: auto; border-radius: 0; box-shadow: none; background: #000; }
+.screen.is-full:not(:fullscreen) { position: fixed; inset: 0; z-index: 60; width: 100vw; height: 100dvh; }
+.stage[data-view='lyrics'] .screen.is-full { height: 100dvh; }
+.screen-exit {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 3; /* เหนือ screen-shield / ปก / เนื้อเพลง */
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  opacity: 0.55;
+  transition: opacity 0.2s, background 0.2s;
+}
+.screen-exit:hover, .screen-exit:focus-visible { opacity: 1; background: rgba(0, 0, 0, 0.8); }
+.screen-exit[hidden] { display: none; }
+.screen-full-btn[aria-pressed='true'] { border-color: var(--amber); color: var(--text); }

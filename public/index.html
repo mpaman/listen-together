@@ -158,6 +158,10 @@
         <div class="screen-empty" id="screen-empty">
           <img class="screen-mark" src="/img/spider-face.png" alt="" width="112" height="112" />
         </div>
+        <!-- โผล่เฉพาะตอนเต็มจอ (screen-full.js) · อยู่เหนือ screen-shield จึงกดได้ -->
+        <button type="button" class="screen-exit" id="screen-exit" aria-label="ออกจากเต็มจอ" title="ออกจากเต็มจอ (Esc)" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+        </button>
       </div>
 
       <div class="view-bar">
@@ -172,6 +176,10 @@
             <svg class="icon" aria-hidden="true"><use href="#i-lyrics"/></svg>เนื้อเพลง
           </button>
         </div>
+        <button type="button" class="room-btn screen-full-btn" id="screen-full" aria-pressed="false" title="ดูจอเต็มจอ (Esc ออก)">
+          <svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
+          <span>เต็มจอ</span>
+        </button>
         <!-- ปุ่ม "จอไม่ดับ" (Wake Lock) ปิดไว้ก่อน (2026-11-24): ยังออกจากแอปแล้วฟังต่อแบบ Spotify ไม่ได้อยู่ดี (YouTube embed หยุดเมื่อไม่อยู่บนจอ)
              จะเปิดกลับ: เอาคอมเมนต์ออกทั้งที่นี่ และบรรทัด createWakeLock ใน app.js
         <button type="button" class="room-btn wake-btn" id="wake-toggle" aria-pressed="false" title="กันหน้าจอดับเอง (มือถือจอดับแล้วเพลงหยุด)" hidden>

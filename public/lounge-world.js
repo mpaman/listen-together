@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildBackdrop, buildTerrainMesh, buildWater } from './lounge-ground.js';
+import { buildDecor } from './lounge-decor.js';
 import { BODY_RADIUS, cellAt, groundAt, HALF_X, HALF_Z, hash2, inRect, onPath, PARKOUR, POND, STAGE } from './lounge-terrain.js';
 
 export { HALF_X, HALF_Z } from './lounge-terrain.js';
@@ -264,6 +265,7 @@ function buildNature(scene, rand, blocks) {
     blocks.push({ box: false, x, z, r: s * 0.5, y0: base, y1: base + s * 0.7 });
   }
   instanced(scene, new THREE.DodecahedronGeometry(0.5, 0), rocks, { flat: true });
+  return { free, trees };
 }
 
 // ---------- เวที ----------
@@ -417,7 +419,9 @@ export function buildWorld(scene) {
   buildFence(scene);
   const { speakers, seatHits } = buildStage(scene, blocks);
   const floorLights = buildFloorLights(scene);
-  buildNature(scene, rand, blocks);
+  const { free, trees } = buildNature(scene, rand, blocks);
+  // ชั้นประดับใช้ RNG ของตัวเอง → เพิ่ม/ลดของประดับแล้วต้นไม้/หิน (ที่ชนได้) ไม่ขยับที่ · ทุกเครื่องยังเห็นตรงกัน
+  buildDecor(scene, { rand: seeded(20261129), instanced, free, grassy, trees });
   return { floor, speakers, seatHits, blocks, floorLights };
 }
 

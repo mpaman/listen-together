@@ -392,8 +392,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   let lastDuelSent = '';
   function sendDuelPose(entry, now) {
     const { x, z } = duel.toLocal(entry.pos.x, entry.pos.z);
-    const pose = { x, y: entry.pos.y, z, ry: entry.ry };
-    const key = `${x.toFixed(2)},${pose.y.toFixed(2)},${z.toFixed(2)},${pose.ry.toFixed(2)}`;
+    const pose = { x, y: entry.pos.y, z, ry: entry.ry, rest: entry.rest };
+    const key = `${x.toFixed(2)},${pose.y.toFixed(2)},${z.toFixed(2)},${pose.ry.toFixed(2)},${pose.rest}`;
     if (key === lastDuelSent) return;
     lastDuelSent = key;
     lastSendAt = now;
@@ -404,9 +404,10 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
 
   // ท่าค้าง (นั่งพื้น/นอน/โบกมือทักทาย ตรงไหนก็ได้): กดครั้งแรก = ทำค้างไว้ · กดซ้ำ = เลิก · กดท่าอื่น = เปลี่ยนท่า
   // เดิน/กระโดด/นั่งโซฟา = เลิกท่าเอง (ไม่งั้นตัวนอนไถลไปตามพื้น)
+  // ในลานประลองก็นั่ง/นอนได้ (Man ขอ 11-29: ยั่วคู่ต่อสู้) — ตี/กลิ้ง/ดื่มยา/โดนตี = ลุกเอง (ดู standUp ใน ctx ของ duel)
   function setRest(kind) {
     const entry = me();
-    if (!entry || duel?.inArena()) return;
+    if (!entry) return;
     if (entry.sit !== null) standUp();
     entry.rest = entry.rest === kind ? null : kind;
     entry.vel.x = entry.vel.z = 0;
@@ -1035,6 +1036,11 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     isDesktop: () => desktopQuery.matches,
     setLand: (next) => (land = next ?? LOUNGE_LAND),
     stopWalking: () => (walkTo = null),
+    // ตี/กลิ้ง/ดื่มยา/โดนตีในลาน → เลิกนั่ง/นอนก่อน (ไม่งั้นท่าตีเล่นทั้งที่ตัวนอนอยู่)
+    standUp: () => {
+      const entry = me();
+      if (entry) clearRest(entry);
+    },
     // ry = ทิศที่ตัวเราหัน → กล้องไปอยู่ข้างหลังตัว มองไปทางเดียวกัน (เข้าลานแล้วเห็นคู่ต่อสู้ข้างหน้า) · ไม่ส่ง = มุมเดิม
     snapCamera: (ry) => {
       camYaw = ry === undefined ? 0 : ry + Math.PI;
@@ -1074,7 +1080,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   }
   // แยกตัวเฟรมออกจาก rAF → ?debug เรียกทีละเฟรมได้ (วัดเฟรมกระตุกตอน pane ซ่อนที่ rAF แทบไม่วิ่ง)
   function step(now) {
-    const dt = Math.min((now - last) / 1000, 0.1);
+    const dt = Math.max(0, Math.min((now - last) / 1000, 0.1)); // ไม่ให้ติดลบ (debugFrames เดินเวลาล่วงหน้า แล้ว rAF จริงตามมาทีหลัง)
     last = now;
     // เวลาของท่าทาง/อนุภาค: ช้าลงตอน hit-stop · การเดิน/ส่งตำแหน่ง/นับเวลาใช้ dt จริงเสมอ (ไม่ให้เพี้ยนกับเครื่องอื่น)
     const animDt = stopT > 0 ? dt * HIT_STOP_SPEED : dt;
@@ -1090,8 +1096,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     for (const [id, entry] of avatars) {
       entry.av.root.visible = !duel.hides(id);
       if (!entry.av.root.visible) continue;
-      // นั่งพื้น = ท่านั่งเดียวกับโซฟา แต่ลดตัวลงจนขาวางราบกับพื้น · ในลานประลองไม่มีท่าค้าง
-      const rest = duel.inArena() ? null : entry.rest;
+      // นั่งพื้น = ท่านั่งเดียวกับโซฟา แต่ลดตัวลงจนขาวางราบกับพื้น · ในลานประลองก็ทำท่าค้างได้
+      const rest = entry.rest;
       const seated = entry.sit !== null || rest === 'sit';
       if (entry.sit !== null) entry.lastDrop = SEATS[entry.sit].h - SEAT_HIP; // จำไว้ให้ตอนลุก ตัวค่อยๆ ยืดขึ้น ไม่วูบ
       else if (rest === 'sit') entry.lastDrop = FLOOR_SIT_DROP;
@@ -1318,7 +1324,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       const gl = renderer.getContext();
       const px = new Uint8Array(4);
       const times = [];
-      let t = performance.now();
+      let t = Math.max(performance.now(), last);
       for (let i = 0; i < n; i += 1) {
         t += 1000 / 60;
         const t0 = performance.now();
@@ -1342,6 +1348,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     },
     debugRender: () => ({ visible, calls: renderer.info.render.calls, frame: renderer.info.render.frame, cam: camera.position.toArray(), bloom: Boolean(bloom?.composer) }),
     debugAv: (id) => avatars.get(id ?? myId)?.av, // ตรวจท่า/กระดูกของโมเดล (เฉพาะ ?debug)
+    debugScene: () => ({ scene, camera, renderer, render }), // ส่องใกล้ๆ ด้วยกล้องเอง (เฉพาะ ?debug)
     debugFx: () => fx, // ทดสอบเอฟเฟกต์ (เปิดได้เฉพาะ ?debug) · ประกายหายเร็วเกินกว่าจะจับภาพตอนตีจริง
     debugMove: (x, z) => {
       const entry = me();
