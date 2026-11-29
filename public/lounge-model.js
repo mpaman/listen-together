@@ -35,9 +35,11 @@ const GESTURES = {
   slash: { clip: '1H_Melee_Attack_Slice_Diagonal', impact: 0.42 },
   stab: { clip: '2H_Melee_Attack_Stab', impact: 0.4 },
   slam: { clip: '2H_Melee_Attack_Chop', impact: 0.45, full: true },
-  shoot: { clip: '2H_Ranged_Shoot', impact: 0.3 },
+  // ธนู/ดื่มยา: KayKit ไม่มีท่าง้างธนู (2H_Ranged_Shoot = หน้าไม้ถือระดับอก ธนูหายเข้าหลังตัว · Man 11-29)
+  // และ Use_Item ยื่นมือไปหน้าเฉยๆ ไม่ถึงปาก → ทำเองด้วย IK ใน overlayGesture (ขายังเดินตามท่าเดินปกติ)
+  shoot: { clip: null },
   cast: { clip: 'Spellcast_Shoot', impact: 0.4 },
-  drink: { clip: 'Use_Item' },
+  drink: { clip: null },
   flinch: { clip: 'Hit_A', full: true },
   roll: { clip: 'Dodge_Forward', full: true },
   dash: { clip: 'Dodge_Forward', full: true },
@@ -97,6 +99,33 @@ const LEFT_HAND = new Set(['shield']); // โล่ถือมือซ้า�
 const CARRY_TILT = { sword: 1.0, dagger: 0.9, wand: 0.9, staff: Math.PI / 2, spear: Math.PI / 2, hammer: Math.PI / 2, bow: Math.PI / 2, torch: Math.PI / 2, mic: Math.PI / 2, guitar: Math.PI / 2 };
 // ท่าที่ต้องใช้มุมเดิมของ KayKit (ท่าตี/ท่าใช้อาวุธ)
 const WEAPON_GESTURES = new Set(['punch', 'jab', 'slash', 'stab', 'slam', 'shoot', 'cast', 'finisher']);
+// ทิศถือ (แกนตัวละคร +z = หน้า) = มุมตอนยืนที่ CARRY_TILT ปรับไว้แล้ว · ใช้ประคองตอนเดิน/วิ่ง
+// เหตุผล: มุมถือผูกกับข้อมือ แต่ท่าเดิน/วิ่งของ KayKit บิดข้อมือคนละแบบกับท่ายืน → ธนู/ไม้เท้าเอนไปหลังเกือบขนานพื้นแล้วแกว่ง ~70° (Man 11-29 ว่าบัค)
+const CARRY_DIR = { sword: [-0.08, 0.84, 0.53], dagger: [-0.1, 0.78, 0.62], wand: [-0.1, 0.78, 0.62] };
+const CARRY_UPRIGHT = [0, 0.99, 0.12]; // ของยาว: ตั้งตรงเอนหน้านิดๆ
+const HAND_FOLLOW = 0.25; // ยังแกว่งตามมือบ้าง ไม่งั้นดูเหมือนอาวุธลอยนิ่งอยู่กลางอากาศ
+const _qItem = new THREE.Quaternion();
+const _qFix = new THREE.Quaternion();
+const _qBody = new THREE.Quaternion();
+const _qId = new THREE.Quaternion();
+const _up = new THREE.Vector3();
+const _want = new THREE.Vector3();
+// หมุนของในมือให้แกน +y ชี้ไปทาง dir (แกนตัวละคร) · k = น้ำหนัก (0 = ปล่อยตามมือ)
+function steadyItem(o, bodyQ, dir, k) {
+  if (k <= 0.001 || !o.parent) return;
+  o.updateWorldMatrix(true, false);
+  o.getWorldQuaternion(_qItem);
+  _up.set(0, 1, 0).applyQuaternion(_qItem);
+  _want.fromArray(dir).applyQuaternion(bodyQ).lerp(_up, HAND_FOLLOW).normalize();
+  // slerp จาก identity ทีละ k (ห้าม slerpQuaternions(_qId, _qFix) ลงตัวเอง: มัน copy _qId ทับ _qFix ก่อน → ได้ identity เสมอ)
+  _qFix.setFromUnitVectors(_up, _want);
+  _qFix.copy(_qId.identity().slerp(_qFix, k));
+  setWorldQuat(o, _qFix.multiply(_qItem));
+}
+function setWorldQuat(o, q) {
+  o.parent.getWorldQuaternion(_qParent);
+  o.quaternion.copy(_qParent.invert().multiply(q));
+}
 
 const loader = new GLTFLoader();
 const classCache = new Map(); // file → Promise<{ scene, clips, upper, splits }>
@@ -245,6 +274,9 @@ export function createAvatar(look) {
   let lieK = 0;
   let airK = 0;
   let guardK = 0;
+  let bowAimK = 0; // ธนูตั้งตรงหันตามตัวตอนยิง (ตั้งค่าใน overlayGesture)
+  let bottleTilt = null;
+  let bottleSip = 0; // 0..1 ขวดชิดปากแค่ไหน // มุมเอียงขวดตอนดื่ม (เรเดียนรอบแกน x ของตัว) · null = ไม่ดื่ม
   let carryK = 1; // 1 = ถือแบบยกขึ้น (ยืน/เดิน) · 0 = มุมเดิมของ KayKit (ตอนตี/บล็อก)
   let helloK = 0;
   let clean = null; // ท่าสะอาดจาก mixer (ดู saveClean)
@@ -410,7 +442,7 @@ export function createAvatar(look) {
       bottle = buildBottle();
       bottle.position.set(0, 0, 0);
       bottle.rotation.set(0, 0, 0);
-      bottle.scale.setScalar(1 / MODEL_SCALE);
+      bottle.scale.setScalar(1.3 / MODEL_SCALE); // ใหญ่กว่าตัวกล่องนิด หัวโมเดลโต ขวดเล็กจะจมหาย
     }
     if (bottle) {
       if (on) m.sockets.l.add(bottle);
@@ -596,9 +628,33 @@ export function createAvatar(look) {
     }
     const swinging = guardOn || (gesture !== null && WEAPON_GESTURES.has(gesture.type));
     carryK = approach(carryK, swinging ? 0 : 1, dt, swinging ? 30 : 8); // เข้าท่าตีเร็ว (ไม่ให้ตีผิดมุม) · เก็บอาวุธกลับช้ากว่า
+    m.model.getWorldQuaternion(_qBody);
     for (const o of held) {
       o.rotation.z = o.userData.tilt * carryK;
+      if (o.userData.tilt) {
+        const dir = CARRY_DIR[heldKind] ?? CARRY_UPRIGHT;
+        const left = o.parent === m.sockets.l;
+        steadyItem(o, _qBody, left ? [-dir[0], dir[1], dir[2]] : dir, carryK);
+      }
+      if (bowAimK > 0.001 && heldKind === 'bow') { // ยิงธนู: คันตั้งตรง สายหันเข้าหาตัว (สายอยู่ฝั่ง -z ของคันอยู่แล้ว)
+        o.getWorldQuaternion(_qItem);
+        setWorldQuat(o, _qItem.slerp(_qBody, bowAimK));
+      }
       animateItem(o, clock);
+    }
+    if (bottle?.parent && bottleTilt !== null) { // ขวดตั้งตรงตอนยก → คว่ำคอขวดเข้าปากตอนดื่ม
+      bottle.position.set(0, 0, 0); // เริ่มจากมือทุกเฟรม (ไม่สะสมการเลื่อนของเฟรมก่อน)
+      bottle.updateWorldMatrix(true, false);
+      _qFix.setFromAxisAngle(_up.set(1, 0, 0), bottleTilt);
+      setWorldQuat(bottle, _qItem.copy(_qBody).multiply(_qFix));
+      if (bottleSip > 0.001) { // เลื่อนขวดให้ปากขวดแตะปากตัวละครพอดี (ห่างจากมือแค่ไม่กี่ ซม.)
+        m.model.localToWorld(_a.set(0.02, 1.43, 0.3)); // ปาก (แกนโมเดล ตอนเงยหน้า)
+        bottle.getWorldScale(_b);
+        _up.set(0, 1, 0).applyQuaternion(_qItem); // ทิศคอขวด (โลก)
+        _a.addScaledVector(_up, -0.17 * _b.y);
+        bottle.getWorldPosition(_b).lerp(_a, bottleSip);
+        bottle.position.copy(bottle.parent.worldToLocal(_b));
+      }
     }
     backAnim?.(dt, { clock, speed: move, air }); // ปีกกระพือ / ผ้าคลุมปลิว / ไฟเจ็ตแพ็ก
     tickFlash(dt);
@@ -617,11 +673,20 @@ export function createAvatar(look) {
   }
 
   function overlayGesture() {
+    bowAimK = 0;
+    bottleTilt = null;
+    if (arrow?.visible && gesture?.type !== 'shoot') arrow.visible = false; // ท่ายิงถูกตัดกลางทาง → อย่าทิ้งลูกค้างมือ
     if (!gesture || gesture.def.clip) return;
     const { model, bones: b } = m;
     const t = gesture.t;
     const k = ease(clamp01(Math.min(t / 0.15, (gesture.dur - t) / 0.2)));
     switch (gesture.type) {
+      case 'shoot':
+        overlayShoot();
+        return;
+      case 'drink':
+        overlayDrink();
+        return;
       case 'wave': // ยกมือขวาข้างหัว โบกซ้ายขวา
         hands(null, _tR.set(-0.75 + Math.sin(t * 12) * 0.14, 1.8, 0.2), k);
         break;
@@ -644,6 +709,91 @@ export function createAvatar(look) {
         break;
     }
   }
+  // ยิงธนู (ธนูอยู่มือขวา): ยื่นแขนขวาถือคันไปหน้า → มือซ้ายจับสายง้างมาถึงแก้ม → ปล่อยตรงจังหวะลูกออก (hit)
+  // มือสะบัดไปหลังตามแรงสาย → ลดแขน · บิดลำตัวเอาไหล่ขวานำแบบยืนยิงธนูจริง แต่หันหัวกลับมามองเป้า
+  const POLE_DRAW = new THREE.Vector3(1, 0.2, -1); // ศอกมือง้างชี้ออกข้างไปหลัง
+  function overlayShoot() {
+    const { model, bones: b } = m;
+    const p = clamp01(gesture.t / gesture.dur);
+    const hp = gesture.hit ?? 0.45;
+    const raise = ease(clamp01(p / (hp * 0.45)));
+    const draw = ease(clamp01((p - hp * 0.2) / (hp * 0.8)));
+    const rel = p <= hp ? 0 : (p - hp) / (1 - hp);
+    const flick = p <= hp ? 0 : ease(clamp01(rel / 0.25)); // สายดีดมือออกเร็ว
+    const out = ease(clamp01((gesture.dur - gesture.t) / 0.22)); // ลดแขนตอนจบ
+    const k = raise * out;
+    turnBone(model, b.spine, 0, 0.3 * k, 0, 1);
+    turnBone(model, b.head, 0, -0.3 * k, 0, 1);
+    const recoil = Math.sin(Math.PI * clamp01(rel / 0.4)) * 0.06;
+    // ตำแหน่งมือแกนตัวละคร (ก่อนย่อ) · ไหล่ ~(±0.21, 1.09, 0) แขนยาว ~0.5
+    // คัน · สาย · จุดง้าง อยู่บนเส้นเดียวกันขนานทิศหน้า (ฝั่งขวาของตัว ข้างหัว) → ดึงสายถอยตรงๆ ลูกพุ่งไปหน้าชัดเจน
+    // (รอบแรกให้ง้างไปแก้มซ้าย แนวลูกเฉียงข้ามตัว Man ว่าดูเหมือนยิงไปหลัง 11-29)
+    // ยกระดับอก ออกข้างตัวนิด: หัวตัวละครโต ถ้ายกระดับหน้าแบบคนจริง คันกับลูกจะหลบอยู่หลังหัวมองไม่เห็นจากกล้องหลังตัว
+    hands(null, _tR.set(-0.42, 1.0 + recoil, 0.42 - recoil), k);
+    const string = [-0.4, 1.0, 0.32]; // จุดสายตรงหลังคัน
+    const anchor = [-0.27, 1.03, -0.02]; // ง้างถึงข้างอก (ฝั่งขวา)
+    const back = [-0.14, 1.1, -0.22]; // มือสะบัดออกหลังปล่อย
+    const pull = draw * (1 - flick);
+    _tL.set(
+      string[0] + (anchor[0] - string[0]) * pull + (back[0] - anchor[0]) * flick,
+      string[1] + (anchor[1] - string[1]) * pull + (back[1] - anchor[1]) * flick,
+      string[2] + (anchor[2] - string[2]) * pull + (back[2] - anchor[2]) * flick,
+    );
+    if (b.armL) reachHand(model, b.armL, b.foreL, b.handL, _tL, POLE_DRAW, k * clamp01(p / (hp * 0.3)));
+    bowAimK = k;
+    placeArrow(p <= hp && draw > 0.05 ? k : 0);
+  }
+
+  // ลูกธนูพาดสาย: จากมือง้างพุ่งผ่านคันไปหน้า · ปล่อยแล้วซ่อน (ลูกที่บินจริงมาจาก lounge-duel)
+  let arrow = null;
+  const _a = new THREE.Vector3();
+  const _b = new THREE.Vector3();
+  function placeArrow(k) {
+    if (k <= 0.05) {
+      if (arrow) arrow.visible = false;
+      return;
+    }
+    if (!arrow) {
+      arrow = new THREE.Group();
+      const wood = new THREE.MeshLambertMaterial({ color: 0x8a5a2b });
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.62, 5).translate(0, 0.31, 0), wood);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 5).translate(0, 0.66, 0), new THREE.MeshLambertMaterial({ color: 0xc0cbdc }));
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.004).translate(0, 0.08, 0), new THREE.MeshLambertMaterial({ color: 0xe43b44 }));
+      arrow.add(shaft, tip, fin);
+    }
+    if (arrow.parent !== holder) holder.add(arrow);
+    m.bones.handL.getWorldPosition(_a);
+    m.sockets.r.getWorldPosition(_b);
+    _up.subVectors(_b, _a);
+    _up.normalize(); // ยาวคงที่ ~0.7 ม. เลยคันไปนิด เห็นหัวลูกโผล่หน้าคัน
+    _qFix.setFromUnitVectors(_want.set(0, 1, 0), _up);
+    arrow.position.copy(holder.worldToLocal(_a.clone()));
+    setWorldQuat(arrow, _qFix);
+    arrow.visible = true;
+  }
+
+  // ดื่มยา (มือซ้าย): ยกขวดขึ้นหน้าอก → ถึงปาก เงยหน้า กระดกขวด กลืนเป็นจังหวะ น้ำยาพร่องลงจริง → ลดขวด ถอนหายใจ
+  // แขนตัวละครสั้น (หัวโต) ถึงปากไม่ได้จริง → ยกขวดไว้หน้าปากแล้วเอาคอขวดชี้เข้าปากแทน
+  function overlayDrink() {
+    const { model, bones: b } = m;
+    const p = clamp01(gesture.t / gesture.dur);
+    const lift = ease(clamp01(p / 0.16));
+    const sip = ease(clamp01((p - 0.12) / 0.14)) * (1 - ease(clamp01((p - 0.78) / 0.12)));
+    const done = ease(clamp01((p - 0.86) / 0.14));
+    const gulp = Math.max(0, Math.sin(Math.PI * 2 * clamp01((p - 0.3) / 0.45) * 3)) * sip; // กลืน 3 อึก
+    turnBone(model, b.head, -0.55 * sip + 0.08 * gulp, 0, 0, 1);
+    turnBone(model, b.spine, -0.12 * sip + 0.06 * Math.sin(Math.PI * clamp01((p - 0.8) / 0.2)), 0, 0, 1); // เงย แล้วถอนหายใจโล่ง
+    _tL.set(0.18 - 0.1 * sip, 1.02 + 0.5 * sip + 0.03 * gulp, 0.38);
+    hands(_tL, null, lift * (1 - done));
+    bottleTilt = -1.75 * sip - 0.15 * gulp; // คอขวดเอียงเกือบแนวนอนชี้เข้าปาก (แขนสั้นยกขวดเหนือหัวไม่ได้)
+    bottleSip = sip;
+    if (!bottle) return;
+    const liquid = bottle.children[1]; // น้ำยาลดลงตามอึกที่กลืน (ก้นขวดอยู่ที่เดิม)
+    const left = 1 - 0.85 * clamp01((p - 0.3) / 0.45);
+    liquid.scale.y = left;
+    liquid.position.y = -0.075 + 0.06 * left;
+  }
+
   function overlayHello() { // โบกมือทักทายค้างไว้: ยกมือขวาข้างหัว โบกช้ากว่าอีโมตโบกมือนิดหน่อย
     if (helloK < 0.01) return;
     hands(null, _tR.set(-0.75 + Math.sin(clock * 9) * 0.14, 1.8, 0.2), helloK);
