@@ -3,16 +3,25 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="dark" />
+  <meta name="color-scheme" content="light dark" />
   <title>ฟังเพลงกับ chok</title>
+  <!-- ตั้งธีมก่อน CSS วาด ไม่งั้นคนที่เลือกมืดจะเห็นหน้าสว่างแวบหนึ่ง (theme.js ใช้ key เดียวกันต่อ) -->
+  <script>
+    (function () {
+      var mode = 'system';
+      try { mode = localStorage.getItem('listen-together:theme') || 'system'; } catch (e) {}
+      var dark = mode === 'dark' || (mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    })();
+  </script>
+  <link rel="icon" href="/img/logo.svg" type="image/svg+xml" />
   <link rel="icon" href="/img/favicon-32.png" type="image/png" sizes="32x32" />
-  <link rel="icon" href="/img/favicon-64.png" type="image/png" sizes="64x64" />
   <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
-  <meta name="theme-color" content="#0f0f23" />
+  <meta name="theme-color" content="#f4efe6" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,500;0,600;0,700;1,800&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
@@ -78,13 +87,16 @@
     <symbol id="i-translate" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></g></symbol>
     <symbol id="i-lyrics" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6.5h11M4 11.5h8M4 16.5h6"/><path d="M17 17.5V9l3.5-1"/><circle cx="15.3" cy="17.5" r="1.8"/></g></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.8"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></g></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></symbol>
+    <!-- ตามเครื่อง: วงกลมครึ่งทึบครึ่งโปร่ง -->
+    <symbol id="i-theme-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M12 4a8 8 0 0 1 0 16z"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M6 12h12"/></symbol>
     <symbol id="i-locate" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v11"/><path d="m7 11 5 5 5-5"/><path d="M6 20h12"/></g></symbol>
   </svg>
 
   <header class="topbar">
     <a class="brand" href="/" aria-label="กลับหน้าหลัก">
-      <img class="brand-mark" src="/img/spider-face.png" alt="" width="32" height="32" />
+      <img class="brand-mark" src="/img/logo.svg" alt="" width="32" height="32" />
       <span class="brand-name">ฟังเพลงกับ <em>chok</em></span>
     </a>
     <div class="topbar-end">
@@ -102,6 +114,12 @@
         <svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>
         <span>ห้องอื่น</span>
       </a>
+      <!-- สลับธีม (theme.js): ตามเครื่อง → สว่าง → มืด · ไอคอนบอกโหมดที่ใช้อยู่ -->
+      <button class="room-btn theme-btn" id="theme-toggle" type="button" data-mode="system" aria-label="เปลี่ยนธีม">
+        <svg class="icon icon-theme icon-system" aria-hidden="true"><use href="#i-theme-auto"/></svg>
+        <svg class="icon icon-theme icon-light" aria-hidden="true"><use href="#i-sun"/></svg>
+        <svg class="icon icon-theme icon-dark" aria-hidden="true"><use href="#i-moon"/></svg>
+      </button>
       <span class="topbar-sep" aria-hidden="true"></span>
       <span class="sync" id="sync" data-state="off" role="status">
         <span class="sync-dot" aria-hidden="true"></span>
@@ -164,7 +182,7 @@
           </section>
         </div>
         <div class="screen-empty" id="screen-empty">
-          <img class="screen-mark" src="/img/spider-face.png" alt="" width="112" height="112" />
+          <img class="screen-mark" src="/img/logo.svg" alt="" width="120" height="120" />
         </div>
         <!-- โผล่เฉพาะตอนเต็มจอ (screen-full.js) · อยู่เหนือ screen-shield จึงกดได้ -->
         <button type="button" class="screen-exit" id="screen-exit" aria-label="ออกจากเต็มจอ" title="ออกจากเต็มจอ (Esc)" hidden>
@@ -460,7 +478,7 @@
 
   <div class="gate" id="gate">
     <form class="gate-card" id="gate-form">
-      <img class="gate-logo" src="/img/spider-face.png" alt="" width="80" height="80" />
+      <img class="gate-logo" src="/img/logo.svg" alt="" width="80" height="80" />
       <h2 id="gate-title">ฟังเพลงกับ chok</h2>
       <input id="gate-name" maxlength="24" placeholder="ชื่อของคุณ" aria-label="ชื่อที่เพื่อนจะเห็น" required autocomplete="nickname" />
 

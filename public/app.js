@@ -16,6 +16,7 @@ import { createScreenFull } from './screen-full.js';
 import { createVolume } from './volume.js';
 import { createMediaSession, registerServiceWorker } from './pwa.js';
 import { createMobileNav } from './mobile-nav.js';
+import { createThemeToggle } from './theme.js';
 import * as ui from './ui.js';
 import { quadInside, quadMatrix } from './lounge-screen.js';
 
@@ -881,6 +882,7 @@ async function main() {
   bindPeople();
   bindChat();
   createMobileNav({ showTab });
+  createThemeToggle($('theme-toggle'));
   // ห้องว่าง: ปุ่ม "ค้นเพลงแรก" พาไปช่องค้น (มือถือจะเลื่อนลงให้เอง เพราะ focus เลื่อนหาช่องให้)
   $('now-cta').addEventListener('click', () => $('search-input').focus());
   queueDrag = createQueueDrag($('queue'), {

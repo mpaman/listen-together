@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- โลโก้ "ฟังเพลงกับ chok": แผ่นเสียงที่ป้ายกลางเป็นแมงมุม (Man เลือกแบบ C, 2026-11-30) · วาดเอง ไม่ได้ลอกลายของ Marvel -->
+  <rect x="1.5" y="1.5" width="61" height="61" rx="14" fill="#d92b3a" stroke="#15182a" stroke-width="3"/>
+  <circle cx="32" cy="32" r="24" fill="#15182a"/>
+  <g fill="none" stroke="#3a4060" stroke-width="1"><circle cx="32" cy="32" r="20"/><circle cx="32" cy="32" r="16.5"/></g>
+  <path d="M18 20a19 19 0 0 1 9-6" fill="none" stroke="#5b6386" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="11" fill="#d92b3a" stroke="#f4f1ea" stroke-width="1.5"/>
+  <g stroke="#15182a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M30 30l-4-3-2 2M30 32h-5l-2 2M30 34l-4 3-1 3M30.5 28.5l-2-3.5M34 30l4-3 2 2M34 32h5l2 2M34 34l4 3 1 3M33.5 28.5l2-3.5"/>
+  </g>
+  <ellipse cx="32" cy="32.5" rx="2.6" ry="4" fill="#15182a"/>
+  <circle cx="32" cy="27.6" r="1.8" fill="#15182a"/>
+</svg>

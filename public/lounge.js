@@ -120,10 +120,10 @@ function buildScreen(scene) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = isPlaying ? '#feae34' : '#8b9bb4';
-    ctx.font = '600 16px "Prompt", "IBM Plex Sans Thai", sans-serif';
+    ctx.font = '600 16px "Kanit", "IBM Plex Sans Thai", sans-serif';
     ctx.fillText(isPlaying ? '▶ กำลังเล่น' : title ? '❚❚ พักเพลง' : 'ยังไม่มีเพลง', canvas.width / 2, 70);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '600 24px "Prompt", "IBM Plex Sans Thai", sans-serif';
+    ctx.font = '600 24px "Kanit", "IBM Plex Sans Thai", sans-serif';
     let text = title ?? 'ค้นเพลงแล้วกด + เพื่อเริ่ม';
     while (ctx.measureText(text).width > canvas.width - 32 && text.length > 1) text = `${text.slice(0, -2)}…`;
     ctx.fillText(text, canvas.width / 2, 104);

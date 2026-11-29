@@ -2,24 +2,8 @@
    ที่มา: ui-ux-pro-max --design-system "music listening party social realtime dark" (2026-11-15)
    สีมีหน้าที่: green = action หลัก/เพลงที่เล่นอยู่ · teal = ซิงค์/ออนไลน์ · red = ลบ/ผิดพลาด · indigo = เพลงที่ระบบต่อให้ */
 :root {
-  --bg: #0f0f23;
-  --surface: #1b1b30;
-  --surface-2: #24243d;
-  --surface-3: #2f2f4b;
-  --line: #2a2a45;
-  --line-strong: #3d3a6b;
-  --text: #f8fafc;
-  --muted: #94a3b8;
-  --faint: #64748b;
-  --amber: #22c55e; /* ชื่อตัวแปรคงไว้ให้ JS/selector เดิมใช้ต่อได้ แต่ค่าเป็นเขียว (action หลัก) */
-  --amber-hover: #4ade80;
-  --mint: #2dd4bf;
-  --coral: #f87171;
-  --lilac: #818cf8;
-  --ink: #05050f;
-  --on-accent: #0f172a;
-
-  --font-display: 'Prompt', 'IBM Plex Sans Thai', system-ui, sans-serif;
+  /* สีอยู่ในชุดธีมท้ายไฟล์ (สว่าง = Spider Comic · มืด = Charcoal Ink) · ที่นี่เหลือแค่ค่าที่ไม่ขึ้นกับธีม */
+  --font-display: 'Kanit', 'IBM Plex Sans Thai', system-ui, sans-serif;
   --font-ui: 'IBM Plex Sans Thai', system-ui, sans-serif;
 
   --r-panel: 18px;
@@ -31,7 +15,7 @@
   --t-fast: 150ms;
   --t-med: 220ms;
 
-  --shadow-pop: 0 18px 40px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-pop: 4px 4px 0 var(--edge), 0 0 0 2px var(--edge); /* เงาแข็งแบบงานพิมพ์ ไม่เบลอ */
 }
 
 * { box-sizing: border-box; }
@@ -44,9 +28,7 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background:
-    radial-gradient(900px 480px at 8% -8%, rgba(34, 197, 94, 0.1), transparent 65%),
-    var(--bg);
+  background: var(--bg);
   color: var(--text);
   font-family: var(--font-ui);
   line-height: 1.5;
@@ -58,7 +40,7 @@ button:disabled { cursor: default; }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 
 img {
-  outline: 1px solid rgba(255, 255, 255, 0.1);
+  outline: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
   outline-offset: -1px;
 }
 
@@ -84,27 +66,27 @@ img {
   border-radius: 10px;
   background:
     radial-gradient(circle, var(--bg) 0 9%, var(--amber) 10% 27%, transparent 28%),
-    repeating-radial-gradient(circle, #24243d 0 2px, #1b1b30 2px 4px);
+    repeating-radial-gradient(circle, var(--surface-2) 0 2px, var(--surface) 2px 4px);
   box-shadow: 0 0 0 1px var(--line-strong);
 }
 .disc-lg { width: 96px; height: 96px; }
 body.is-playing .disc { animation: spin 3.6s linear infinite; }
 
 /* ---------- ตัวแทนห้อง: ใบหน้า spider chok (pixel art ต้องไม่เบลอ) ---------- */
-.brand-mark, .screen-mark, .gate-logo { image-rendering: pixelated; display: block; }
+.brand-mark, .screen-mark, .gate-logo { display: block; }
 .brand-mark {
   width: 32px;
   height: 32px;
   border-radius: 10px; /* ซ้อนกับกรอบ 1px แล้วเท่ากับ ~10px */
-  box-shadow: 0 0 0 1px var(--line-strong), 0 2px 10px rgba(239, 68, 68, 0.25);
+  box-shadow: none;
 }
 .screen-mark {
   width: 112px;
   height: 112px;
   border-radius: 14px;
-  box-shadow: 0 0 0 1px var(--line-strong), 0 12px 40px rgba(239, 68, 68, 0.28);
+  box-shadow: none;
 }
-.gate-logo { border-radius: 14px; box-shadow: 0 0 0 1px var(--line-strong); }
+.gate-logo { border-radius: 14px; box-shadow: none; }
 @keyframes mark-bob { 50% { transform: translateY(-2px); } }
 body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { body.is-playing .brand-mark { animation: none; } }
@@ -121,7 +103,7 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
 }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand-name { font-family: var(--font-display); font-weight: 600; font-size: 1.15rem; }
-.brand-name em { font-style: normal; color: var(--amber); }
+.brand-name em { font-style: normal; color: var(--accent-text); }
 .topbar-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 
 .sync {
@@ -147,8 +129,8 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
   transition-property: background-color, box-shadow;
   transition-duration: var(--t-med);
 }
-.sync[data-state='live'] { color: var(--text); border-color: rgba(45, 212, 191, 0.3); }
-.sync[data-state='live'] .sync-dot { background: var(--mint); box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.18); }
+.sync[data-state='live'] { color: var(--text); border-color: color-mix(in srgb, var(--mint) 30%, transparent); }
+.sync[data-state='live'] .sync-dot { background: var(--mint); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mint) 18%, transparent); }
 .sync[data-state='catching'] .sync-dot { background: var(--amber); animation: pulse 1s ease-in-out infinite; }
 .sync[data-state='off'] .sync-dot { background: var(--coral); }
 
@@ -231,7 +213,7 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
 }
 .room-btn strong { color: var(--text); font-weight: 600; letter-spacing: 0.02em; }
 .room-btn .icon { width: 16px; height: 16px; }
-.room-btn-hint { color: var(--amber); }
+.room-btn-hint { color: var(--accent-text); }
 .room-btn:hover { background: var(--surface-2); }
 
 /* ---------- layout ---------- */
@@ -252,8 +234,9 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
   position: relative;
   padding: clamp(12px, 1.6vw, 18px) clamp(12px, 1.6vw, 18px) clamp(16px, 2vw, 22px);
   border-radius: 28px;
-  background: linear-gradient(180deg, var(--surface) 0%, rgba(27, 27, 48, 0.72) 100%);
-  box-shadow: 0 0 0 1px var(--line), 0 30px 70px -30px rgba(0, 0, 0, 0.85);
+  background: var(--surface);
+  border: 2px solid var(--edge);
+  box-shadow: 5px 5px 0 var(--edge);
 }
 .player-card .screen { border-radius: 20px; }
 .screen {
@@ -271,7 +254,7 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
   inset: 0;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 50% 45%, var(--surface-2), #08081a 70%);
+  background: var(--surface-2) radial-gradient(circle, rgb(0 0 0 / 0.28) 1.1px, transparent 1.5px) 0 0 / 8px 8px; /* จุด halftone แทนแสงฟุ้ง */
 }
 .screen-empty[hidden] { display: none; }
 
@@ -281,7 +264,7 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.12em;
-  color: var(--amber);
+  color: var(--accent-text);
 }
 .now-title {
   margin: 6px 0 4px;
@@ -355,7 +338,7 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
   height: 68px;
   background: var(--amber);
   color: var(--on-accent);
-  box-shadow: 0 8px 24px -8px rgba(34, 197, 94, 0.55);
+  box-shadow: 3px 3px 0 var(--edge);
 }
 .ctrl-main:hover { background: var(--amber-hover); }
 .ctrl-main .icon {
@@ -397,7 +380,7 @@ body.is-playing .ctrl-main .icon-pause { opacity: 1; transform: none; filter: no
   border: 1px solid var(--line);
   transition: border-color var(--t-fast) ease-out;
 }
-.search:focus-within { border-color: rgba(34, 197, 94, 0.55); }
+.search:focus-within { border-color: color-mix(in srgb, var(--amber) 55%, transparent); }
 .search-icon { color: var(--muted); width: 18px; height: 18px; }
 .search input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: none; }
 .search input::placeholder { color: var(--faint); }
@@ -533,7 +516,7 @@ body.is-playing .ctrl-main .icon-pause { opacity: 1; transform: none; filter: no
   font-size: 0.92rem;
   line-height: 1.45;
 }
-.chat-msg.is-mine .chat-text { background: rgba(34, 197, 94, 0.16); }
+.chat-msg.is-mine .chat-text { background: color-mix(in srgb, var(--amber) 16%, transparent); }
 .chat-form {
   display: flex;
   align-items: center;
@@ -546,10 +529,10 @@ body.is-playing .ctrl-main .icon-pause { opacity: 1; transform: none; filter: no
   border: 1px solid var(--line);
   transition: border-color var(--t-fast) ease-out;
 }
-.chat-form:focus-within { border-color: rgba(34, 197, 94, 0.55); }
+.chat-form:focus-within { border-color: color-mix(in srgb, var(--amber) 55%, transparent); }
 .chat-form input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: none; }
 .chat-form input::placeholder { color: var(--faint, var(--muted)); }
-.chat-form .chat-send { color: var(--amber); }
+.chat-form .chat-send { color: var(--accent-text); }
 .count { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .when-empty { display: flex; align-items: center; gap: 10px; margin: 0 4px 10px; }
@@ -600,8 +583,8 @@ body.is-playing .ctrl-main .icon-pause { opacity: 1; transform: none; filter: no
 .song-title { font-size: 0.92rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .song-sub { font-size: 0.76rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.song.is-current { background: rgba(34, 197, 94, 0.1); box-shadow: inset 2px 0 0 var(--amber); }
-.song.is-current .song-title { color: var(--amber); }
+.song.is-current { background: color-mix(in srgb, var(--amber) 10%, transparent); box-shadow: inset 2px 0 0 var(--amber); }
+.song.is-current .song-title { color: var(--accent-text); }
 .song.is-playing .song-title::before {
   content: '';
   display: inline-block;
@@ -639,7 +622,7 @@ body.is-playing .ctrl-main .icon-pause { opacity: 1; transform: none; filter: no
 }
 .icon-btn:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
 .icon-btn .icon { width: 18px; height: 18px; }
-.add { color: var(--amber); }
+.add { color: var(--accent-text); }
 .add.is-done { color: var(--mint); }
 .remove:hover:not(:disabled) { color: var(--coral); }
 
@@ -685,7 +668,7 @@ body.is-playing .ctrl-main .icon-pause { opacity: 1; transform: none; filter: no
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(8, 8, 22, 0.78);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
   backdrop-filter: blur(10px);
   transition: opacity 200ms ease-out;
 }
@@ -861,7 +844,7 @@ a.room-btn { text-decoration: none; }
   font-weight: 500;
   white-space: nowrap;
 }
-.lounge-tag.is-me .lounge-name { color: var(--amber); }
+.lounge-tag.is-me .lounge-name { color: var(--accent-text); }
 /* จำนวนครั้งที่ชนะการประลอง หน้าชื่อ (คู่กับมงกุฎบนหัว) */
 .lounge-crown {
   margin-right: 4px;
@@ -918,7 +901,7 @@ a.room-btn { text-decoration: none; }
 .act .icon, .emo .icon { width: 18px; height: 18px; }
 .emo:hover { color: var(--text); }
 .emo[data-gesture="love"]:hover { color: var(--coral); }
-.emo[data-gesture="party"]:hover, .emo[data-gesture="clap"]:hover { color: var(--amber); }
+.emo[data-gesture="party"]:hover, .emo[data-gesture="clap"]:hover { color: var(--accent-text); }
 .act:hover, .emo:hover { background: var(--surface-2); border-color: var(--line-strong); }
 .act:active, .emo:active { transform: scale(0.9); }
 .emotes { position: relative; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -947,12 +930,11 @@ a.room-btn { text-decoration: none; }
 }
 .say-form input { flex: 1; min-width: 0; height: 38px; border: 0; background: none; outline: none; }
 .say-form:focus-within { border-color: var(--amber); }
-.say-form .chat-send { color: var(--amber); }
+.say-form .chat-send { color: var(--accent-text); }
 
 /* ---------- หน้าหลัก (minimal) ---------- */
 .gate.is-home {
   background:
-    radial-gradient(700px 420px at 50% -10%, rgba(239, 68, 68, 0.14), transparent 70%),
     var(--bg);
   backdrop-filter: none;
 }
@@ -1032,7 +1014,7 @@ body.is-playing .game-play .icon-pause { display: block; }
 /* ---------- ฟังตามผม (host) ---------- */
 /* mint = กำลังซิงค์/ออนไลน์ → ปุ่มที่เครื่องนี้เป็น host ใช้ mint ให้รู้ว่า "กำลังส่งเพลงให้ห้อง" */
 .host-btn { color: var(--text); }
-.host-btn[aria-pressed='true'] { border-color: var(--mint); color: var(--mint); background: rgba(45, 212, 191, 0.1); }
+.host-btn[aria-pressed='true'] { border-color: var(--mint); color: var(--mint); background: color-mix(in srgb, var(--mint) 10%, transparent); }
 .host-banner {
   display: flex;
   align-items: center;
@@ -1041,14 +1023,14 @@ body.is-playing .game-play .icon-pause { display: block; }
   padding: 8px 12px;
   border: 1px solid var(--lilac);
   border-radius: var(--r-row);
-  background: rgba(129, 140, 248, 0.08);
+  background: color-mix(in srgb, var(--lilac) 8%, transparent);
   box-shadow: none;
   font-size: 0.86rem;
   text-wrap: pretty;
 }
 .host-banner[hidden] { display: none; }
 .host-banner .icon { width: 18px; height: 18px; color: var(--lilac); }
-.host-banner.is-me { border-color: var(--mint); background: rgba(45, 212, 191, 0.08); }
+.host-banner.is-me { border-color: var(--mint); background: color-mix(in srgb, var(--mint) 8%, transparent); }
 .host-banner.is-me .icon { color: var(--mint); }
 
 /* ระหว่างฟังตาม host: ปุ่มคุมเพลงจางลง · ซ่อนปุ่มลบ/ลากในคิว · คิวกดเลือกเพลงไม่ได้ */
@@ -1073,12 +1055,12 @@ body.is-following .queue .is-clickable { cursor: default; }
   box-shadow: var(--shadow-pop);
 }
 .host-dialog[open] { animation: pop-in 240ms var(--ease-out); }
-.host-dialog::backdrop { background: rgba(8, 8, 22, 0.78); backdrop-filter: blur(6px); }
+.host-dialog::backdrop { background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(6px); }
 .host-dialog-card { display: flex; flex-direction: column; gap: 12px; padding: 24px; }
 .host-dialog-card h2 { margin: 0; font-family: var(--font-display); font-size: 1.3rem; text-wrap: balance; }
 .host-dialog-body p { margin: 0; color: var(--muted); font-size: 0.92rem; text-wrap: pretty; }
 .host-steps { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 0.9rem; }
-.host-steps li::marker { color: var(--amber); font-family: var(--font-display); }
+.host-steps li::marker { color: var(--accent-text); font-family: var(--font-display); }
 .host-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 .host-dialog-actions .btn-primary { margin-top: 0; padding: 0 18px; height: 44px; }
 .btn-ghost {
@@ -1097,10 +1079,10 @@ body.is-following .queue .is-clickable { cursor: default; }
 
 /* ---------- ทรงกลม: ปุ่มคุมเพลง/avatar/แผ่นเสียง (ธีมใหม่ไม่ใช้กล่องเหลี่ยมแบบเกม) ---------- */
 .ctrl, .ctrl-main, .avatar, .disc, .sync-dot, .sync { border-radius: 999px; }
-.ctrl-main { box-shadow: 0 10px 28px -8px rgba(34, 197, 94, 0.55); }
-.ctrl-main:hover { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0.14), 0 10px 28px -8px rgba(34, 197, 94, 0.6); }
-.btn-primary, .add-all { box-shadow: 0 8px 22px -10px rgba(34, 197, 94, 0.6); }
-.panel { box-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.8); }
+.ctrl-main { border: 2px solid var(--edge); box-shadow: 3px 3px 0 var(--edge); }
+.ctrl-main:hover { box-shadow: 4px 4px 0 var(--edge); }
+.btn-primary, .add-all { border: 2px solid var(--edge); box-shadow: 3px 3px 0 var(--edge); }
+.panel { border: 2px solid var(--edge); box-shadow: 5px 5px 0 var(--edge); }
 .room-btn, .act, .emo { border-color: var(--line); background: var(--surface); }
 .room-btn:hover, .act:hover, .emo:hover { border-color: var(--line-strong); }
 .now-title { font-weight: 600; letter-spacing: -0.01em; }
@@ -1108,7 +1090,7 @@ body.is-following .queue .is-clickable { cursor: default; }
 /* โลโก้ยังเป็นภาพพิกเซล (ใบหน้า spider chok) → คม ไม่เบลอ แต่กรอบเป็นมนแบบธีมใหม่ */
 .brand-mark { border-radius: 10px; }
 .screen-mark, .gate-logo { border-radius: 22px; }
-body.is-playing .ctrl-main:hover { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0.14); }
+body.is-playing .ctrl-main:hover { box-shadow: 4px 4px 0 var(--edge); }
 
 /* ---------- จอ: ฟังอย่างเดียว / เนื้อเพลง (2026-11-24) ----------
    แนว Spotify: พื้นเป็นสีจากปกเพลง (เบลอ + มืดลง) · เนื้อเพลงตัวใหญ่หนา บรรทัดที่ร้องอยู่สว่างสุด
@@ -1117,7 +1099,7 @@ body.is-playing .ctrl-main:hover { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0.14)
 .view-switch { flex: 0 1 400px; }
 .view-switch button { min-height: 36px; }
 .wake-btn[aria-pressed='true'] { border-color: var(--amber); color: var(--text); }
-.wake-btn[aria-pressed='true'] .icon { color: var(--amber); }
+.wake-btn[aria-pressed='true'] .icon { color: var(--accent-text); }
 .wake-btn[hidden] { display: none; }
 
 .screen-art { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; overflow: hidden; background: #08081a; }
@@ -1178,11 +1160,11 @@ body.is-playing .stage[data-view='cover'] .cover-art { animation: cover-breathe 
   transition: color var(--t-med) var(--ease-out);
 }
 .is-past .lyric-line { color: rgba(248, 250, 252, 0.62); }
-.is-active .lyric-line { color: var(--text); text-shadow: 0 0 24px rgba(255, 255, 255, 0.18); }
+.is-active .lyric-line { color: var(--text); text-shadow: none; }
 .lyric-line:hover:not(:disabled) { color: rgba(248, 250, 252, 0.9); }
 .lyric-line:disabled { cursor: default; }
 .lyric-gap .icon { width: 1.1em; height: 1.1em; vertical-align: -0.15em; }
-.is-active .lyric-gap .icon { color: var(--amber); }
+.is-active .lyric-gap .icon { color: var(--accent-text); }
 .lyric-plain { font-size: clamp(1.05rem, 0.9rem + 0.6vw, 1.35rem); font-weight: 500; line-height: 1.6; color: rgba(248, 250, 252, 0.86); }
 .lyrics-lines.is-plain { gap: 0; }
 .lyrics-status { margin: 0 0 12px; color: var(--muted); font-size: 0.95rem; }
@@ -1224,7 +1206,7 @@ body.is-playing .stage[data-view='cover'] .cover-art { animation: cover-breathe 
 }
 .lyrics-tap:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
 /* คลิปยาวกว่าเนื้อมาก (ฉากเปิด MV) → ชี้ให้เห็นปุ่มนี้ · กำลังรอแตะ → สีเต็ม */
-.lyrics-tap.is-hint { color: var(--amber); }
+.lyrics-tap.is-hint { color: var(--accent-text); }
 .lyrics-tap[aria-pressed='true'] { background: var(--amber); color: #04120a; }
 /* โหมดรอแตะ: ทุกบรรทัดกดได้ แม้ไม่ใช่ host (ไม่ได้ seek ห้อง แค่ปรับเวลาเครื่องนี้) */
 .lyrics-lines.is-tapping .lyric-line { cursor: crosshair; }
@@ -1243,7 +1225,7 @@ body.is-playing .stage[data-view='cover'] .cover-art { animation: cover-breathe 
   transition: color var(--t-fast) ease, background-color var(--t-fast) ease;
 }
 .lyrics-th .icon { width: 16px; height: 16px; }
-.lyrics-th[aria-pressed='true'] { color: var(--amber); background: rgba(34, 197, 94, 0.14); }
+.lyrics-th[aria-pressed='true'] { color: var(--accent-text); background: color-mix(in srgb, var(--amber) 14%, transparent); }
 .lyrics-th:hover { color: var(--text); }
 .lyrics-th:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .lyrics-th[hidden] { display: none; }
@@ -1313,7 +1295,7 @@ body.is-playing .stage[data-view='cover'] .cover-art { animation: cover-breathe 
   color: var(--faint);
   text-align: center;
 }
-.song.is-ranked:nth-child(-n + 4) .rank { color: var(--amber); }
+.song.is-ranked:nth-child(-n + 4) .rank { color: var(--accent-text); }
 
 .show-more-row { padding: 6px 4px 2px; }
 .show-more {
@@ -1441,7 +1423,7 @@ body.is-playing .stage[data-view='cover'] .cover-art { animation: cover-breathe 
 .guide-body h4:first-child { margin-top: 0; }
 .guide-list, .guide-weapons { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .guide-list li { display: grid; grid-template-columns: 28px auto 1fr; align-items: center; gap: 8px; min-height: 32px; font-size: 0.82rem; line-height: 1.35; }
-.guide-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--surface-2); color: var(--amber); }
+.guide-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--surface-2); color: var(--accent-text); }
 .guide-icon .icon { width: 16px; height: 16px; }
 .guide-keys { display: flex; flex-wrap: wrap; gap: 3px; }
 .guide-keys:empty { display: none; }
@@ -1797,6 +1779,7 @@ kbd {
 .topbar-end { gap: 8px; }
 .topbar .game-btn,
 .topbar .home-btn,
+.topbar .theme-btn,
 .topbar .host-btn:not([aria-pressed='true']) {
   border-color: transparent;
   background: none;
@@ -1805,17 +1788,18 @@ kbd {
 }
 .topbar .game-btn:hover,
 .topbar .home-btn:hover,
+.topbar .theme-btn:hover,
 .topbar .host-btn:not([aria-pressed='true']):hover { background: var(--surface-2); color: var(--text); }
 .topbar-sep { width: 1px; height: 24px; margin: 0 4px; background: var(--line); }
 /* ป้ายซิงค์เหลือแค่จุด + ข้อความเล็ก ไม่ต้องเป็นกล่อง (เป็นสถานะ ไม่ใช่ปุ่ม) */
 .topbar .sync { border-color: transparent; background: none; padding: 0 4px; }
 .invite-btn {
-  border-color: rgba(34, 197, 94, 0.45);
-  background: rgba(34, 197, 94, 0.1);
+  border-color: color-mix(in srgb, var(--amber) 45%, transparent);
+  background: color-mix(in srgb, var(--amber) 10%, transparent);
   color: var(--muted);
 }
-.invite-btn:hover { border-color: var(--amber); background: rgba(34, 197, 94, 0.16); }
-.invite-btn .icon { color: var(--amber); }
+.invite-btn:hover { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 16%, transparent); }
+.invite-btn .icon { color: var(--accent-text); }
 .invite-btn .room-btn-hint {
   padding: 2px 10px;
   border-radius: 999px;
@@ -1846,8 +1830,8 @@ body.is-empty .ctrl-main:hover {
 body.is-empty .controls .ctrl:not(.ctrl-main),
 body.is-empty .progress { opacity: 0.45; }
 body.is-empty .search {
-  border-color: rgba(34, 197, 94, 0.55);
-  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.1);
+  border-color: color-mix(in srgb, var(--amber) 55%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--amber) 10%, transparent);
 }
 body.is-empty .search-go { background: var(--amber); color: var(--on-accent); }
 
@@ -1892,7 +1876,7 @@ body.is-empty .search-go { background: var(--amber); color: var(--on-accent); }
     right: 0;
     bottom: 0;
     padding: 0 10px env(safe-area-inset-bottom);
-    background: linear-gradient(180deg, transparent, rgba(15, 15, 35, 0.92) 30%);
+    background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--bg) 94%, transparent) 30%);
     pointer-events: none;
   }
   .mnav > * { pointer-events: auto; }
@@ -1956,7 +1940,7 @@ body.is-empty .search-go { background: var(--amber); color: var(--on-accent); }
     color: var(--faint);
     transition: color var(--t-fast) ease-out;
   }
-  .tabbar button[aria-current] { color: var(--amber); }
+  .tabbar button[aria-current] { color: var(--accent-text); }
   .tabbar .icon { width: 22px; height: 22px; }
   .tabbar-dot {
     position: absolute;
@@ -1970,3 +1954,82 @@ body.is-empty .search-go { background: var(--amber); color: var(--on-accent); }
   }
   .tabbar-dot[hidden] { display: none; }
 }
+
+/* ==========================================================================
+   ธีม (2026-11-30) · Man เลือก: สว่าง = Spider Comic · มืด = Charcoal Ink · icon แผ่นเสียงแมงมุม
+   ทิศทาง "หนังสือการ์ตูน": สีเรียบ เส้นหมึก เงาแข็งไม่เบลอ — ตัดแสงฟุ้ง/gradient วงกลมทิ้ง (Man ว่าดูเป็น AI)
+   theme.js ตั้ง <html data-theme="light|dark"> ก่อนวาดหน้า (สคริปต์สั้นใน <head>) จึงไม่ต้องมี media query ที่นี่
+   ชื่อตัวแปรเดิม (--amber/--mint/--lilac/--coral) คงไว้ให้ selector/JS เดิมใช้ต่อ: amber = สีหลัก, mint/lilac = สีรอง
+   contrast ทุกคู่ ≥ 4.5 (วัดใน design/dark-preview.html)
+   ========================================================================== */
+:root {
+  color-scheme: light;
+  --bg: #f4efe6;            /* กระดาษหนังสือการ์ตูน ไม่ใช่ขาวล้วน */
+  --surface: #fffdf8;
+  --surface-2: #ece5d8;
+  --surface-3: #e2d9c9;
+  --line: #d6cdbd;
+  --line-strong: #b9ae9b;
+  --edge: #15182a;          /* เส้นหมึก + เงาแข็ง */
+  --text: #15182a;
+  --muted: #565b6e;
+  --faint: #6f7385;
+  --amber: #c8202f;         /* แดงสไปเดอร์ (พื้นปุ่ม) */
+  --amber-hover: #a8101c;
+  --accent-text: #b3141f;   /* แดงสำหรับตัวหนังสือ */
+  --on-accent: #ffffff;
+  --mint: #1a43a3;          /* น้ำเงินชุดสไปเดอร์: ออนไลน์/host */
+  --lilac: #1a43a3;         /* เพลงที่ระบบต่อให้ */
+  --coral: #b3470c;         /* ลบ/ผิดพลาด (แดงเป็นสีหลักแล้ว เลยใช้ส้มอิฐ) */
+  --ink: #15182a;
+}
+/* มืด + ส่วนที่ซ้อนบนวิดีโอ/ฉาก 3D (มืดเสมอไม่ว่าธีมไหน เพราะพื้นข้างหลังเป็นภาพ) */
+:root[data-theme='dark'],
+.screen,
+.game {
+  color-scheme: dark;
+  --bg: #1a1817;            /* ถ่านโทนอุ่น เข้าคู่กับกระดาษโหมดสว่าง */
+  --surface: #252220;
+  --surface-2: #312d2a;
+  --surface-3: #3a3532;
+  --line: #3d3834;
+  --line-strong: #524b45;
+  --edge: #000000;
+  --text: #f4efe6;
+  --muted: #b3aba1;
+  --faint: #8c8479;
+  --amber: #d92b3a;
+  --amber-hover: #e5434f;
+  --accent-text: #ff6670;
+  --on-accent: #ffffff;
+  --mint: #93aefc;
+  --lilac: #93aefc;
+  --coral: #ff9a5c;
+  --ink: #0d0c0b;
+}
+
+/* ---------- ลายเส้นการ์ตูน: เส้นขอบหมึก + เงาแข็ง ---------- */
+.brand-name { font-weight: 700; }
+.brand-name em { font-style: italic; font-weight: 800; }
+.now-title, .gate-card h2 { font-weight: 700; }
+.search, .chat-form { border-width: 2px; }
+.search:focus-within, .chat-form:focus-within { border-color: var(--edge); box-shadow: 2px 2px 0 var(--edge); }
+.invite-btn { border: 2px solid var(--edge); background: var(--surface); box-shadow: 2px 2px 0 var(--edge); }
+.invite-btn:hover { border-color: var(--edge); background: var(--surface-2); box-shadow: 3px 3px 0 var(--edge); }
+.invite-btn .icon { color: var(--accent-text); }
+.segmented button[aria-checked='true'] { box-shadow: 0 0 0 1.5px var(--edge); }
+.song.is-current { box-shadow: inset 3px 0 0 var(--amber); }
+.avatar, .song-sub .avatar { box-shadow: 0 0 0 1.5px var(--edge); }
+body.is-empty .search { border-color: var(--edge); box-shadow: 3px 3px 0 var(--amber); }
+.mini { border: 2px solid var(--edge); box-shadow: 3px 3px 0 var(--edge); }
+.tabbar { box-shadow: 0 0 0 2px var(--edge); }
+/* จอว่าง: icon แผ่นเสียงพื้นแดง ลอยบนพื้นเข้มลาย halftone */
+.screen-mark { width: 120px; height: 120px; border-radius: 26px; outline: none; }
+
+/* ---------- ปุ่มสลับธีม ---------- */
+.theme-btn { width: 40px; padding: 0; justify-content: center; }
+.theme-btn .icon { width: 18px; height: 18px; }
+.theme-btn .icon-theme { display: none; }
+.theme-btn[data-mode='system'] .icon-system,
+.theme-btn[data-mode='light'] .icon-light,
+.theme-btn[data-mode='dark'] .icon-dark { display: block; }
