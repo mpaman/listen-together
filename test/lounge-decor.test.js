@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { buildDecor } from '../public/lounge-decor.js';
-import { HALF_X, HALF_Z, inRect, POND } from '../public/lounge-terrain.js';
+import { HALF_X, HALF_Z, pondRho } from '../public/lounge-terrain.js';
 
 // เก็บทุกชิ้นที่ buildDecor สั่งวาด (ไม่ต้องมี WebGL)
 function collect(env = {}) {
@@ -27,9 +27,8 @@ test('ของประดับอยู่ในแมพทั้งหม�
 
 // เคยเจอ: ทางเดินเส้นขวาง (z≈9) ตัดผ่านสระ → หินริมทางไปลอยบนน้ำ (11-29)
 test('ของบนบก (y ≥ 0) ไม่ไปอยู่กลางสระ · ของในสระมีแค่กก/ใบบัว (y < 0)', () => {
-  const inner = { x0: POND.x0 + 0.5, x1: POND.x1 - 0.5, z0: POND.z0 + 0.5, z1: POND.z1 - 0.5 };
   for (const it of collect()) {
     if (it.y < 0) continue;
-    assert.ok(!inRect(it.x, it.z, inner), `ของบนบกลอยกลางสระ ${it.x.toFixed(2)},${it.z.toFixed(2)}`);
+    assert.ok(pondRho(it.x, it.z) >= 0.95, `ของบนบกลอยกลางสระ ${it.x.toFixed(2)},${it.z.toFixed(2)}`);
   }
 });

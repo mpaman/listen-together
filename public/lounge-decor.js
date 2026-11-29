@@ -4,7 +4,7 @@
 // ทุกชนิดเป็น InstancedMesh เดียวต่อรูปทรง → draw call เพิ่มแค่ไม่กี่ครั้ง
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { groundAt, HALF_X, HALF_Z, inRect, onPath, POND } from './lounge-terrain.js';
+import { groundAt, HALF_X, HALF_Z, inRect, onPath, PIER, POND, pondEdge, pondRho } from './lounge-terrain.js';
 
 const PEBBLE = [0xc2b59b, 0xa89a80, 0xd4c8ae, 0x8b9bb4];
 const MUSH = [0xe43b44, 0xf77622, 0xead4aa];
@@ -71,13 +71,10 @@ export function buildDecor(scene, { rand, instanced, trees }) {
       reeds.push({ x: x + (rand() - 0.5) * 0.6, y: -0.3, z: z + (rand() - 0.5) * 0.6, sx: 1, sy: s, sz: 1, rx: (rand() - 0.5) * 0.25, rz: (rand() - 0.5) * 0.25, color: pick([0x5fb84a, 0x4fa83f, 0x8fbf4a], rand) });
     }
   };
-  for (let x = POND.x0 + 0.5; x < POND.x1; x += 1) {
-    if (rand() < 0.45) reedClump(x, POND.z0 + 0.35);
-    if (rand() < 0.45) reedClump(x, POND.z1 - 0.35);
-  }
-  for (let z = POND.z0 + 0.5; z < POND.z1; z += 1) {
-    if (rand() < 0.45) reedClump(POND.x0 + 0.35, z);
-    if (rand() < 0.45) reedClump(POND.x1 - 0.35, z);
+  for (let th = 0; th < Math.PI * 2; th += 0.22) {
+    const { x, z } = pondEdge(th, 0.9);
+    if (x < PIER.x1 + 0.8 && z > PIER.z0 - 0.8 && z < PIER.z1 + 0.8) continue; // ข้างสะพานโล่งไว้ มองเห็นทุ่นตกปลา
+    if (rand() < 0.6) reedClump(x, z);
   }
   instanced(scene, reedGeometry(), reeds, { shadow: false });
 
@@ -86,6 +83,8 @@ export function buildDecor(scene, { rand, instanced, trees }) {
   for (let i = 0; pads.length < 14 && i < 80; i += 1) {
     const x = POND.x0 + 1 + rand() * (POND.x1 - POND.x0 - 2);
     const z = POND.z0 + 1 + rand() * (POND.z1 - POND.z0 - 2);
+    if (pondRho(x, z) > 0.8) continue; // ริมตื้นๆ ไม่มีบัว (กกขึ้นแทน)
+    if (Math.abs(z - (PIER.z0 + PIER.z1) / 2) < 1.2 && x < PIER.x1 + 3) continue; // หน้าสะพาน = ทางเหวี่ยงเบ็ด
     if (pads.some((p) => Math.hypot(p.x - x, p.z - z) < 0.7)) continue;
     const s = 0.22 + rand() * 0.14;
     pads.push({ x, y: -0.215, z, sx: s, sy: 1, sz: s, ry: rand() * 6, color: rand() < 0.5 ? 0x3e8948 : 0x4fa83f });

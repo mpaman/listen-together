@@ -3,7 +3,7 @@
 // (เดิมทั้งแมพเป็นขั้นบันได voxel → ดูเรียบเป็นแผ่นสีเดียว · เปลี่ยนเป็นเนินลาด 11-29)
 // ภูเขาฉากหลังนอกรั้วเป็นผืนลอนโค้งต่อเนื่อง (เดินไม่ได้) แทนเสา voxel ~2,000 ต้น
 import * as THREE from 'three';
-import { cliffAt, GRID, GRID_RES, gridHeight, HALF_X, HALF_Z, inRect, LEVEL, noise2, hash2, onPath, POND, slopeAt, STAGE } from './lounge-terrain.js';
+import { cliffAt, GRID, GRID_RES, gridHeight, HALF_X, HALF_Z, inRect, LEVEL, noise2, hash2, onPath, POND, pondRho, slopeAt, STAGE } from './lounge-terrain.js';
 
 const CHAMFER = 0.1; // ลบมุมขอบบนของขั้น · ต้องน้อยกว่าครึ่งขั้น (LEVEL) ไม่งั้นหน้าบนหาย
 const POND_BED = -0.6; // ก้นสระ (ผิวน้ำอยู่ -0.25)
@@ -52,7 +52,7 @@ function surfaceOf(ix, iz, level, kind) {
     if (level >= 5) return 'stone';
     return 'grass';
   }
-  if (inRect(cx, cz, POND)) return 'pond';
+  if (pondRho(cx, cz) < 0.95) return 'pond';
   if (inRect(cx, cz, STAGE)) return onDance(cx, cz) ? 'rug' : 'plank';
   if (onPath(cx, cz)) return 'path';
   return 'grass';
@@ -127,11 +127,12 @@ const SIDES = [
 ];
 const sstep = THREE.MathUtils.smoothstep;
 const edgeOut = (x, z) => Math.max(Math.abs(x) - HALF_X, Math.abs(z) - HALF_Z); // > 0 = เลยรั้วออกไป
-const insidePond = (x, z) => x > POND.x0 + 0.01 && x < POND.x1 - 0.01 && z > POND.z0 + 0.01 && z < POND.z1 - 0.01;
 
 // ความสูงที่ "วาด" ของจุดตาราง: = ความสูงที่เดิน ยกเว้นก้นสระ (แอ่งลงไป) และเลยรั้ว (ลาดลงไปหาทุ่งหญ้า -0.45)
 function visualY(x, z, h) {
-  if (insidePond(x, z)) return POND_BED;
+  // ขอบสระลาดลงเป็นแอ่ง (ไม่ใช่หลุมขอบตั้ง) → แนวที่ดินตัดผิวน้ำกลายเป็นชายฝั่งโค้งตามรูปสระเอง
+  const rho = pondRho(x, z);
+  if (rho < 1) return h + (POND_BED - h) * sstep(1 - rho, 0, 0.22);
   return h + OUTSIDE * sstep(edgeOut(x, z), 0.8, 2.3);
 }
 
@@ -146,7 +147,7 @@ function pathDist(x, z) {
 // ขอบทุกเขตเหลื่อมด้วย noise → ไม่เป็นเส้นตรง
 const slopeTmp = new THREE.Color();
 function slopeColor(x, z, y, steep) {
-  if (insidePond(x, z)) return slopeTmp.copy(PAL.bed);
+  if (pondRho(x, z) < 0.97) return slopeTmp.copy(PAL.bed); // ในแอ่งสระ = สีก้นสระ (ขอบตามรูปโค้ง)
   const jitter = (noise2(x, z, 1.1, 12) - 0.5) * 0.5;
   // ต้อง copy ออกจาก tmp: blend()/topColor() เขียนทับ tmp ตัวเดียวกัน ถ้าใช้ตรงๆ สีหญ้าจะโดนสีหิน/หิมะทับหมด (เคยออกมาขาวทั้งลาน)
   const c = slopeTmp.copy(topColor('grass', 0, 0, x, z, 0));
@@ -366,12 +367,27 @@ export function buildTerrainMesh() {
 }
 
 // ผิวน้ำในสระ: แผ่นใสสะท้อนแสงแดด (Phong ให้จุดวาวจากดวงอาทิตย์) มองทะลุเห็นก้นสระ
+// แผ่นเป็นสี่เหลี่ยมเต็มกรอบ POND แต่ส่วนนอกรูปสระจมอยู่ใต้ดิน (ดิน y 0 สูงกว่าน้ำ -0.25) → เห็นแค่น้ำในแอ่งโค้ง
+// สีไล่ตามความลึก: ริมฝั่งฟ้าอมเขียวใส → กลางสระน้ำเงินเข้ม (ดูมีความลึก น่ามีปลา)
+const SHALLOW = new THREE.Color(0x5fd6c8);
+const DEEP = new THREE.Color(0x0b4f7a);
 export function buildWater() {
   const w = POND.x1 - POND.x0;
   const d = POND.z1 - POND.z0;
-  const geo = new THREE.PlaneGeometry(w, d, w * 2, d * 2);
+  const geo = new THREE.PlaneGeometry(w, d, w * 3, d * 3);
   geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshPhongMaterial({ color: 0x1aa6e0, specular: 0xbfefff, shininess: 90, transparent: true, opacity: 0.78 });
+  const cx = (POND.x0 + POND.x1) / 2;
+  const cz = (POND.z0 + POND.z1) / 2;
+  const pos = geo.attributes.position;
+  const colors = [];
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i += 1) {
+    const rho = pondRho(pos.getX(i) + cx, pos.getZ(i) + cz);
+    c.copy(SHALLOW).lerp(DEEP, sstep(1 - rho, 0.05, 0.7));
+    colors.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const mat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xd8f6ff, shininess: 110, transparent: true, opacity: 0.84 });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set((POND.x0 + POND.x1) / 2, -0.25, (POND.z0 + POND.z1) / 2);
   mesh.receiveShadow = true;
@@ -384,7 +400,7 @@ export function buildWater() {
     for (let i = 0; i < p.count; i += 1) {
       const x = base[i * 3];
       const z = base[i * 3 + 2];
-      p.setY(i, Math.sin(x * 2.1 + t * 1.6) * 0.012 + Math.cos(z * 2.7 - t * 1.3) * 0.012);
+      p.setY(i, Math.sin(x * 2.1 + t * 1.6) * 0.014 + Math.cos(z * 2.7 - t * 1.3) * 0.014 + Math.sin((x + z) * 4.3 + t * 2.4) * 0.005);
     }
     p.needsUpdate = true;
     geo.computeVertexNormals();

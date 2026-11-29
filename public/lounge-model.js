@@ -10,6 +10,7 @@ import { BODY_COLORS, buildBottle, buildCrown, crownTier, createAvatar as create
 import { buildGearBack, buildGearHat } from './lounge-gear.js';
 import { isWing } from './lounge-glide.js';
 import { buildWingRig } from './lounge-wings.js';
+import { buildRod } from './lounge-pond.js';
 import { WEAPONS } from './arena-rules.js';
 import { animateItem, buildItem } from './lounge-items.js';
 
@@ -105,6 +106,7 @@ const WEAPON_GESTURES = new Set(['punch', 'jab', 'slash', 'stab', 'slam', 'shoot
 // เหตุผล: มุมถือผูกกับข้อมือ แต่ท่าเดิน/วิ่งของ KayKit บิดข้อมือคนละแบบกับท่ายืน → ธนู/ไม้เท้าเอนไปหลังเกือบขนานพื้นแล้วแกว่ง ~70° (Man 11-29 ว่าบัค)
 const CARRY_DIR = { sword: [-0.08, 0.84, 0.53], dagger: [-0.1, 0.78, 0.62], wand: [-0.1, 0.78, 0.62] };
 const CARRY_UPRIGHT = [0, 0.99, 0.12]; // ของยาว: ตั้งตรงเอนหน้านิดๆ
+const ROD_DIR = [0.05, 0.6, 0.8]; // คันเบ็ด: ยื่นไปข้างหน้าเฉียงขึ้น (ปลายคันอยู่เหนือน้ำ)
 const HAND_FOLLOW = 0.25; // ยังแกว่งตามมือบ้าง ไม่งั้นดูเหมือนอาวุธลอยนิ่งอยู่กลางอากาศ
 const _qItem = new THREE.Quaternion();
 const _qFix = new THREE.Quaternion();
@@ -283,6 +285,7 @@ export function createAvatar(look) {
   let helloK = 0;
   let glideK = 0; // 0 = หุบ · 1 = กางเต็ม (ค่อยๆ กาง/หุบ)
   let flyK = 0; // 0 = ไม่บิน · 1 = บินเต็มที่ (ปีกกระพือ ตัวตั้งตรงกว่าร่อน)
+  let rod = null; // คันเบ็ดในมือขวาตอนตกปลา (แยกจากของที่ถือ · ปีกอยู่หลัง มือว่างอยู่แล้ว)
   let wingRig = null; // ปีกบนหลัง: ปีกที่เก็บจากพื้น (หุบโชว์ไว้ตลอด) หรือปีกแชมป์ (โผล่ตอนร่อน/บิน) · สร้างเมื่อต้องใช้
   let clean = null; // ท่าสะอาดจาก mixer (ดู saveClean)
   let squash = 0;
@@ -424,6 +427,21 @@ export function createAvatar(look) {
     }
     wingRig ??= buildWingRig(want);
     if (wingRig.group.parent !== chest) chest.add(wingRig.group);
+  }
+
+  // ถือ/เก็บคันเบ็ด · lounge.js เรียกทุกเฟรมระหว่างตกปลา (โมเดลโหลดเสร็จทีหลัง/เปลี่ยนคลาส = มือใหม่ ก็ย้ายตามเอง)
+  // คืนจุดปลายคัน (Object3D) ไว้ผูกสาย · ยังไม่มีโมเดล = null
+  function setRod(on) {
+    if (!on || !m) {
+      rod?.removeFromParent();
+      return null;
+    }
+    rod ??= buildRod();
+    if (rod.parent !== m.sockets.r) {
+      rod.scale.setScalar(1 / MODEL_SCALE);
+      m.sockets.r.add(rod);
+    }
+    return rod.userData.tip;
   }
 
   function setHeld(kind) {
@@ -672,6 +690,10 @@ export function createAvatar(look) {
       }
       animateItem(o, clock);
     }
+    if (rod?.parent) { // ตั้งคันเบ็ดใหม่ทุกเฟรมจากมุมตั้งต้น (ไม่สะสมการหมุนของเฟรมก่อน)
+      rod.rotation.set(0, 0, 0);
+      steadyItem(rod, _qBody, ROD_DIR, 1);
+    }
     if (bottle?.parent && bottleTilt !== null) { // ขวดตั้งตรงตอนยก → คว่ำคอขวดเข้าปากตอนดื่ม
       bottle.position.set(0, 0, 0); // เริ่มจากมือทุกเฟรม (ไม่สะสมการเลื่อนของเฟรมก่อน)
       bottle.updateWorldMatrix(true, false);
@@ -854,6 +876,7 @@ export function createAvatar(look) {
     setGuard,
     setCrown,
     held: () => heldKind,
+    setRod,
     isBusy: () => gesture !== null,
     gesture: () => gesture?.type ?? null,
     sitAmount: () => sitK,

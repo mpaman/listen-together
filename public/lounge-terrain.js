@@ -18,6 +18,50 @@ export const BODY_RADIUS = 0.28;
 export const inRect = (x, z, r, pad = 0) => x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad;
 export const onPath = (x, z) => (Math.abs(x) <= 1.2 && z > STAGE.z1) || (Math.abs(z - 9) <= 1.2 && Math.abs(x) < HALF_X);
 
+// ---------- สระตกปลา (Man 11-29 รอบ 29: สระเหลี่ยมดูไม่สวย → ขอบโค้งธรรมชาติ + สะพานไม้ยื่นลงน้ำ) ----------
+// รูปสระ = วงรีกึ่งเหลี่ยม (superellipse) + ขอบหยักเบาๆ ตามมุม · ทั้งหมดอยู่ในกรอบ POND (ของเกิด/ทางเรียบใช้กรอบเดิม)
+export const POND_SHAPE = { x: 15, z: 9, a: 3.6, b: 2.65, n: 2.4 };
+// สะพานไม้ต่อจากทางเดินเส้นขวาง (z = 9) ยื่นลงสระจากฝั่งตะวันตก · ยืนปลายสะพาน = จุดตกปลาหลัก
+export const PIER = { x0: 10.2, x1: 13.4, z0: 8.4, z1: 9.6 };
+const wobble = (th) => 1 + 0.07 * Math.sin(3 * th + 0.8) + 0.04 * Math.sin(5 * th + 2.1);
+
+// "ระยะ" จากกลางสระแบบเทียบขอบ: < 1 = ในสระ · 1 = ขอบ · > 1 = นอก
+// ขยาย (x, z) ออกจากจุดกลาง k เท่า → ค่านี้คูณ k พอดี (ใช้ดันตัวละครออกจากน้ำตามแนวรัศมีได้แม่น)
+export function pondRho(x, z) {
+  const { a, b, n } = POND_SHAPE;
+  const dx = (x - POND_SHAPE.x) / a;
+  const dz = (z - POND_SHAPE.z) / b;
+  return (Math.abs(dx) ** n + Math.abs(dz) ** n) ** (1 / n) / wobble(Math.atan2(dz, dx));
+}
+export const inPond = (x, z) => pondRho(x, z) < 1;
+
+// จุดบนขอบสระที่มุม th (ใช้วางหิน/กก) · scale < 1 = ถอยเข้าในน้ำ
+export function pondEdge(th, scale = 1) {
+  const { a, b, n } = POND_SHAPE;
+  const c = Math.cos(th);
+  const s = Math.sin(th);
+  // รัศมีของ superellipse ตามมุม แล้วคูณขอบหยัก
+  const r = (Math.abs(c / a) ** n + Math.abs(s / b) ** n) ** (-1 / n) * wobble(Math.atan2(s / b, c / a)) * scale;
+  return { x: POND_SHAPE.x + c * r, z: POND_SHAPE.z + s * r };
+}
+
+// ดันตัวละครออกจากน้ำ: บนสะพาน = ห้ามตกข้าง/เลยปลาย · นอกนั้นดันออกตามแนวรัศมีจนพ้นขอบ + รัศมีตัว
+export function pushOutOfPond(x, z, r = BODY_RADIUS) {
+  if (inRect(x, z, PIER)) return [Math.min(x, PIER.x1 - r), Math.min(PIER.z1 - r, Math.max(PIER.z0 + r, z))];
+  const rho = pondRho(x, z);
+  const edge = 1 + r / POND_SHAPE.b;
+  if (rho >= edge) return [x, z];
+  const k = edge / Math.max(rho, 1e-3);
+  return [POND_SHAPE.x + (x - POND_SHAPE.x) * k, POND_SHAPE.z + (z - POND_SHAPE.z) * k];
+}
+
+// ยืนตรงนี้ตกปลาได้ไหม: ปลายสะพาน หรือริมน้ำ (ห่างขอบไม่เกินราวครึ่งเมตร)
+export function fishingSpot(x, z) {
+  if (inRect(x, z, PIER)) return x >= PIER.x1 - 1.2;
+  const rho = pondRho(x, z);
+  return rho >= 1 && rho <= 1.32;
+}
+
 // ---------- noise แบบคงที่ ----------
 export function hash2(ix, iz) {
   let h = Math.imul(ix | 0, 374761393) ^ Math.imul(iz | 0, 668265263);

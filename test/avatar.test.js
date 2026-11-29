@@ -90,7 +90,9 @@ test('cleanPose: glide ต้องเป็น true เท่านั้น �
   assert.equal(cleanPose(base).glide, false);
 });
 
-test('cleanPose: fly ต้องเป็น true จริงๆ ถึงนับว่าบิน', () => {
+test('cleanPose: fly/fish ต้องเป็น true จริงๆ ถึงนับ', () => {
   assert.equal(cleanPose({ x: 0, z: 0, ry: 0, fly: true }).fly, true);
   assert.equal(cleanPose({ x: 0, z: 0, ry: 0, fly: 'yes' }).fly, false);
+  assert.equal(cleanPose({ x: 0, z: 0, ry: 0, fish: true }).fish, true);
+  assert.equal(cleanPose({ x: 0, z: 0, ry: 0, fish: 1 }).fish, false);
 });

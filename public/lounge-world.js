@@ -6,7 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildBackdrop, buildTerrainMesh, buildWater } from './lounge-ground.js';
 import { buildDecor } from './lounge-decor.js';
-import { BODY_RADIUS, cellAt, groundAt, HALF_X, HALF_Z, hash2, inRect, onPath, PARKOUR, POND, STAGE } from './lounge-terrain.js';
+import { BODY_RADIUS, cellAt, groundAt, HALF_X, HALF_Z, hash2, inRect, onPath, PARKOUR, PIER, POND, pondEdge, pushOutOfPond, STAGE } from './lounge-terrain.js';
 
 export { HALF_X, HALF_Z } from './lounge-terrain.js';
 
@@ -109,8 +109,12 @@ function buildGround(scene, rand) {
       rim.push({ x: x + (rand() - 0.5) * 0.6, y: 0.02, z: z + (rand() - 0.5) * 0.6, sx: s * 1.3, sy: s * 0.55, sz: s, rx: rand() * 3, ry: rand() * 6, color: pick(C.stone, rand) });
     }
   };
-  for (let x = POND.x0 - 1; x <= POND.x1; x += 1) for (const z of [POND.z0 - 1, POND.z1]) addRim(x + 0.5, z + 0.5);
-  for (let z = POND.z0; z < POND.z1; z += 1) for (const x of [POND.x0 - 1, POND.x1]) addRim(x + 0.5, z + 0.5);
+  // วางเรียงตามขอบโค้งของสระ (เว้นช่องตรงสะพานไม้ ให้เดินขึ้นสะพานได้)
+  for (let th = 0; th < Math.PI * 2; th += 0.3) {
+    const { x, z } = pondEdge(th, 1.08);
+    if (x < PIER.x1 && z > PIER.z0 - 0.5 && z < PIER.z1 + 0.5) continue;
+    addRim(x, z);
+  }
   instanced(scene, new THREE.DodecahedronGeometry(0.5, 0), rim, { flat: true });
 
   // ทุ่งหญ้านอกรั้ว (เดินไม่ได้) ให้ลานไม่ดูลอยอยู่กลางความมืด — จางหายไปในหมอก
@@ -415,7 +419,8 @@ function buildFloorLights(scene) {
 
 export function buildWorld(scene) {
   const rand = seeded(20261105);
-  const blocks = [{ box: true, x: (POND.x0 + POND.x1) / 2, z: (POND.z0 + POND.z1) / 2, hx: (POND.x1 - POND.x0) / 2, hz: (POND.z1 - POND.z0) / 2 }];
+  // สระ: ชนตามรูปโค้งจริง (pushOutOfPond) · ลอยสูงกว่า y1 (กระโดด/บิน) ข้ามได้
+  const blocks = [{ pond: true, y0: -1, y1: 0.6 }];
   const floor = buildGround(scene, rand);
   buildFence(scene);
   const { speakers, seatHits } = buildStage(scene, blocks);
@@ -434,6 +439,10 @@ export function pushOutOfBlocks(blocks, x, z, y = 0) {
   let nz = z;
   for (const b of blocks) {
     if (b.y1 !== undefined && (y >= b.y1 || y + BODY_HEIGHT <= b.y0)) continue;
+    if (b.pond) {
+      [nx, nz] = pushOutOfPond(nx, nz, BODY_RADIUS);
+      continue;
+    }
     if (b.box) {
       const cx = Math.max(b.x - b.hx, Math.min(b.x + b.hx, nx));
       const cz = Math.max(b.z - b.hz, Math.min(b.z + b.hz, nz));

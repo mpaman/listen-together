@@ -11,7 +11,9 @@ import { createAvatar } from './lounge-model.js';
 const FLOOR_SIT_DROP = 0.11 - SEAT_HIP;
 import { animateItem, buildItem, ITEM_NAMES } from './lounge-items.js';
 import { buildWorld, HALF_X, HALF_Z, onDanceFloor, pushOutOfBlocks, SEATS } from './lounge-world.js';
-import { AIR_STEP, blockedAt, cellAt, groundAt, STEP_UP, supportAt } from './lounge-terrain.js';
+import { AIR_STEP, blockedAt, cellAt, fishingSpot, groundAt, STEP_UP, supportAt } from './lounge-terrain.js';
+import { bobberSpot, buildFishModel, buildPond } from './lounge-pond.js';
+import { CAST_MS, cast, createFishing, FISH, logCatch, reel, tick as fishTick } from './lounge-fishing.js';
 import { createFx } from './lounge-fx.js';
 import { ARENA_SPEED, createDuel } from './lounge-duel.js';
 import { createCombatInput } from './lounge-lock.js';
@@ -207,6 +209,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   blocks.push({ box: false, x: MONUMENT.x, z: MONUMENT.z, r: MONUMENT.r + 0.2, y0: 0, y1: MONUMENT.height });
   const monument = buildMonument(scene, createAvatar);
   let champion = null; // { name, wins, look } จาก server · null = ยังไม่มีใครชนะคนจริง
+  const pond = buildPond(scene, fx); // สะพาน/ปลาว่าย/ปลากระโดด + สายเบ็ดของทุกคน
   // พื้นที่ตัวเราเดินอยู่: ลานฟังเพลง (ภูเขา/บันได) หรือลานประลอง (พื้นเรียบ + เสา) · ฟิสิกส์/กล้องเรียกผ่าน land เสมอ
   const LOUNGE_LAND = {
     clampX, clampZ, supportAt, groundAt, blockedAt,
@@ -270,6 +273,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       stuckSince: null,
       glide: pose.glide === true, // กางปีกร่อนอยู่ (ตัวเรา: คิดเอง · คนอื่น: มากับ pose)
       fly: pose.fly === true, // กำลังบิน (แชมป์/อยู่คนเดียว)
+      fish: pose.fish === true, // กำลังตกปลา (ถือคันเบ็ด ทุ่นลอยในสระ)
+      fishAt: performance.now() - CAST_MS, // เริ่มเหวี่ยงเบ็ดเมื่อไหร่ (ทำท่าทุ่นลอยไปตกน้ำ) · เข้าห้องมาเจอคนตกอยู่ = ทุ่นอยู่ในน้ำแล้ว
     };
     av.root.position.copy(entry.pos);
     scene.add(av.root);
@@ -283,6 +288,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     if (!entry) return;
     scene.remove(entry.av.root);
     entry.tag.remove();
+    pond.removeLine(id);
     avatars.delete(id);
   }
 
@@ -378,7 +384,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   let hitCooldownUntil = 0;
 
   function poseOf(entry) {
-    return { x: entry.pos.x, y: entry.pos.y, z: entry.pos.z, ry: entry.ry, sit: entry.sit, rest: entry.rest, glide: entry.glide, fly: entry.fly };
+    return { x: entry.pos.x, y: entry.pos.y, z: entry.pos.z, ry: entry.ry, sit: entry.sit, rest: entry.rest, glide: entry.glide, fly: entry.fly, fish: entry.fish };
   }
 
   function sendPose(now, force = false) {
@@ -386,7 +392,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     if (!entry || (!force && now - lastSendAt < POSE_SEND_MS)) return;
     if (duel?.inArena()) return sendDuelPose(entry, now);
     const pose = poseOf(entry);
-    const key = `${pose.x.toFixed(2)},${pose.y.toFixed(2)},${pose.z.toFixed(2)},${pose.ry.toFixed(2)},${pose.sit},${pose.rest},${pose.glide},${pose.fly}`;
+    const key = `${pose.x.toFixed(2)},${pose.y.toFixed(2)},${pose.z.toFixed(2)},${pose.ry.toFixed(2)},${pose.sit},${pose.rest},${pose.glide},${pose.fly},${pose.fish}`;
     if (key === lastSent) return;
     lastSent = key;
     lastSendAt = now;
@@ -468,6 +474,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     const entry = me();
     if (!entry) return;
     if (duel?.inArena()) return duel.swap(); // E ในลานประลอง = สลับอาวุธ
+    if (fishingAction(entry)) return; // ริมน้ำ/ปลายสะพาน: E = เหวี่ยงเบ็ด / ดึงเบ็ด
     if (entry.sit !== null) return standUp();
     const best = nearestFreeSeat();
     if (!best) return onNotice('ที่นั่งเต็มหมดแล้ว');
@@ -475,11 +482,127 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     walkTo = { x: seat.x, z: seat.z, seat: best.index };
   }
 
+  // ---------- ตกปลา (ตัวเรา) ----------
+  let fishing = createFishing();
+  let castPos = null; // ยืนเหวี่ยงเบ็ดตรงไหน · เดินออก = เลิกตก
+  let atSpotBefore = false;
+  let caught = null; // ปลาที่ชูโชว์เหนือหัว { mesh, left }
+  const FISH_BOOK_KEY = 'lounge-fish-book';
+  const TIER_TEXT = { rare: ' (หายาก!)', legend: ' (ระดับตำนาน!!)' };
+
+  function loadBook() {
+    try {
+      return JSON.parse(localStorage.getItem(FISH_BOOK_KEY) ?? '{}') ?? {};
+    } catch {
+      return {}; // ค่าเสีย/โหมดส่วนตัว → เริ่มสมุดใหม่
+    }
+  }
+  function saveBook(book) {
+    try {
+      localStorage.setItem(FISH_BOOK_KEY, JSON.stringify(book));
+    } catch {
+      // จำไม่ได้ก็ไม่เป็นไร
+    }
+  }
+
+  function setFishing(entry, on) {
+    entry.fish = on;
+    if (on) entry.fishAt = performance.now();
+    sendPose(performance.now(), true);
+  }
+  function stopFishing(entry) {
+    if (fishing.phase === 'idle') return;
+    fishing = createFishing();
+    setFishing(entry, false);
+  }
+
+  // E ตอนยืนริมน้ำ: ยังไม่ตก = เหวี่ยงเบ็ด · ตกอยู่ = ดึงเบ็ด (ทุ่นจมอยู่ = ได้ปลา) · คืน true ถ้าจัดการแล้ว
+  function fishingAction(entry) {
+    const now = performance.now();
+    if (fishing.phase === 'idle') {
+      if (entry.sit !== null || !entry.grounded || !fishingSpot(entry.pos.x, entry.pos.z)) return false;
+      clearRest(entry);
+      walkTo = null;
+      fishing = cast(fishing, now);
+      castPos = { x: entry.pos.x, z: entry.pos.z };
+      entry.ry = bobberSpot(entry.pos.x, entry.pos.z).ry; // หันหน้าลงน้ำ
+      setFishing(entry, true);
+      return true;
+    }
+    const { state, fish } = reel(fishing, now);
+    fishing = state;
+    setFishing(entry, false);
+    if (fish) landFish(entry, fish);
+    else onNotice('เก็บเบ็ดแล้ว (ปลายังไม่กิน)');
+    return true;
+  }
+
+  function landFish(entry, fish) {
+    const res = logCatch(loadBook(), fish);
+    saveBook(res.book);
+    const spot = bobberSpot(entry.pos.x, entry.pos.z);
+    pond.splash(spot.x, spot.z, true);
+    let extra = '';
+    if (res.isNew) extra = ' · ชนิดใหม่!';
+    else if (res.isRecord) extra = ' · ตัวใหญ่สุดที่เคยได้!';
+    const count = `สะสม ${Object.keys(res.book).length}/${FISH.length} ชนิด`;
+    onNotice(fish.kind === 'boot' ? `ได้รองเท้าบูทเก่า... ลองใหม่นะ (${count})` : `ได้${fish.name} ${fish.size} ซม.${TIER_TEXT[fish.tier] ?? ''}${extra} (${count})`);
+    gesture(fish.kind === 'boot' ? 'cry' : 'party'); // คนอื่นเห็นท่าดีใจ/ร้องไห้ด้วย
+    if (caught) scene.remove(caught.mesh);
+    const mesh = buildFishModel(fish.kind);
+    mesh.scale.setScalar(1.6 + Math.min(1, fish.size / 90));
+    scene.add(mesh);
+    caught = { mesh, left: 2.6 };
+    if (fish.tier === 'rare' || fish.tier === 'legend') fx.spark(entry.pos.x, entry.viewY + 2.3, entry.pos.z, { n: 20, speed: 4, hex: fish.tier === 'legend' ? 0x2ce8f5 : 0xfee761 });
+  }
+
+  // ทุกเฟรม: ปลากิน/ปลาหลุด · เดินออก/กระโดด = เลิกตก · บอกวิธีตกครั้งแรกที่เดินมาถึงริมน้ำ · ชูปลาโชว์
+  function updateFishing(dt, now) {
+    const entry = me();
+    if (!entry) return;
+    if (fishing.phase !== 'idle') {
+      const moved = Math.hypot(entry.pos.x - castPos.x, entry.pos.z - castPos.z) > 0.2;
+      if (moved || !entry.grounded || entry.sit !== null || duel?.inArena()) stopFishing(entry);
+      else {
+        const { state, event } = fishTick(fishing, now);
+        fishing = state;
+        if (event === 'bite') onNotice('ปลากินเบ็ด! กด E เร็ว!');
+        else if (event === 'escape') onNotice('ปลาหลุดไปแล้ว รอตัวต่อไป...');
+      }
+    }
+    const atSpot = fishing.phase === 'idle' && entry.grounded && !duel?.inArena() && fishingSpot(entry.pos.x, entry.pos.z);
+    if (atSpot && !atSpotBefore) onNotice('ริมน้ำ: กด E (หรือปุ่มนั่ง) เพื่อตกปลา');
+    atSpotBefore = atSpot;
+    if (caught) {
+      caught.left -= dt;
+      caught.mesh.position.set(entry.pos.x, entry.viewY + 2.35 + Math.sin(caught.left * 6) * 0.05, entry.pos.z);
+      caught.mesh.rotation.set(0, caught.left * 2.2, 0.35);
+      if (caught.left <= 0) {
+        scene.remove(caught.mesh);
+        caught = null;
+      }
+    }
+  }
+
+  // คันเบ็ด + สาย + ทุ่นของทุกคน (ตัวเรา: ทุ่นจมตอนปลากิน · คนอื่น: เห็นแค่ลอยรอ)
+  const _tipPos = new THREE.Vector3();
+  function drawFishing(id, entry, now) {
+    const on = entry.fish && !duel.hides(id);
+    const tip = entry.av.setRod(on);
+    if (!on || !tip) return pond.hideLine(id);
+    tip.getWorldPosition(_tipPos);
+    const since = now - entry.fishAt;
+    let state = since < CAST_MS ? 'cast' : 'wait';
+    if (id === myId && fishing.phase === 'bite') state = 'bite';
+    pond.drawLine(id, _tipPos, bobberSpot(entry.pos.x, entry.pos.z), state, Math.min(1, since / CAST_MS), now / 1000);
+  }
+
   // ท่าของตัวเอง: เล่นทันทีที่เครื่องเรา แล้วบอกคนอื่น
   // กระโดดจริง: ต้องยืนบนพื้น (หรือเพิ่งตกขอบไม่เกิน COYOTE_MS) · ลอยอยู่ = กดซ้ำไม่ได้ (ไม่มีกระโดด 2 ชั้น)
   function jump(entry) {
     if (entry.sit !== null) standUp();
     clearRest(entry);
+    stopFishing(entry);
     if (entry.fly) { // กดระหว่างบิน = ตีปีกพุ่งขึ้น (จอสัมผัสกดค้างไม่ได้ ใช้แตะรัวแทน)
       entry.vy = Math.max(entry.vy, FLY.rise);
       return false;
@@ -1203,9 +1326,12 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       entry.dancing = groove !== null;
       const motion = trackMotion(entry, dt, seated);
       entry.av.update(animDt, { speed: entry.speed, seated, groove, rest, ...motion });
+      drawFishing(id, entry, now);
     }
     fx.update(animDt);
     monument.update(animDt);
+    pond.update(animDt);
+    updateFishing(dt, now);
     noticeFlyer();
     animateGround(now);
     kickFov(dt);
@@ -1412,7 +1538,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
 
   return {
     // ใช้ตอน ?debug=1: ดูตำแหน่งตัวละครทุกตัว
-    debug: () => [...avatars.entries()].map(([id, e]) => ({ id, me: id === myId, x: +e.pos.x.toFixed(2), y: +e.pos.y.toFixed(2), z: +e.pos.z.toFixed(2), ry: +e.ry.toFixed(2), sit: e.sit, held: e.av.held(), dancing: Boolean(e.dancing) })),
+    debug: () => [...avatars.entries()].map(([id, e]) => ({ id, me: id === myId, x: +e.pos.x.toFixed(2), y: +e.pos.y.toFixed(2), z: +e.pos.z.toFixed(2), ry: +e.ry.toFixed(2), sit: e.sit, held: e.av.held(), dancing: Boolean(e.dancing), fish: Boolean(e.fish), grounded: e.grounded })),
     // ใช้ตอน ?debug=1 / ทดสอบ: ย้ายตัวเราไปจุดนั้นทันที (pane ถูกซ่อน = เฟรมช้า เดินจริงไม่ทัน)
     // วัดเวลาวาดจริงต่อเฟรม (ms) โดยสั่งวาดติดกัน n เฟรมแล้วรอการ์ดจอทำเสร็จ (readPixels บังคับรอ)
     // ใช้ได้แม้ pane/แท็บถูกซ่อน (ตอนซ่อน rAF หยุด ป้าย FPS จึงวัดไม่ได้) · tris = จำนวนสามเหลี่ยมต่อเฟรม
@@ -1491,7 +1617,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     toggleFullscreen: toggleCombatScreen,
     add,
     remove,
-    pose({ id, x, y, z, ry, sit, rest, glide, fly }) {
+    pose({ id, x, y, z, ry, sit, rest, glide, fly, fish }) {
       const entry = avatars.get(id);
       if (!entry || id === myId) return;
       entry.target = { x, y: Number.isFinite(y) ? y : supportAt(x, z), z, ry };
@@ -1499,6 +1625,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       entry.rest = rest ?? null;
       entry.glide = glide === true;
       entry.fly = fly === true;
+      if (fish === true && !entry.fish) entry.fishAt = performance.now(); // เพิ่งเหวี่ยงเบ็ด → เห็นทุ่นลอยไปตกน้ำ
+      entry.fish = fish === true;
     },
     look(id, look) {
       avatars.get(id)?.av.setLook(look);
