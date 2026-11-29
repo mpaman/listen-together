@@ -1656,3 +1656,55 @@ kbd {
 .screen-exit:hover, .screen-exit:focus-visible { opacity: 1; background: rgba(0, 0, 0, 0.8); }
 .screen-exit[hidden] { display: none; }
 .screen-full-btn[aria-pressed='true'] { border-color: var(--amber); color: var(--text); }
+
+/* ---------- ปุ่ม/แถบเสียงเพลง (volume.js · เฉพาะเครื่องนี้) ----------
+   ปุ่มลำโพง 44px ตามขนาดนิ้ว · แถบใช้ --pct ทาสีส่วนที่ดังแล้ว (แบบเดียวกับ #seek) */
+.volume { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+.volume-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  color: var(--muted);
+  transition: color var(--t-fast) ease-out, background var(--t-fast) ease-out;
+}
+.volume-btn:hover { background: var(--surface-2); color: var(--text); }
+.volume-btn[aria-pressed='true'] { color: var(--coral); }
+.volume-btn .icon { width: 20px; height: 20px; }
+.volume-slider {
+  --pct: 80%;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 140px;
+  height: 24px;
+  background: transparent;
+  cursor: pointer;
+}
+.volume-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 10px;
+  background: linear-gradient(to right, var(--amber) var(--pct), var(--surface-3) var(--pct));
+}
+.volume-slider::-moz-range-track { height: 4px; border-radius: 10px; background: var(--surface-3); }
+.volume-slider::-moz-range-progress { height: 4px; border-radius: 10px; background: var(--amber); }
+.volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 10px;
+  background: var(--text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  transition: transform var(--t-fast) ease-out;
+}
+.volume-slider::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 10px; background: var(--text); }
+.volume-slider:hover::-webkit-slider-thumb, .volume-slider:active::-webkit-slider-thumb { transform: scale(1.2); }
+/* ในแถบเพลงหน้าเกม: เล็กลงให้ชื่อเพลงยังพอมีที่ */
+.volume-mini { margin: 0 0 0 auto; gap: 2px; flex: none; }
+.volume-mini .volume-btn { width: 36px; height: 36px; }
+.volume-mini .volume-slider { width: 90px; }
+@media (max-width: 520px) {
+  .volume-mini .volume-slider { display: none; } /* มือถือที่แคบ: เหลือปุ่มปิด/เปิดเสียง ปรับดังใช้ปุ่มเครื่อง */
+}

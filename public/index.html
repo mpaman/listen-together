@@ -41,6 +41,9 @@
     <symbol id="i-chevron-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m9.5 6 6 6-6 6"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m7 7 10 10M17 7 7 17"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></g></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path fill="currentColor" d="M4 9.5h3.2L11.4 6a.8.8 0 0 1 1.3.6v10.8a.8.8 0 0 1-1.3.6L7.2 14.5H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"/><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15.5 9.2a4 4 0 0 1 0 5.6"/><path d="M18 6.7a7.5 7.5 0 0 1 0 10.6"/></g></symbol>
+    <symbol id="i-volume-low" viewBox="0 0 24 24"><path fill="currentColor" d="M4 9.5h3.2L11.4 6a.8.8 0 0 1 1.3.6v10.8a.8.8 0 0 1-1.3.6L7.2 14.5H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15.5 9.2a4 4 0 0 1 0 5.6"/></symbol>
+    <symbol id="i-volume-off" viewBox="0 0 24 24"><path fill="currentColor" d="M4 9.5h3.2L11.4 6a.8.8 0 0 1 1.3.6v10.8a.8.8 0 0 1-1.3.6L7.2 14.5H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m16 9.5 5 5M21 9.5l-5 5"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect fill="currentColor" x="6.5" y="6.5" width="11" height="11" rx="2"/></symbol>
     <symbol id="i-repeat" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11V9a3 3 0 0 1 3-3h12"/><path d="m16 3 3 3-3 3"/><path d="M20 13v2a3 3 0 0 1-3 3H5"/><path d="m8 21-3-3 3-3"/></g></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></g></symbol>
@@ -217,6 +220,13 @@
             <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
           </button>
         </div>
+        <!-- เสียงของเครื่องนี้เท่านั้น ไม่กระทบคนอื่นในห้อง (เลยไม่ล็อกตอนมี host เหมือนปุ่มคุมเพลงอื่น) -->
+        <div class="volume" role="group" aria-label="เสียงเพลง (เฉพาะเครื่องนี้)">
+          <button class="volume-btn" id="vol-btn" type="button" aria-label="ปิดเสียงเพลง" aria-pressed="false">
+            <svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg>
+          </button>
+          <input class="volume-slider" id="vol-slider" type="range" min="0" max="100" step="1" value="80" aria-label="ระดับเสียงเพลง" />
+        </div>
       </div>
 
       <!-- มินิเกมลาน 3D: ซ่อนไว้ กดปุ่ม "เล่นเกม" ถึงเปิดทับทั้งจอ — ตัวเล่น YouTube ข้างหลังไม่ถูกแตะ เพลงเลยเล่นต่อ -->
@@ -229,7 +239,17 @@
             <svg class="icon icon-pause" aria-hidden="true"><use href="#i-pause"/></svg>
           </button>
           <span class="game-song" id="game-song">ยังไม่มีเพลง</span>
+          <div class="volume volume-mini" role="group" aria-label="เสียงเพลง (เฉพาะเครื่องนี้)">
+            <button class="volume-btn" id="game-vol-btn" type="button" aria-label="ปิดเสียงเพลง" aria-pressed="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg>
+            </button>
+            <input class="volume-slider" id="game-vol-slider" type="range" min="0" max="100" step="1" value="80" aria-label="ระดับเสียงเพลง" />
+          </div>
         </div>
+        <!-- ดู MV เต็มจอระหว่างเล่นเกม (จอบนเวทีเล็ก) · กด Esc / ปุ่ม × ที่มุมจอเพื่อกลับมาเล่นต่อ -->
+        <button class="icon-btn game-mv-full screen-full-btn" id="game-mv-full" type="button" aria-label="ดู MV เต็มจอ" aria-pressed="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
+        </button>
         <button class="icon-btn game-close" id="game-close" type="button" aria-label="ปิดเกม (เพลงยังเล่นต่อ)">
           <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
         </button>

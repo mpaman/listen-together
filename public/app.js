@@ -13,6 +13,7 @@ import { createHostLink } from './host-link.js';
 import { createLyrics } from './lyrics.js';
 import { createStageView } from './stage-view.js';
 import { createScreenFull } from './screen-full.js';
+import { createVolume } from './volume.js';
 import { createMediaSession, registerServiceWorker } from './pwa.js';
 import * as ui from './ui.js';
 import { quadInside, quadMatrix } from './lounge-screen.js';
@@ -51,6 +52,8 @@ let lyrics = null;
 let panels = null; // แผงวิธีเล่น / แต่งตัว / เมนูประลอง
 let stageView = null;
 let screenFull = null; // ดูจอเต็มจอ (screen-full.js)
+// เสียงเพลงเครื่องนี้ · host ฟังจาก YouTube Music อยู่แล้ว → บังคับปิดเสียงเว็บ (ไม่ทับค่าที่ผู้ใช้ตั้ง)
+const volume = createVolume({ getPlayer: () => player, forcedMute: () => isHosting });
 let wakeLock = null;
 let mediaSession = null;
 
@@ -289,8 +292,7 @@ function onYtmState(s) {
 function setHosting(on) {
   if (isHosting === on) return;
   isHosting = on;
-  if (on) player?.mute();
-  else player?.unmute();
+  volume.apply();
   renderHost();
 }
 
@@ -316,7 +318,14 @@ function initStage() {
     canSeek: () => joined && !room?.host,
   });
   stageView = createStageView({ onChange: (view) => lyrics.setVisible(view === 'lyrics') });
-  screenFull = createScreenFull({ screen: document.querySelector('.screen'), openBtn: $('screen-full'), closeBtn: $('screen-exit') });
+  volume.bind($('vol-btn'), $('vol-slider'));
+  volume.bind($('game-vol-btn'), $('game-vol-slider'));
+  screenFull = createScreenFull({
+    screen: document.querySelector('.screen'),
+    openBtn: [$('screen-full'), $('game-mv-full')],
+    closeBtn: $('screen-exit'),
+    onChange: () => placeStageMv(), // เต็มจอ = ถอดออกจากจอเวที · ออก = แปะกลับ
+  });
   mediaSession = createMediaSession({
     // ปุ่มบนหน้าจอล็อกส่งคำสั่งเข้าห้อง เหมือนกดปุ่มในเว็บ (ทุกคนในห้องเห็นตาม)
     onAction: ({ type }) => {
@@ -552,7 +561,8 @@ let stageTransform = null; // ค่าที่ตั้งไปล่าส�
 function placeStageMv() {
   const screen = document.querySelector('.screen');
   const matrix =
-    !$('game').hidden && loadedCurrentItem() && stageQuad && quadInside(stageQuad, stageSize.w, stageSize.h)
+    // ระหว่างดูเต็มจอห้ามแปะบนจอเวที: transform 3D ที่ค้างอยู่จะบิดภาพเต็มจอให้เบี้ยว/เล็ก
+    !$('game').hidden && !screenFull?.isOn() && loadedCurrentItem() && stageQuad && quadInside(stageQuad, stageSize.w, stageSize.h)
       ? quadMatrix(MV_W, MV_H, stageQuad)
       : null;
   let transform = '';
@@ -598,7 +608,7 @@ function reportBlocked() {
 async function initPlayer() {
   player = await createPlayer('player', { onEnded: reportEnd, onBlocked: reportBlocked });
   syncer = createSyncer(player);
-  if (isHosting) player.mute(); // กดเป็น host ก่อนตัวเล่นโหลดเสร็จ
+  volume.apply(); // ระดับเสียงที่จำไว้ + ปิดเสียงถ้ากดเป็น host ก่อนตัวเล่นโหลดเสร็จ
   // เปิด ?debug=1 แล้วพิมพ์ __lt.drift() ใน console เพื่อดูว่าเครื่องนี้คลาดจากห้องกี่วินาที
   if (new URLSearchParams(location.search).has('debug')) {
     window.__lt = {
@@ -783,7 +793,7 @@ function enterGate(pickedId = null) {
   } catch {
     // ไม่เป็นไร
   }
-  player?.unmute();
+  volume.apply(); // เดิม unmute ตรงๆ → ทับค่าปิดเสียงที่ผู้ใช้ตั้งไว้
   wakeLock?.resume(); // ขอกันจอดับได้เฉพาะจังหวะที่ผู้ใช้เพิ่งกด
   notifier.unlock(); // จังหวะนี้มีการกดของผู้ใช้ → browser ยอมให้เสียงเตือนแชทดังได้
   $('gate').classList.add('is-leaving');

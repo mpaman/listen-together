@@ -1,7 +1,9 @@
 // ดู MV/ปก/เนื้อเพลงเต็มจอ (เฉพาะเครื่องนี้)
 // ใช้ Fullscreen API กับกรอบ .screen ทั้งกรอบ ไม่ใช่กับ iframe → ปก/เนื้อเพลงที่บังวิดีโออยู่ก็เต็มจอตามไปด้วย
 // iPhone Safari ไม่มี requestFullscreen ให้ element ทั่วไป → ขยายด้วย CSS (.is-max = fixed เต็มหน้า) แทน
-export function createScreenFull({ screen, openBtn, closeBtn }) {
+// openBtn = ปุ่มเดียวหรือหลายปุ่ม (หน้าหลัก + หน้าเกม) · onChange = เรียกทุกครั้งที่เข้า/ออกเต็มจอ
+export function createScreenFull({ screen, openBtn, closeBtn, onChange }) {
+  const openBtns = [openBtn].flat().filter(Boolean);
   const native = typeof screen.requestFullscreen === 'function';
   let maxed = false; // โหมด CSS สำรอง
 
@@ -9,8 +11,9 @@ export function createScreenFull({ screen, openBtn, closeBtn }) {
   const sync = () => {
     const on = isOn();
     screen.classList.toggle('is-full', on);
-    openBtn.setAttribute('aria-pressed', String(on));
+    for (const btn of openBtns) btn.setAttribute('aria-pressed', String(on));
     closeBtn.hidden = !on;
+    onChange?.(on);
   };
 
   const fallback = () => {
@@ -46,7 +49,7 @@ export function createScreenFull({ screen, openBtn, closeBtn }) {
     if (document.fullscreenElement === screen) await document.exitFullscreen().catch(() => {});
   }
 
-  openBtn.addEventListener('click', () => (isOn() ? exit() : enter()));
+  for (const btn of openBtns) btn.addEventListener('click', () => (isOn() ? exit() : enter()));
   closeBtn.addEventListener('click', exit);
   document.addEventListener('fullscreenchange', () => {
     if (document.fullscreenElement === screen) maxed = false; // เต็มจอจริงมาทีหลังโหมด CSS → ใช้ของจริงแทน

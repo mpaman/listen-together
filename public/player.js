@@ -49,6 +49,7 @@ export async function createPlayer(elementId, { onEnded, onBlocked }) {
     seek: (seconds) => yt.seekTo(Math.max(0, seconds), true),
     unmute: () => yt.unMute(),
     mute: () => yt.mute(),
+    setVolume: (level) => yt.setVolume(level), // 0..100 · iPhone Safari ไม่สนค่านี้ (ใช้ปุ่มเสียงเครื่อง) แต่ mute ยังได้
     state: () => yt.getPlayerState(),
     currentTime: () => yt.getCurrentTime() ?? 0,
     duration: () => yt.getDuration() ?? 0,
