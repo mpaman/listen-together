@@ -1612,6 +1612,10 @@ kbd {
 .duel-dmg.is-heal { color: #4ade80; text-shadow: 0 2px 0 #181425, 0 0 6px #14532d; }
 .duel-dmg.is-stun { color: #fee761; text-shadow: 0 2px 0 #181425; font-size: 0.9rem; }
 .duel-dmg.is-slow { color: #7dd3fc; text-shadow: 0 2px 0 #181425; font-size: 0.9rem; }
+/* ปัดได้: ตัวใหญ่ขาว ขอบฟ้า · สวน = เหลือง · "สวนได้!" ป้ายเล็กเตือนคนบล็อกว่าตีได้แล้ว */
+.duel-dmg.is-perfect { color: #ffffff; font-size: 1.6rem; text-shadow: 0 2px 0 #181425, 2px 2px 0 #0099db; }
+.duel-dmg.is-riposte { color: #fee761; font-size: 1.05rem; text-shadow: 0 2px 0 #181425, 2px 2px 0 #e43b44; margin-top: -32px; }
+.duel-dmg.is-riposte-ready { color: #fee761; font-size: 0.85rem; text-shadow: 0 2px 0 #181425; margin-top: -30px; }
 .duel-dmg.is-parry { color: #c0cbdc; text-shadow: 0 2px 0 #181425, 0 0 8px #feae34; font-size: 1rem; }
 /* ท่าหนัก (จังหวะ 3 ของคอมโบ / ท่าชาร์จ): ตัวเลขใหญ่ สีส้ม ให้รู้ว่าตีแรงกว่าปกติ · แทงหลัง = ม่วงสีอาชีพมีดคู่ */
 .duel-dmg.is-heavy { color: #feae34; font-size: 1.55rem; text-shadow: 0 2px 0 #181425, 0 0 10px #e43b44; }

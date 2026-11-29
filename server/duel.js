@@ -2,7 +2,7 @@
 // server เป็นคนตัดสินดาเมจทั้งหมด (คนตีแค่บอกว่า "ฟันแล้ว" คนโดนแค่ส่งตำแหน่ง) → โกงยิงโดนเองไม่ได้
 // ฟังก์ชันในไฟล์นี้ไม่แตะ socket/เวลาเครื่อง: รับ now เข้ามา คืนรายการเหตุการณ์ ให้ index.js เป็นคนกระจาย
 import {
-  ARENA_HALF, attackSpec, BLOCK_ARC, BODY_HEIGHT, BODY_RADIUS, CHARGE, chargePower, chargeSpec, CHARGES, CLASS_CHARGE, CLASS_SKILL, COMBO_WINDOW, nextComboStep, clampArena, cleanClass, COUNTDOWN_MS, DASH_ENABLED, DASH_MS, FIGHT_MS, SHIELD,
+  ARENA_HALF, attackSpec, BLOCK_ARC, BODY_HEIGHT, BODY_RADIUS, CHARGE, chargePower, chargeSpec, CHARGES, CLASS_CHARGE, PERFECT_BLOCK, RIPOSTE, CLASS_SKILL, COMBO_WINDOW, nextComboStep, clampArena, cleanClass, COUNTDOWN_MS, DASH_ENABLED, DASH_MS, FIGHT_MS, SHIELD,
   HP_MAX, inPillar, obstaclesOf, pickMap, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHOT_HEIGHT, SKILL_RECOVER_MS, SKILLS, SLAM_DODGE_Y, SPAWNS, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS,
 } from '../public/arena-rules.js';
 import { RESTS } from './avatar.js';
@@ -72,7 +72,7 @@ export function createMatch(arena, pair, now, extra = {}) {
     // weapon = อาวุธในมือ = อาชีพ (ชื่อเดียวกัน) · skillReadyAt = สกิล Q ใช้ได้อีกเมื่อไหร่
     fighters[id] = {
       id, name, side, hp: HP_MAX, cls: kind, weapon: kind, readyAt: 0, skillReadyAt: 0, parryUntil: 0, slowUntil: 0, spinUntil: 0,
-      combo: 0, comboUntil: 0, chargeFrom: 0,
+      combo: 0, comboUntil: 0, chargeFrom: 0, perfectUntil: 0, perfectReadyAt: 0, riposteUntil: 0,
       stamina: STAMINA.max, spentAt: 0, blocking: false, rollUntil: 0, stunUntil: 0, potionReadyAt: 0, drinkUntil: 0,
       pose: { x: spawn.x, y: 0, z: spawn.z, ry: spawn.ry }, ...(look ? { look } : {}),
     };
@@ -220,6 +220,10 @@ export function act(match, id, type, now, on = true) {
     const next = Boolean(on) && !busy(f, now);
     if (next === f.blocking) return null;
     f.blocking = next;
+    // ยกการ์ด = เปิดช่วงปัดสั้นๆ (ถ้าไม่ได้เพิ่งยกไป) · ลดการ์ด = ปิดช่วงปัด
+    if (next && now >= f.perfectReadyAt) f.perfectUntil = now + PERFECT_BLOCK.window;
+    if (next) f.perfectReadyAt = now + PERFECT_BLOCK.rearm;
+    else f.perfectUntil = 0;
     return { act: 'block', on: next };
   }
   if (type === 'heal') return drink(match, f, now);
@@ -252,13 +256,17 @@ export function attack(match, id, rawRy, now) {
   const ry = Number.isFinite(rawRy) ? wrapAngle(rawRy) : f.pose.ry;
   const step = nextComboStep(f.weapon, f.combo, now, f.comboUntil);
   const spec = attackSpec(f.weapon, step);
+  // เพิ่งบล็อกได้ = ท่าสวน: ง้างเร็วขึ้น ดาเมจคูณ (ใช้ได้ครั้งเดียว)
+  const riposte = now < f.riposteUntil;
+  const windup = riposte ? Math.round(spec.windup * RIPOSTE.speed) : spec.windup;
+  f.riposteUntil = 0;
   f.readyAt = now + spec.cooldown;
   f.combo = step;
   f.comboUntil = f.readyAt + COMBO_WINDOW;
   f.blocking = false; // ตีแล้วลดการ์ดลงเอง
   f.pose.ry = round(ry);
-  match.pending.push({ by: id, kind: f.weapon, step, ry, at: now + spec.windup });
-  return { weapon: f.weapon, ry: round(ry), windup: spec.windup, step };
+  match.pending.push({ by: id, kind: f.weapon, step, ry, at: now + windup, ...(riposte ? { riposte: true } : {}) });
+  return { weapon: f.weapon, ry: round(ry), windup, step, ...(riposte ? { riposte: true } : {}) };
 }
 
 // ล้างคอมโบ + ชาร์จที่ค้างอยู่ (โดนตี/กลิ้ง/ใช้สกิล/เปลี่ยนอาชีพ)
@@ -266,6 +274,7 @@ function breakFlow(f) {
   f.combo = 0;
   f.comboUntil = 0;
   f.chargeFrom = 0;
+  f.riposteUntil = 0;
 }
 
 // ---------- ท่าชาร์จ (กดค้างแล้วปล่อย) ----------
@@ -352,7 +361,8 @@ function guarding(target, from) {
 export function specOf(p) {
   if (p.charge) return chargeSpec(p.charge, p.power ?? 1);
   if (p.skill) return { key: p.skill, ...SKILLS[p.skill] };
-  return attackSpec(p.kind, p.step ?? 0);
+  const spec = attackSpec(p.kind, p.step ?? 0);
+  return p.riposte ? { ...spec, dmg: Math.round(spec.dmg * RIPOSTE.mult), riposte: true } : spec;
 }
 
 // คนตีอยู่ข้างหลังเป้าไหม (แทงหลังของนักฆ่า) · ดูจากทิศที่เป้าหันเทียบกับทิศไปหาคนตี
@@ -383,7 +393,24 @@ function applyHit(match, by, target, spec, from, events, now) {
   let dmg = spec.dmg;
   let knock = spec.knock;
   let blocked = false;
-  if (guarding(target, from)) {
+  let perfect = false;
+  let stagger = 0;
+  if (guarding(target, from) && now < target.perfectUntil) {
+    // ปัดจังหวะพอดี: ไม่เสียเลือด ไม่กระเด็น ไม่เสียสตามินา (ชนะทุกท่า แม้ท่าทะลุบล็อก เพราะต้องใช้ฝีมือ)
+    // คนตีระยะประชิดเสียหลัก มึน + คอมโบขาด · ลูกยิงแค่ปัดทิ้ง เพราะคนยิงอยู่ไกล
+    dmg = 0;
+    knock = 0;
+    blocked = perfect = true;
+    target.riposteUntil = now + RIPOSTE.window;
+    const attacker = match.fighters[by];
+    if (attacker && spec.type !== 'shot') {
+      stagger = PERFECT_BLOCK.stun;
+      attacker.stunUntil = Math.max(attacker.stunUntil, now + stagger);
+      attacker.blocking = false;
+      breakFlow(attacker);
+    }
+  } else if (guarding(target, from)) {
+    target.riposteUntil = now + RIPOSTE.window; // บล็อกธรรมดาก็ได้สิทธิ์สวน
     const shield = WEAPONS[target.weapon];
     const wallCost = Math.round(SHIELD.cost * (1 + 2 * (spec.pierce ?? 0)));
     if (shield.wall && target.stamina >= wallCost) {
@@ -412,6 +439,7 @@ function applyHit(match, by, target, spec, from, events, now) {
   events.push({
     type: 'hit', by, target: target.id, weapon: spec.key, dmg, blocked, hp: target.hp, stamina: Math.round(target.stamina),
     ...(stun ? { stun } : {}), ...(spec.slow ? { slow: spec.slow } : {}), ...(spec.heavy ? { heavy: true } : {}), ...(spec.backstab ? { backstab: true } : {}), ...(spilled ? { spilled: true } : {}),
+    ...(blocked ? { raw: spec.dmg } : {}), ...(perfect ? { perfect: true } : {}), ...(stagger ? { stagger } : {}), ...(spec.riposte ? { riposte: true } : {}),
     ...knockbackOf(from, target.pose, knock),
   });
   if (target.hp > 0) return;
@@ -448,7 +476,7 @@ function resolvePending(match, now, events) {
         match.shotSeq += 1;
         // look = หน้าตาลูก (ธนู/มีด/ลูกไฟ) · ลูกจากสกิลใช้ค่าของสกิล (spec) ตอนโดน ไม่ใช่ค่าอาวุธ
         const shot = {
-          id: match.shotSeq, by: p.by, kind: p.kind ?? null, skill: p.skill ?? null, charge: p.charge ?? null, power: p.power, look: spec.look ?? p.kind, born: p.at,
+          id: match.shotSeq, by: p.by, kind: p.kind ?? null, skill: p.skill ?? null, charge: p.charge ?? null, power: p.power, ...(p.riposte ? { riposte: true } : {}), look: spec.look ?? p.kind, born: p.at,
           x: attacker.pose.x + fx * 0.5, y: attacker.pose.y + SHOT_HEIGHT, z: attacker.pose.z + fz * 0.5,
           vx: fx * spec.speed, vz: fz * spec.speed,
         };

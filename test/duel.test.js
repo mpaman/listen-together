@@ -6,7 +6,7 @@ import {
 } from '../server/duel.js';
 import {
   ARENA_MAPS, inPillar, MAP_KINDS, SPAWNS,
-  cleanClass, COUNTDOWN_MS, DEFAULT_CLASS, FIGHT_MS, HP_MAX, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHIELD, STAMINA, SWAP_MS, WEAPONS,
+  cleanClass, COUNTDOWN_MS, DEFAULT_CLASS, FIGHT_MS, HP_MAX, PERFECT_BLOCK, POTION, RESULT_MS, RIPOSTE, ROLL_IFRAME_MS, ROLL_MS, SHIELD, STAMINA, SWAP_MS, WEAPONS,
 } from '../public/arena-rules.js';
 
 // เริ่มแมตช์ A vs B แล้วข้ามนับถอยหลังให้เข้าช่วงสู้เลย
@@ -249,8 +249,9 @@ test('บล็อก: หันหน้ารับ = ดาเมจลด �
   place(match, 'a', 0, 0, 0);
   place(match, 'b', 0, 1.2, Math.PI); // หันเข้าหา a
   assert.deepEqual(act(match, 'b', 'block', t, true), { act: 'block', on: true });
-  attack(match, 'a', 0, t);
-  const hit = stepDuel(arena, t + WEAPONS.sword.windup).find((e) => e.type === 'hit');
+  // ตีหลังยกการ์ดเกินช่วงปัด (ยกพอดีจังหวะ = ปัด มี test แยก)
+  attack(match, 'a', 0, t + 300);
+  const hit = stepDuel(arena, t + 300 + WEAPONS.sword.windup).find((e) => e.type === 'hit');
   assert.equal(hit.blocked, true);
   assert.ok(hit.dmg < WEAPONS.sword.dmg);
   assert.equal(hit.dmg, WEAPONS.sword.dmg - Math.round(WEAPONS.sword.dmg * WEAPONS.sword.guard));
@@ -288,8 +289,8 @@ test('โล่ใหญ่: บล็อกได้โดนแค่ 1 · เ
   place(match, 'a', 0, 0, 0);
   place(match, 'b', 0, 1.2, Math.PI);
   act(match, 'b', 'block', t, true);
-  attack(match, 'a', 0, t);
-  const hit = stepDuel(arena, t + WEAPONS.sword.windup).find((e) => e.type === 'hit');
+  attack(match, 'a', 0, t + 300);
+  const hit = stepDuel(arena, t + 300 + WEAPONS.sword.windup).find((e) => e.type === 'hit');
   assert.equal(hit.blocked, true);
   assert.equal(hit.dmg, SHIELD.chip);
   assert.equal(match.fighters.b.stamina, STAMINA.max - SHIELD.cost);
@@ -464,4 +465,108 @@ test('championOf: ชนะติดกันมากสุด · เท่า�
   arena.wins.set('B', 3);
   arena.wins.set('C', 3);
   assert.deepEqual(championOf(arena), { name: 'B', wins: 3 });
+});
+
+// ---------- ปัดจังหวะพอดี + สวนกลับ (Man 11-29 อยากให้บล็อกน่ากด) ----------
+// ตั้งท่า: a ดาบหันหา b · b ดาบหันหา a ห่าง 1.2 m
+function facing() {
+  const ctx = fighting();
+  hold(ctx.match, 'a', 'sword');
+  hold(ctx.match, 'b', 'sword');
+  place(ctx.match, 'a', 0, 0, 0);
+  place(ctx.match, 'b', 0, 1.2, Math.PI);
+  return ctx;
+}
+
+test('ปัด: ยกการ์ดก่อนโดนไม่เกินช่วงปัด = ไม่เสียเลือด ไม่กระเด็น · คนตีเสียหลักมึน คอมโบขาด', () => {
+  const { arena, match, t } = facing();
+  attack(match, 'a', 0, t);
+  const hitAt = t + WEAPONS.sword.windup;
+  act(match, 'b', 'block', hitAt - (PERFECT_BLOCK.window - 50), true);
+  const hit = stepDuel(arena, hitAt).find((e) => e.type === 'hit');
+  assert.equal(hit.perfect, true);
+  assert.equal(hit.blocked, true);
+  assert.equal(hit.dmg, 0);
+  assert.equal(hit.knock, 0);
+  assert.equal(hit.stagger, PERFECT_BLOCK.stun);
+  assert.equal(match.fighters.b.hp, HP_MAX);
+  assert.ok(match.fighters.a.stunUntil >= hitAt + PERFECT_BLOCK.stun);
+  assert.equal(match.fighters.a.combo, 0);
+});
+
+test('ปัด: ยกการ์ดนานเกินช่วงปัด = บล็อกธรรมดา (ลดดาเมจ ไม่มึน)', () => {
+  const { arena, match, t } = facing();
+  attack(match, 'a', 0, t);
+  const hitAt = t + WEAPONS.sword.windup;
+  act(match, 'b', 'block', hitAt - PERFECT_BLOCK.window - 30, true);
+  const hit = stepDuel(arena, hitAt).find((e) => e.type === 'hit');
+  assert.equal(hit.perfect, undefined);
+  assert.equal(hit.blocked, true);
+  assert.ok(hit.dmg > 0);
+  assert.equal(hit.raw, WEAPONS.sword.dmg); // หน้าเว็บโชว์ว่ากันได้จากเท่าไหร่
+  assert.ok(match.fighters.a.stunUntil < hitAt);
+});
+
+test('ปัด: กดบล็อกรัวๆ ไม่ได้ช่วงปัดใหม่ (ต้องเว้นระยะ rearm)', () => {
+  const { arena, match, t } = facing();
+  attack(match, 'a', 0, t);
+  const hitAt = t + WEAPONS.sword.windup;
+  act(match, 'b', 'block', hitAt - 400, true);
+  act(match, 'b', 'block', hitAt - 300, false);
+  act(match, 'b', 'block', hitAt - 100, true); // ยกซ้ำเร็วเกิน rearm
+  const hit = stepDuel(arena, hitAt).find((e) => e.type === 'hit');
+  assert.equal(hit.perfect, undefined);
+  assert.equal(hit.blocked, true);
+});
+
+test('ปัดลูกยิง = ไม่เสียเลือด แต่คนยิงไม่มึน (อยู่ไกล)', () => {
+  const { arena, match, t } = facing();
+  hold(match, 'a', 'bow');
+  place(match, 'b', 0, 4, Math.PI);
+  attack(match, 'a', 0, t);
+  let hit;
+  for (let now = t + 16; now < t + 3000 && !hit; now += 16) {
+    if (!match.fighters.b.blocking && match.shots.length) {
+      const s = match.shots[0];
+      const eta = ((4 - s.z) / Math.hypot(s.vx, s.vz)) * 1000;
+      if (eta < PERFECT_BLOCK.window - 80) act(match, 'b', 'block', now, true);
+    }
+    hit = stepDuel(arena, now).find((e) => e.type === 'hit');
+  }
+  assert.equal(hit.perfect, true);
+  assert.equal(hit.dmg, 0);
+  assert.equal(hit.stagger, undefined);
+  assert.ok(match.fighters.a.stunUntil < t + 3000 - 1000);
+});
+
+test('สวนกลับ: บล็อกได้แล้วตีภายในช่วงสวน = ง้างเร็วขึ้น ดาเมจคูณ · ใช้ได้ครั้งเดียว · เกินเวลาไม่ได้', () => {
+  const { arena, match, t } = facing();
+  attack(match, 'a', 0, t);
+  act(match, 'b', 'block', t, true); // ยกนานแล้ว = บล็อกธรรมดาก็ได้สิทธิ์สวน
+  const hitAt = t + WEAPONS.sword.windup;
+  stepDuel(arena, hitAt);
+  const swing = attack(match, 'b', Math.PI, hitAt + 100);
+  assert.equal(swing.riposte, true);
+  assert.equal(swing.windup, Math.round(WEAPONS.sword.windup * RIPOSTE.speed));
+  const back = stepDuel(arena, hitAt + 100 + swing.windup).find((e) => e.type === 'hit' && e.target === 'a');
+  assert.equal(back.riposte, true);
+  assert.equal(back.dmg, Math.round(WEAPONS.sword.dmg * RIPOSTE.mult));
+  // ครั้งถัดไปเป็นการตีปกติ
+  const next = attack(match, 'b', Math.PI, hitAt + 2000);
+  assert.equal(next.riposte, undefined);
+
+  // บล็อกแล้วรอนานเกินช่วงสวน = ตีปกติ
+  attack(match, 'a', 0, t + 4000);
+  act(match, 'b', 'block', t + 4000, true);
+  stepDuel(arena, t + 4000 + WEAPONS.sword.windup);
+  const late = attack(match, 'b', Math.PI, t + 4000 + WEAPONS.sword.windup + RIPOSTE.window + 50);
+  assert.equal(late.riposte, undefined);
+});
+
+test('สวนกลับ: โดนตีไม่ได้บล็อกก่อนจะได้สวน = เสียสิทธิ์', () => {
+  const { arena, match, t } = facing();
+  match.fighters.b.riposteUntil = t + RIPOSTE.window;
+  attack(match, 'a', 0, t);
+  stepDuel(arena, t + WEAPONS.sword.windup); // b ไม่ได้บล็อก โดนเต็ม
+  assert.equal(match.fighters.b.riposteUntil, 0);
 });

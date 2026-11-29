@@ -233,3 +233,37 @@ test('เลือกอาชีพให้ NPC ได้ (ไว้ทดส�
   const { match: random } = startBotMatch(other, 'b', 'B', 'normal', 0, LOOK, seeded(1), undefined, 'nope');
   assert.ok(BOT_LEVELS.normal.kits.includes(random.fighters[random.botId].cls));
 });
+
+test('บอทระดับยากปัดจังหวะพอดีและสวนกลับได้ · ระดับง่ายปัดน้อยกว่า', () => {
+  const tally = (level) => {
+    const arena = createArena({ map: 'stone' });
+    const { match } = startBotMatch(arena, 'a', 'A', level, 0, LOOK, seeded(5), 'sword', 'sword');
+    const me = match.fighters.a;
+    const bot = match.fighters[match.botId];
+    Object.assign(bot, { skillReadyAt: 1e12 }); // ปิดสกิล ดูแค่การบล็อก
+    me.weapon = 'sword';
+    let perfect = 0;
+    let riposte = 0;
+    let now = 0;
+    for (let t = 0; t < COUNTDOWN_MS + 30000; t += 50) {
+      now += 50;
+      me.pose.x = bot.pose.x;
+      me.pose.z = bot.pose.z - 1.4;
+      me.hp = 100;
+      bot.hp = 100;
+      bot.chargeFrom = 0;
+      if (match.phase === 'fight') attack(match, 'a', 0, now);
+      tickBot(arena, now, 0.05);
+      for (const e of stepDuel(arena, now, 0.05)) {
+        if (e.type === 'hit' && e.perfect && e.target === bot.id) perfect += 1;
+        if (e.type === 'hit' && e.riposte && e.by === bot.id) riposte += 1;
+      }
+    }
+    return { perfect, riposte };
+  };
+  const hard = tally('hard');
+  const easy = tally('easy');
+  assert.ok(hard.perfect > 0, `hard perfect ${hard.perfect}`);
+  assert.ok(hard.riposte > 0, `hard riposte ${hard.riposte}`);
+  assert.ok(hard.perfect > easy.perfect, `hard ${hard.perfect} easy ${easy.perfect}`);
+});

@@ -2,15 +2,16 @@
 // ความยากต่างกันที่ "ความไวในการตอบสนอง / ความแม่นในการเล็ง / โอกาสหลบ / ความเร็ว" ไม่ได้โกงดาเมจ
 // ไม่แตะ socket: คืนเหตุการณ์ให้ index.js กระจาย เหมือน duel.js
 import { act, attack, charge, createMatch, MAX_MATCHES, matchOf, specOf, useSkill } from './duel.js';
-import { BODY_RADIUS, CHARGE, CHARGES, CLASS_CHARGE, CLASS_SKILL, clampArena, cleanClass, inPillar, POTION, ROLL_DIST, ROLL_MS, SKILLS, SLAM_DODGE_Y, SLOW_MOVE, STAMINA, WEAPON_KINDS, WEAPONS } from '../public/arena-rules.js';
+import { BODY_RADIUS, CHARGE, CHARGES, CLASS_CHARGE, CLASS_SKILL, clampArena, cleanClass, inPillar, PERFECT_BLOCK, POTION, ROLL_DIST, ROLL_MS, SKILLS, SLAM_DODGE_Y, SLOW_MOVE, STAMINA, WEAPON_KINDS, WEAPONS } from '../public/arena-rules.js';
 
 // kits = อาชีพที่บอทระดับนั้นสุ่มใช้ · skill = โอกาสใช้สกิล Q เมื่อจังหวะเหมาะ (ต่อรอบคิด) · charge = โอกาสกดค้างออกท่าชาร์จ
 export const BOT_LEVELS = {
-  easy: { name: 'NPC มือใหม่', react: 650, aimErr: 0.35, dodge: 0.15, speed: 0.75, skill: 0.25, charge: 0.1, kits: ['sword', 'hammer', 'bow'] },
-  normal: { name: 'NPC นักสู้', react: 380, aimErr: 0.14, dodge: 0.5, speed: 1, skill: 0.5, charge: 0.25, kits: WEAPON_KINDS },
-  dummy: { name: 'หุ่นซ้อม', react: 1e9, aimErr: 0, dodge: 0, speed: 0, skill: 0, charge: 0, kits: ['sword'] }, // โหมดลองอาวุธ: ยืนนิ่ง ไม่ตีกลับ
-  hard: { name: 'NPC แชมป์', react: 200, aimErr: 0.05, dodge: 0.85, speed: 1.2, skill: 0.8, charge: 0.35, kits: ['dagger', 'spear', 'sword', 'staff'] },
+  easy: { name: 'NPC มือใหม่', react: 650, aimErr: 0.35, dodge: 0.15, speed: 0.75, skill: 0.25, charge: 0.1, parry: 0.08, kits: ['sword', 'hammer', 'bow'] },
+  normal: { name: 'NPC นักสู้', react: 380, aimErr: 0.14, dodge: 0.5, speed: 1, skill: 0.5, charge: 0.25, parry: 0.3, kits: WEAPON_KINDS },
+  dummy: { name: 'หุ่นซ้อม', react: 1e9, aimErr: 0, dodge: 0, speed: 0, skill: 0, charge: 0, parry: 0, kits: ['sword'] }, // โหมดลองอาวุธ: ยืนนิ่ง ไม่ตีกลับ
+  hard: { name: 'NPC แชมป์', react: 200, aimErr: 0.05, dodge: 0.85, speed: 1.2, skill: 0.8, charge: 0.35, parry: 0.6, kits: ['dagger', 'spear', 'sword', 'staff'] },
 };
+const PARRY_LEAD = 150; // บอทปัด: ยกการ์ดก่อนท่าเข้ากี่ ms (ต้องน้อยกว่า PERFECT_BLOCK.window)
 export const isBotId = (id) => typeof id === 'string' && id.startsWith('npc:');
 
 const WALK = 3;
@@ -24,7 +25,7 @@ const turnToward = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
 // สร้างสมองบอทให้ fighter ที่เป็นบอท (เก็บไว้ใน match.brain)
 export function createBrain(level, rand = Math.random) {
-  return { level, vy: 0, nextThinkAt: 0, blockUntil: 0, rollSpeed: 0, strafe: rand() < 0.5 ? 1 : -1, dodgeUntil: 0, dodgeDir: null, nextAttackAt: 0, rand };
+  return { level, vy: 0, nextThinkAt: 0, blockUntil: 0, parryAt: 0, rollSpeed: 0, strafe: rand() < 0.5 ? 1 : -1, dodgeUntil: 0, dodgeDir: null, nextAttackAt: 0, rand };
 }
 
 // มีเสาบังระหว่างสองจุดไหม (ยิงไปก็ชนเสา) · obstacles = ของแผนที่แมตช์นั้น
@@ -59,7 +60,7 @@ function threat(match, botId, me, now) {
       const cz = atk.z + Math.cos(p.ry) * w.range;
       if (Math.hypot(me.x - cx, me.z - cz) < w.radius + BODY_RADIUS + 0.4) return { kind: 'slam', from: { x: cx, z: cz } };
     } else if (w.type === 'melee' && Math.hypot(me.x - atk.x, me.z - atk.z) < w.range + 0.8) {
-      return { kind: 'melee', from: atk };
+      return { kind: 'melee', from: atk, at: p.at };
     }
   }
   for (const s of match.shots) {
@@ -138,6 +139,25 @@ export function stepBot(match, botId, now, dt) {
     const res = act(match, botId, 'block', now, false);
     if (res) events.push({ type: 'act', id: botId, ...res });
   }
+  // รอยกการ์ดให้ตรงจังหวะปัด (ตั้งไว้ตอนเห็นท่ามา) · ถือการ์ดต่ออีกนิดหลังท่าเข้า
+  if (brain.parryAt && now >= brain.parryAt) {
+    brain.parryAt = 0;
+    const res = !bot.blocking && act(match, botId, 'block', now, true);
+    if (res) events.push({ type: 'act', id: botId, ...res });
+    brain.blockUntil = now + 450;
+  }
+  // เพิ่งบล็อกได้ + คู่อยู่ในระยะ → ลดการ์ดแล้วสวนทันที (ระดับสูงสวนบ่อยกว่า · สุ่มครั้งเดียวต่อสิทธิ์สวน)
+  if (now < bot.riposteUntil && brain.riposteFor !== bot.riposteUntil) {
+    brain.riposteFor = bot.riposteUntil;
+    if (brain.rand() < cfg.parry + 0.2 && now >= bot.readyAt && inStrikeRange(bot.weapon, me, them, angleTo(me, them), match.obstacles)) {
+      if (bot.blocking) {
+        const res = act(match, botId, 'block', now, false);
+        if (res) events.push({ type: 'act', id: botId, ...res });
+      }
+      const swing = attack(match, botId, angleTo(me, them), now);
+      if (swing) events.push({ type: 'swing', id: botId, ...swing });
+    }
+  }
 
   // คิดใหม่ตามรอบความไว (ระดับง่าย = ช้ากว่า → หลบไม่ทัน ตีช้า)
   if (now >= brain.nextThinkAt) {
@@ -152,10 +172,15 @@ export function stepBot(match, botId, now, dt) {
       const sturdy = WEAPONS[bot.weapon].guard >= 0.6 || Boolean(WEAPONS[bot.weapon].wall);
       // อาวุธบล็อกดี + โดนฟันระยะประชิด → ครึ่งหนึ่งยกการ์ดรับ อีกครึ่งกลิ้งหลบ (ให้เดาทางยาก)
       // ค้อนทุบไม่บล็อก เพราะทะลุครึ่งหนึ่งและกระเด็น
-      if (danger.kind === 'melee' && sturdy && brain.rand() < 0.5) {
-        const res = act(match, botId, 'block', now, true);
-        if (res) events.push({ type: 'act', id: botId, ...res });
-        brain.blockUntil = now + 650;
+      // ปัดจังหวะ (ตามระดับ): รอยกการ์ดให้ตรงช่วงปัด · ไม่ได้ปัด = ยกค้างไว้ก่อนเหมือนเดิม
+      // แต่ถ้าเห็นท่าช้าจนเหลือเวลาน้อยกว่าช่วงปัด ยกตอนนี้ก็กลายเป็นปัดฟรี → ให้กลิ้ง/โดนแทน (ระดับง่ายจะได้ไม่ปัดเก่งเกิน)
+      const lead = danger.at - now;
+      const parrying = danger.kind === 'melee' && sturdy && brain.rand() < cfg.parry;
+      if (parrying) {
+        if (lead > PARRY_LEAD) brain.parryAt = danger.at - PARRY_LEAD;
+        else raiseGuard(match, botId, brain, now, events);
+      } else if (danger.kind === 'melee' && sturdy && lead > PERFECT_BLOCK.window && brain.rand() < 0.5) {
+        raiseGuard(match, botId, brain, now, events);
       } else {
         if (danger.kind === 'shot') brain.dodgeDir = { x: -danger.dir.z * brain.strafe, z: danger.dir.x * brain.strafe }; // หลบข้าง
         else brain.dodgeDir = { x: me.x - danger.from.x, z: me.z - danger.from.z }; // ถอยออก
@@ -210,6 +235,13 @@ export function stepBot(match, botId, now, dt) {
 
 // ท่าชาร์จของบอท: เข้าระยะ + สุ่มผ่าน → เริ่มชาร์จ ตั้งเวลาปล่อยสุ่มระหว่างขั้นต่ำถึงเต็ม · ถึงเวลาปล่อยเล็งใหม่
 // โดนตีระหว่างชาร์จ server ตัดให้เอง (chargeFrom = 0) → ล้างเวลาปล่อยทิ้ง
+// ยกการ์ดค้างไว้รับท่าที่มา
+function raiseGuard(match, botId, brain, now, events) {
+  const res = act(match, botId, 'block', now, true);
+  if (res) events.push({ type: 'act', id: botId, ...res });
+  brain.blockUntil = now + 650;
+}
+
 export function chargeFits(key, d, clearLine) {
   const c = CHARGES[key];
   if (!c) return false;
