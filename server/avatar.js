@@ -43,6 +43,8 @@ export function cleanPose(raw) {
     sit: isIndex(raw.sit, SEAT_COUNT) ? raw.sit : null,
     // ท่าค้าง (นั่งพื้น/นอน/ไหว้) · ค้างจนกดใหม่หรือเดิน
     rest: RESTS.includes(raw.rest) ? raw.rest : null,
+    // กางร่มร่อนอยู่ (ตกจากที่สูงแล้วกด Space กลางอากาศ) · แค่ให้คนอื่นเห็นร่ม ฟิสิกส์คิดที่เครื่องเจ้าของ
+    glide: raw.glide === true,
   };
 }
 

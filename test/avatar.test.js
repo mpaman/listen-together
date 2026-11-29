@@ -82,3 +82,10 @@ test('cleanPose: ท่าค้าง rest รับแค่ sit/lie/hello · 
   assert.equal(cleanPose({ x: 0, z: 0, ry: 0, rest: 'dance' }).rest, null);
   assert.equal(cleanPose({ x: 0, z: 0, ry: 0 }).rest, null);
 });
+
+test('cleanPose: glide ต้องเป็น true เท่านั้น ค่าอื่น/ไม่ส่งมา = false', () => {
+  const base = { x: 0, z: 0, ry: 0 };
+  assert.equal(cleanPose({ ...base, glide: true }).glide, true);
+  assert.equal(cleanPose({ ...base, glide: 'yes' }).glide, false);
+  assert.equal(cleanPose(base).glide, false);
+});
