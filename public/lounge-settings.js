@@ -15,12 +15,18 @@ export const AUTO = 'auto';
 export const SENS = { min: 20, max: 300, def: 100, step: 5 }; // เปอร์เซ็นต์ของความไวเดิม
 const STORE_KEY = 'lounge-settings';
 
+// Mac ส่วนใหญ่ใช้ trackpad ล็อกเมาส์แล้วเล่นยาก → เริ่มแบบไม่ล็อก (iPad ก็บอกว่าเป็น Mac แต่มีจอสัมผัส จึงไม่นับ)
+export const isMac = (nav = globalThis.navigator) => /^Mac/.test(nav?.platform ?? '') && !(nav?.maxTouchPoints > 1);
+
 // ค่าที่เก็บไว้เสีย/ไม่มี → ค่าเริ่มต้น
-export function cleanSettings(raw) {
+export function cleanSettings(raw, mac = isMac()) {
   const quality = TIERS.some((t) => t.label === raw?.quality) ? raw.quality : AUTO;
   const n = Number(raw?.sens);
   const sens = raw?.sens !== null && Number.isFinite(n) && n > 0 ? Math.min(SENS.max, Math.max(SENS.min, Math.round(n))) : SENS.def;
-  return { quality, sens };
+  // drag = ไม่ล็อกเมาส์ในลานประลอง (ลาก = หมุนกล้อง · คลิก = ตี)
+  const drag = typeof raw?.drag === 'boolean' ? raw.drag : mac;
+  const tips = raw?.tips !== false; // คำสอนในลานประลอง (คนเล่นเป็นแล้วปิดได้)
+  return { quality, sens, drag, tips };
 }
 
 function load() {

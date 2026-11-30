@@ -831,7 +831,7 @@ a.room-btn { text-decoration: none; }
 }
 .lounge-view:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .lounge-view canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; } /* absolute: ขนาดจริงของ canvas จะได้ไม่ดันคอลัมน์ให้กว้างเกินจอ */
-.lounge-view canvas.is-orbiting { cursor: grabbing; } /* คลิกขวาลากหมุนกล้องอยู่ */
+.lounge-view canvas.is-orbiting { cursor: grabbing; } /* ลากหมุนกล้องอยู่ */
 .lounge-fps { position: absolute; top: 8px; left: 8px; z-index: 3; padding: 2px 8px; border-radius: 6px; background: rgb(0 0 0 / 0.55); color: #22c55e; font: 600 12px/1.6 ui-monospace, monospace; pointer-events: none; } /* กด P ในลาน */
 /* ป้ายเวลา/อากาศจริง มุมซ้ายบนของลาน (ซ่อนในลานประลอง) · ป้าย FPS เลื่อนลงมาใต้ป้ายนี้ */
 .lounge-sky { position: absolute; top: 8px; left: 8px; z-index: 3; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 16px); padding: 4px 10px; border-radius: 999px; background: rgb(5 5 15 / 0.72); color: #f4f4f4; font: 600 12px/1.5 var(--font-ui); font-variant-numeric: tabular-nums; }
@@ -1405,7 +1405,6 @@ body.is-playing .stage[data-view='cover'] .cover-art { animation: cover-breathe 
 .duel-hud.is-teams .duel-member > .duel-name { grid-column: 1; grid-row: 1; }
 .duel-hud.is-teams .duel-member > .duel-info { grid-column: 2; grid-row: 1; }
 /* HUD 2v2 สูงกว่า 1v1: ดันคำแนะนำล็อกเมาส์กับป้ายผลลงมาเรียงกันใต้ HUD */
-.duel-hud.is-teams ~ .lock-hint { top: 140px; }
 .duel-hud.is-teams ~ .duel-banner.is-result { top: 178px; }
 .duel-info { color: var(--muted); font: 600 0.72rem/1.3 var(--font-ui); font-variant-numeric: tabular-nums; }
 .duel-clock { min-width: 54px; color: #fee761; font: 700 1.15rem/1 ui-monospace, monospace; text-align: center; font-variant-numeric: tabular-nums; }
@@ -1810,8 +1809,8 @@ kbd {
 #fullscreen-btn[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 @media (hover: none), (pointer: coarse) {
   #fullscreen-btn { display: none; }
-  /* จอสัมผัส: หน้าตั้งค่าเหลือแค่ความไวกล้อง + คุณภาพภาพ */
-  #keys-panel :is(.keys-help, .keys-rows, .keys-toggle, .keys-note, #keys-reset) { display: none; }
+  /* จอสัมผัส: หน้าตั้งค่าเหลือแค่ความไวกล้อง + คุณภาพภาพ + เปิดปิดการสอน */
+  #keys-panel :is(.keys-help, .keys-rows, .keys-toggle:not(.is-all), .keys-note, #keys-reset) { display: none; }
 }
 
 /* ---------- ตั้งค่าปุ่ม ---------- */

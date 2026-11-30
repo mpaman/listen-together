@@ -52,6 +52,20 @@ export function missTipForHit(ev, myId) {
 // ---------- นับว่าเล่นอาชีพนี้ไปกี่ครั้ง ----------
 export const TIP_TIMES = 3; // เล่นครบเท่านี้ = รู้แล้ว ไม่ต้องขึ้นอีก
 const KEY = 'duel-tip-seen';
+// เปิดคำสอนกลับ = อยากเห็นใหม่ → นับใหม่
+export function resetTips(storage) {
+  try {
+    (storage ?? globalThis.localStorage).removeItem(KEY);
+  } catch {
+    // เก็บไม่ได้อยู่แล้ว = ขึ้นทุกครั้งอยู่แล้ว
+  }
+}
+// ปุ่มตีที่จะบอกผู้เล่น: จอสัมผัส = ปุ่มบนจอ · ไม่ล็อกเมาส์ (Mac/trackpad) = คีย์บอร์ด เพราะนิ้วใช้ลากกล้องอยู่
+export function hitLabel({ touch, drag, swapped, key }) {
+  if (touch) return 'ตี';
+  if (drag) return key;
+  return swapped ? 'คลิกขวา' : 'คลิก';
+}
 // คืน true = ยังควรขึ้น (และนับครั้งนี้ไปแล้ว) · เก็บไม่ได้ (โหมดส่วนตัว) = ขึ้นตามปกติ
 export function shouldTip(kind, storage) {
   try {

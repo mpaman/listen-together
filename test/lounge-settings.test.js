@@ -1,14 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AUTO, cleanSettings, createAutoTier, SENS, TIERS } from '../public/lounge-settings.js';
+import { AUTO, cleanSettings, createAutoTier, isMac, SENS, TIERS } from '../public/lounge-settings.js';
 
 test('ค่าที่เก็บไว้เสีย → ค่าเริ่มต้น · ความไวไม่เกินขอบ', () => {
-  assert.deepEqual(cleanSettings(null), { quality: AUTO, sens: 100 });
-  assert.deepEqual(cleanSettings({ quality: 'มั่ว', sens: 'abc' }), { quality: AUTO, sens: 100 });
+  assert.deepEqual(cleanSettings(null, false), { quality: AUTO, sens: 100, drag: false, tips: true });
+  assert.deepEqual(cleanSettings({ quality: 'มั่ว', sens: 'abc', drag: 'ใช่', tips: 'ไม่' }, false), { quality: AUTO, sens: 100, drag: false, tips: true });
   assert.equal(cleanSettings({ sens: 9999 }).sens, SENS.max);
   assert.equal(cleanSettings({ sens: 1 }).sens, SENS.min);
   assert.equal(cleanSettings({ sens: '' }).sens, SENS.def); // ลบเลขทิ้งแล้วออกจากช่อง
   assert.equal(cleanSettings({ quality: TIERS[1].label, sens: '85' }).sens, 85);
+});
+
+test('ปิดการสอนแล้วจำไว้', () => {
+  assert.equal(cleanSettings({ tips: false }, false).tips, false);
+  assert.equal(cleanSettings({ tips: true }, false).tips, true);
+});
+
+test('ไม่ล็อกเมาส์: Mac เปิดให้เอง · เลือกเองแล้วยึดที่เลือก · iPad ไม่นับเป็น Mac', () => {
+  assert.equal(cleanSettings(null, true).drag, true);
+  assert.equal(cleanSettings({ drag: false }, true).drag, false);
+  assert.equal(cleanSettings({ drag: true }, false).drag, true);
+  assert.equal(isMac({ platform: 'MacIntel', maxTouchPoints: 0 }), true);
+  assert.equal(isMac({ platform: 'MacIntel', maxTouchPoints: 5 }), false);
+  assert.equal(isMac({ platform: 'Win32', maxTouchPoints: 0 }), false);
+  assert.equal(isMac({}), false);
 });
 
 function play(auto, fps, seconds, from = 0) {

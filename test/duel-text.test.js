@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CLASS_KINDS, CLASS_SKILL, SKILLS } from '../public/arena-rules.js';
-import { CLASS_LINES, classRows, missTipForHit, MISS_TIPS, shouldTip, skillChips, TIP_TIMES } from '../public/duel-text.js';
+import { CLASS_LINES, classRows, hitLabel, missTipForHit, MISS_TIPS, resetTips, shouldTip, skillChips, TIP_TIMES } from '../public/duel-text.js';
 
 const memory = (data = {}) => ({ data, getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = v; } });
 
@@ -45,6 +45,24 @@ test('ขึ้นคำแนะนำแค่ 3 ครั้งต่ออ�
   assert.equal(shouldTip('bow', memory({ 'duel-tip-seen': 'null' })), true);
   assert.equal(shouldTip('bow', memory({ 'duel-tip-seen': '{พัง' })), true);
   assert.equal(shouldTip('bow', { getItem() { throw new Error('ปิด'); } }), true);
+});
+
+test('เปิดการสอนกลับ = นับใหม่ · เก็บไม่ได้ไม่พัง', () => {
+  const store = memory();
+  store.removeItem = (k) => delete store.data[k];
+  for (let i = 0; i < TIP_TIMES; i += 1) shouldTip('sword', store);
+  assert.equal(shouldTip('sword', store), false);
+  resetTips(store);
+  assert.equal(shouldTip('sword', store), true);
+  resetTips({ removeItem() { throw new Error('ปิด'); } });
+});
+
+test('ปุ่มตีที่บอก: จอสัมผัส / ไม่ล็อกเมาส์ใช้คีย์บอร์ด / สลับเมาส์', () => {
+  const base = { touch: false, drag: false, swapped: false, key: 'F' };
+  assert.equal(hitLabel(base), 'คลิก');
+  assert.equal(hitLabel({ ...base, swapped: true }), 'คลิกขวา');
+  assert.equal(hitLabel({ ...base, swapped: true, drag: true }), 'F');
+  assert.equal(hitLabel({ ...base, touch: true, drag: true }), 'ตี');
 });
 
 test('ทุกชื่อใน CLASS_LINES เป็นอาชีพจริง', () => {

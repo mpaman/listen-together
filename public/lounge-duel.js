@@ -17,13 +17,16 @@ import {
   ARENA_HALF, attackSpec, BLOCK_MOVE, BODY_RADIUS, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, CLASS_SKILL, COMBO_WINDOW, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, leapLanding, linePoints, obstaclesOf, POTION, RESULT_MS, RIPOSTE,
   ROLL_DIST, ROLL_MS, SKILL_RECOVER_MS, SKILLS, SLOW_MOVE, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS, REVIVE, STATUSES, TEAMS,
 } from './arena-rules.js';
-import { labelOf, mouseSwapped } from './keybinds.js';
+import { actionOf, labelOf, mouseSwapped } from './keybinds.js';
+import { setSettings, settings } from './lounge-settings.js';
 import { icon } from './game-icons.js';
-import { classRows, MISS_TIPS, missTipForHit, shouldTip } from './duel-text.js';
+import { classRows, hitLabel, MISS_TIPS, missTipForHit, shouldTip } from './duel-text.js';
 
 export const ARENA_ORIGIN = { x: 0, z: 150 };
 const AIM_ASSIST = Math.cos((60 * Math.PI) / 180); // คู่อยู่ในมุม ±60° จากที่หัน → หันไปหาคู่ให้เอง
 const DMG_FLOAT_MS = 900;
+const TIP_CLOSE_MS = 6000; // มีปุ่มปิด ให้ทันอ่านและกด (เริ่มตีก่อน = หายทันที)
+const HINT_MS = 5000; // คำใบ้เมาส์ตอนเริ่มแมตช์
 const TIP_MS = 4000; // คำแนะนำในลาน โชว์แป๊บเดียวพอ
 // สีประจำอาชีพ (ไอคอนในช่อง/วงเอฟเฟกต์สกิล) · ตรงกับการ์ดเลือกอาชีพใน style.css
 export const CLASS_COLORS = { sword: '#c0cbdc', shield: '#60a5fa', hammer: '#f97316', spear: '#facc15', bow: '#4ade80', staff: '#fb7185', dagger: '#a78bfa' };
@@ -303,8 +306,10 @@ function buildHud(container) {
   const lockHint = document.createElement('div');
   lockHint.className = 'lock-hint';
   lockHint.hidden = true;
-  const renderLockHint = () => (lockHint.textContent = 'คลิกเพื่อล็อกเมาส์');
-  renderLockHint();
+  const renderLockHint = (text) => {
+    lockHint.hidden = !text;
+    if (lockHint.textContent !== text) lockHint.textContent = text;
+  };
   const banner = document.createElement('div');
   banner.className = 'duel-banner';
   banner.hidden = true;
@@ -379,6 +384,7 @@ export function createDuel(ctx) {
   const revives = new Map(); // 2v2: ไอดีคนล้ม → { by, start, ms, ring }
   const teamRings = new Map(); // 2v2: วงสีทีมใต้เท้า ไอดี → mesh
   let tipTimer = null;
+  let hintUntil = 0; // คำใบ้เมาส์ขึ้นถึงเมื่อไหร่ (แค่ช่วงเริ่มแมตช์ 3 แมตช์แรก)
   let bannerTimer = null;
   let drinkUntil = 0; // กำลังดื่มยาถึงเมื่อไหร่ (เดินช้า ตี/กลิ้ง/บล็อกไม่ได้)
   let pendingDrink = false; // ส่งดื่มยาไปแล้ว รอ server ยืนยัน (ปฏิเสธ = คืน cd หยุดท่า)
@@ -480,24 +486,47 @@ export function createDuel(ctx) {
   }
 
   // rows = [[ปุ่ม, คำ], …] · ปุ่มว่าง = ไม่มีป้ายปุ่ม · หลายบรรทัด = ชิดมุมซ้ายล่าง บรรทัดเดียว = เหนือแถบสกิล
-  function showTip(rows) {
+  // closable = มีปุ่ม "เข้าใจแล้ว" · เฉพาะป้ายแรกตอนเริ่มแมตช์ (ขึ้นตอนสู้แล้วบัง · Man 11-30)
+  let closable = false;
+  function showTip(rows, canClose = false) {
+    closable = canClose && rows.length > 0;
     ui.tip.replaceChildren(...rows.map(([key, text]) => {
       const row = document.createElement('div');
       if (key) row.append(Object.assign(document.createElement('kbd'), { textContent: key }));
       row.append(Object.assign(document.createElement('span'), { textContent: text }));
       return row;
-    }));
+    }), ...(closable ? [tipCloser()] : []));
     ui.tip.classList.toggle('is-rows', rows.length > 1);
     ui.tip.hidden = !rows.length;
     clearTimeout(tipTimer);
-    if (rows.length) tipTimer = setTimeout(() => (ui.tip.hidden = true), TIP_MS);
+    if (rows.length) tipTimer = setTimeout(hideTip, closable ? TIP_CLOSE_MS : TIP_MS);
+  }
+  function hideTip() {
+    ui.tip.hidden = true;
+    closable = false;
+  }
+  // ปุ่ม "เข้าใจแล้ว": ล็อกเมาส์อยู่คลิกไม่ได้ จึงมีปุ่มคีย์บอร์ด T ด้วย
+  function tipCloser() {
+    const btn = Object.assign(document.createElement('button'), { type: 'button', className: 'tip-close', textContent: 'เข้าใจแล้ว ปิดการสอน' });
+    if (ctx.isDesktop() && !actionOf('KeyT')) btn.prepend(Object.assign(document.createElement('kbd'), { textContent: 'T' }));
+    btn.addEventListener('mousedown', (e) => e.preventDefault()); // ไม่แย่งโฟกัสจากลาน
+    btn.addEventListener('click', closeTips);
+    return btn;
+  }
+  // คืน true = มีคำสอนขึ้นอยู่และปิดให้แล้ว
+  function closeTips() {
+    if (!closable) return false;
+    hideTip();
+    setSettings({ tips: false });
+    ctx.notice('ปิดการสอนแล้ว · เปิดอีกครั้งได้ในตั้งค่า');
+    return true;
   }
   // อาชีพนี้กดอะไรได้อะไร 3 บรรทัด
-  const weaponTip = (kind) => showTip(classRows(kind, { hit: mouseSwapped() ? 'คลิกขวา' : 'คลิก', skill: labelOf('skill') }));
+  const weaponTip = (kind, first = false) => settings().tips && showTip(classRows(kind, { hit: hitLabel({ touch: !ctx.isDesktop(), drag: settings().drag, swapped: mouseSwapped(), key: labelOf('attack') }), skill: labelOf('skill') }), first);
   // เตือนตอนพลาด อย่างละครั้งต่อแมตช์ (รู้แล้วไม่ต้องย้ำ)
   function missTip(name) {
     const tip = MISS_TIPS[name];
-    if (!tip || missSeen.has(name) || !inArena || match?.phase !== 'fight') return;
+    if (!tip || !settings().tips || missSeen.has(name) || !inArena || match?.phase !== 'fight') return;
     missSeen.add(name);
     showTip([[tip.key ? labelOf(tip.key) : '', tip.text]]);
   }
@@ -781,7 +810,9 @@ export function createDuel(ctx) {
   // ข้อความบอกปุ่ม (ตามที่ผู้เล่นตั้งไว้ · สลับเมาส์ซ้าย/ขวาแล้วก็บอกตาม)
   // ปุ่มที่ป้ายอาชีพไม่ได้บอก (ตี/ชาร์จ/สกิลอยู่ในป้ายแล้ว · ที่เหลืออยู่ในแผงวิธีเล่น)
   function controlsHint() {
-    return `${mouseSwapped() ? 'คลิกซ้าย' : 'คลิกขวา'} บล็อก · ${labelOf('roll')} กลิ้ง · ${labelOf('heal')} ยา`;
+    const mouse = mouseSwapped() ? 'คลิกซ้าย' : 'คลิกขวา';
+    const guard = settings().drag ? labelOf('block') : mouse; // ไม่ล็อกเมาส์ = คลิกขวาใช้หมุนกล้อง
+    return `${guard} บล็อก · ${labelOf('roll')} กลิ้ง · ${labelOf('heal')} ยา`;
   }
 
   // แมตช์ใหม่ในห้อง: ของเรา = เข้าลาน · ของคนอื่น = แค่จำไว้ซ่อนตัวเขา + แจ้งในแชท (หลายคู่สู้พร้อมกันได้)
@@ -807,10 +838,11 @@ export function createDuel(ctx) {
     missSeen.clear();
     const kind = myFighter()?.weapon;
     // เล่นอาชีพนี้มาหลายครั้งแล้ว = ไม่ต้องบอกอีก (โหมดลองอาชีพบอกเสมอ เข้ามาเพื่อลอง)
-    const fresh = kind && shouldTip(kind);
+    const fresh = kind && settings().tips && shouldTip(kind);
     if (next.practice) ctx.notice('กดปุ่มอาชีพด้านล่างเพื่อเปลี่ยน (Esc ก่อนถ้าล็อกเมาส์)');
     else if (fresh) ctx.notice(controlsHint());
-    if (fresh || next.practice) weaponTip(kind);
+    if (fresh || next.practice) weaponTip(kind, true);
+    hintUntil = settings().tips && ctx.isDesktop() && shouldTip('mouse') ? performance.now() + HINT_MS : 0;
   }
   // เข้าห้องตอนมีคนสู้อยู่: จำไว้เฉยๆ ไม่เด้งข้อความ
   function track(m) {
@@ -1552,7 +1584,7 @@ export function createDuel(ctx) {
     match = null;
     ui.hud.hidden = true;
     ui.banner.hidden = true;
-    ui.tip.hidden = true;
+    hideTip();
     stamina.clear();
   }
 
@@ -1598,6 +1630,7 @@ export function createDuel(ctx) {
     if (hold) attackHeldAt = now;
     if (!entry || !f || !canAct(now) || blocking || chargeFrom || now < readyAt) return;
     ctx.standUp?.();
+    if (closable) hideTip(); // เริ่มสู้แล้ว ป้ายสอนไม่ต้องค้าง
     // เพิ่งบล็อกได้ = ท่าสวน: จังหวะ 1 + ง้างเร็วขึ้นเท่ากับ server (ดาเมจ server คิดเอง)
     const riposte = now < riposteUntil;
     const step = riposte ? 0 : nextComboStep(f.weapon, combo, now, comboUntil);
@@ -1906,7 +1939,6 @@ export function createDuel(ctx) {
     renderVignette(myFighter());
     renderPotion();
     renderPractice();
-    ui.renderLockHint();
     renderSlots(myFighter());
   }
   const memberRows = new Map(); // ไอดีคนสู้ → แถวหลอดเลือด
@@ -2139,7 +2171,7 @@ export function createDuel(ctx) {
     tickTeamRings();
     tickRevives(now);
     updateLockRing(t);
-    ui.lockHint.hidden = !inArena || ctx.isLocked() || !ctx.isDesktop();
+    ui.renderLockHint(inArena && now < hintUntil && settings().tips ? ctx.mouseHint() : '');
     updateFloats(now);
   }
 
@@ -2176,6 +2208,7 @@ export function createDuel(ctx) {
     charge: chargeEvent,
     block,
     useSkill,
+    closeTips,
     key,
     motion: () => (inArena ? currentMotion(performance.now()) : null),
     lockTarget,

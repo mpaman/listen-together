@@ -289,7 +289,7 @@
         </button>
       </header>
       <section class="lounge" id="lounge-section" aria-label="ห้องนั่งเล่น 3D">
-        <div class="lounge-view" id="lounge" tabindex="0" aria-label="ห้อง 3D — คลิกพื้นเพื่อเดิน คลิกโซฟาเพื่อนั่ง ลูกศรหรือ WASD เดิน กด Shift ค้างเพื่อวิ่ง Space กระโดด (ขึ้นที่สูงได้ · เก็บปีกบนพื้นแล้วกดอีกครั้งกลางอากาศ = กางปีกร่อน · แชมป์บนแท่นหรืออยู่คนเดียว = บินได้ Space ค้างขึ้น Shift ลง) F ต่อย E นั่ง (ยืนริมสระ/ปลายสะพาน E = ตกปลา กด E อีกทีตอนทุ่นจม) G วางปีก คลิกขวาลากเพื่อหมุนกล้อง R กลับมุมเดิม P แสดง FPS">
+        <div class="lounge-view" id="lounge" tabindex="0" aria-label="ห้อง 3D — คลิกพื้นเพื่อเดิน คลิกโซฟาเพื่อนั่ง ลูกศรหรือ WASD เดิน กด Shift ค้างเพื่อวิ่ง Space กระโดด (ขึ้นที่สูงได้ · เก็บปีกบนพื้นแล้วกดอีกครั้งกลางอากาศ = กางปีกร่อน · แชมป์บนแท่นหรืออยู่คนเดียว = บินได้ Space ค้างขึ้น Shift ลง) F ต่อย E นั่ง (ยืนริมสระ/ปลายสะพาน E = ตกปลา กด E อีกทีตอนทุ่นจม) G วางปีก ลากเพื่อหมุนกล้อง R กลับมุมเดิม P แสดง FPS">
           <canvas></canvas>
           <div class="lounge-layer" aria-hidden="true"></div>
           <section class="lounge-panel" id="guide-panel" role="dialog" aria-labelledby="guide-title" hidden>
@@ -311,6 +311,8 @@
             </div>
             <p class="keys-help">กดปุ่มทางขวาของท่าที่จะเปลี่ยน แล้วกดปุ่มบนคีย์บอร์ดที่ถนัด · เลือกปุ่มที่มีท่าอื่นใช้อยู่ = สลับกันให้ · จำไว้ในเครื่องนี้</p>
             <div class="keys-rows" id="keys-rows"></div>
+            <label class="keys-toggle is-all"><input type="checkbox" id="set-tips"><span>แสดงการสอนในลานประลอง</span></label>
+            <label class="keys-toggle"><input type="checkbox" id="set-drag"><span>ไม่ล็อกเมาส์ (trackpad / Mac): ลาก = หมุนกล้อง · ตีด้วยคีย์บอร์ดหรือคลิก</span></label>
             <label class="keys-toggle"><input type="checkbox" id="keys-mouse"><span>สลับเมาส์: คลิกขวา = ตี · คลิกซ้าย = บล็อก</span></label>
             <p class="keys-note" id="keys-note" role="status" aria-live="polite"></p>
             <button type="button" class="panel-cta is-quiet" id="keys-reset">กลับเป็นปุ่มเริ่มต้น</button>

@@ -56,10 +56,12 @@ const SNAP_DOWN = 0.3; // เดินลงลาดต่ำกว่านี
 const JUMP_SPEED = 7.6;
 const COYOTE_MS = 120; // เพิ่งเดินตกขอบไปแป๊บเดียว ยังกดกระโดดได้ (กันรู้สึกว่ากดแล้วไม่ติด)
 const STUCK_MS = 600; // แตะพื้นให้เดินแต่ติดหน้าผานานเท่านี้ → เลิกเดิน ไม่ดันกำแพงค้าง
-// หมุนกล้อง (คลิกขวาลาก): yaw = หมุนรอบตัว · pitch = มุมก้ม (ค่าเดิม ≈ 55° จากแนวราบ)
+// หมุนกล้อง (ลาก): yaw = หมุนรอบตัว · pitch = มุมก้ม (ค่าเดิม ≈ 55° จากแนวราบ)
 const ORBIT_SPEED = 0.008;
 const orbitSpeed = () => ORBIT_SPEED * (settings().sens / 100);
 const TAP_SLOP = 8; // px ที่นิ้ว/เมาส์ขยับได้แล้วยังนับเป็น "แตะ" (เกินนี้ = ลาก)
+const SWIPE_TURN = 0.004; // ปัดสองนิ้วข้างๆ 1 px = หมุนกล้องเท่านี้ (rad)
+const PRESS_MS = 150; // กดนิ่งนานเท่านี้ = ตั้งใจกดค้าง (ชาร์จ) ไม่ใช่กำลังจะลาก
 const LOOK_SPEED = 0.0028; // ล็อกเมาส์ในลานประลอง: ขยับเมาส์ 1 px = หมุนกล้องเท่านี้ (rad)
 const desktopQuery = matchMedia('(hover: hover) and (pointer: fine)');
 const PITCH_DEFAULT = Math.atan2(12, 8.5);
@@ -284,6 +286,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   let mvOn = false; // ตัวเล่น YouTube วางทับจอเวทีอยู่ไหม (app.js บอกผ่าน setMv)
   let zoom = 1;
 
+  let dragged = false; // เคยลากหมุนกล้องแล้ว (เลิกขึ้นคำใบ้)
   let camYaw = 0;
   let camPitch = PITCH_DEFAULT;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1015,6 +1018,11 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     shakeT = Math.max(0, shakeT - dt);
     placeCamera();
   }
+  // หมุนกล้องตามที่ลาก (rad) · ก้ม/เงยไม่เกินขอบ
+  function turnCamera(yaw, pitch) {
+    camYaw -= yaw;
+    camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, camPitch + pitch));
+  }
   function resetView() {
     camYaw = 0;
     camPitch = PITCH_DEFAULT;
@@ -1315,8 +1323,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     fullscreenEl: container.closest('.game') ?? container,
     onLook: (dx, dy) => {
       const speed = LOOK_SPEED * (settings().sens / 100);
-      camYaw -= dx * speed;
-      camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, camPitch + dy * speed));
+      turnCamera(dx * speed, dy * speed);
       placeCamera();
     },
     // ซ้าย = ตี (กดค้าง = ชาร์จ ปล่อยแล้วออกท่า) · ขวาค้าง = บล็อก (สลับกันได้ในหน้าตั้งค่าปุ่ม) · -1 = หลุดล็อก (ปล่อยการ์ด/ปล่อยชาร์จ)
@@ -1340,7 +1347,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   function toggleCombatScreen() {
     const entering = !combat.isFullscreen();
     combat.toggleFullscreen();
-    if (entering && duel.inArena()) combat.lock();
+    if (entering && duel.inArena() && !settings().drag) combat.lock();
     else if (!entering) combat.unlock();
   }
 
@@ -1392,6 +1399,12 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     releaseMouse: () => combat.unlock(),
     isLocked: () => combat.isLocked(),
     isDesktop: () => desktopQuery.matches,
+    // คำใบ้กลางจอตอนยังไม่ล็อกเมาส์ · แบบไม่ล็อก: ลากเป็นแล้วไม่ต้องบอกอีก
+    mouseHint: () => {
+      if (combat.isLocked()) return '';
+      if (settings().drag) return dragged ? '' : 'ลากเพื่อหมุนกล้อง';
+      return 'คลิกล็อกเมาส์ · ลากหมุนกล้อง';
+    },
     setLand: (next) => (land = next ?? LOUNGE_LAND),
     stopWalking: () => (walkTo = null),
     // ตี/กลิ้ง/ดื่มยา/โดนตีในลาน → เลิกนั่ง/นอนก่อน (ไม่งั้นท่าตีเล่นทั้งที่ตัวนอนอยู่)
@@ -1508,7 +1521,12 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   }
   // ล้อเมาส์ = ซูม (เดิมในลานใช้สลับอาวุธ · ระบบอาชีพไม่มีการสลับแล้ว)
   canvas.addEventListener('wheel', (e) => {
-    e.preventDefault(); // ไม่งั้นหน้าเว็บเลื่อนไปด้วย
+    e.preventDefault(); // ไม่งั้นหน้าเว็บเลื่อนไปด้วย (Mac ปัดข้าง = ย้อนหน้าเว็บ)
+    // trackpad ปัดสองนิ้วไปข้างๆ = หมุนกล้อง (เอาแกนที่ปัดแรงกว่า ไม่งั้นซูมกับหมุนปนกัน)
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      turnCamera(-e.deltaX * SWIPE_TURN * (settings().sens / 100), 0);
+      return placeCamera();
+    }
     setZoom(zoom * Math.exp(e.deltaY * 0.0012));
   }, { passive: false });
   const touches = new Map(); // pointerId → {x, y}
@@ -1517,24 +1535,36 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     const [a, b] = [...touches.values()];
     return Math.hypot(a.x - b.x, a.y - b.y);
   };
-  // ---------- หมุนกล้อง: คลิกขวา (หรือปุ่มกลาง) ค้างแล้วลาก · R = กลับมุมเดิม ----------
-  let orbit = null; // { id, x, y }
+  // ---------- หมุนกล้อง: กดปุ่มไหนของเมาส์/trackpad ค้างแล้วลากก็ได้ · R = กลับมุมเดิม ----------
+  // ซ้ายต้องลากเกิน TAP_SLOP ก่อน ไม่งั้นคลิกเดิน/ล็อกเมาส์/ตีจะกลายเป็นหมุน (trackpad/Mac ลากด้วยนิ้วเดียวง่ายสุด)
+  let orbit = null; // { id, x, y, moved }
   canvas.addEventListener('contextmenu', (e) => e.preventDefault()); // ไม่ให้เมนูคลิกขวาเด้งทับตอนหมุน
   canvas.addEventListener('pointerdown', (e) => {
-    if (combat.isLocked() || e.pointerType !== 'mouse' || (e.button !== 2 && e.button !== 1)) return;
-    e.preventDefault();
-    orbit = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    if (combat.isLocked() || e.pointerType !== 'mouse' || e.button > 2) return;
+    const left = e.button === 0;
+    if (!left) e.preventDefault();
+    orbit = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: !left };
     try {
       canvas.setPointerCapture(e.pointerId); // ลากออกนอกลานก็ยังหมุนต่อ
     } catch {
       // pointer หายไปก่อน (เช่น ปล่อยเมาส์เร็วมาก) → หมุนได้เฉพาะในกรอบลาน ไม่เป็นไร
     }
-    canvas.classList.add('is-orbiting');
+    if (!left) canvas.classList.add('is-orbiting');
   });
   canvas.addEventListener('pointermove', (e) => {
     if (orbit?.id !== e.pointerId) return;
-    camYaw -= (e.clientX - orbit.x) * orbitSpeed();
-    camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, camPitch + (e.clientY - orbit.y) * orbitSpeed()));
+    if (!e.buttons || combat.isLocked()) return endOrbit(e); // ปล่อยนอกหน้าต่าง/เพิ่งล็อกเมาส์ → เลิกหมุน
+    const dx = e.clientX - orbit.x;
+    const dy = e.clientY - orbit.y;
+    if (!orbit.moved) {
+      if (Math.hypot(dx, dy) <= TAP_SLOP) return;
+      orbit.moved = true;
+      dragged = true;
+      downAt = null; // ลากแล้ว ปล่อยปุ่มไม่นับเป็นคลิก
+      cancelPress();
+      canvas.classList.add('is-orbiting');
+    }
+    turnCamera(dx * orbitSpeed(), dy * orbitSpeed());
     orbit.x = e.clientX;
     orbit.y = e.clientY;
     placeCamera();
@@ -1569,8 +1599,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     if (!swipe.moved && Math.hypot(dx, dy) <= TAP_SLOP) return;
     swipe.moved = true;
     downAt = null; // ลากหมุนแล้ว ปล่อยนิ้วไม่ต้องเดิน
-    camYaw -= dx * orbitSpeed();
-    camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, camPitch + dy * orbitSpeed()));
+    turnCamera(dx * orbitSpeed(), dy * orbitSpeed());
     swipe.x = e.clientX;
     swipe.y = e.clientY;
     placeCamera();
@@ -1587,12 +1616,42 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let downAt = null;
+  // ลานประลองแบบไม่ล็อกเมาส์: คลิก = ตี · กดนิ่งค้าง = ชาร์จ (ลากก่อนครบเวลา = หมุนกล้อง ไม่ตี)
+  const dragFight = (e) => settings().drag && duel.inArena() && e.pointerType === 'mouse';
+  let press = null; // { timer, held }
+  function cancelPress() {
+    if (!press || press.held) return;
+    clearTimeout(press.timer);
+    press = null;
+  }
+  function endPress(tap) {
+    if (!press) return;
+    const { timer, held } = press;
+    clearTimeout(timer);
+    press = null;
+    if (!held && tap) duel.attack(true);
+    if (held || tap) duel.attackUp();
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || combat.isLocked() || !dragFight(e)) return;
+    endPress(false);
+    const p = { held: false };
+    p.timer = setTimeout(() => {
+      p.held = true;
+      duel.attack(true);
+    }, PRESS_MS);
+    press = p;
+  });
+  canvas.addEventListener('pointerup', () => endPress(true));
+  canvas.addEventListener('pointercancel', () => endPress(false));
+  window.addEventListener('blur', () => endPress(false));
   canvas.addEventListener('pointerdown', (e) => (downAt = e.button === 0 && !combat.isLocked() ? { x: e.clientX, y: e.clientY } : null));
   canvas.addEventListener('pointerup', (e) => {
     if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > TAP_SLOP || !me()) return;
     downAt = null;
     container.focus({ preventScroll: true });
     // ในลานประลองบนคอม: คลิกลาน = ล็อกเมาส์เข้าโหมดสู้ (ไม่ใช่คลิกเดิน)
+    if (dragFight(e)) return; // ตีไปแล้วใน endPress
     if (duel.inArena() && e.pointerType === 'mouse') return combat.lock();
     if (duel.watching()) return; // คนดูแตะพื้นไม่เดิน
     const rect = canvas.getBoundingClientRect();
@@ -1672,6 +1731,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
         if (!e.repeat) toggleCombatScreen();
         return e.preventDefault();
       }
+      if (e.code === 'KeyT' && !action && !e.repeat && duel.closeTips()) return e.preventDefault(); // เข้าใจแล้ว ปิดการสอน
       if (duel.key(action, true, e.repeat)) return e.preventDefault();
     }
     // Space/Enter บนปุ่มที่โฟกัสอยู่ = กดปุ่มตามปกติ ไม่ใช่กระโดด

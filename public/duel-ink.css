@@ -72,8 +72,8 @@
 .duel-hud.is-teams .duel-bar { height: 11px; }
 .duel-hud.is-teams .duel-chip { width: auto; }
 .duel-hud.is-teams .duel-chip-nm { display: none; } /* สองคนต่อฝั่ง ที่แคบ: เหลือไอคอน + วินาที (ชื่อสถานะเด้งบนหัวตอนติด) */
-.duel-hud.is-teams ~ .lock-hint { top: 236px; }
-.duel-hud ~ .lock-hint { top: 184px; }
+.duel-hud.is-teams ~ .lock-hint { top: 150px; }
+.duel-hud ~ .lock-hint { top: 84px; } /* ชิดใต้แถบเลือด ไม่บังตัวละคร (สถานะอยู่สองข้าง) */
 .duel-hud ~ .duel-tip { bottom: 100px; }
 
 /* ---------- คำแนะนำในลาน: สั้น ปุ่มละบรรทัด ---------- */
@@ -84,6 +84,15 @@
 }
 .duel-tip div { display: flex; align-items: center; gap: 8px; }
 .duel-tip kbd { min-width: 34px; background: var(--ink); box-shadow: none; color: #fffdf8; }
+/* ป้ายปล่อยคลิกทะลุไปที่ลาน ยกเว้นปุ่มปิด */
+.duel-tip .tip-close {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; margin-top: 2px; padding: 3px 10px;
+  border: 2px solid var(--ink); border-radius: 8px; background: #fecb2e; color: var(--ink); font: 700 0.78rem/1.2 var(--font-ui); cursor: pointer; pointer-events: auto;
+}
+.duel-tip .tip-close:hover { background: #ffdd6b; }
+.duel-tip .tip-close:active { transform: translateY(1px); }
+.duel-tip .tip-close:focus-visible { outline: 2px solid #fecb2e; outline-offset: 3px; }
+@media (pointer: coarse) { .duel-tip .tip-close { min-height: 44px; } }
 /* หลายบรรทัด = มุมซ้ายล่าง ไม่บังตัวละคร · จอแคบไม่มีที่ข้างแถบสกิล กลับไปอยู่เหนือแถบ */
 @media (min-width: 900px) {
   .duel-hud ~ .duel-tip.is-rows, :has(> .duel-kit .duel-practice:not([hidden])) > .duel-tip.is-rows { bottom: 16px; left: 16px; transform: none; }

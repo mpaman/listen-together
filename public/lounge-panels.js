@@ -2,7 +2,7 @@
 // เปิดได้ทีละแผง · Esc/ปุ่ม X ปิดแล้วคืน focus ให้ปุ่มที่กดเปิด · ไม่ปิดเมื่อคลิกฉาก (แต่งตัวอยู่ก็หมุนกล้องดูตัวเองได้)
 import { AUTO, onSettings, SENS, setSettings, settings, TIERS } from './lounge-settings.js';
 import { attackSpec, CHARGES, CLASS_CHARGE, CLASS_HP, CLASS_KINDS, CLASS_NAMES, CLASS_SKILL, cleanClass, COMBOS, SHIELD, SKILLS, STATUSES, WEAPONS, WEAPON_KINDS } from './arena-rules.js';
-import { classRows, skillChips } from './duel-text.js';
+import { hitLabel, resetTips, classRows, skillChips } from './duel-text.js';
 import { statusIcon } from './duel-status.js';
 import { ICON_CREDIT, icon as gameIcon } from './game-icons.js';
 import { CLASS_COLORS } from './lounge-duel.js';
@@ -35,12 +35,15 @@ const PARTS = [
 function desktopGuide() {
   const k = labelOf;
   const move = [k('up'), k('left'), k('down'), k('right')];
-  const [hit, guard] = mouseSwapped() ? ['คลิกขวา', 'คลิกซ้าย'] : ['คลิกซ้าย', 'คลิกขวา'];
+  const { drag } = settings();
+  // ไม่ล็อกเมาส์ = คลิกขวาใช้หมุนกล้อง บล็อกด้วยปุ่มอย่างเดียว
+  const mouse = mouseSwapped() ? ['คลิกขวา', 'คลิกซ้าย'] : ['คลิกซ้าย', 'คลิกขวา'];
+  const [hit, guard] = drag ? [k('attack'), k('block')] : mouse;
   return [
     ['เดิน', [
       ['i-locate', move, 'เดิน · Shift = วิ่ง'],
       ['i-mouse', ['คลิก'], 'เดินไปตรงนั้น'],
-      ['i-mouse', ['คลิกขวาลาก'], 'หมุนกล้อง · R คืนมุม'],
+      ['i-mouse', ['ลาก'], 'หมุนกล้อง · R คืนมุม'],
       ['i-plus', ['ล้อเมาส์'], 'ซูม'],
       ['i-jump', [k('jump')], 'กระโดด'],
       ['i-punch', [k('attack')], 'ต่อย'],
@@ -49,16 +52,16 @@ function desktopGuide() {
       ['i-note', [], 'ยืนบนพรมแดง = เต้น'],
     ]],
     ['สู้', [
-      ['i-sword', [hit], 'ตี · 3 ทีติด = คอมโบ'],
+      ['i-sword', drag ? [hit, 'คลิก'] : [hit], 'ตี · 3 ทีติด = คอมโบ'],
       ['i-spark', [`${hit}ค้าง`], 'ท่าชาร์จ · โดนตี = หลุด'],
       ['i-spark', [k('skill')], 'สกิลอาชีพ'],
-      ['i-shield', [guard, k('block')], 'บล็อก · ยกพอดีจังหวะ = ปัด'],
+      ['i-shield', drag ? [guard] : [guard, k('block')], 'บล็อก · ยกพอดีจังหวะ = ปัด'],
       ['i-sword', [guard, hit], 'บล็อกแล้วตีทันที = สวน'],
       ['i-roll', [k('roll')], 'กลิ้งหลบ ใช้สตามินา'],
       ['i-jump', [k('jump')], 'หลบท่าที่พื้น'],
       ['i-heart', [k('heal')], 'ดื่มยา'],
       ['i-target', [k('lockon')], 'ล็อกเป้า'],
-      ['i-expand', [k('fullscreen')], 'เต็มจอ + ล็อกเมาส์'],
+      ['i-expand', [k('fullscreen')], drag ? 'เต็มจอ' : 'เต็มจอ + ล็อกเมาส์'],
       ['i-heart', [], 'หมดเวลา เลือดมากกว่าชนะ'],
     ]],
     ['อาชีพ', null],
@@ -80,7 +83,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 const guideRow = ([ic, keys, text]) => `
   <li><span class="guide-icon">${icon(ic)}</span><span class="guide-keys">${keys.map((k) => `<kbd>${esc(k)}</kbd>`).join('')}</span><span class="guide-text">${esc(text)}</span></li>`;
-const tipKeys = () => ({ hit: mouseSwapped() ? 'คลิกขวา' : 'คลิก', skill: labelOf('skill') });
+const tipKeys = () => ({ hit: hitLabel({ touch: !isDesktop(), drag: settings().drag, swapped: mouseSwapped(), key: labelOf('attack') }), skill: labelOf('skill') });
 // กดอะไรได้อะไร 3 บรรทัด (ชุดเดียวกับป้ายในลาน)
 const classRowsHtml = (kind) => `<ul class="class-rows">${classRows(kind, tipKeys()).map(([key, text]) => `<li><kbd>${esc(key)}</kbd><span>${esc(text)}</span></li>`).join('')}</ul>`;
 const guideClass = (kind) => `
@@ -319,16 +322,20 @@ export function createPanels({ getLook, setLook, randomLook }) {
   // ---------- ตั้งค่า: ความไวกล้อง + คุณภาพภาพ ----------
   const sensRange = document.getElementById('set-sens');
   const sensNum = document.getElementById('set-sens-num');
+  const tipsBox = document.getElementById('set-tips');
+  const dragBox = document.getElementById('set-drag');
   const qualitySel = document.getElementById('set-quality');
   for (const el of [sensRange, sensNum]) Object.assign(el, { min: SENS.min, max: SENS.max, step: SENS.step });
   sensNum.step = 1; // พิมพ์เลขละเอียดได้ แถบเลื่อนทีละ 5
   qualitySel.innerHTML = [[AUTO, 'อัตโนมัติ (ลดเองถ้าเครื่องช้า)'], ...TIERS.map((t) => [t.label, t.label])]
     .map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
   function renderSettings() {
-    const { sens, quality } = settings();
+    const { sens, quality, drag, tips } = settings();
     sensRange.value = sens;
     if (document.activeElement !== sensNum) sensNum.value = sens; // กำลังพิมพ์อยู่อย่าทับ
     qualitySel.value = quality;
+    dragBox.checked = drag;
+    tipsBox.checked = tips;
   }
   sensRange.addEventListener('input', () => setSettings({ sens: sensRange.value }));
   sensNum.addEventListener('change', () => {
@@ -336,6 +343,11 @@ export function createPanels({ getLook, setLook, randomLook }) {
     sensNum.value = settings().sens;
   });
   qualitySel.addEventListener('change', () => setSettings({ quality: qualitySel.value }));
+  dragBox.addEventListener('change', () => setSettings({ drag: dragBox.checked }));
+  tipsBox.addEventListener('change', () => {
+    if (tipsBox.checked) resetTips();
+    setSettings({ tips: tipsBox.checked });
+  });
   onSettings(renderSettings);
   renderSettings();
 
