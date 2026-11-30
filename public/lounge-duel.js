@@ -14,16 +14,17 @@ import { createStatusBook, headIcons, renderChips } from './duel-status.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildItem, animateItem } from './lounge-items.js';
 import {
-  ARENA_HALF, ARENA_MAPS, attackSpec, BLOCK_MOVE, BODY_RADIUS, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, CLASS_SKILL, COMBO_WINDOW, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, leapLanding, linePoints, obstaclesOf, POTION, RESULT_MS, RIPOSTE,
+  ARENA_HALF, attackSpec, BLOCK_MOVE, BODY_RADIUS, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, CLASS_SKILL, COMBO_WINDOW, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, leapLanding, linePoints, obstaclesOf, POTION, RESULT_MS, RIPOSTE,
   ROLL_DIST, ROLL_MS, SKILL_RECOVER_MS, SKILLS, SLOW_MOVE, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS, REVIVE, STATUSES, TEAMS,
 } from './arena-rules.js';
 import { labelOf, mouseSwapped } from './keybinds.js';
 import { icon } from './game-icons.js';
+import { classRows, MISS_TIPS, missTipForHit, shouldTip } from './duel-text.js';
 
 export const ARENA_ORIGIN = { x: 0, z: 150 };
 const AIM_ASSIST = Math.cos((60 * Math.PI) / 180); // คู่อยู่ในมุม ±60° จากที่หัน → หันไปหาคู่ให้เอง
 const DMG_FLOAT_MS = 900;
-const TIP_MS = 3200; // คำอธิบายอาชีพตอนเริ่ม/เปลี่ยน โชว์แป๊บเดียวพอ
+const TIP_MS = 4000; // คำแนะนำในลาน โชว์แป๊บเดียวพอ
 // สีประจำอาชีพ (ไอคอนในช่อง/วงเอฟเฟกต์สกิล) · ตรงกับการ์ดเลือกอาชีพใน style.css
 export const CLASS_COLORS = { sword: '#c0cbdc', shield: '#60a5fa', hammer: '#f97316', spear: '#facc15', bow: '#4ade80', staff: '#fb7185', dagger: '#a78bfa' };
 const hexOf = (css) => Number.parseInt(css.slice(1), 16);
@@ -302,7 +303,7 @@ function buildHud(container) {
   const lockHint = document.createElement('div');
   lockHint.className = 'lock-hint';
   lockHint.hidden = true;
-  const renderLockHint = () => (lockHint.textContent = `คลิกที่ลานเพื่อล็อกเมาส์ (เมาส์หมุนกล้อง ไม่หลุดขอบ) · ${labelOf('fullscreen')} = เต็มจอ`);
+  const renderLockHint = () => (lockHint.textContent = 'คลิกเพื่อล็อกเมาส์');
   renderLockHint();
   const banner = document.createElement('div');
   banner.className = 'duel-banner';
@@ -353,6 +354,7 @@ export function createDuel(ctx) {
   const body = createBodyFx({ scene, sfx, avatars: ctx.avatars, book, calm: () => reducedMotion.matches });
   const field = createDuelField({ scene, sfx, fx, toWorld, isMine: (by) => fighterOf(by)?.team === (myFighter()?.team ?? 0) });
   const hops = new Map(); // คนที่กำลังลอยล้ม ไอดี → { from, until }
+  const missSeen = new Set(); // คำเตือนที่ขึ้นไปแล้วในแมตช์นี้
   let whiffFrom = 0; // ตั้งท่าสวนแล้วไม่มีใครตี: ช่วงเสียจังหวะ ทำอะไรไม่ได้
   let whiffUntil = 0;
   const parked = new Map(); // ตำแหน่งในลานฟังเพลงของคนสู้ก่อนเราย้ายไปวาดในลาน (คืนตอนเลิกดู)
@@ -477,18 +479,27 @@ export function createDuel(ctx) {
     ctx.me()?.av.setGuard(on);
   }
 
-  function showTip(text) {
-    ui.tip.textContent = text;
-    ui.tip.hidden = !text;
+  // rows = [[ปุ่ม, คำ], …] · ปุ่มว่าง = ไม่มีป้ายปุ่ม · หลายบรรทัด = ชิดมุมซ้ายล่าง บรรทัดเดียว = เหนือแถบสกิล
+  function showTip(rows) {
+    ui.tip.replaceChildren(...rows.map(([key, text]) => {
+      const row = document.createElement('div');
+      if (key) row.append(Object.assign(document.createElement('kbd'), { textContent: key }));
+      row.append(Object.assign(document.createElement('span'), { textContent: text }));
+      return row;
+    }));
+    ui.tip.classList.toggle('is-rows', rows.length > 1);
+    ui.tip.hidden = !rows.length;
     clearTimeout(tipTimer);
-    if (text) tipTimer = setTimeout(() => (ui.tip.hidden = true), TIP_MS);
+    if (rows.length) tipTimer = setTimeout(() => (ui.tip.hidden = true), TIP_MS);
   }
-  // อาชีพ = อาวุธ + สกิล Q
-  function weaponTip(kind) {
-    const info = WEAPONS[kind];
-    const s = SKILLS[CLASS_SKILL[kind]];
-    const c = CHARGES[CLASS_CHARGE[kind]];
-    if (info) showTip(`${CLASS_NAMES[kind] ?? info.name} · ${info.name}: ${info.hint}${s ? ` · ${labelOf('skill')} ${s.name}: ${s.hint}` : ''}${c ? ` · ค้างตี ${c.name}: ${c.hint}` : ''}`);
+  // อาชีพนี้กดอะไรได้อะไร 3 บรรทัด
+  const weaponTip = (kind) => showTip(classRows(kind, { hit: mouseSwapped() ? 'คลิกขวา' : 'คลิก', skill: labelOf('skill') }));
+  // เตือนตอนพลาด อย่างละครั้งต่อแมตช์ (รู้แล้วไม่ต้องย้ำ)
+  function missTip(name) {
+    const tip = MISS_TIPS[name];
+    if (!tip || missSeen.has(name) || !inArena || match?.phase !== 'fight') return;
+    missSeen.add(name);
+    showTip([[tip.key ? labelOf(tip.key) : '', tip.text]]);
   }
 
   // ---------- เข้า/ออกลาน ----------
@@ -768,9 +779,9 @@ export function createDuel(ctx) {
   }
 
   // ข้อความบอกปุ่ม (ตามที่ผู้เล่นตั้งไว้ · สลับเมาส์ซ้าย/ขวาแล้วก็บอกตาม)
+  // ปุ่มที่ป้ายอาชีพไม่ได้บอก (ตี/ชาร์จ/สกิลอยู่ในป้ายแล้ว · ที่เหลืออยู่ในแผงวิธีเล่น)
   function controlsHint() {
-    const [hit, guard] = mouseSwapped() ? ['คลิกขวา', 'คลิกซ้าย'] : ['คลิกซ้าย', 'คลิกขวา'];
-    return `${hit}/${labelOf('attack')} ตี (ติดกัน 3 ที = คอมโบ · กดค้าง = ชาร์จ) · ${guard}/${labelOf('block')} บล็อก (ยกพอดีจังหวะ = ปัด · บล็อกแล้วตีทันที = สวน) · ${labelOf('roll')} กลิ้ง · ${labelOf('lockon')} ล็อกเป้า · ${labelOf('skill')} สกิลอาชีพ · ${labelOf('fullscreen')} เต็มจอ`;
+    return `${mouseSwapped() ? 'คลิกซ้าย' : 'คลิกขวา'} บล็อก · ${labelOf('roll')} กลิ้ง · ${labelOf('heal')} ยา`;
   }
 
   // แมตช์ใหม่ในห้อง: ของเรา = เข้าลาน · ของคนอื่น = แค่จำไว้ซ่อนตัวเขา + แจ้งในแชท (หลายคู่สู้พร้อมกันได้)
@@ -791,12 +802,15 @@ export function createDuel(ctx) {
     showBanner('READY?', 900);
     if (next.teams) {
       const team = TEAMS[myFighter().team];
-      ctx.notice(`2 ต่อ 2 · คุณอยู่${team.name} (วงสี${team.color}ใต้เท้า) · เพื่อนล้ม เข้าไปยืนข้างๆ ${REVIVE.ms / 1000} วิ เพื่อชุบ`);
+      ctx.notice(`คุณอยู่${team.name} · เพื่อนล้ม ยืนข้างๆ ${REVIVE.ms / 1000} วิ เพื่อชุบ`);
     }
-    ctx.notice(next.practice
-      ? `โหมดลองอาวุธ: ตีหุ่นได้เลย · ${labelOf('skill')} ใช้สกิล · กดปุ่มอาชีพด้านล่างเพื่อเปลี่ยนเป็นอาชีพไหนก็ได้ (ล็อกเมาส์อยู่ กด Esc ก่อน) · ${labelOf('heal')} ดื่มยา (คูลดาวน์ ${POTION.cd / 1000} วิ) · ไม่จับเวลา`
-      : `ลาน${ARENA_MAPS[next.map]?.name.replace(/^ลาน/, '') ?? 'ประลอง'} · ${controlsHint()} · ${labelOf('heal')} ดื่มยา (ไม่จำกัด คูลดาวน์ ${POTION.cd / 1000} วิ)`);
-    weaponTip(myFighter()?.weapon);
+    missSeen.clear();
+    const kind = myFighter()?.weapon;
+    // เล่นอาชีพนี้มาหลายครั้งแล้ว = ไม่ต้องบอกอีก (โหมดลองอาชีพบอกเสมอ เข้ามาเพื่อลอง)
+    const fresh = kind && shouldTip(kind);
+    if (next.practice) ctx.notice('กดปุ่มอาชีพด้านล่างเพื่อเปลี่ยน (Esc ก่อนถ้าล็อกเมาส์)');
+    else if (fresh) ctx.notice(controlsHint());
+    if (fresh || next.practice) weaponTip(kind);
   }
   // เข้าห้องตอนมีคนสู้อยู่: จำไว้เฉยๆ ไม่เด้งข้อความ
   function track(m) {
@@ -859,6 +873,7 @@ export function createDuel(ctx) {
       if (ev.perfect && ev.by === ctx.myId()) ctx.shake(0.22);
     }
     // หน้าตาของการตรึง: กับดัก = ปากเหล็ก · อื่นๆ = น้ำแข็ง (ตัวสถานะเองมากับ duel:status ที่ตามมาทันที)
+    missTip(missTipForHit(ev, ctx.myId()));
     if (ev.root) body.setRootLook(ev.target, ev.weapon === 'trap' ? 'trap' : 'ice');
     if (ev.target === ctx.myId()) {
       const now = performance.now();
@@ -939,7 +954,7 @@ export function createDuel(ctx) {
     if (ev.state === 'spawn') {
       if (!viewing()) return;
       field.setOrb(ev, performance.now());
-      showTip(`ลูกแก้วโผล่กลางลาน: ${ORB_NAMES[ev.kind]}`);
+      showTip([['', `ลูกแก้ว: ${ORB_NAMES[ev.kind]}`]]);
       return;
     }
     const f = fighterOf(ev.id);
@@ -1293,6 +1308,7 @@ export function createDuel(ctx) {
     chargeFrom = 0;
     stopAura(ctx.myId());
     const entry = ctx.me();
+    if (power === null) missTip('early');
     if (!entry || !c || power === null || !canAct(now)) {
       ctx.send.charge(false, entry ? aimRy(entry) : undefined); // ส่งทิศไปด้วย เผื่อ server นับว่าถึงขั้นต่ำ
       return;
@@ -1676,7 +1692,7 @@ export function createDuel(ctx) {
     whiffFrom = now + s.window;
     whiffUntil = whiffFrom + (s.whiff ?? 0);
     const mark = whiffUntil;
-    setTimeout(() => inArena && whiffUntil === mark && match?.phase === 'fight' && floatText(entry, 'เสียจังหวะ', 'is-miss'), s.window);
+    setTimeout(() => inArena && whiffUntil === mark && match?.phase === 'fight' && (floatText(entry, 'เสียจังหวะ', 'is-miss'), missTip('whiff')), s.window);
   }
 
   // ดื่มยา: ไม่จำกัดขวด แต่ติด cd (เริ่มนับทันทีในเครื่อง) · ระหว่างดื่มเดินช้า ตี/กลิ้ง/บล็อก/สลับอาวุธไม่ได้ (busyUntil)
@@ -2065,7 +2081,7 @@ export function createDuel(ctx) {
     else if (now < spinUntil) setStatus('หมุนค้อนอยู่ (เดินช้า)', false);
     else if (chargeFrom) setStatus(chargeText(now), false);
     else if (blocking) setStatus('ยกการ์ดอยู่ (เดินช้าลง)', false);
-    else if (myStamina() < STAMINA.roll) setStatus('สตามินาไม่พอกลิ้ง รอฟื้นแป๊บ', true);
+    else if (myStamina() < STAMINA.roll) setStatus('สตามินาไม่พอ', true);
     else setStatus('', false);
   }
 
@@ -2074,9 +2090,9 @@ export function createDuel(ctx) {
     const f = myFighter();
     const c = CHARGES[CLASS_CHARGE[f?.cls ?? f?.weapon]];
     const held = now - chargeFrom;
-    if (held < CHARGE.min) return `ชาร์จ ${c?.name ?? ''}… (ปล่อยตอนนี้ = ยกเลิก)`;
+    if (held < CHARGE.min) return `ชาร์จ ${c?.name ?? ''}… ค้างไว้`;
     const pct = Math.round(Math.min(1, held / CHARGE.full) * 100);
-    return pct >= 100 ? `${c?.name ?? 'ชาร์จ'} เต็ม! ปล่อยเลย` : `ชาร์จ ${c?.name ?? ''} ${pct}%`;
+    return pct >= 100 ? `${c?.name ?? 'ชาร์จ'} ปล่อยเลย!` : `ชาร์จ ${c?.name ?? ''} ${pct}%`;
   }
 
   let lastClock = '';

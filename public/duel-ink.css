@@ -76,6 +76,19 @@
 .duel-hud ~ .lock-hint { top: 184px; }
 .duel-hud ~ .duel-tip { bottom: 100px; }
 
+/* ---------- คำแนะนำในลาน: สั้น ปุ่มละบรรทัด ---------- */
+.duel-tip {
+  --ink: #15182a;
+  display: grid; gap: 4px; padding: 6px 12px; border: 3px solid var(--ink); border-radius: 10px; background: #fffdf8; box-shadow: 3px 3px 0 var(--ink);
+  color: var(--ink); font: 600 0.82rem/1.35 var(--font-ui); text-align: left;
+}
+.duel-tip div { display: flex; align-items: center; gap: 8px; }
+.duel-tip kbd { min-width: 34px; background: var(--ink); box-shadow: none; color: #fffdf8; }
+/* หลายบรรทัด = มุมซ้ายล่าง ไม่บังตัวละคร · จอแคบไม่มีที่ข้างแถบสกิล กลับไปอยู่เหนือแถบ */
+@media (min-width: 900px) {
+  .duel-hud ~ .duel-tip.is-rows, :has(> .duel-kit .duel-practice:not([hidden])) > .duel-tip.is-rows { bottom: 16px; left: 16px; transform: none; }
+}
+
 /* ---------- ป้ายกลางจอ ---------- */
 .duel-banner {
   padding: 0; border-radius: 0; background: none; box-shadow: none; color: var(--paper);

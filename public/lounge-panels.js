@@ -1,7 +1,9 @@
 // แผงลอยบนลาน 3D: วิธีเล่น (ปุ่ม ?) · แต่งตัว · เมนูประลอง · ตั้งค่าปุ่ม
 // เปิดได้ทีละแผง · Esc/ปุ่ม X ปิดแล้วคืน focus ให้ปุ่มที่กดเปิด · ไม่ปิดเมื่อคลิกฉาก (แต่งตัวอยู่ก็หมุนกล้องดูตัวเองได้)
 import { AUTO, onSettings, SENS, setSettings, settings, TIERS } from './lounge-settings.js';
-import { attackSpec, CHARGES, CLASS_CHARGE, CLASS_HP, CLASS_KINDS, CLASS_NAMES, CLASS_SKILL, cleanClass, COMBOS, PERFECT_BLOCK, RIPOSTE, SHIELD, SKILLS, STAMINA, WEAPONS, WEAPON_KINDS } from './arena-rules.js';
+import { attackSpec, CHARGES, CLASS_CHARGE, CLASS_HP, CLASS_KINDS, CLASS_NAMES, CLASS_SKILL, cleanClass, COMBOS, SHIELD, SKILLS, STATUSES, WEAPONS, WEAPON_KINDS } from './arena-rules.js';
+import { classRows, skillChips } from './duel-text.js';
+import { statusIcon } from './duel-status.js';
 import { ICON_CREDIT, icon as gameIcon } from './game-icons.js';
 import { CLASS_COLORS } from './lounge-duel.js';
 import { BODY_COLORS, LOOK_PARTS } from './lounge-avatar.js';
@@ -29,85 +31,95 @@ const PARTS = [
 
 // ---------- วิธีเล่น ----------
 // แถว = [ไอคอน, ปุ่มที่กด (keycap), คำอธิบาย] · ปุ่มที่ตั้งเองได้ดึงจาก keybinds.js ทุกครั้งที่เปิด
+// แบ่งแท็บ ให้เห็นทีละเรื่อง (Man 11-30: ยาวเป็นพรืด ไม่อยากอ่าน) · แถวละไม่เกินบรรทัด
 function desktopGuide() {
   const k = labelOf;
   const move = [k('up'), k('left'), k('down'), k('right')];
-  const [hit, guard] = mouseSwapped() ? ['คลิกขวา', 'คลิกซ้ายค้าง'] : ['คลิกซ้าย', 'คลิกขวาค้าง'];
+  const [hit, guard] = mouseSwapped() ? ['คลิกขวา', 'คลิกซ้าย'] : ['คลิกซ้าย', 'คลิกขวา'];
   return [
-    ['ลานฟังเพลง', [
-      ['i-mouse', ['คลิกพื้น'], 'เดินไปตรงนั้น · คลิกโซฟา = นั่ง'],
-      ['i-locate', move, 'เดิน (ใช้ลูกศรก็ได้) · กด Shift ค้าง = วิ่ง'],
-      ['i-jump', [k('jump')], 'กระโดด ปีนขึ้นที่สูงได้'],
-      ['i-punch', [k('attack')], 'ต่อยคนข้างหน้า'],
+    ['เดิน', [
+      ['i-locate', move, 'เดิน · Shift = วิ่ง'],
+      ['i-mouse', ['คลิก'], 'เดินไปตรงนั้น'],
+      ['i-mouse', ['คลิกขวาลาก'], 'หมุนกล้อง · R คืนมุม'],
+      ['i-plus', ['ล้อเมาส์'], 'ซูม'],
+      ['i-jump', [k('jump')], 'กระโดด'],
+      ['i-punch', [k('attack')], 'ต่อย'],
       ['i-sit', ['E'], 'นั่ง / ลุก'],
-      ['i-drop', ['G'], 'วางของที่ถือ (เดินทับของบนพื้น = เก็บเอง)'],
-      ['i-mouse', ['คลิกขวาลาก'], 'หมุนกล้อง · R = กลับมุมเดิม'],
-      ['i-plus', ['ล้อเมาส์', '+', '−'], 'ซูมเข้า / ออก'],
-      ['i-note', [], 'ยืนบนพรมแดงตอนเพลงเล่น = เต้นเอง'],
-      ['i-spark', ['P'], 'โชว์ FPS'],
+      ['i-drop', ['G'], 'วางของ · เดินทับ = เก็บ'],
+      ['i-note', [], 'ยืนบนพรมแดง = เต้น'],
     ]],
-    ['ปุ่มด้านล่าง', [
-      ['i-wave', [], 'อีโมต: โบกมือ เต้น หัวเราะ ฯลฯ ทุกคนในห้องเห็น'],
-      ['i-sword', [], 'ประลอง: เลือกอาชีพ · หาคู่ (คนจริง) · สู้กับ NPC · ลองอาชีพ'],
-      ['i-dice', [], 'สุ่มตัวละครใหม่ทั้งตัว'],
-      ['i-shirt', [], 'แต่งตัวเอง เลือกทีละส่วน'],
-      ['i-keyboard', [], 'ตั้งค่า: ความไวเมาส์ / คุณภาพภาพ / เปลี่ยนปุ่มเอง'],
+    ['สู้', [
+      ['i-sword', [hit], 'ตี · 3 ทีติด = คอมโบ'],
+      ['i-spark', [`${hit}ค้าง`], 'ท่าชาร์จ · โดนตี = หลุด'],
+      ['i-spark', [k('skill')], 'สกิลอาชีพ'],
+      ['i-shield', [guard, k('block')], 'บล็อก · ยกพอดีจังหวะ = ปัด'],
+      ['i-sword', [guard, hit], 'บล็อกแล้วตีทันที = สวน'],
+      ['i-roll', [k('roll')], 'กลิ้งหลบ ใช้สตามินา'],
+      ['i-jump', [k('jump')], 'หลบท่าที่พื้น'],
+      ['i-heart', [k('heal')], 'ดื่มยา'],
+      ['i-target', [k('lockon')], 'ล็อกเป้า'],
+      ['i-expand', [k('fullscreen')], 'เต็มจอ + ล็อกเมาส์'],
+      ['i-heart', [], 'หมดเวลา เลือดมากกว่าชนะ'],
     ]],
-    ['ในลานประลอง', [
-      ['i-expand', [k('fullscreen')], 'เต็มจอ + ล็อกเมาส์ (เมาส์หมุนกล้อง ไม่หลุดขอบจอ) · Esc ออก'],
-      ['i-mouse', [hit, k('attack')], 'โจมตีด้วยอาวุธที่ถือ (คู่อยู่ใกล้ หันไปหาให้เอง) · ไม่ใช้สตามินา'],
-      ['i-sword', [hit, k('attack')], 'กดติดกัน = คอมโบ 3 จังหวะ ท่าเปลี่ยนทุกครั้ง · ที่ 3 แรงสุด · โดนตี/กลิ้ง/ช้าไป = เริ่มใหม่'],
-      ['i-spark', [`${hit}ค้าง`], 'ชาร์จท่าพิเศษของอาชีพ (เดินช้า) · ค้างนานยิ่งแรง · ปล่อยเร็วไป = ยกเลิก · โดนตีระหว่างชาร์จ = หลุด'],
-      ['i-shield', [guard, k('block')], `ยกการ์ดบล็อก ลดดาเมจจากด้านหน้า (เดินช้าลง)${CLASS_KINDS.includes('shield') ? ` · โล่ใหญ่บล็อกแล้วโดนแค่ ${SHIELD.chip} แต่ใช้สตามินา ${SHIELD.cost} ต่อครั้ง` : ''}`],
-      ['i-spark', [guard, k('block')], `ยกการ์ดตอนท่าคู่ใกล้เข้า (ไม่เกิน ${PERFECT_BLOCK.window / 1000} วิ) = ปัด ไม่เสียเลือด คนตีเสียหลัก ${PERFECT_BLOCK.stun / 1000} วิ · กดรัวไม่ได้ผล`],
-      ['i-sword', [hit, k('attack')], `บล็อกได้แล้วตีภายใน ${RIPOSTE.window / 1000} วิ = สวนกลับ ง้างเร็วขึ้น แรงขึ้นครึ่งหนึ่ง (เพิ่มสูงสุด +${RIPOSTE.cap})`],
-      ['i-target', [k('lockon')], 'ล็อกเป้า: ตีท่าไหนก็พุ่งไปที่คู่เสมอ (กล้องหมุนเองได้ตามปกติ) · กดอีกทีปลด'],
-      ['i-roll', [k('roll')], `กลิ้งหลบ ช่วงแรกโดนอะไรไม่เข้า (สตามินา ${STAMINA.roll})`],
-      ['i-spark', [k('skill')], 'ใช้สกิลอาชีพ (ช่องขวาล่าง · วงมืดหมุน + ตัวเลข = ยังคูลดาวน์)'],
-      ['i-jump', [k('jump')], 'กระโดดหลบค้อนกับลูกธนู'],
-      ['i-heart', [], 'เลือด 100 · หมดก่อนแพ้ · 1v1 ครบ 2 นาที เลือดมากกว่าชนะ (2v2 3 นาที ดูคนที่ยังยืนก่อน) · สตามินาใช้แค่กลิ้ง ไม่ได้กลิ้งสักพักฟื้นเอง'],
-    ]],
+    ['อาชีพ', null],
   ];
 }
 
 const TOUCH_GUIDE = [
-  ['ลานฟังเพลง', [
+  ['เดิน', [
     ['i-locate', ['แตะพื้น'], 'เดินไปตรงนั้น · แตะโซฟา = นั่ง'],
-    ['i-plus', ['ถ่างนิ้ว'], 'ซูมกล้อง (หรือกดปุ่ม − +)'],
-    ['i-drop', [], 'เดินทับของบนพื้น = เก็บ · ปุ่ม "วางของ" = วาง'],
-    ['i-note', [], 'ยืนบนพรมแดงตอนเพลงเล่น = เต้นเอง'],
-  ]],
-  ['ปุ่มด้านล่าง', [
-    ['i-jump', [], 'กระโดด'],
-    ['i-punch', [], 'ต่อยคนข้างหน้า'],
-    ['i-sit', [], 'นั่ง / ลุก'],
-    ['i-wave', [], 'อีโมต: ทุกคนในห้องเห็น'],
-    ['i-dice', [], 'สุ่มตัวละครใหม่'],
-    ['i-shirt', [], 'แต่งตัวเอง'],
-    ['i-sword', [], 'ลานประลองเล่นได้บนคอมเท่านั้น (ต้องใช้คีย์บอร์ด)'],
+    ['i-plus', ['ถ่างนิ้ว'], 'ซูม'],
+    ['i-drop', [], 'เดินทับของ = เก็บ'],
+    ['i-note', [], 'ยืนบนพรมแดง = เต้น'],
+    ['i-sword', [], 'ลานประลองเล่นได้บนคอม'],
   ]],
 ];
 
 const icon = (id) => `<svg class="icon" aria-hidden="true"><use href="#${id}"/></svg>`;
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+const guideRow = ([ic, keys, text]) => `
+  <li><span class="guide-icon">${icon(ic)}</span><span class="guide-keys">${keys.map((k) => `<kbd>${esc(k)}</kbd>`).join('')}</span><span class="guide-text">${esc(text)}</span></li>`;
+const tipKeys = () => ({ hit: mouseSwapped() ? 'คลิกขวา' : 'คลิก', skill: labelOf('skill') });
+// กดอะไรได้อะไร 3 บรรทัด (ชุดเดียวกับป้ายในลาน)
+const classRowsHtml = (kind) => `<ul class="class-rows">${classRows(kind, tipKeys()).map(([key, text]) => `<li><kbd>${esc(key)}</kbd><span>${esc(text)}</span></li>`).join('')}</ul>`;
+const guideClass = (kind) => `
+  <li style="--cls:${CLASS_COLORS[kind]}"><strong><span class="cd-ico">${gameIcon(kind)}</span>${esc(CLASS_NAMES[kind])}</strong>${classRowsHtml(kind)}</li>`;
+
+let guideTab = 0; // จำแท็บที่เปิดล่าสุด
 function guideHtml() {
-  const sections = (isDesktop() ? desktopGuide() : TOUCH_GUIDE).map(([title, rows]) => `
-    <h4>${title}</h4>
-    <ul class="guide-list">${rows.map(([ic, keys, text]) => `
-      <li><span class="guide-icon">${icon(ic)}</span><span class="guide-keys">${keys.map((k) => `<kbd>${esc(k)}</kbd>`).join('')}</span><span class="guide-text">${esc(text)}</span></li>`).join('')}
-    </ul>`);
-  if (isDesktop()) {
-    // อาชีพทุกอัน: อาวุธ + สกิล Q ดึงจากกติกาเดียวกับ server (แก้ตัวเลขที่ arena-rules.js ที่เดียว)
-    sections.push(`<h4>อาชีพในลาน</h4><ul class="guide-weapons">${CLASS_KINDS.map((k) => {
-      const w = WEAPONS[k];
-      const sk = SKILLS[CLASS_SKILL[k]];
-      const c = CHARGES[CLASS_CHARGE[k]];
-      return `<li><strong>${esc(CLASS_NAMES[k])} · ${esc(w.name)}</strong> <span class="guide-dmg">${w.dmg} ดาเมจ</span><span class="is-pro">Q ${esc(sk.name)}: ${esc(sk.hint)}</span>${c ? `<span class="is-pro">ค้างตี ${esc(c.name)}: ${esc(c.hint)}</span>` : ''}<span class="is-con">− ${esc(w.con)}</span></li>`;
-    }).join('')}</ul><p class="guide-credit">${esc(ICON_CREDIT)}</p>`);
-  }
-  sections.push('<p class="guide-credit">ฟ้าและฝนในลานตามเวลา/อากาศจริงของกรุงเทพฯ · ข้อมูลอากาศ <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</p>');
-  return sections.join('');
+  const sections = isDesktop() ? desktopGuide() : TOUCH_GUIDE;
+  const at = Math.min(guideTab, sections.length - 1);
+  const [title, rows] = sections[at];
+  const tabs = sections.length > 1
+    ? `<div class="guide-tabs" role="tablist" aria-label="หมวดวิธีเล่น">${sections.map(([name], i) => `<button type="button" role="tab" id="guide-tab-${i}" data-tab="${i}" aria-selected="${i === at}" aria-controls="guide-page" tabindex="${i === at ? 0 : -1}">${name}</button>`).join('')}</div>`
+    : '';
+  const list = rows
+    ? `<ul class="guide-list">${rows.map(guideRow).join('')}</ul>`
+    : `<ul class="guide-weapons">${CLASS_KINDS.map(guideClass).join('')}</ul><p class="guide-credit">${esc(ICON_CREDIT)}</p>`;
+  const credit = at === 0 ? '<p class="guide-credit">อากาศจริงกรุงเทพฯ · <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</p>' : '';
+  return `${tabs}<div id="guide-page" ${tabs ? `role="tabpanel" aria-labelledby="guide-tab-${at}"` : `aria-label="${title}"`}>${list}${credit}</div>`;
+}
+// สลับแท็บด้วยคลิกหรือลูกศรซ้าย/ขวา (โฟกัสตามไปที่แท็บใหม่)
+function setupGuideTabs(body) {
+  const show = (i) => {
+    guideTab = i;
+    body.innerHTML = guideHtml();
+    body.scrollTop = 0;
+    body.querySelector(`[data-tab="${i}"]`)?.focus({ preventScroll: true });
+  };
+  body.addEventListener('click', (e) => {
+    const tab = e.target.closest('[data-tab]');
+    if (tab) show(Number(tab.dataset.tab));
+  });
+  body.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!step || !e.target.closest('[data-tab]')) return;
+    e.preventDefault();
+    e.stopPropagation(); // ลูกศรไม่ให้ไปเดินตัวละคร
+    const n = body.querySelectorAll('[data-tab]').length;
+    show((guideTab + step + n) % n);
+  });
 }
 
 // ---------- เลือกอาชีพ (ในเมนูประลอง) ----------
@@ -161,8 +173,13 @@ function loadSavedClass() {
 // ท่าชาร์จของอาชีพ (กดตีค้าง) · ไม่มีคูลดาวน์ของตัวเอง ใช้จังหวะเดียวกับการตี
 function chargeRow(kind) {
   const c = CHARGES[CLASS_CHARGE[kind]];
-  if (!c) return '';
-  return `<div class="cd-skill"><span class="cd-ico">${gameIcon(kind)}</span><p><strong>ค้างตี ${esc(c.name)}</strong> <small>ชาร์จเต็ม ${c.dmg} ดาเมจ</small><br>${esc(c.hint)}</p></div>`;
+  return c ? `<p class="wd-meta">ค้างตี ${esc(c.name)} (เต็ม ${c.dmg} ดาเมจ): ${esc(c.hint)}</p>` : '';
+}
+// ผลของสกิลเป็นป้าย: สถานะใช้ไอคอน + สีเดียวกับในลาน
+function skillChipsHtml(key) {
+  return `<ul class="skill-chips">${skillChips(key).map(({ kind, text }) => (kind
+    ? `<li class="is-status" style="--k:#${STATUSES[kind].hex.toString(16).padStart(6, '0')}">${statusIcon(kind)}${esc(STATUSES[kind].name)} ${esc(text)}</li>`
+    : `<li>${esc(text)}</li>`)).join('')}</ul>`;
 }
 // คอมโบ 3 จังหวะ: บอกดาเมจแต่ละจังหวะ ให้เห็นว่าจังหวะ 3 แรงกว่า (ธนู/คทาไม่มีคอมโบ)
 function comboLine(kind) {
@@ -175,6 +192,11 @@ function createClassPicker() {
   const grid = document.getElementById('class-grid');
   const detail = document.getElementById('class-detail');
   let picked = loadSavedClass();
+  let numbersOpen = false; // กาง "ดูตัวเลข" ไว้ = สลับการ์ดแล้วยังกางอยู่ จะได้เทียบกันได้
+  // toggle ไม่ bubble ต้องฟังแบบ capture
+  detail.addEventListener('toggle', (e) => {
+    if (e.target.isConnected) numbersOpen = e.target.open;
+  }, true);
 
   function renderDetail(kind) {
     const w = WEAPONS[kind];
@@ -187,12 +209,17 @@ function createClassPicker() {
     detail.style.setProperty('--cls', CLASS_COLORS[kind]);
     detail.innerHTML = `
       <div class="wd-head"><span class="cd-ico">${gameIcon(kind)}</span><strong>${esc(CLASS_NAMES[kind])}</strong><span class="wd-type">${esc(w.name)} · ${TYPE_NAMES[w.type]}</span></div>
-      <p class="wd-hint">${esc(w.hint)}</p>
-      <dl class="wd-stats">${rows}</dl>
-      <p class="wd-meta">ง้าง ${(w.windup / 1000).toFixed(2)} วิ · เดิน ×${w.move}${extra}</p>
-      <div class="cd-skill"><span class="cd-ico">${gameIcon(skillKey)}</span><p><strong><kbd>${esc(labelOf('skill'))}</kbd> ${esc(sk.name)}</strong> <small>คูลดาวน์ ${sk.cd / 1000} วิ</small><br>${esc(sk.hint)}</p></div>
-      ${chargeRow(kind)}${comboLine(kind)}
-      <p class="is-pro">+ ${esc(w.pro)}</p><p class="is-con">− ${esc(w.con)}</p>`;
+      ${classRowsHtml(kind)}
+      <div class="cd-skill"><span class="cd-ico">${gameIcon(skillKey)}</span><p><strong>${esc(sk.name)}</strong> <small>คูลดาวน์ ${sk.cd / 1000} วิ</small></p></div>
+      ${skillChipsHtml(skillKey)}
+      <p class="is-pro">+ ${esc(w.pro)}</p><p class="is-con">− ${esc(w.con)}</p>
+      <details class="wd-more"${numbersOpen ? ' open' : ''}><summary>ดูตัวเลข</summary>
+        <dl class="wd-stats">${rows}</dl>
+        <p class="wd-meta">ง้าง ${(w.windup / 1000).toFixed(2)} วิ · เดิน ×${w.move}${extra}</p>
+        ${comboLine(kind)}
+        <p class="wd-meta"><kbd>${esc(labelOf('skill'))}</kbd> ${esc(sk.hint)}</p>
+        ${chargeRow(kind)}
+      </details>`;
   }
 
   function render() {
@@ -245,6 +272,7 @@ export function createPanels({ getLook, setLook, randomLook }) {
   let openName = null;
   const classPicker = createClassPicker();
   const npcWeaponPicker = createNpcWeaponPicker();
+  setupGuideTabs(document.getElementById('guide-body'));
 
   function close(returnFocus = true) {
     if (!openName) return;
