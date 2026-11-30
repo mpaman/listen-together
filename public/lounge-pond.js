@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { FISH } from './lounge-fishing.js';
 import { PIER, pondRho, POND_SHAPE } from './lounge-terrain.js';
+import { withSurface } from './lounge-surface.js';
 
 const WATER_Y = -0.25;
 const DECK_Y = 0.02; // ผิวสะพาน (เท้ายืนที่ 0 จมนิดเดียวไม่เห็น)
@@ -21,7 +22,7 @@ function buildPier(scene) {
   const plankW = 0.32;
   const count = Math.round(len / plankW);
   for (let i = 0; i < count; i += 1) {
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(plankW - 0.03, 0.07, width + (i % 3 === 0 ? 0.06 : 0)), lam(WOOD[i % WOOD.length]));
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(plankW - 0.03, 0.07, width + (i % 3 === 0 ? 0.06 : 0)), withSurface(lam(WOOD[i % WOOD.length]), 'deck'));
     plank.position.set(PIER.x0 + (i + 0.5) * (len / count), DECK_Y - 0.035, (PIER.z0 + PIER.z1) / 2);
     plank.rotation.y = ((i * 37) % 7 - 3) * 0.006; // เบี้ยวนิดๆ ไม่ให้เป๊ะเหมือนพลาสติก
     plank.castShadow = true;
@@ -29,7 +30,7 @@ function buildPier(scene) {
     g.add(plank);
   }
   // เสาปักลงน้ำ + คานข้าง
-  const postMat = lam(0x5d3a1f);
+  const postMat = withSurface(lam(0x5d3a1f), 'wood');
   for (let x = PIER.x0 + 0.9; x <= PIER.x1 + 0.01; x += 1.1) {
     for (const z of [PIER.z0 + 0.05, PIER.z1 - 0.05]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.0, 8), postMat);

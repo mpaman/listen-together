@@ -3,7 +3,8 @@
 // (เดิมทั้งแมพเป็นขั้นบันได voxel → ดูเรียบเป็นแผ่นสีเดียว · เปลี่ยนเป็นเนินลาด 11-29)
 // ภูเขาฉากหลังนอกรั้วเป็นผืนลอนโค้งต่อเนื่อง (เดินไม่ได้) แทนเสา voxel ~2,000 ต้น
 import * as THREE from 'three';
-import { cliffAt, GRID, GRID_RES, gridHeight, HALF_X, HALF_Z, inRect, LEVEL, noise2, hash2, onPath, POND, pondRho, slopeAt, STAGE } from './lounge-terrain.js';
+import { cliffAt, GRID, GRID_RES, gridHeight, HALF_X, HALF_Z, inRect, LEVEL, noise2, hash2, onPath, POND, pondRho, slopeAt, STAGE, pathDist } from './lounge-terrain.js';
+import { surfaceDetail, withSurface } from './lounge-surface.js';
 
 const CHAMFER = 0.1; // ลบมุมขอบบนของขั้น · ต้องน้อยกว่าครึ่งขั้น (LEVEL) ไม่งั้นหน้าบนหาย
 const POND_BED = -0.6; // ก้นสระ (ผิวน้ำอยู่ -0.25)
@@ -63,7 +64,8 @@ function topColor(surface, ix, iz, x, z, level) {
   switch (surface) {
     case 'pond': return tmp.copy(PAL.bed);
     case 'rug': return tmp.copy(PAL.rug[(ix + iz) & 1]);
-    case 'plank': return tmp.copy(PAL.plank[Math.floor(hash2(ix, iz * 7) * 3)]); // ไม้ทีละแผ่น ขอบคม
+    // ไม้ทีละแผ่น: เปิดลายผิว = สีเดียว แล้ว shader แบ่งกระดานเอง (surfPlank) · ปิด = สลับสีรายช่องแบบเดิม
+    case 'plank': return tmp.copy(PAL.plank[surfaceDetail() ? 0 : Math.floor(hash2(ix, iz * 7) * 3)]);
     case 'path': return blend(PAL.path, x, z, 2.5, 3);
     case 'mesa': return blend(PAL.mesaTop, x, z, 2, 4);
     case 'pillar': return tmp.copy(PAL.pillarTop[(ix + iz) & 1]);
@@ -101,8 +103,12 @@ function sideColor(surface, ix, iz, y, bottom) {
 function collector() {
   const pos = [];
   const col = [];
-  const vert = (x, y, z, c) => { pos.push(x, y, z); col.push(c.r, c.g, c.b); };
+  const kinds = [];
+  let kind = 0;
+  const vert = (x, y, z, c) => { pos.push(x, y, z); col.push(c.r, c.g, c.b); kinds.push(kind); };
   return {
+    // ชนิดผิวของหน้าที่จะเติมต่อจากนี้ (เลขตาม 'blocks' ใน lounge-surface.js)
+    use(k) { kind = k; },
     // สี่เหลี่ยม a-b-c-d (เรียงรอบรูป) · colorAt(x, y, z) คืนสีของจุดนั้น
     quad(a, b, c, d, colorAt) {
       for (const p of [a, b, c, a, c, d]) vert(p[0], p[1], p[2], colorAt(p[0], p[1], p[2]));
@@ -114,6 +120,7 @@ function collector() {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.setAttribute('aKind', new THREE.Float32BufferAttribute(kinds, 1));
       g.computeVertexNormals(); // ไม่มี index → ได้ normal รายหน้า (หน้าเรียบ ขอบลบมุมสะท้อนแสงชัด)
       return g;
     },
@@ -136,17 +143,13 @@ function visualY(x, z, h) {
   return h + OUTSIDE * sstep(edgeOut(x, z), 0.8, 2.3);
 }
 
-// ระยะถึงขอบทางเดิน (ติดลบ = อยู่บนทาง) — สูตรเดียวกับ onPath แต่ต่อเนื่อง ไว้ทำขอบทางนุ่มๆ
-function pathDist(x, z) {
-  const main = Math.max(Math.abs(x) - 1.2, STAGE.z1 - z);
-  const cross = Math.abs(x) < HALF_X ? Math.abs(z - 9) - 1.2 : Infinity;
-  return Math.min(main, cross);
-}
-
 // สีผิวดินลาด ณ จุดยอด: หญ้า (หย่อมแห้ง/รก) → ที่ชันเป็นดิน/หิน → สูงขึ้นหญ้าซีดปนหิน → ยอดหิมะ · ทางเดินขอบไม่ตรง · ก้นสระ
 // ขอบทุกเขตเหลื่อมด้วย noise → ไม่เป็นเส้นตรง
 const slopeTmp = new THREE.Color();
+const surfTmp = [0, 0, 0]; // น้ำหนักลายผิวของจุดล่าสุดที่คิดสี: ทาง/ก้นสระ, หินหรือดินโผล่, หิมะ (ที่เหลือ = หญ้า)
 function slopeColor(x, z, y, steep) {
+  surfTmp[0] = 1;
+  surfTmp[1] = surfTmp[2] = 0;
   if (pondRho(x, z) < 0.97) return slopeTmp.copy(PAL.bed); // ในแอ่งสระ = สีก้นสระ (ขอบตามรูปโค้ง)
   const jitter = (noise2(x, z, 1.1, 12) - 0.5) * 0.5;
   // ต้อง copy ออกจาก tmp: blend()/topColor() เขียนทับ tmp ตัวเดียวกัน ถ้าใช้ตรงๆ สีหญ้าจะโดนสีหิน/หิมะทับหมด (เคยออกมาขาวทั้งลาน)
@@ -155,11 +158,16 @@ function slopeColor(x, z, y, steep) {
   const bare = sstep(steep + jitter * 0.25, 0.2, 0.38);
   if (bare > 0) c.lerp(y > 2.2 ? blend(PAL.rock, x, z, 1.4, 13) : blend(PAL.dirt, x, z, 1.4, 14), bare * 0.6);
   // สูง → หญ้าบาง ปนหินเทา · ยอด → หิมะ
-  c.lerp(blend(PAL.stone, x, z, 1.5, 6), sstep(y + jitter, 2.4, 3.6) * 0.7);
-  c.lerp(blend(PAL.snow, x, z, 1.5, 5), sstep(y + jitter * 1.5 - steep * 1.5, 3.7, 4.3));
+  const high = sstep(y + jitter, 2.4, 3.6) * 0.7;
+  c.lerp(blend(PAL.stone, x, z, 1.5, 6), high);
+  const snow = sstep(y + jitter * 1.5 - steep * 1.5, 3.7, 4.3);
+  c.lerp(blend(PAL.snow, x, z, 1.5, 5), snow);
   // ทางเดินดินขอบหยักๆ
   const onTrail = 1 - sstep(pathDist(x, z) + jitter * 0.6, -0.25, 0.2);
   if (onTrail > 0) c.lerp(blend(PAL.path, x, z, 2.5, 3), onTrail);
+  surfTmp[0] = onTrail;
+  surfTmp[1] = Math.max(bare, high) * (1 - snow) * (1 - onTrail);
+  surfTmp[2] = snow * (1 - onTrail);
   return c;
 }
 
@@ -206,6 +214,7 @@ function buildSlopeMesh() {
   const nor = new Float32Array(nx * nz * 3);
   const col = new Float32Array(nx * nz * 3);
   const uv = new Float32Array(nx * nz * 2);
+  const surf = new Float32Array(nx * nz * 3);
   const vy = (i, j) => {
     const ci = Math.min(nx - 1, Math.max(0, i));
     const cj = Math.min(nz - 1, Math.max(0, j));
@@ -224,6 +233,7 @@ function buildSlopeMesh() {
       const c = slopeColor(x, z, y, 1 - n.y).multiplyScalar(cliffShade(x, z, y));
       col.set([c.r, c.g, c.b], k * 3);
       uv.set([x / 3, z / 3], k * 2);
+      surf.set(surfTmp, k * 3);
     }
   }
   // สามเหลี่ยม (a,d,b) + (a,c,d) = แนวทแยงเดียวกับ slopeAt ใน lounge-terrain.js · เว้นพื้นเวที (วาดแยก ไม้ขอบคม)
@@ -245,8 +255,9 @@ function buildSlopeMesh() {
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('aSurf', new THREE.BufferAttribute(surf, 3));
   geo.setIndex(index);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, map: detailTexture() }));
+  const mesh = new THREE.Mesh(geo, withSurface(new THREE.MeshLambertMaterial({ vertexColors: true, map: surfaceDetail() ? null : detailTexture() }), 'terrain'));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -258,6 +269,7 @@ function buildStageFloor(out) {
     for (let iz = STAGE.z0; iz < STAGE.z1; iz += 1) {
       const surface = surfaceOf(ix, iz, 0, 'ground');
       const top = (x, _y, z) => topColor(surface, ix, iz, x, z, 0);
+      out.use(surface === 'rug' ? 1 : 0);
       out.quad([ix, 0, iz], [ix + 1, 0, iz], [ix + 1, 0, iz + 1], [ix, 0, iz + 1], top);
     }
   }
@@ -299,6 +311,7 @@ function addCliffCell(out, ix, iz, level, kind) {
   const top = (x, _y, z) => topColor(surface, ix, iz, x, z, level);
   const ht = h - CHAMFER;
 
+  out.use(kind === 'mesa' ? 2 : 4);
   // หน้าบน (หดเข้าตรงด้านที่ลบมุม)
   out.quad([x0 + cL, h, z0 + cB], [x1 - cR, h, z0 + cB], [x1 - cR, h, z1 - cF], [x0 + cL, h, z1 - cF], top);
 
@@ -334,6 +347,7 @@ function addCliffCell(out, ix, iz, level, kind) {
   if (cR && cF) corner(x1, z1, -1, -1);
 
   // ผนังลงไปหาช่องข้างๆ ที่ต่ำกว่า · ตัดเป็นท่อนทีละขั้น ให้แต่ละท่อนได้สีชั้นหินของตัวเอง
+  out.use(kind === 'mesa' ? 3 : 4);
   lower.forEach((n, side) => {
     if (!cut[side]) return;
     const wallAt = (ya, yb) => {
@@ -358,7 +372,7 @@ export function buildTerrainMesh() {
   buildStageFloor(out);
   buildCliffs(out);
   // DoubleSide: ไม่ต้องห่วงลำดับจุดของแต่ละหน้า (three กลับ normal ให้เองเมื่อมองด้านหลัง)
-  const blocks = new THREE.Mesh(out.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const blocks = new THREE.Mesh(out.geometry(), withSurface(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'blocks'));
   blocks.castShadow = true;
   blocks.receiveShadow = true;
   const group = new THREE.Group();
@@ -431,6 +445,7 @@ export function buildBackdrop() {
   // สีตามความสูง + ความชัน: ล่าง = หญ้า · ชัน/สูงขึ้น = หิน · ยอด = หิมะ (ขอบไม่ตรงเป๊ะ มี noise เหลื่อม)
   const n = geo.attributes.normal;
   const colors = [];
+  const surf = [];
   const c = new THREE.Color();
   for (let i = 0; i < p.count; i += 1) {
     const x = p.getX(i);
@@ -441,11 +456,14 @@ export function buildBackdrop() {
     c.copy(PAL.grass[0]).lerp(PAL.grass[2], noise2(x, z, 3, 8));
     const rockK = THREE.MathUtils.smoothstep(y + jitter + steep * 6, 1.6, 2.8);
     c.lerp(tmp.copy(PAL.rock[0]).lerp(PAL.rock[2], noise2(x, z, 1.5, 10)), rockK);
-    c.lerp(PAL.snow[1], THREE.MathUtils.smoothstep(y + jitter - steep * 3, 3.9, 4.5));
+    const snow = THREE.MathUtils.smoothstep(y + jitter - steep * 3, 3.9, 4.5);
+    c.lerp(PAL.snow[1], snow);
     colors.push(c.r, c.g, c.b);
+    surf.push(0, rockK * (1 - snow), snow);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  geo.setAttribute('aSurf', new THREE.Float32BufferAttribute(surf, 3));
+  const mesh = new THREE.Mesh(geo, withSurface(new THREE.MeshLambertMaterial({ vertexColors: true }), 'terrain'));
   // ไม่ทำ/ไม่รับเงา: อยู่นอกกรอบเงาของดวงอาทิตย์อยู่แล้ว แต่จะถูกวาดซ้ำในรอบเงาทุกเฟรม = เปลือง FPS
   return mesh;
 }

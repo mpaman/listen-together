@@ -44,6 +44,7 @@
     <symbol id="i-alert" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.3h.01"/></g></symbol>
     <symbol id="i-robot" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M3 13v3M21 13v3"/></g><g fill="currentColor"><circle cx="9.5" cy="13" r="1.4"/><circle cx="14.5" cy="13" r="1.4"/></g></symbol>
     <symbol id="i-target" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/></g><circle cx="12" cy="12" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3" fill="currentColor"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3 5 6v5c0 4.5 3 8.2 7 10 4-1.8 7-5.5 7-10V6z"/><path fill="currentColor" d="M12 7v10c-2.5-1.3-4-3.6-4-6V8.6z" opacity=".55"/></symbol>
     <symbol id="i-roll" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M17.5 3.5v4h-4"/></g></symbol>
@@ -90,6 +91,9 @@
     <symbol id="i-translate" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></g></symbol>
     <symbol id="i-lyrics" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6.5h11M4 11.5h8M4 16.5h6"/><path d="M17 17.5V9l3.5-1"/><circle cx="15.3" cy="17.5" r="1.8"/></g></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.8"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></g></symbol>
+    <symbol id="i-w-cloud" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M7 18.5a4 4 0 0 1-.6-7.95 5.6 5.6 0 0 1 10.8-1.1A4.6 4.6 0 0 1 17 18.5z"/></symbol>
+    <symbol id="i-w-rain" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15a4 4 0 0 1-.6-7.95 5.6 5.6 0 0 1 10.8-1.1A4.6 4.6 0 0 1 17 15z"/><path d="m8.5 18-1 2.5M12.5 18l-1 2.5M16.5 18l-1 2.5"/></g></symbol>
+    <symbol id="i-w-storm" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15a4 4 0 0 1-.6-7.95 5.6 5.6 0 0 1 10.8-1.1A4.6 4.6 0 0 1 17 15"/><path d="m12.5 12-2.5 4h4l-2.5 4.5"/></g></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></symbol>
     <!-- ตามเครื่อง: วงกลมครึ่งทึบครึ่งโปร่ง -->
     <symbol id="i-theme-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M12 4a8 8 0 0 1 0 16z"/></symbol>
@@ -304,6 +308,19 @@
           </section>
           <section class="lounge-panel duel-menu" id="duel-panel" role="dialog" aria-labelledby="duel-title" hidden>
             <header class="panel-head"><h3 id="duel-title">ลานประลอง</h3><button type="button" class="icon-btn panel-close" aria-label="ปิดเมนูประลอง"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></header>
+            <div class="duel-watch-list" id="duel-watch" hidden>
+              <h4>ดูคนอื่นประลอง</h4>
+              <div id="duel-watch-rows"></div>
+            </div>
+            <div class="duel-teams" id="duel-teams">
+              <h4>2 ต่อ 2</h4>
+              <p>เลือกฝั่ง ครบ 4 คนเริ่มเลย · 3 นาที · เพื่อนล้ม ยืนข้างๆ เพื่อชุบ</p>
+              <div id="duel-team-cols"></div>
+            </div>
+            <div class="duel-players" id="duel-players" hidden>
+              <h4>ท้าเฉพาะคน</h4>
+              <ul id="duel-player-rows"></ul>
+            </div>
             <div class="class-pick">
               <p class="loadout-help">เลือกอาชีพ 1 อัน = ได้อาวุธ 1 ชิ้น + สกิล Q · ชี้เมาส์ที่การ์ดเพื่อดูว่าทำอะไรได้ · ชุด/ตัวละครแต่งได้อิสระ ไม่เกี่ยวกับอาชีพ</p>
               <div class="class-grid" id="class-grid" role="group" aria-label="อาชีพที่จะใช้ในลาน"></div>
@@ -311,7 +328,7 @@
             </div>
             <div class="duel-modes">
             <button type="button" class="duel-option" data-duel="queue"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><span><strong id="duel-queue-label">หาคู่ (คนจริง)</strong><small id="duel-queue-sub">รอเพื่อนในห้องกดประลองด้วย แล้วเข้าลาน 1v1</small></span></button>
-            <button type="button" class="duel-option" data-duel="npc"><svg class="icon" aria-hidden="true"><use href="#i-robot"/></svg><span><strong>สู้กับ NPC</strong><small>NPC เข้าลานมาสู้ด้วยทันที ไม่ต้องรอใคร · 90 วิ</small></span></button>
+            <button type="button" class="duel-option" data-duel="npc"><svg class="icon" aria-hidden="true"><use href="#i-robot"/></svg><span><strong>สู้กับ NPC</strong><small>NPC เข้าลานมาสู้ด้วยทันที ไม่ต้องรอใคร · 120 วิ</small></span></button>
             <button type="button" class="duel-option" data-duel="dummy"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg><span><strong>ลองอาชีพ</strong><small>ตีหุ่นซ้อมที่ไม่ตีกลับ · ไม่จับเวลา · เปลี่ยนอาชีพในลานได้</small></span></button>
             </div>
             <label class="duel-npc-pick"><span>อาชีพของ NPC</span><select id="duel-npc-weapon"></select></label>

@@ -496,7 +496,15 @@ body.is-playing .ctrl-main .icon-pause { opacity: 1; transform: none; filter: no
   font-size: 0.86rem;
 }
 .chat-empty strong { color: var(--text); font-weight: 500; }
-.chat-msg { max-width: 85%; align-self: flex-start; margin-top: 10px; }
+/* รูปโปรไฟล์อยู่คอลัมน์ข้าง · ข้อความต่อเนื่องไม่โชว์รูปซ้ำแต่เว้นที่ไว้ให้ฟองตรงแนวกัน */
+.chat-msg { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 8px; max-width: 92%; align-self: flex-start; margin-top: 10px; }
+.chat-msg > .avatar { grid-row: 1 / span 2; width: 32px; height: 32px; margin-left: 0; }
+.chat-msg > :not(.avatar) { grid-column: 2; }
+.chat-msg.is-mine { grid-template-columns: minmax(0, 1fr) 32px; }
+.chat-msg.is-mine > .avatar { grid-area: 1 / 2 / span 2; }
+.chat-msg.is-mine > :not(.avatar) { grid-column: 1; }
+.chat-msg > .chat-text { justify-self: start; }
+.chat-msg.is-mine > .chat-text { justify-self: end; }
 .chat-msg.is-cont { margin-top: 0; }
 .chat-msg.is-mine { align-self: flex-end; text-align: right; }
 .chat-msg.is-new { animation: pop-in var(--t-med) var(--ease-out); }
@@ -657,6 +665,7 @@ body.is-playing .ctrl-main .icon-pause { opacity: 1; transform: none; filter: no
   text-wrap: pretty;
   animation: toast-in var(--t-med) var(--ease-out);
 }
+.toast .avatar { flex: none; width: 24px; height: 24px; margin-left: 0; }
 .toast .icon { width: 16px; height: 16px; color: var(--lilac); }
 .toast.is-leaving { animation: toast-out var(--t-fast) ease-in forwards; }
 
@@ -820,6 +829,11 @@ a.room-btn { text-decoration: none; }
 .lounge-view canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; } /* absolute: ขนาดจริงของ canvas จะได้ไม่ดันคอลัมน์ให้กว้างเกินจอ */
 .lounge-view canvas.is-orbiting { cursor: grabbing; } /* คลิกขวาลากหมุนกล้องอยู่ */
 .lounge-fps { position: absolute; top: 8px; left: 8px; z-index: 3; padding: 2px 8px; border-radius: 6px; background: rgb(0 0 0 / 0.55); color: #22c55e; font: 600 12px/1.6 ui-monospace, monospace; pointer-events: none; } /* กด P ในลาน */
+/* ป้ายเวลา/อากาศจริง มุมซ้ายบนของลาน (ซ่อนในลานประลอง) · ป้าย FPS เลื่อนลงมาใต้ป้ายนี้ */
+.lounge-sky { position: absolute; top: 8px; left: 8px; z-index: 3; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 16px); padding: 4px 10px; border-radius: 999px; background: rgb(5 5 15 / 0.72); color: #f4f4f4; font: 600 12px/1.5 var(--font-ui); font-variant-numeric: tabular-nums; }
+.lounge-sky[hidden] { display: none; }
+.lounge-sky .icon { flex: none; width: 16px; height: 16px; color: #fee761; }
+.lounge-sky:not([hidden]) ~ .lounge-fps { top: 42px; }
 .lounge-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 @media (max-width: 520px) { .lounge-view { aspect-ratio: 4 / 3; } } /* มือถือ: สูงขึ้น ตัวละครไม่เล็กเกิน */
 
@@ -863,7 +877,7 @@ a.room-btn { text-decoration: none; }
   padding: 6px 10px;
   border-radius: 14px;
   background: #f4f4f4;
-  color: var(--on-accent);
+  color: #262b44; /* พื้นขาวตายตัว ตัวหนังสือต้องเป็นหมึกเข้มตายตัว (--on-accent เป็นสีขาว = มองไม่เห็น) */
   font-size: 0.8rem;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -1354,7 +1368,7 @@ body.is-playing .stage[data-view='cover'] .cover-art { animation: cover-breathe 
 /* มินิเกม: ถ่างสองนิ้วต้องซูมลาน ไม่ใช่ซูมหน้าเว็บ */
 .game .lounge-view { touch-action: none; }
 
-/* ---------- ลานประลอง 1v1: แถบเลือด / นับถอยหลัง / ป้ายแพ้ชนะ / ตัวเลขดาเมจ ---------- */
+/* ---------- ลานประลอง 1v1 / 2v2: แถบเลือด / นับถอยหลัง / ป้ายแพ้ชนะ / ตัวเลขดาเมจ ---------- */
 /* เลือดโชว์ทั้งแถบสีและตัวเลข HP (ไม่ใช้สีอย่างเดียว) · ตัวหนังสือขาวบนพื้นมืด contrast เกิน 4.5:1 */
 .duel-hud {
   position: absolute; top: 8px; left: 50%; z-index: 4; transform: translateX(-50%);
@@ -1363,13 +1377,32 @@ body.is-playing .stage[data-view='cover'] .cover-art { animation: cover-breathe 
   background: rgb(5 5 15 / 0.78); box-shadow: 0 0 0 1px var(--line-strong); pointer-events: none;
 }
 .duel-hud[hidden] { display: none; }
-.duel-side { display: grid; gap: 3px; min-width: 0; }
+.duel-side { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.duel-member { display: grid; gap: 3px; min-width: 0; }
+.duel-team-name { font: 700 0.72rem/1.2 var(--font-display); }
+.duel-team-name[hidden] { display: none; }
 .duel-side[data-side="1"] { text-align: right; }
 .duel-name { overflow: hidden; color: var(--text); font: 600 0.85rem/1.3 var(--font-display); text-overflow: ellipsis; white-space: nowrap; }
 .duel-bar { height: 12px; overflow: hidden; border-radius: 3px; background: #2a1420; box-shadow: inset 0 0 0 2px #181425; }
 .duel-bar i { display: block; height: 100%; background: linear-gradient(#4ade80 0 50%, #22c55e 50%); transform-origin: left; transition: transform var(--t-med) var(--ease-out); }
 .duel-side[data-side="1"] .duel-bar i { transform-origin: right; background: linear-gradient(#f9a8a8 0 50%, var(--coral) 50%); }
-.duel-side.is-low .duel-bar i { background: linear-gradient(#fee761 0 50%, #feae34 50%); }
+.duel-member.is-low .duel-bar i { background: linear-gradient(#fee761 0 50%, #feae34 50%); }
+/* 2v2: หลอดเลือดสีทีม (ตรงกับวงใต้เท้าในลาน) + ชื่อทีมกำกับ ไม่บอกด้วยสีอย่างเดียว */
+.duel-hud.is-teams .duel-side[data-side="0"] .duel-team-name { color: #ff8a92; }
+.duel-hud.is-teams .duel-side[data-side="1"] .duel-team-name { color: #93c5fd; }
+.duel-hud.is-teams .duel-side[data-side="0"] .duel-bar i { background: linear-gradient(#f87171 0 50%, #e43b44 50%); }
+.duel-hud.is-teams .duel-side[data-side="1"] .duel-bar i { background: linear-gradient(#60a5fa 0 50%, #3b82f6 50%); }
+.duel-hud.is-teams .duel-member.is-low .duel-bar i { background: linear-gradient(#fee761 0 50%, #feae34 50%); }
+.duel-member.is-down .duel-name { color: var(--muted); }
+.duel-member.is-down .duel-info { color: #fee761; }
+/* สองคนต่อฝั่ง: ชื่อกับเลือดอยู่แถวเดียวกัน แถบจะได้ไม่สูงจนบังลาน · คำแนะนำล็อกเมาส์เลื่อนลงใต้แถบ */
+.duel-hud.is-teams .duel-member { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; }
+.duel-hud.is-teams .duel-member > .duel-bar, .duel-hud.is-teams .duel-member > .duel-stam { grid-column: 1 / -1; }
+.duel-hud.is-teams .duel-member > .duel-name { grid-column: 1; grid-row: 1; }
+.duel-hud.is-teams .duel-member > .duel-info { grid-column: 2; grid-row: 1; }
+/* HUD 2v2 สูงกว่า 1v1: ดันคำแนะนำล็อกเมาส์กับป้ายผลลงมาเรียงกันใต้ HUD */
+.duel-hud.is-teams ~ .lock-hint { top: 140px; }
+.duel-hud.is-teams ~ .duel-banner.is-result { top: 178px; }
 .duel-info { color: var(--muted); font: 600 0.72rem/1.3 var(--font-ui); font-variant-numeric: tabular-nums; }
 .duel-clock { min-width: 54px; color: #fee761; font: 700 1.15rem/1 ui-monospace, monospace; text-align: center; font-variant-numeric: tabular-nums; }
 .duel-banner {
@@ -1542,6 +1575,96 @@ kbd {
 .duel-modes .duel-option { grid-template-columns: 1fr; justify-items: center; gap: 4px; padding: 9px 6px; text-align: center; }
 .duel-modes .duel-option strong { font-size: 0.8rem; line-height: 1.25; }
 .duel-modes .duel-option small { display: none; }
+
+.duel-watch-list { display: grid; gap: 6px; margin-bottom: 8px; }
+.duel-watch-list[hidden] { display: none; }
+.duel-watch-list h4 { margin: 0; font: 700 0.86rem/1.2 var(--font-display); }
+#duel-watch-rows { display: grid; gap: 6px; }
+#duel-watch-rows .duel-option strong { overflow-wrap: anywhere; }
+
+/* ---------- ห้องรอ 2v2: สองฝั่ง ฝั่งละสองช่อง ---------- */
+.duel-teams { display: grid; flex: none; gap: 6px; }
+.duel-teams h4 { margin: 0; font: 700 0.86rem/1.2 var(--font-display); }
+.duel-teams > p { margin: 0; color: var(--muted); font-size: 0.74rem; line-height: 1.4; }
+#duel-team-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.duel-team-card {
+  --team: #e43b44;
+  display: grid; align-content: start; gap: 4px; min-width: 0; padding: 8px; border-radius: 10px;
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--line), inset 0 3px 0 var(--team);
+}
+.duel-team-card[data-team="1"] { --team: #3b82f6; }
+.duel-team-card h5 { display: flex; justify-content: space-between; margin: 0; font: 700 0.8rem/1.3 var(--font-display); }
+.duel-team-card ul { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.duel-team-card li { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.78rem; font-weight: 600; }
+.duel-team-card li.is-empty { color: var(--muted); font-weight: 400; }
+.duel-team-card button {
+  min-height: 36px; border: 0; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 0.8rem;
+  background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text);
+}
+.duel-team-card button:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--team); }
+.duel-team-card button:active:not(:disabled) { transform: scale(0.97); }
+.duel-team-card button:disabled { opacity: 0.45; cursor: default; }
+.duel-team-card button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+/* ---------- ท้าเฉพาะคน: รายชื่อในเมนู ---------- */
+.duel-players { display: grid; flex: none; gap: 6px; }
+.duel-players[hidden] { display: none; }
+.duel-players h4 { margin: 0; font: 700 0.86rem/1.2 var(--font-display); }
+/* คนเยอะ = เลื่อนในรายชื่อเอง ไม่ดันการ์ดอาชีพตกจอ */
+#duel-player-rows { display: grid; gap: 4px; max-height: 150px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+#duel-player-rows li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px;
+  border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line);
+}
+#duel-player-rows span { min-width: 0; overflow-wrap: anywhere; font-weight: 600; font-size: 0.86rem; }
+#duel-player-rows button, .duel-invite button {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 76px; min-height: 36px; padding: 6px 14px;
+  border: 0; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 0.82rem;
+  background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text);
+}
+#duel-player-rows button .icon { width: 16px; height: 16px; }
+#duel-player-rows button.is-primary, .duel-invite button.is-primary { background: var(--amber); box-shadow: none; color: var(--on-accent); }
+#duel-player-rows button.is-primary:hover, .duel-invite button.is-primary:hover { background: var(--amber-hover); }
+#duel-player-rows button:active, .duel-invite button:active { transform: scale(0.97); }
+#duel-player-rows button:disabled, .duel-invite button:disabled { opacity: 0.45; cursor: wait; }
+.duel-invite button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+/* ---------- การ์ดคำท้า: ลอยมุมขวาบน เห็นได้แม้ปิดหน้าเกมอยู่ ---------- */
+.duel-invites {
+  position: fixed; top: 12px; right: 12px; z-index: 61; /* เหนือลานเต็มจอ (.screen.is-full = 60) */
+  display: grid; gap: 8px; width: min(320px, calc(100vw - 24px));
+}
+.duel-invites:empty { display: none; }
+.duel-invite {
+  position: relative; overflow: hidden; display: grid; grid-template-columns: 22px 1fr; align-items: center; gap: 10px; padding: 12px;
+  border-radius: 12px; background: var(--surface-3); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop);
+  color: var(--text); font-size: 0.86rem; animation: toast-in var(--t-med) var(--ease-out);
+}
+.duel-invite > .icon { width: 22px; height: 22px; color: var(--amber); }
+.duel-invite p { margin: 0; overflow-wrap: anywhere; font-weight: 600; }
+.duel-invite-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+.duel-invite-time { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--amber); transform-origin: left; animation: invite-time linear forwards; }
+@keyframes invite-time { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .duel-invite { animation: none; } .duel-invite-time { display: none; } }
+
+/* ---------- แถบคนดู: ตำแหน่งเดียวกับช่องอาวุธของคนสู้ ---------- */
+.duel-watch-bar {
+  position: absolute; bottom: 10px; left: 50%; z-index: 4; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 24px); padding: 6px 6px 6px 12px;
+  border-radius: 12px; background: rgb(5 5 15 / 0.85); box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text); font: 600 0.84rem/1.3 var(--font-ui);
+}
+.duel-watch-bar[hidden] { display: none; }
+.duel-watch-bar .icon { flex: none; width: 20px; height: 20px; color: #feae34; }
+.duel-watch-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duel-watch-bar button {
+  flex: none; min-height: 36px; padding: 6px 12px; border: 0; border-radius: 8px; cursor: pointer;
+  background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-strong); font-weight: 700;
+}
+.duel-watch-bar button:hover { background: var(--surface-3); }
+.duel-watch-bar button:active { transform: scale(0.97); }
+.duel-watch-bar button:focus-visible { outline: 2px solid #feae34; outline-offset: 2px; }
+.duel-watch-bar button[hidden] { display: none; }
 
 /* ---------- HUD ในลาน: สตามินา + ช่องอาวุธ + ช่องสกิล + สถานะ ---------- */
 .duel-stam { height: 5px; overflow: hidden; border-radius: 3px; background: #1c1a2e; }
@@ -2038,6 +2161,9 @@ body.is-empty .search-go { background: var(--amber); color: var(--on-accent); }
 .screen,
 .game {
   color-scheme: dark;
+  /* ต้องสั่ง color ตรงนี้ด้วย: color สืบทอดเป็นค่าที่คำนวณแล้วจาก body (หมึกเข้มของธีมสว่าง)
+     เปลี่ยนแค่ตัวแปร --text ไม่พอ ช่องพิมพ์ในเกมจะเป็นตัวเข้มบนพื้นเข้ม */
+  color: var(--text);
   --bg: #1a1817;            /* ถ่านโทนอุ่น เข้าคู่กับกระดาษโหมดสว่าง */
   --surface: #252220;
   --surface-2: #312d2a;

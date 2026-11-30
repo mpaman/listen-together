@@ -3,6 +3,7 @@
 // จำนวนตัวเลือกแต่ละส่วนต้องตรงกับ LOOK_PARTS ใน server/avatar.js
 import * as THREE from 'three';
 import { animateItem, buildItem } from './lounge-items.js';
+import { gearKind, withSurface } from './lounge-surface.js';
 import { buildBack, decorateOutfit, outfitColors } from './lounge-outfit.js';
 
 // back = ของบนหลัง · outfit = ลายชุด (รายละเอียดอยู่ใน lounge-outfit.js)
@@ -29,7 +30,7 @@ const box = (w, h, d) => {
   if (!geoCache.has(key)) geoCache.set(key, new THREE.BoxGeometry(w, h, d));
   return geoCache.get(key);
 };
-const mat = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
+const mat = (color) => withSurface(new THREE.MeshLambertMaterial({ color, flatShading: true }), gearKind(color), { local: true });
 
 function block(parent, w, h, d, material, x, y, z) {
   const m = new THREE.Mesh(box(w, h, d), material);

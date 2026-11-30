@@ -11,6 +11,8 @@ import { randomLook } from './lounge-avatar.js';
 import { createPanels, isDesktop } from './lounge-panels.js';
 import { createHostLink } from './host-link.js';
 import { createLyrics } from './lyrics.js';
+import { createChallenges } from './duel-challenge.js';
+import { createTeamLobby } from './duel-lobby.js';
 import { createStageView } from './stage-view.js';
 import { createScreenFull } from './screen-full.js';
 import { createVolume } from './volume.js';
@@ -101,7 +103,10 @@ function join() {
     if (res?.error) return ui.toast(res.error);
     joined = true;
     lounge?.reset(res.avatars ?? [], res.you, res.items ?? [], res.duels ?? [], res.duelWins ?? {}, res.champion ?? null);
+    lounge?.setWeather(res.weather);
     duelQueued = false;
+    challenges.reset(); // ต่อใหม่ = socket ใหม่ คำท้าเก่าใช้ไม่ได้แล้ว
+    teamLobby.reset(res.duelLobby);
     renderDuelButton(res.duelQueue ?? [], false);
     lastEventSeq = res.state.event?.seq ?? 0; // เหตุการณ์ก่อนเราเข้าห้อง ไม่ต้องเด้ง
     applyState(res.state, true);
@@ -157,15 +162,23 @@ socket.on('state', (state) => applyState(state));
 const renderUsers = (users) => ui.renderUsers(users, $('gate-name').value.trim());
 socket.on('users', renderUsers);
 socket.on('chat', onChat);
-socket.on('avatar:join', (av) => lounge?.add(av));
-socket.on('avatar:leave', ({ id }) => lounge?.remove(id));
+socket.on('avatar:join', (av) => {
+  lounge?.add(av);
+  renderDuelButton(); // รายชื่อคนที่ท้าได้เปลี่ยน
+});
+socket.on('avatar:leave', ({ id }) => {
+  lounge?.remove(id);
+  challenges.playerLeft(id);
+  renderDuelButton();
+});
 socket.on('avatar:look', ({ id, look }) => lounge?.look(id, look));
 socket.on('pose', (pose) => lounge?.pose(pose));
 socket.on('gesture', ({ id, type }) => lounge?.remoteGesture(id, type));
+socket.on('weather', (w) => lounge?.setWeather(w));
 socket.on('items', (items) => lounge?.setItems(items));
 socket.on('avatar:held', ({ id, kind }) => lounge?.setHeld(id, kind));
 
-// ---------- ลานประลอง 1v1 ----------
+// ---------- ลานประลอง 1v1 / 2v2 ----------
 // ปุ่มประลอง: กด = เข้าคิว (มีคนรออยู่ = เริ่มเลย) · กดอีกที = ยกเลิก · server ตอบ { queued }
 let duelQueued = false;
 let duelWaiting = [];
@@ -178,12 +191,22 @@ function renderDuelButton(waiting = duelWaiting, busy = duelBusy) {
   const others = waiting.filter((name) => !(duelQueued && name === $('gate-name').value.trim())).length;
   const label = btn.querySelector('span');
   const fighting = Boolean(lounge?.duel.inArena());
+  const watching = Boolean(lounge?.duel.watching());
+  renderWatchList();
+  challenges.render();
+  teamLobby.render();
+  const inLobby = teamLobby.mine() !== null;
+  const lobbyCount = teamLobby.count();
   if (fighting) label.textContent = 'ออกจากลาน';
+  else if (watching) label.textContent = 'เลิกดู';
+  else if (inLobby) label.textContent = `รอ 2v2 (${lobbyCount}/4)`;
   else if (duelQueued) label.textContent = busy ? 'รอคิว… (ยกเลิก)' : 'รอคู่… (ยกเลิก)';
   else if (others > 0 && !busy) label.textContent = `รับคำท้า (${others})`;
+  else if (lobbyCount > 0) label.textContent = `2v2 รออยู่ (${lobbyCount}/4)`;
   else label.textContent = busy ? 'ต่อคิวประลอง' : 'ประลอง';
-  btn.classList.toggle('is-active', duelQueued || fighting);
-  btn.classList.toggle('is-callout', !duelQueued && !fighting && others > 0 && !busy);
+  const idle = !duelQueued && !inLobby && !fighting && !watching;
+  btn.classList.toggle('is-active', !idle);
+  btn.classList.toggle('is-callout', idle && ((others > 0 && !busy) || lobbyCount > 0));
   // เมนู: หัวข้อหาคู่เปลี่ยนตามสถานะ · NPC/ลองอาวุธใช้ได้เฉพาะตอนลานว่าง
   const sub = $('duel-queue-sub');
   if (!sub) return;
@@ -203,6 +226,7 @@ function onDuelButton() {
     socket.emit('duel:quit');
     return;
   }
+  if (lounge?.duel.watching()) return watchDuel(null);
   if (duelQueued) return joinDuelQueue();
   panels.open('duel');
 }
@@ -215,6 +239,45 @@ function joinDuelQueue() {
     if (duelQueued) ui.toast(duelBusy ? 'ต่อคิวแล้ว จะได้ลงสนามแมตช์ถัดไป' : 'รอคู่ประลอง… ให้เพื่อนกดปุ่มประลองด้วย');
   });
 }
+// ดูคนอื่นประลอง: matchId = คู่ที่จะดู · null = เลิกดู
+// watchSeq กันคำตอบเก่ามาช้า (กดเลิกดู/เปลี่ยนคู่ก่อน server ตอบ แล้วถูกดึงกลับเข้าโหมดดู)
+let watchSeq = 0;
+function watchDuel(matchId) {
+  if (!joined) return;
+  const seq = (watchSeq += 1);
+  if (matchId === null) {
+    lounge?.duel.unwatch();
+    socket.emit('duel:watch', { matchId: null });
+    renderDuelButton();
+    return;
+  }
+  socket.emit('duel:watch', { matchId }, (res) => {
+    if (seq !== watchSeq) return;
+    if (res?.error) return ui.toast(res.error);
+    lounge?.duel.watch(res.match);
+    renderDuelButton();
+  });
+}
+// รายการคู่ที่กำลังแข่งในเมนูประลอง (ไม่มีคู่ = ซ่อนทั้งส่วน)
+function renderWatchList() {
+  const box = $('duel-watch');
+  if (!box) return;
+  const list = lounge?.duel.matches() ?? [];
+  box.hidden = list.length === 0;
+  $('duel-watch-rows').replaceChildren(...list.map(watchRow));
+}
+function watchRow({ id, title }) {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'duel-option';
+  row.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg><span><strong></strong><small>กดเพื่อดูคู่นี้</small></span>';
+  row.querySelector('strong').textContent = title; // ชื่อมาจากคนอื่น ใส่เป็นข้อความเท่านั้น
+  row.addEventListener('click', () => {
+    panels.close();
+    watchDuel(id);
+  });
+  return row;
+}
 function onDuelMenu(kind) {
   panels.close();
   if (kind === 'queue') return joinDuelQueue();
@@ -222,6 +285,34 @@ function onDuelMenu(kind) {
   const botWeapon = kind === 'npc' ? panels.npcWeapon() : null;
   socket.emit('duel:npc', { level: kind === 'dummy' ? 'dummy' : 'normal', cls: panels.duelClass(), botWeapon }, (res) => res?.error && ui.toast(res.error));
 }
+// ท้าเฉพาะคน: รายชื่อในเมนูประลอง + การ์ดคำท้าที่มีคนส่งมา (duel-challenge.js)
+const challenges = createChallenges({
+  socket,
+  getPlayers: () => lounge?.duel.players() ?? [],
+  getClass: () => panels.duelClass(),
+  toast: (text, iconName) => ui.toast(text, iconName),
+  canPlay: isDesktop,
+});
+// ห้องรอ 2v2: ช่องทีมแดง/น้ำเงินในเมนูประลอง (duel-lobby.js)
+const teamLobby = createTeamLobby({
+  socket,
+  getClass: () => panels.duelClass(),
+  toast: (text, iconName) => ui.toast(text, iconName),
+});
+socket.on('duel:lobby', (teams) => {
+  teamLobby.update(teams);
+  if (teamLobby.mine() !== null) duelQueued = false; // เข้าห้องรอแล้ว server เอาออกจากคิว 1v1
+  renderDuelButton();
+});
+socket.on('duel:left', (ev) => {
+  lounge?.duel.left(ev);
+  renderDuelButton();
+});
+socket.on('duel:revive', (ev) => lounge?.duel.revive(ev));
+socket.on('duel:revived', (ev) => lounge?.duel.revived(ev));
+socket.on('duel:challenged', (ev) => challenges.incoming(ev));
+socket.on('duel:challengeGone', ({ from }) => challenges.gone(from));
+socket.on('duel:declined', (ev) => challenges.declined(ev));
 socket.on('duel:queue', (names) => {
   const before = duelWaiting.length;
   renderDuelButton(names);
@@ -231,9 +322,12 @@ socket.on('duel:queue', (names) => {
 socket.on('duel:start', (match) => {
   if (match.fighters.some((f) => f.id === socket.id)) {
     duelQueued = false;
+    watchSeq += 1; // ได้ลงสนามแล้ว คำตอบ "ดู" ที่ค้างอยู่ไม่ต้องใช้
+    panels.close(); // เริ่มจากห้องรอ 2v2 เมนูประลองยังเปิดค้างอยู่
     setGameOpen(true); // โดนจับคู่ตอนปิดเกมอยู่ → เปิดลานให้เลย
   }
   lounge?.duel.start(match);
+  challenges.matchStarted(match.fighters.map((f) => f.id));
   renderDuelButton(duelWaiting, false); // หลายคู่สู้พร้อมกันได้ → ลานไม่เคย "ไม่ว่าง" (ยกเว้นเต็ม server จะตอบเอง)
 });
 socket.on('duel:state', (match) => lounge?.duel.state(match));
@@ -246,6 +340,7 @@ socket.on('duel:end', (ev) => {
   lounge?.duel.end(ev);
   if (ev.allWins) lounge?.setWins(ev.allWins); // มงกุฎผู้ชนะ
   if ('champion' in ev) lounge?.setChampion(ev.champion); // รูปปั้นบนแท่นแชมป์ + สิทธิ์บิน
+  renderDuelButton(); // คู่ที่จบแล้วออกจากรายการดู
 });
 socket.on('duel:act', (ev) => lounge?.duel.act(ev));
 socket.on('duel:skill', (ev) => lounge?.duel.skill(ev));
@@ -410,7 +505,7 @@ function onChat(msg) {
   ui.setUnread(unread);
   if (activeTab !== 'chat') {
     const text = msg.text.length > CHAT_TOAST_LEN ? `${msg.text.slice(0, CHAT_TOAST_LEN)}…` : msg.text;
-    ui.toast(`${msg.name}: ${text}`, 'chat');
+    ui.toast(`${msg.name}: ${text}`, 'chat', msg.name);
   }
 }
 
@@ -484,7 +579,8 @@ function bindGame() {
   $('game-close').addEventListener('click', () => setGameOpen(false));
   $('game-play').addEventListener('click', () => $('btn-play').click());
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('game').hidden) setGameOpen(false);
+    // ดูคนอื่นประลองอยู่: Esc = เลิกดูอย่างเดียว (lounge.js จัดการ) ยังไม่ปิดหน้าเกม
+    if (e.key === 'Escape' && !$('game').hidden && !lounge?.duel.watching()) setGameOpen(false);
   });
 }
 
@@ -506,6 +602,8 @@ async function initLounge() {
       onDuelCharge: (press) => joined && socket.emit('duel:charge', press),
       onDuelAct: (act) => joined && socket.emit('duel:act', act),
       onDuelPracticeWeapon: (pick) => joined && socket.emit('duel:practiceWeapon', pick),
+      onDuelWatch: (matchId) => watchDuel(matchId),
+      serverNow: () => clock.serverNow(),
       // ท่าค้างเปลี่ยน (กดเอง หรือเดินแล้วเลิกเอง) → ปุ่มที่ค้างอยู่ติดสีตาม
       onRest: (kind) => {
         for (const btn of document.querySelectorAll('.lounge-actions [data-rest]')) btn.setAttribute('aria-pressed', String(btn.dataset.rest === kind));
@@ -531,6 +629,8 @@ async function initLounge() {
   $('fullscreen-btn').addEventListener('click', () => lounge?.toggleFullscreen());
   document.addEventListener('fullscreenchange', () => $('fullscreen-btn').setAttribute('aria-pressed', String(Boolean(document.fullscreenElement))));
   for (const opt of document.querySelectorAll('#duel-panel [data-duel]')) opt.addEventListener('click', () => onDuelMenu(opt.dataset.duel));
+  // เปลี่ยนอาชีพตอนรออยู่ในห้องรอ 2v2 → แจ้ง server (การ์ดอาชีพเลือกเสร็จก่อน event ลอยขึ้นมาถึงตรงนี้)
+  $('duel-panel').querySelector('.class-pick').addEventListener('click', () => teamLobby.syncClass());
   renderDuelButton();
   for (const btn of document.querySelectorAll('.lounge-zoom [data-zoom]')) {
     btn.addEventListener('click', () => lounge.zoomBy(btn.dataset.zoom === 'in' ? 1 / 1.15 : 1.15));

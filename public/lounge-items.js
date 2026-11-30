@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { isWing, WING_KINDS, WING_NAMES } from './lounge-glide.js';
 import { buildWingPickup } from './lounge-wings.js';
+import { gearKind, withSurface } from './lounge-surface.js';
 
 export const ITEM_KINDS = WING_KINDS;
 export const ITEM_NAMES = WING_NAMES;
@@ -17,7 +18,7 @@ const STEEL = 0xc0cbdc;
 const STEEL_MID = 0x8b9bb4;
 const STEEL_DARK = 0x5a6988;
 const WOOD = 0x6b3f22;
-const WOOD_LIGHT = 0x8f563b;
+const WOOD_LIGHT = 0x8f5a3b; // ต่างจากสีหนังนิดเดียว ให้ได้ลายไม้ (gearKind เลือกผิวจากสี)
 const LEATHER = 0x3e2731;
 const GOLD = 0xfeae34;
 const RED = 0xe43b44;
@@ -32,8 +33,8 @@ function mat(color, glow = false) {
   if (!materials.has(key)) {
     let m;
     if (glow) m = new THREE.MeshBasicMaterial({ color });
-    else if (METALS.has(color)) m = new THREE.MeshPhongMaterial({ color, shininess: 70, specular: 0x777777 });
-    else m = new THREE.MeshLambertMaterial({ color });
+    else if (METALS.has(color)) m = withSurface(new THREE.MeshPhongMaterial({ color, shininess: 70, specular: 0x777777 }), gearKind(color), { local: true });
+    else m = withSurface(new THREE.MeshLambertMaterial({ color }), gearKind(color), { local: true });
     materials.set(key, m);
   }
   return materials.get(key);

@@ -371,7 +371,9 @@ function chatRow(msg, isMine) {
       name.style.setProperty('--hue', colorFor(msg.name));
     }
     head.append(name, el('time', 'chat-time', chatTime(msg.at)));
-    li.append(head);
+    const face = avatar(msg.name);
+    face.setAttribute('aria-hidden', 'true'); // ชื่ออยู่ข้างๆ แล้ว ไม่ต้องให้โปรแกรมอ่านจออ่านซ้ำ
+    li.append(face, head);
   }
   li.append(el('p', 'chat-text', msg.text));
   lastChat = msg;
@@ -453,10 +455,15 @@ export function toastEvent(ev) {
   if (text) toast(text, ev.type === 'autofill' ? 'spark' : null);
 }
 
-export function toast(text, iconName = null) {
+// face = ชื่อคน → ใส่รูปโปรไฟล์แทนไอคอน
+export function toast(text, iconName = null, face = null) {
   const list = $('toasts');
   const item = el('li', 'toast');
-  if (iconName) item.append(icon(iconName));
+  if (face) {
+    const pic = avatar(face);
+    pic.setAttribute('aria-hidden', 'true');
+    item.append(pic);
+  } else if (iconName) item.append(icon(iconName));
   item.append(el('span', '', text));
   list.append(item);
   while (list.children.length > MAX_TOASTS) list.firstElementChild.remove();

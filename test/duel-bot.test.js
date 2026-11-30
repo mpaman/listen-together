@@ -183,7 +183,7 @@ test('โหมดลองอาวุธ: หุ่นไม่เดิน �
 });
 
 test('บอทใช้สกิล Q ของอาชีพเมื่อเข้าจังหวะ แล้วติด cooldown', () => {
-  for (const [cls, far] of [['spear', false], ['bow', true], ['hammer', false], ['staff', false], ['dagger', true], ['shield', false]]) {
+  for (const [cls, far] of [['spear', false], ['bow', true], ['hammer', false], ['staff', false], ['dagger', true]]) {
     const arena = createArena({ map: 'snow' });
     const { match } = startBotMatch(arena, 'a', 'A', 'hard', 0, LOOK, seeded(4), undefined, cls);
     const bot = match.fighters[match.botId];

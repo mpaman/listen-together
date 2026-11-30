@@ -8,7 +8,8 @@ import { startBotMatch, tickBot } from './duel-bot.js';
 import { createItemState, drop, groundList, pickUp, spawnTick } from './items.js';
 import {
   act as duelAct, allWins, attack as duelAttack, charge as duelCharge, createArena, forfeit, isFighter, joinQueue, leaveQueue, matchOf, setPracticeWeapon, useSkill,
-  championOf, publicMatch, queueNames, setPose as setDuelPose, stepDuel, winsOf,
+  championOf, publicMatch, queueNames, setPose as setDuelPose, stepDuel, winsOf, audienceOf, watchRoom, watchTarget,
+  acceptChallenge, cancelChallenge, declineChallenge, sendChallenge, CHALLENGE_TTL_MS, joinTeam, leaveTeam, lobbyView,
 } from './duel.js';
 import { appendChat, cleanChatText, createChatLimiter } from './chat.js';
 import { createRoomState, needsAutofill, reduce } from './room.js';
@@ -22,6 +23,7 @@ import { estimateUnits, pickAutofill } from './autofill.js';
 import { fetchUpNext, probeSources } from './ytmusic.js';
 import { findLyrics } from './lyrics.js';
 import { translateLines } from './translate.js';
+import { createWeather } from './weather.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const API_KEY = process.env.YOUTUBE_API_KEY ?? '';
@@ -206,7 +208,7 @@ const snapshot = (room) => ({ ...room.state, event: room.event ?? null, serverTi
 const userList = (room) => [...room.users.values()].map((user) => user.name);
 const avatarOf = (id, user) => ({ id, name: user.name, look: user.look, pose: user.pose, held: user.held });
 const avatarList = (room) => [...room.users.entries()].map(([id, user]) => avatarOf(id, user));
-const POSE_LIMIT_PER_SEC = 15;
+const POSE_LIMIT_PER_SEC = 20; // ปกติ ~13 + ส่งเพิ่มตอนกดตี (ให้ตำแหน่งล่าสุดถึงก่อนตัดสิน)
 const ITEM_TICK_MS = 1000;
 
 // ของในลาน: ทุกวินาทีเช็คว่าห้องไหนถึงเวลาวางของใหม่ (เฉพาะห้องที่มีคนอยู่)
@@ -229,34 +231,49 @@ setInterval(() => {
 }, ITEM_TICK_MS).unref();
 const GESTURE_LIMIT_PER_SEC = 4;
 
-// ---------- ลานประลอง 1v1 ----------
+// ---------- ลานประลอง 1v1 / 2v2 ----------
 // ทุก 50 ms เดินเวลาให้ห้องที่มีแมตช์: ท่าที่ง้างเสร็จ ลูกยิง หมดเวลา แล้วกระจายผลตามประเภท
-// ลูกยิง/ตำแหน่งส่งเฉพาะสองคนในลาน (คนดูข้างนอกไม่ได้วาดลาน) · เลือด/ผลแพ้ชนะส่งทั้งห้อง (แถบเลือดคนดู)
+// เหตุการณ์ในลาน (ท่า ลูกยิง ตำแหน่ง) ส่งให้คนสู้ + คนที่กดดูแมตช์นั้น (audienceOf) · เริ่ม/จบ/ปิดส่งทั้งห้อง
 const DUEL_TICK_MS = 50;
 const ATTACK_LIMIT_PER_SEC = 12; // ตี + บล็อก/กลิ้ง/แดช รวมกัน
 const STAMINA_SEND_MS = 200;
 const emitDuelQueue = (roomId, room) => io.to(roomId).emit('duel:queue', queueNames(room.arena));
+const emitDuelLobby = (roomId, room) => io.to(roomId).emit('duel:lobby', lobbyView(room.arena));
 const fightersOf = (match) => match.order;
+// เลิกดูแมตช์ที่ดูค้างอยู่ (คนหนึ่งดูได้ทีละแมตช์ · หลุดการเชื่อมต่อ socket.io เอาออกจากกลุ่มให้เอง)
+function stopWatching(target) {
+  if (!target?.data.watching) return;
+  target.leave(target.data.watching);
+  target.data.watching = null;
+}
 
 // หลายแมตช์พร้อมกัน: เหตุการณ์ระหว่างสู้ส่งเฉพาะสองคนในแมตช์นั้น (ev.matchId บอกว่าแมตช์ไหน)
 // เริ่ม/จบ/ปิด ส่งทั้งห้อง → คนอื่นซ่อนตัวคนที่ไปสู้ · เด้งข้อความผล · อัปเดตมงกุฎ
 function emitDuelEvents(roomId, room, events, now) {
   for (const ev of events) {
     if (ev.type === 'start') {
+      for (const id of fightersOf(ev.match)) stopWatching(io.sockets.sockets.get(id)); // ได้ลงสนามเอง = เลิกดูคู่อื่น
       io.to(roomId).emit('duel:start', publicMatch(ev.match, now));
       emitDuelQueue(roomId, room);
+      emitDuelLobby(roomId, room);
       continue;
     }
     if (ev.type === 'close') {
       io.to(roomId).emit('duel:close', { matchId: ev.matchId });
+      io.socketsLeave(watchRoom(roomId, ev.matchId));
       continue;
     }
     const match = room.arena.matches.get(ev.matchId);
     if (!match) continue;
-    const fighters = io.to(fightersOf(match));
-    if (ev.type === 'phase' || ev.type === 'state') fighters.emit('duel:state', publicMatch(match, now));
-    else if (ev.type === 'hit') fighters.emit('duel:hit', ev);
-    else if (ev.type === 'shot' || ev.type === 'shotEnd') fighters.emit(`duel:${ev.type}`, ev);
+    // 2v2 มีคนออกกลางคัน: บอกทั้งห้อง (คนอื่นเลิกซ่อนตัวเขา เจ้าตัวกลับลานฟังเพลง)
+    if (ev.type === 'left') {
+      io.to(roomId).emit('duel:left', { matchId: ev.matchId, id: ev.id });
+      continue;
+    }
+    const audience = io.to(audienceOf(roomId, match));
+    if (ev.type === 'phase' || ev.type === 'state') audience.emit('duel:state', publicMatch(match, now));
+    else if (ev.type === 'hit') audience.emit('duel:hit', ev);
+    else if (ev.type === 'shot' || ev.type === 'shotEnd') audience.emit(`duel:${ev.type}`, ev);
     else if (ev.type === 'end') {
       const names = fightersOf(match).map((id) => match.fighters[id].name);
       room.looks ??= new Map(); // จำหน้าตาไว้ทำรูปปั้น เผื่อแชมป์ออกจากห้องไปแล้ว
@@ -266,16 +283,18 @@ function emitDuelEvents(roomId, room, events, now) {
       }
       io.to(roomId).emit('duel:end', {
         matchId: match.id, winner: ev.winner, winnerId: ev.winnerId, reason: ev.reason, npc: Boolean(match.brain),
+        winnerTeam: ev.winnerTeam ?? null, winners: ev.winners ?? null,
         wins: winsOf(room.arena, names), allWins: allWins(room.arena), champion: championInfo(room),
       });
-    } else if (ev.type === 'swing') fighters.emit('duel:swing', ev);
-    else if (ev.type === 'skill') fighters.emit('duel:skill', ev);
-    else if (ev.type === 'charge') fighters.emit('duel:charge', ev);
-    else if (ev.type === 'parry') fighters.emit('duel:parry', ev);
-    else if (ev.type === 'pose') fighters.volatile.emit('duel:pose', { id: ev.id, ...ev.pose });
-    else if (ev.type === 'act') fighters.emit('duel:act', { id: ev.id, act: ev.act, on: ev.on, ms: ev.ms });
-    else if (ev.type === 'dodge') fighters.emit('duel:dodge', ev);
-    else if (ev.type === 'healed') fighters.emit('duel:healed', ev);
+    } else if (ev.type === 'swing') audience.emit('duel:swing', ev);
+    else if (ev.type === 'skill') audience.emit('duel:skill', ev);
+    else if (ev.type === 'charge') audience.emit('duel:charge', ev);
+    else if (ev.type === 'parry') audience.emit('duel:parry', ev);
+    else if (ev.type === 'pose') audience.volatile.emit('duel:pose', { id: ev.id, ...ev.pose });
+    else if (ev.type === 'act') audience.emit('duel:act', { id: ev.id, act: ev.act, on: ev.on, ms: ev.ms });
+    else if (ev.type === 'dodge') audience.emit('duel:dodge', ev);
+    else if (ev.type === 'healed') audience.emit('duel:healed', ev);
+    else if (ev.type === 'revive' || ev.type === 'revived') audience.emit(`duel:${ev.type}`, ev);
   }
 }
 
@@ -291,10 +310,20 @@ setInterval(() => {
       const values = Object.fromEntries(match.order.map((id) => [id, Math.round(match.fighters[id].stamina)]));
       // ไม่ใช้ volatile: ส่งต่อจาก duel:pose (volatile) ใน tick เดียวกัน ช่องยังเขียนไม่เสร็จ → volatile ถูกทิ้งทุกรอบ
       // (เจอ 2026-11-27: สตามินาไม่เคยถึงหน้าเว็บเลย ค้างค่าที่เครื่องลดเอง) · 5 ครั้ง/วิ ข้อความเล็ก ส่งแบบรับประกันได้
-      io.to(match.order).emit('duel:stamina', values);
+      io.to(audienceOf(roomId, match)).emit('duel:stamina', values);
     }
   }
 }, DUEL_TICK_MS).unref();
+
+// ---------- อากาศจริงในลาน ----------
+// ดึงเฉพาะตอนมีคนเปิดเว็บอยู่ · ได้ค่าใหม่หรือค่าเดิมหมดอายุ → แจกทุกคน
+const weather = createWeather();
+async function checkWeather() {
+  if (!io.engine.clientsCount || !weather.isDue(Date.now())) return;
+  await weather.refresh(Date.now());
+  io.emit('weather', weather.view(Date.now()));
+}
+setInterval(checkWeather, 60_000).unref();
 
 function describeEvent(action, actor, seq, state) {
   const event = { seq, type: action.type, by: actor.name, bySocket: actor.socketId };
@@ -468,7 +497,8 @@ io.on('connection', (socket) => {
     socket.join(roomId);
     // แมตช์ที่กำลังสู้อยู่ (ไว้ซ่อนตัวคนที่อยู่ในลาน) + จำนวนชนะของทุกคน (มงกุฎ)
     const duels = [...room.arena.matches.values()].map((m) => publicMatch(m, Date.now()));
-    ack({ state: snapshot(room), users: userList(room), chat: room.chat, avatars: avatarList(room), items: groundList(room.items), you: socket.id, duels, duelWins: allWins(room.arena), duelQueue: queueNames(room.arena), champion: championInfo(room) });
+    ack({ state: snapshot(room), users: userList(room), chat: room.chat, avatars: avatarList(room), items: groundList(room.items), you: socket.id, duels, duelWins: allWins(room.arena), duelQueue: queueNames(room.arena), duelLobby: lobbyView(room.arena), champion: championInfo(room), weather: weather.view(Date.now()) });
+    checkWeather(); // คนแรกหลัง server ว่างมานาน: ดึงทันที ไม่ต้องรอรอบถัดไป
     socket.to(roomId).emit('users', userList(room));
     socket.to(roomId).emit('avatar:join', avatarOf(socket.id, user));
   });
@@ -594,8 +624,33 @@ io.on('connection', (socket) => {
     const res = joinQueue(arena, socket.id, userName, now, payload?.cls ?? payload?.loadout); // loadout = หน้าเว็บรุ่นเก่าที่ยังเปิดค้าง
     if (res.error) return reply(res);
     if (res.match) emitDuelEvents(roomId, room, [{ type: 'start', match: res.match }], now);
-    else emitDuelQueue(roomId, room);
+    else {
+      emitDuelQueue(roomId, room);
+      emitDuelLobby(roomId, room); // เข้าคิว 1v1 = ออกจากห้องรอ 2v2
+    }
     return reply({ queued: Boolean(res.queued) });
+  });
+
+  // ห้องรอ 2v2: { team: 0|1 } เลือก/ย้ายฝั่ง · { team: null } ออก · ครบ 4 คนเริ่มเลย
+  socket.on('duel:team', (raw, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const room = roomId && rooms.get(roomId);
+    if (!room) return reply({ error: 'ยังไม่ได้เข้าห้อง' });
+    // ออกไม่ติดตัวจำกัดความถี่ (กดแล้วต้องถอนได้เสมอ)
+    if (raw?.team === null) {
+      if (leaveTeam(room.arena, socket.id)) emitDuelLobby(roomId, room);
+      return reply({ joined: false });
+    }
+    const now = Date.now();
+    if (!allowGesture(now)) return reply({ error: 'กดถี่ไป รอแป๊บนึง' });
+    const res = joinTeam(room.arena, { id: socket.id, name: userName, cls: raw?.cls }, raw?.team, now);
+    if (res.error) return reply(res);
+    if (res.match) emitDuelEvents(roomId, room, [{ type: 'start', match: res.match }], now);
+    else {
+      emitDuelLobby(roomId, room);
+      emitDuelQueue(roomId, room); // เข้าห้องรอ = ออกจากคิว 1v1
+    }
+    return reply({ joined: true });
   });
 
   // ซ้อมกับ NPC (ง่าย/กลาง/ยาก) · ได้เฉพาะตอนลานว่าง
@@ -618,7 +673,7 @@ io.on('connection', (socket) => {
     emitDuelEvents(roomId, room, forfeit(room.arena, socket.id, now), now);
   });
 
-  // ตำแหน่งในลาน (พิกัดในลาน) → ส่งต่อให้คู่ต่อสู้คนเดียว
+  // ตำแหน่งในลาน (พิกัดในลาน) → ส่งต่อให้คู่ต่อสู้ + คนดู
   const myMatch = () => {
     const room = roomId && rooms.get(roomId);
     return room ? matchOf(room.arena, socket.id) : null;
@@ -628,8 +683,8 @@ io.on('connection', (socket) => {
     if (!match || !allowDuelPose(Date.now())) return;
     const pose = setDuelPose(match, socket.id, raw);
     if (!pose) return;
-    const other = match.order.find((id) => id !== socket.id);
-    io.to(other).volatile.emit('duel:pose', { id: socket.id, ...pose });
+    // socket.to = ไม่ส่งกลับหาตัวเอง
+    socket.to(audienceOf(roomId, match)).volatile.emit('duel:pose', { id: socket.id, ...pose });
   });
 
   socket.on('duel:attack', (raw) => {
@@ -637,7 +692,7 @@ io.on('connection', (socket) => {
     const now = Date.now();
     if (!match || !allowAttack(now)) return;
     const swing = duelAttack(match, socket.id, raw?.ry, now);
-    if (swing) io.to(match.order).emit('duel:swing', { id: socket.id, ...swing });
+    if (swing) io.to(audienceOf(roomId, match)).emit('duel:swing', { id: socket.id, ...swing });
   });
 
   // สกิล Q ของอาชีพ · ใช้ไม่ได้ (cooldown/มึน) = บอกคนกดคนเดียว ให้หน้าเว็บคืนสถานะ
@@ -646,7 +701,7 @@ io.on('connection', (socket) => {
     const now = Date.now();
     if (!match || !allowAttack(now)) return;
     const res = useSkill(match, socket.id, raw?.ry, now);
-    if (res) io.to(match.order).emit('duel:skill', { id: socket.id, ...res });
+    if (res) io.to(audienceOf(roomId, match)).emit('duel:skill', { id: socket.id, ...res });
     else socket.emit('duel:skill', { id: socket.id, denied: true, skillIn: Math.max(0, (match.fighters[socket.id]?.skillReadyAt ?? 0) - now) });
   });
 
@@ -658,7 +713,7 @@ io.on('connection', (socket) => {
     const on = Boolean(raw?.on);
     if (!match || !(on ? allowGesture(now) : allowAttack(now))) return;
     const res = duelCharge(match, socket.id, on, raw?.ry, now);
-    if (res) io.to(match.order).emit('duel:charge', { id: socket.id, ...res });
+    if (res) io.to(audienceOf(roomId, match)).emit('duel:charge', { id: socket.id, ...res });
     else socket.emit('duel:charge', { id: socket.id, denied: true });
   });
 
@@ -667,7 +722,7 @@ io.on('connection', (socket) => {
     const match = myMatch();
     const now = Date.now();
     if (!match || !allowGesture(now)) return;
-    if (setPracticeWeapon(match, socket.id, raw?.kind, now)) io.to(match.order).emit('duel:state', publicMatch(match, now));
+    if (setPracticeWeapon(match, socket.id, raw?.kind, now)) io.to(audienceOf(roomId, match)).emit('duel:state', publicMatch(match, now));
   });
 
   // ท่าป้องกัน/หลบ: block (ยก/ลดการ์ด) · roll (· dash ปิดไว้) · heal (ดื่มยา) → server เช็ค แล้วบอกทั้งสองคนให้เล่นท่า
@@ -676,8 +731,75 @@ io.on('connection', (socket) => {
     const now = Date.now();
     if (!match || !allowAttack(now)) return;
     const res = duelAct(match, socket.id, raw?.type, now, raw?.on);
-    if (res) io.to(match.order).emit('duel:act', { id: socket.id, ...res, stamina: Math.round(match.fighters[socket.id].stamina) });
+    if (res) io.to(audienceOf(roomId, match)).emit('duel:act', { id: socket.id, ...res, stamina: Math.round(match.fighters[socket.id].stamina) });
     else if (raw?.type === 'roll' || raw?.type === 'dash' || raw?.type === 'heal') socket.emit('duel:act', { id: socket.id, act: 'denied', stamina: Math.round(match.fighters[socket.id]?.stamina ?? 0) });
+  });
+
+  // ท้าเฉพาะคน ({ to: ไอดีคนในห้อง }) หรือยกเลิกคำท้า ({ to: null }) · อีกฝ่ายต้องกดรับก่อนถึงเข้าลาน
+  socket.on('duel:challenge', (raw, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const room = roomId && rooms.get(roomId);
+    if (!room) return reply({ error: 'ยังไม่ได้เข้าห้อง' });
+    const gone = (target) => io.to(target).emit('duel:challengeGone', { from: socket.id });
+    // ยกเลิกไม่ติดตัวจำกัดความถี่ (กดแล้วต้องถอนได้เสมอ)
+    if (raw?.to === null) {
+      const old = cancelChallenge(room.arena, socket.id);
+      if (old) gone(old);
+      return reply({ cancelled: true });
+    }
+    const now = Date.now();
+    if (!allowGesture(now)) return reply({ error: 'กดถี่ไป รอแป๊บนึง' });
+    const to = raw?.to;
+    if (typeof to !== 'string' || !room.users.has(to)) return reply({ error: 'คนนี้ไม่อยู่ในห้องแล้ว' });
+    const res = sendChallenge(room.arena, { id: socket.id, name: userName, cls: raw?.cls }, to, now);
+    if (res.error) return reply(res);
+    if (res.match) {
+      emitDuelEvents(roomId, room, [{ type: 'start', match: res.match }], now);
+      return reply({ started: true });
+    }
+    if (res.replaced) gone(res.replaced);
+    if (res.sent) io.to(to).emit('duel:challenged', { from: socket.id, name: userName, ms: CHALLENGE_TTL_MS });
+    return reply({ sent: true, ms: CHALLENGE_TTL_MS });
+  });
+
+  // ตอบคำท้า ({ from, accept }) · ปฏิเสธ = บอกคนท้า (reason 'mobile' = เครื่องนี้เล่นลานไม่ได้)
+  socket.on('duel:answer', (raw, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const room = roomId && rooms.get(roomId);
+    if (!room) return reply({ error: 'ยังไม่ได้เข้าห้อง' });
+    const now = Date.now();
+    const from = raw?.from;
+    if (raw?.accept !== true) {
+      if (declineChallenge(room.arena, socket.id, from, now)) {
+        io.to(from).emit('duel:declined', { by: socket.id, name: userName, reason: raw?.reason === 'mobile' ? 'mobile' : null });
+      }
+      return reply({ ok: true });
+    }
+    if (!allowGesture(now)) return reply({ error: 'กดถี่ไป รอแป๊บนึง' });
+    const res = acceptChallenge(room.arena, { id: socket.id, name: userName, cls: raw?.cls }, from, now);
+    if (res.error) return reply(res);
+    emitDuelEvents(roomId, room, [{ type: 'start', match: res.match }], now);
+    return reply({ ok: true });
+  });
+
+  // กดดูแมตช์ ({ matchId }) หรือเลิกดู ({ matchId: null }) · ตอบ { match } เป็นภาพ ณ ตอนนั้นให้หน้าเว็บตั้งฉาก
+  socket.on('duel:watch', (raw, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const room = roomId && rooms.get(roomId);
+    if (!room) return reply({ error: 'ยังไม่ได้เข้าห้อง' });
+    // เลิกดูไม่ติดตัวจำกัดความถี่ (กดแล้วต้องออกได้เสมอ)
+    if (raw?.matchId === null) {
+      stopWatching(socket);
+      return reply({ ok: true });
+    }
+    const now = Date.now();
+    if (!allowGesture(now)) return reply({ error: 'กดถี่ไป รอแป๊บนึง' });
+    const res = watchTarget(room.arena, socket.id, raw?.matchId);
+    if (res.error) return reply(res);
+    stopWatching(socket);
+    socket.data.watching = watchRoom(roomId, res.match.id);
+    socket.join(socket.data.watching);
+    return reply({ match: publicMatch(res.match, now) });
   });
 
   socket.on('disconnect', () => {
@@ -685,9 +807,11 @@ io.on('connection', (socket) => {
     if (!room) return;
     const wasQueued = queueNames(room.arena).length;
     const fighter = isFighter(room.arena, socket.id);
+    const wasWaiting = room.arena.lobby.length;
     const duelEvents = forfeit(room.arena, socket.id, Date.now());
     if (duelEvents.length) emitDuelEvents(roomId, room, duelEvents, Date.now());
     if (!fighter && wasQueued !== queueNames(room.arena).length) emitDuelQueue(roomId, room);
+    if (wasWaiting !== room.arena.lobby.length) emitDuelLobby(roomId, room);
     const leaving = room.users.get(socket.id);
     if (leaving && drop(room.items, leaving)) emitItems(roomId, room); // ออกไปแล้วของหล่นไว้ตรงนั้น
     room.users.delete(socket.id);

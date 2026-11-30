@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, attack, createArena, joinQueue, publicMatch, setPose, stepDuel, useSkill } from '../server/duel.js';
-import { CLASS_KINDS, CLASS_SKILL, COUNTDOWN_MS, HP_MAX, ROLL_IFRAME_MS, SKILLS, WEAPONS } from '../public/arena-rules.js';
+import { CLASS_KINDS, cleanClass, CLASSES_OFF, CLASS_SKILL, COUNTDOWN_MS, HP_MAX, ROLL_IFRAME_MS, SKILLS, WEAPONS } from '../public/arena-rules.js';
 
 // เริ่มแมตช์ A (อาชีพ clsA) vs B (clsB) แล้วข้ามนับถอยหลัง · A ยืน (0, 0) หันไป +z · B ยืนหน้า A ห่าง gap m
 function duel(clsA, clsB = 'sword', gap = 1.5) {
@@ -11,6 +11,8 @@ function duel(clsA, clsB = 'sword', gap = 1.5) {
   const t = COUNTDOWN_MS;
   stepDuel(arena, t);
   const match = arena.match;
+  // อาชีพที่พักไว้ (CLASSES_OFF) เลือกผ่านเมนูไม่ได้ แต่กติกายังต้องถูก → ใส่ตรงๆ
+  if (CLASSES_OFF.includes(clsA)) Object.assign(match.fighters.a, { cls: clsA, weapon: clsA });
   setPose(match, 'a', { x: 0, y: 0, z: 0, ry: 0 });
   setPose(match, 'b', { x: 0, y: 0, z: gap, ry: Math.PI });
   return { arena, match, t };
@@ -26,9 +28,17 @@ const hitsOn = (events, id) => events.filter((e) => e.type === 'hit' && e.target
 test('ทุกอาชีพมีสกิล Q · สกิลทุกอันชี้กลับอาชีพที่มีจริง · ท่าแรงมีง้าง (ยกเว้นท่ารับ)', () => {
   for (const kind of CLASS_KINDS) assert.ok(SKILLS[CLASS_SKILL[kind]], `${kind} ไม่มีสกิล`);
   for (const s of Object.values(SKILLS)) {
-    assert.ok(CLASS_KINDS.includes(s.cls));
+    assert.ok(CLASS_KINDS.includes(s.cls) || CLASSES_OFF.includes(s.cls));
     assert.ok(s.cd > 0);
     if (s.type !== 'parry') assert.ok(s.windup > 0, `${s.name} ต้องมีง้างให้หลบได้`);
+  }
+});
+
+test('อาชีพที่พักไว้ (ผู้พิทักษ์): ไม่อยู่ในรายการ · เครื่องที่เคยเลือกไว้กลับไปนักดาบ', () => {
+  for (const kind of CLASSES_OFF) {
+    assert.ok(!CLASS_KINDS.includes(kind));
+    assert.equal(cleanClass(kind), 'sword');
+    assert.equal(cleanClass([kind, 'bow']), 'sword');
   }
 });
 

@@ -57,14 +57,14 @@ function desktopGuide() {
       ['i-mouse', [hit, k('attack')], 'โจมตีด้วยอาวุธที่ถือ (คู่อยู่ใกล้ หันไปหาให้เอง) · ไม่ใช้สตามินา'],
       ['i-sword', [hit, k('attack')], 'กดติดกัน = คอมโบ 3 จังหวะ ท่าเปลี่ยนทุกครั้ง · ที่ 3 แรงสุด · โดนตี/กลิ้ง/ช้าไป = เริ่มใหม่'],
       ['i-spark', [`${hit}ค้าง`], 'ชาร์จท่าพิเศษของอาชีพ (เดินช้า) · ค้างนานยิ่งแรง · ปล่อยเร็วไป = ยกเลิก · โดนตีระหว่างชาร์จ = หลุด'],
-      ['i-shield', [guard, k('block')], `ยกการ์ดบล็อก ลดดาเมจจากด้านหน้า (เดินช้าลง) · โล่ใหญ่บล็อกแล้วโดนแค่ ${SHIELD.chip} แต่ใช้สตามินา ${SHIELD.cost} ต่อครั้ง`],
+      ['i-shield', [guard, k('block')], `ยกการ์ดบล็อก ลดดาเมจจากด้านหน้า (เดินช้าลง)${CLASS_KINDS.includes('shield') ? ` · โล่ใหญ่บล็อกแล้วโดนแค่ ${SHIELD.chip} แต่ใช้สตามินา ${SHIELD.cost} ต่อครั้ง` : ''}`],
       ['i-spark', [guard, k('block')], `ยกการ์ดตอนท่าคู่ใกล้เข้า (ไม่เกิน ${PERFECT_BLOCK.window / 1000} วิ) = ปัด ไม่เสียเลือด คนตีเสียหลัก ${PERFECT_BLOCK.stun / 1000} วิ · กดรัวไม่ได้ผล`],
       ['i-sword', [hit, k('attack')], `บล็อกได้แล้วตีภายใน ${RIPOSTE.window / 1000} วิ = สวนกลับ ง้างเร็วขึ้น แรงขึ้นครึ่งหนึ่ง (เพิ่มสูงสุด +${RIPOSTE.cap})`],
       ['i-target', [k('lockon')], 'ล็อกเป้า: ตีท่าไหนก็พุ่งไปที่คู่เสมอ (กล้องหมุนเองได้ตามปกติ) · กดอีกทีปลด'],
       ['i-roll', [k('roll')], `กลิ้งหลบ ช่วงแรกโดนอะไรไม่เข้า (สตามินา ${STAMINA.roll})`],
       ['i-spark', [k('skill')], 'ใช้สกิลอาชีพ (ช่องขวาล่าง · วงมืดหมุน + ตัวเลข = ยังคูลดาวน์)'],
       ['i-jump', [k('jump')], 'กระโดดหลบค้อนกับลูกธนู'],
-      ['i-heart', [], 'เลือด 100 · หมดก่อนแพ้ · ครบ 90 วิ เลือดมากกว่าชนะ · สตามินาใช้แค่กลิ้ง ไม่ได้กลิ้งสักพักฟื้นเอง'],
+      ['i-heart', [], 'เลือด 100 · หมดก่อนแพ้ · 1v1 ครบ 2 นาที เลือดมากกว่าชนะ (2v2 3 นาที ดูคนที่ยังยืนก่อน) · สตามินาใช้แค่กลิ้ง ไม่ได้กลิ้งสักพักฟื้นเอง'],
     ]],
   ];
 }
@@ -105,6 +105,7 @@ function guideHtml() {
       return `<li><strong>${esc(CLASS_NAMES[k])} · ${esc(w.name)}</strong> <span class="guide-dmg">${w.dmg} ดาเมจ</span><span class="is-pro">Q ${esc(sk.name)}: ${esc(sk.hint)}</span>${c ? `<span class="is-pro">ค้างตี ${esc(c.name)}: ${esc(c.hint)}</span>` : ''}<span class="is-con">− ${esc(w.con)}</span></li>`;
     }).join('')}</ul><p class="guide-credit">${esc(ICON_CREDIT)}</p>`);
   }
+  sections.push('<p class="guide-credit">ฟ้าและฝนในลานตามเวลา/อากาศจริงของกรุงเทพฯ · ข้อมูลอากาศ <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</p>');
   return sections.join('');
 }
 
@@ -271,7 +272,10 @@ export function createPanels({ getLook, setLook, randomLook }) {
   panels.wardrobe.trigger.addEventListener('click', () => open('wardrobe'));
   panels.keys.trigger.addEventListener('click', () => open('keys'));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && openName) close();
+    if (e.key === 'Escape' && openName) {
+      e.preventDefault(); // บอกตัวอื่นว่า Esc ครั้งนี้ใช้ปิดแผงแล้ว
+      close();
+    }
     // ? (Shift+/) เปิดวิธีเล่น ตอนไม่ได้พิมพ์อยู่
     if (e.key === '?' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) open('guide');
   });

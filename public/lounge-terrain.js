@@ -6,8 +6,8 @@
 // แยกจาก lounge-world.js เพราะไม่ต้องใช้ three → เทสใน Node ได้ (test/lounge-terrain.test.js)
 // ขนาดลานต้องตรงกับ server/avatar.js (ROOM_HALF_*) · เวที/สระต้องตรงกับ server/items.js (NO_SPAWN)
 
-export const HALF_X = 24;
-export const HALF_Z = 18;
+export const HALF_X = 30;
+export const HALF_Z = 23; // ขยายจาก 24×18 (Man 11-30: ลานใหญ่ขึ้นอีกนิด)
 export const STAGE = { x0: -8, x1: 8, z0: -7, z1: 5 };
 export const POND = { x0: 11, x1: 19, z0: 6, z1: 12 };
 export const LEVEL = 0.5; // สูง 1 ขั้นของหน้าผา (เมตร)
@@ -16,7 +16,41 @@ export const MAX_LEVEL = 10;
 export const BODY_RADIUS = 0.28;
 
 export const inRect = (x, z, r, pad = 0) => x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad;
-export const onPath = (x, z) => (Math.abs(x) <= 1.2 && z > STAGE.z1) || (Math.abs(z - 9) <= 1.2 && Math.abs(x) < HALF_X);
+
+// ---------- มุมนั่งเล่น (Man 11-30: ธีมฟังเพลงสบายๆ) ----------
+// วาดใน lounge-chill.js · อยู่ตรงนี้เพราะต้องแบน + server/เทสใช้ตำแหน่งเดียวกัน (server/items.js NO_SPAWN, avatar.js SEAT_COUNT)
+export const CAMP = { x: -18, z: -3, r: 4.6, dirt: 3.3 }; // มุมกองไฟ ทิศตะวันตก
+export const PLAZA = { x: 0, z: 9, r: 2.4 }; // ลานแผ่นเสียงตรงทางแยก
+export const GROVE = { // ใต้ต้นซากุระ ทิศตะวันออก
+  x: 18, z: -3.5, r: 5.2,
+  tree: { x: 18.4, z: -5.4 },
+  rug: { x: 16.6, z: -2.2, r: 2.1 },
+  cushions: [0.4, 1.9, 3.5, 5.0].map((a) => ({ x: 16.6 + Math.cos(a) * 1.35, z: -2.2 + Math.sin(a) * 1.35 })),
+};
+export const HAMMOCK = { post: { x: 22.2, z: -3.4 } };
+const face = (x, z, to) => Math.atan2(to.x - x, to.z - z);
+// ม้านั่งซุง 3 ตัวล้อมกองไฟ (เว้นฝั่งตะวันออกเป็นทางเข้า) · ry = หันหน้าเข้าหาไฟ
+export const LOGS = [Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => {
+  const x = CAMP.x + Math.cos(a) * 2.3;
+  const z = CAMP.z + Math.sin(a) * 2.3;
+  return { x, z, ry: face(x, z, CAMP) };
+});
+// ที่นั่งเพิ่มจาก 8 ที่บนเวที: ซุงตัวละ 2 · หมอน 4 · เปล 1
+export const CHILL_SEATS = [
+  ...LOGS.flatMap((l) => [-0.55, 0.55].map((s) => ({ x: l.x + Math.cos(l.ry) * s, z: l.z - Math.sin(l.ry) * s, ry: l.ry, h: 0.46 }))),
+  ...GROVE.cushions.map((c) => ({ ...c, ry: face(c.x, c.z, GROVE.rug), h: 0.24 })),
+  { x: (GROVE.tree.x + HAMMOCK.post.x) / 2, z: (GROVE.tree.z + HAMMOCK.post.z) / 2, ry: face(0, 0, { x: -2, z: 3.8 }), h: 0.5 },
+];
+
+// ระยะถึงขอบทางเดิน (ติดลบ = อยู่บนทาง): ทางหลักเหนือ-ใต้ · ทางขวาง · ทางข้างเวทีไปกองไฟ/ต้นซากุระ · ลานดินรอบกองไฟ
+export function pathDist(x, z) {
+  const main = Math.max(Math.abs(x) - 1.2, STAGE.z1 - z);
+  const cross = Math.abs(x) < HALF_X ? Math.abs(z - 9) - 1.2 : Infinity;
+  const side = Math.max(Math.abs(z + 3.2) - 0.9, STAGE.x1 - Math.abs(x), Math.abs(x) - 15);
+  const camp = Math.hypot(x - CAMP.x, z - CAMP.z) - CAMP.dirt;
+  return Math.min(main, cross, side, camp);
+}
+export const onPath = (x, z) => pathDist(x, z) <= 0;
 
 // ---------- สระตกปลา (Man 11-29 รอบ 29: สระเหลี่ยมดูไม่สวย → ขอบโค้งธรรมชาติ + สะพานไม้ยื่นลงน้ำ) ----------
 // รูปสระ = วงรีกึ่งเหลี่ยม (superellipse) + ขอบหยักเบาๆ ตามมุม · ทั้งหมดอยู่ในกรอบ POND (ของเกิด/ทางเรียบใช้กรอบเดิม)
@@ -86,14 +120,14 @@ export function noise2(x, z, scale, salt = 0) {
 // ---------- จุดเด่นของแมพ ----------
 // ภูเขา/เนินเป็นโดมลาดวงรี (ตีนเนินแผ่กว้างกว่ารัศมี 30%) + ผิวขรุขระด้วย noise · เดินขึ้นได้ ไม่ต้องกระโดด
 const HILLS = [
-  { x: -17, z: -11, rx: 7.5, rz: 6.5, peak: 9, kind: 'mountain' }, // ภูเขาหิมะ มุมซ้ายบน
-  { x: -16, z: 12.5, rx: 6, rz: 5, peak: 4, kind: 'hill' }, // เนินซ้ายล่าง (ทางเดินผ่ากลางเป็นหุบ)
-  { x: -7, z: 14.5, rx: 4.5, rz: 3.5, peak: 3, kind: 'hill' },
-  { x: 21, z: 2, rx: 3.5, rz: 5, peak: 3, kind: 'hill' }, // เนินขวาข้างสระ
+  { x: -22, z: -16, rx: 8, rz: 6.5, peak: 9, kind: 'mountain' }, // ภูเขาหิมะ มุมซ้ายบน
+  { x: -21, z: 16.5, rx: 6.5, rz: 5, peak: 4, kind: 'hill' }, // เนินซ้ายล่าง (ทางเดินผ่ากลางเป็นหุบ)
+  { x: -10, z: 18.5, rx: 4.5, rz: 3.5, peak: 3, kind: 'hill' },
+  { x: 26.5, z: 4, rx: 3.5, rz: 5, peak: 3, kind: 'hill' }, // เนินขวาข้างสระ
 ];
 // ที่ราบสูงทรายแดง (mesa) มุมขวาบน + บันไดขึ้นทางซ้าย
-const MESA = { x0: 12, x1: 22, z0: -16, z1: -8, level: 6 };
-const MESA_STAIRS = { x0: 6, x1: 12, z0: -12, z1: -10 }; // ขึ้นทีละขั้นตามแกน x
+const MESA = { x0: 17, x1: 27, z0: -21, z1: -13, level: 6 };
+const MESA_STAIRS = { x0: 11, x1: 17, z0: -17, z1: -15 }; // ขึ้นทีละขั้นตามแกน x
 // เสากระโดด (parkour) มุมล่าง: ต้องกระโดดข้ามช่องว่างไล่ขึ้นไปจนถึงหอชมวิว
 // [ช่อง x, ช่อง z, ขั้น]
 const PILLARS = [
@@ -130,12 +164,14 @@ const cliffHeight = (x, z) => cliffAt(Math.floor(x), Math.floor(z)).level * LEVE
 // โซนที่ต้องแบน: เวที (ที่นั่ง/ฟลอร์/จอ) · สระ+ขอบหิน · ทางเดิน · ลานเสากระโดด (ช่องว่างระหว่างเสา) · ขอบรั้ว
 // คืน 1 = แบนสนิท · ห่างออกมาค่อยๆ ลดเป็น 0 ภายใน FLAT_FADE เมตร → เนินลาดลงไปหาโซนแบนเอง ไม่เป็นขั้น
 const FLAT_FADE = 2.5;
+const circleDist = (x, z, c) => Math.max(0, Math.hypot(x - c.x, z - c.z) - c.r - 0.4);
 function flatMask(x, z) {
   const pathMain = Math.hypot(Math.max(0, Math.abs(x) - 1.2), Math.max(0, STAGE.z1 - z));
   const pathCross = Math.max(0, Math.abs(z - 9) - 1.2);
   const fence = Math.min(Math.max(0, HALF_X - 1.5 - Math.abs(x)), Math.max(0, HALF_Z - 1.5 - Math.abs(z)));
   const d = Math.min(
     rectDist(x, z, STAGE, 1.5), rectDist(x, z, POND, 1.2), rectDist(x, z, PARKOUR, 0.5), pathMain, pathCross, fence,
+    Math.max(0, pathDist(x, z)), circleDist(x, z, CAMP), circleDist(x, z, GROVE), circleDist(x, z, PLAZA),
   );
   return 1 - smooth(clamp01(d / FLAT_FADE));
 }
@@ -156,7 +192,7 @@ function parts(x, z) {
     }
   }
   // ลาดหลังเวทีไล่สูงขึ้นไปทางเหนือ (ไม่บังจอ เพราะอยู่หลังกำแพงเวที)
-  const rz = clamp01((-8 - z) / 9);
+  const rz = clamp01((-11 - z) / 10);
   const rx = clamp01((11.5 - Math.abs(x)) / 3);
   const ridge = 3 * smooth(rz) * smooth(rx) + (noise2(x, z, 2.5, 6) - 0.5) * 0.5 * rz * rx;
   // ลอนเตี้ยทั่วลาน: หย่อมนูน (noise ใหญ่) + ผิวขรุขระละเอียด → พื้นไม่เป็นโต๊ะเรียบ

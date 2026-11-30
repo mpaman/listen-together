@@ -5,6 +5,7 @@
 //   หัว (นับจากกระดูก head): ยอดหัว y ~0.93 · กลางหัว y ~0.43 · รัศมี x ~0.55 z ~0.5
 //   ลำตัว (นับจากกระดูก chest): หลัง z ~-0.33 · ไหล่ y ~0.2 · เอว y ~-0.55 · กว้าง x ±0.43
 import * as THREE from 'three';
+import { gearKind, withSurface } from './lounge-surface.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const GOLD = 0xfeae34;
@@ -20,7 +21,7 @@ const BACK_Z = -0.34;
 // ปีกขยายจากขนาดที่ปั้น: หัวโมเดลใหญ่ ปีกขนาดเท่าลำตัวถูกหัวบังจนแทบไม่เห็น (ดูใน Chrome 11-28)
 const WING_SCALE = 1.4;
 
-const lam = (color, side = THREE.FrontSide) => new THREE.MeshLambertMaterial({ color, side });
+const lam = (color, side = THREE.FrontSide) => withSurface(new THREE.MeshLambertMaterial({ color, side }), gearKind(color), { local: true });
 // วางชิ้นส่วน: เงาตก + ไม่ cull (ชิ้นที่ติดกระดูกขยับตามท่า กล่องขอบไม่ตาม)
 function put(parent, geometry, material, [x = 0, y = 0, z = 0] = [], [rx = 0, ry = 0, rz = 0] = [], scale = null) {
   const mesh = new THREE.Mesh(geometry, typeof material === 'number' ? lam(material) : material);

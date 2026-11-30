@@ -3,8 +3,9 @@
 // เดินไปไม่ถึง จึงไม่ต้องมีกำแพงชน · ขยายทั้งแท่นให้ใหญ่ขึ้นเพื่อให้มองจากในลานเห็นชัด · รูปปั้นหันหน้าเข้าหาลาน (+z)
 // รูปปั้น = ตัวละครจริง (createAvatar) หน้าตาเดียวกับแชมป์ แช่ท่าฉลองไว้ แล้วเปลี่ยนวัสดุเป็นทอง
 import * as THREE from 'three';
+import { withSurface } from './lounge-surface.js';
 
-export const MONUMENT = { x: 12, z: -22.5, r: 1.15, top: 1.0, height: 3.4, scale: 1.6 };
+export const MONUMENT = { x: 12, z: -27.5, r: 1.15, top: 1.0, height: 3.4, scale: 1.6 };
 const STATUE_SCALE = 1.25;
 const POSE = 'party'; // ท่าฉลอง (ชูมือ) แช่ไว้กลางท่า
 const FREEZE_AT = 0.55; // วินาทีของท่าที่แช่ไว้
@@ -42,8 +43,8 @@ function labelSprite() {
 }
 
 function buildPedestal(root) {
-  const stone = new THREE.MeshLambertMaterial({ color: 0x8b9bb4 });
-  const light = new THREE.MeshLambertMaterial({ color: 0xc0cbdc });
+  const stone = withSurface(new THREE.MeshLambertMaterial({ color: 0x8b9bb4 }), 'stone');
+  const light = withSurface(new THREE.MeshLambertMaterial({ color: 0xc0cbdc }), 'smoothStone');
   const gold = new THREE.MeshPhongMaterial({ color: 0xfeae34, shininess: 80, specular: 0x886633 });
   const tier = (r0, r1, h, y, mat) => {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, 32), mat);

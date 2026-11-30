@@ -12,7 +12,8 @@
     "dev": "node --watch --env-file-if-exists=.env server/index.js",
     "test": "node --test",
     "sim:balance": "node tools/duel-sim/balance.mjs",
-    "sim:block": "node tools/duel-sim/block.mjs"
+    "sim:block": "node tools/duel-sim/block.mjs",
+    "sim:hit": "node tools/duel-sim/hitrate.mjs"
   },
   "dependencies": {
     "express": "^5.3.0",

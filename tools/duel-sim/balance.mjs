@@ -23,13 +23,13 @@ function seeded(seed) {
 // สู้ 1 แมตช์: บอท 2 ตัวใช้ match เดียวกัน สลับ brain/botId ก่อนเรียก stepBot ทีละฝั่ง (โค้ดบอทรองรับแค่บอทตัวเดียวต่อแมตช์)
 function fight(clsA, clsB, seed) {
   const arena = createArena({ map: 'stone' });
-  const match = createMatch(arena, [{ id: 'A', name: 'A', cls: clsA }, { id: 'B', name: 'B', cls: clsB }], 0);
-  const brains = { A: createBrain(level, seeded(seed)), B: createBrain(level, seeded(seed * 7 + 3)) };
-  const dealt = { A: 0, B: 0 };
+  const match = createMatch(arena, [{ id: 'npc:A', name: 'A', cls: clsA }, { id: 'npc:B', name: 'B', cls: clsB }], 0);
+  const brains = { 'npc:A': createBrain(level, seeded(seed)), 'npc:B': createBrain(level, seeded(seed * 7 + 3)) };
+  const dealt = { 'npc:A': 0, 'npc:B': 0 };
   let now = 0;
   while (match.phase !== 'over' && now < COUNTDOWN_MS + FIGHT_MS + 2000) {
     now += 50;
-    for (const id of ['A', 'B']) {
+    for (const id of ['npc:A', 'npc:B']) {
       match.brain = brains[id];
       match.botId = id;
       stepBot(match, id, now, 0.05);
@@ -48,7 +48,7 @@ for (const a of CLASS_KINDS) for (const b of CLASS_KINDS) {
     // สลับฝั่งเกิดทุกเกม กันได้เปรียบจากจุดเกิด
     const flip = g % 2 === 1;
     const r = flip ? fight(b, a, 1000 + g) : fight(a, b, 1000 + g);
-    const mine = flip ? 'B' : 'A';
+    const mine = flip ? 'npc:B' : 'npc:A';
     const s = stats[a];
     if (r.winner === mine) { score += 1; s.w += 1; } else if (!r.winner) { score += 0.5; s.d += 1; }
     s.n += 1;

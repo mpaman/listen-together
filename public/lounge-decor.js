@@ -4,7 +4,7 @@
 // ทุกชนิดเป็น InstancedMesh เดียวต่อรูปทรง → draw call เพิ่มแค่ไม่กี่ครั้ง
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { groundAt, HALF_X, HALF_Z, inRect, onPath, PIER, POND, pondEdge, pondRho } from './lounge-terrain.js';
+import { CAMP, groundAt, HALF_X, HALF_Z, inRect, onPath, pathDist, PIER, PLAZA, POND, pondEdge, pondRho } from './lounge-terrain.js';
 
 const PEBBLE = [0xc2b59b, 0xa89a80, 0xd4c8ae, 0x8b9bb4];
 const MUSH = [0xe43b44, 0xf77622, 0xead4aa];
@@ -32,18 +32,19 @@ function reedGeometry() {
 export function buildDecor(scene, { rand, instanced, trees }) {
   // ---------- หินฝังริมทางเดิน + กรวด: ขอบทางไม่เป็นเส้นตรง ----------
   const pebbles = [];
-  for (let i = 0; pebbles.length < 150 && i < 2500; i += 1) {
+  for (let i = 0; pebbles.length < 170 && i < 4000; i += 1) {
     const x = (rand() * 2 - 1) * (HALF_X - 0.5);
     const z = (rand() * 2 - 1) * (HALF_Z - 0.5);
     if (!onPath(x, z) || inRect(x, z, POND, 0.4)) continue; // ทางเส้นขวางตัดผ่านสระ → ไม่ให้หินลอยน้ำ
     // หนาแน่นริมทาง บางตรงกลาง (ตรงกลางคือที่คนเดินจนหินหลุด)
-    const edge = Math.min(Math.abs(Math.abs(x) - 1.2), Math.abs(Math.abs(z - 9) - 1.2));
+    if (Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r + 0.5 || Math.hypot(x - CAMP.x, z - CAMP.z) < CAMP.r) continue; // ลานแผ่นเสียง/กองไฟโล่งไว้
+    const edge = -pathDist(x, z);
     if (edge > 0.45 && rand() < 0.8) continue;
     const big = edge < 0.35 && rand() < 0.35;
     const s = big ? 0.22 + rand() * 0.14 : 0.06 + rand() * 0.07;
     pebbles.push({ x, y: groundAt(x, z) + s * 0.12, z, sx: s * 1.4, sy: s * 0.4, sz: s, rx: rand() * 0.3, ry: rand() * 6, color: pick(PEBBLE, rand) });
   }
-  instanced(scene, new THREE.DodecahedronGeometry(1, 0), pebbles, { flat: true, shadow: false });
+  instanced(scene, new THREE.DodecahedronGeometry(1, 0), pebbles, { flat: true, shadow: false, surface: 'stone' });
 
   // ---------- เห็ดโคนต้นไม้ (เฉพาะบางต้น จะได้ไม่ดูเป็นแพทเทิร์น) ----------
   const mush = [];

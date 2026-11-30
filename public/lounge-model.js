@@ -13,6 +13,7 @@ import { buildWingRig } from './lounge-wings.js';
 import { buildRod } from './lounge-pond.js';
 import { WEAPONS } from './arena-rules.js';
 import { animateItem, buildItem } from './lounge-items.js';
+import { withSurface } from './lounge-surface.js';
 
 export const CLASSES = [
   { file: 'Knight', name: 'อัศวิน' },
@@ -188,7 +189,7 @@ function loadItemModel(file) {
     itemCache.set(file, loader.loadAsync(`${BASE}/weapons/${file}.gltf`).then((g) => {
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
-        o.material = new THREE.MeshLambertMaterial({ map: o.material.map });
+        o.material = withSurface(new THREE.MeshLambertMaterial({ map: o.material.map }), 'outfit', { local: true }); // อาวุธ KayKit แยกเหล็ก/หนังจากสีเหมือนชุด
         o.castShadow = true;
       });
       return g.scene;
@@ -313,7 +314,7 @@ export function createAvatar(look) {
     const mats = [];
     model.traverse((o) => {
       if (!o.isMesh) return;
-      o.material = o.material.clone(); // แยกวัสดุต่อตัว → กะพริบขาวตอนโดนตีเฉพาะตัวนั้น (texture ยังใช้ร่วมกัน)
+      o.material = withSurface(o.material.clone(), /_Head$/.test(o.name) ? 'head' : 'outfit', { local: true }); // clone ไม่พกลายผิวมาด้วย ต้องใส่ใหม่ · แยกวัสดุต่อตัว → กะพริบขาวตอนโดนตีเฉพาะตัวนั้น (texture ยังใช้ร่วมกัน)
       mats.push(o.material);
     });
     // GLTFLoader ตัดจุดออกจากชื่อ node (handslot.r → handslotr) จึงต้องค้นด้วยชื่อที่ไม่มีจุด

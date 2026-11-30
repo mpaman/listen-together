@@ -2,6 +2,7 @@
 // ลำตัว (torso) กว้าง 0.52 สูง 0.58 หนา 0.3 · พิกัดลูกของ torso นับจากกลางลำตัว: หน้า z = +0.15 หลัง z = -0.15 บน y = +0.29
 // ของบนหลังติดกับ torso → หายใจ/โน้มตัวแล้วขยับตามเอง · ปีก/ผ้าคลุมมีฟังก์ชันขยับเพิ่มเติม (คืนจาก buildBack)
 import * as THREE from 'three';
+import { gearKind, withSurface } from './lounge-surface.js';
 
 const geo = new Map();
 const box = (w, h, d) => {
@@ -9,7 +10,7 @@ const box = (w, h, d) => {
   if (!geo.has(key)) geo.set(key, new THREE.BoxGeometry(w, h, d));
   return geo.get(key);
 };
-const mat = (color, glow = false) => (glow ? new THREE.MeshBasicMaterial({ color }) : new THREE.MeshLambertMaterial({ color, flatShading: true }));
+const mat = (color, glow = false) => (glow ? new THREE.MeshBasicMaterial({ color }) : withSurface(new THREE.MeshLambertMaterial({ color, flatShading: true }), gearKind(color), { local: true }));
 
 function vox(parent, w, h, d, color, x, y, z, glow = false) {
   const m = new THREE.Mesh(box(w, h, d), typeof color === 'number' ? mat(color, glow) : color);

@@ -7,9 +7,9 @@
 // skin / face ใช้แค่ตัวกล่องที่โชว์ระหว่างโหลด
 export const LOOK_PARTS = { body: 11, skin: 6, hat: 8, face: 4, back: 9, outfit: 11, cls: 5 };
 // ลานทั้งหมด (เวทีฟังเพลงอยู่ตรงกลาง) — ต้องตรงกับ HALF_X/HALF_Z ใน public/lounge-terrain.js
-export const ROOM_HALF_X = 24;
-export const ROOM_HALF_Z = 18;
-export const SEAT_COUNT = 8;
+export const ROOM_HALF_X = 30;
+export const ROOM_HALF_Z = 23;
+export const SEAT_COUNT = 19; // = SEATS ใน public/lounge-world.js (เวที 8 + มุมนั่งเล่น 11)
 // สูงสุดที่ลอยได้: ยอดเขา 5 m + บิน (แชมป์) ได้ถึง FLY.ceiling 12 m ใน public/lounge-glide.js → เผื่อไว้นิดหน่อย
 export const MAX_Y = 13;
 export const GESTURES = ['jump', 'punch', 'wave', 'dance', 'laugh', 'love', 'party', 'cry', 'clap', 'angry', 'hit'];
