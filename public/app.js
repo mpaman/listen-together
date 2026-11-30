@@ -346,6 +346,7 @@ socket.on('duel:act', (ev) => lounge?.duel.act(ev));
 socket.on('duel:skill', (ev) => lounge?.duel.skill(ev));
 socket.on('duel:charge', (ev) => lounge?.duel.charge(ev));
 socket.on('duel:parry', (ev) => lounge?.duel.parry(ev));
+for (const name of ['status', 'dot', 'trap', 'trapEnd', 'zone', 'orb']) socket.on(`duel:${name}`, (ev) => lounge?.duel[name](ev));
 socket.on('duel:stamina', (values) => lounge?.duel.stamina(values));
 socket.on('duel:dodge', (ev) => lounge?.duel.dodge(ev));
 socket.on('duel:healed', (ev) => lounge?.duel.healed(ev));
@@ -732,17 +733,20 @@ function updateSyncBadge(now) {
   }
   if (!currentItem(room)) return ui.renderSync('idle', 'รอเพลงแรก');
   if (!room.isPlaying) return ui.renderSync('idle', 'พักเพลงอยู่');
-  const drift = player.currentTime() - expectedPosition(room, now);
+  if (syncer.needsTap()) return ui.renderSync('catching', 'แตะวิดีโอเพื่อเริ่มเสียง');
+  const drift = syncer.position() - expectedPosition(room, now);
   smoothDrift += (drift - smoothDrift) * DRIFT_SMOOTHING;
-  const inSync = player.state() === player.states.PLAYING && Math.abs(smoothDrift) <= IN_SYNC_SEC;
+  const inSync = player.state() === player.states.PLAYING && Math.abs(smoothDrift) <= Math.max(IN_SYNC_SEC, syncer.tolerance());
   if (inSync) return ui.renderSync('live', `ตรงกับห้อง ±${Math.abs(smoothDrift).toFixed(2)} วิ`);
-  return ui.renderSync('catching', 'กำลังตามห้อง…');
+  // บอกตรงๆ ว่ารออะไรอยู่ (เดิมเขียน "กำลังตามห้อง" ทุกกรณี แยกไม่ออกว่าเน็ตช้าหรือเล่นไม่ได้)
+  return ui.renderSync('catching', player.state() === player.states.PLAYING ? 'กำลังตามห้อง…' : 'กำลังโหลดเพลง…');
 }
 
 function tick() {
   if (!room || !player || !joined) return;
   const now = clock.serverNow();
   syncer.reconcile(room, now);
+  renderTapHint(syncer.needsTap() && !isHosting);
   // กันกรณีพลาด event ENDED (เช่นแท็บอยู่เบื้องหลัง) → ดูจากเวลาที่ควรจะเล่นถึงแทน
   const duration = player.duration();
   if (room.isPlaying && duration > 0 && expectedPosition(room, now) > duration + 1) reportEnd();
@@ -756,6 +760,26 @@ function tick() {
   }
 }
 let shownYtmLive = false;
+
+// iPhone/iPad ไม่ยอมให้เว็บสั่งเริ่มเสียงเอง ต้องแตะที่ตัววิดีโอจริงๆ 1 ครั้ง (การกดปุ่มเข้าห้องไม่นับ เพราะวิดีโออยู่คนละเว็บ)
+// → เปิดทางให้แตะทะลุแผ่นใส/ปก พอเริ่มเล่นแล้วบังคืนเหมือนเดิม
+let tapShown = false;
+function renderTapHint(on) {
+  if (on === tapShown) return;
+  tapShown = on;
+  $('tap-hint').hidden = !on;
+  document.body.classList.toggle('needs-tap', on);
+  if (on && $('game').hidden) document.querySelector('.screen').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  // กำลังเล่นเกมอยู่ไม่ปิดเกมให้เอง (อาจประลองอยู่) แค่บอกว่าต้องไปแตะตรงไหน
+  else if (on) ui.toast('เสียงยังไม่เริ่ม: ปิดหน้าเกมแล้วแตะวิดีโอ 1 ครั้ง');
+}
+
+// พับจอ/สลับแอปแล้วกลับมา: iOS หยุดเพลงกับตัวจับเวลาไว้ → วัดนาฬิกาใหม่แล้วตามห้องทันที
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !syncer) return;
+  syncer.resume();
+  if (socket.connected) clock.measure();
+});
 
 // ---------- ค้นเพลง ----------
 const looksLikeLink = (text) => /youtu\.?be|youtube\.com|^[A-Za-z0-9_-]{11}$/.test(text);

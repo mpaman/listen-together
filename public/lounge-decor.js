@@ -44,7 +44,7 @@ export function buildDecor(scene, { rand, instanced, trees }) {
     const s = big ? 0.22 + rand() * 0.14 : 0.06 + rand() * 0.07;
     pebbles.push({ x, y: groundAt(x, z) + s * 0.12, z, sx: s * 1.4, sy: s * 0.4, sz: s, rx: rand() * 0.3, ry: rand() * 6, color: pick(PEBBLE, rand) });
   }
-  instanced(scene, new THREE.DodecahedronGeometry(1, 0), pebbles, { flat: true, shadow: false, surface: 'stone' });
+  instanced(scene, new THREE.DodecahedronGeometry(1, 0), pebbles, { flat: true, shadow: false, decor: true, surface: 'stone' });
 
   // ---------- เห็ดโคนต้นไม้ (เฉพาะบางต้น จะได้ไม่ดูเป็นแพทเทิร์น) ----------
   const mush = [];
@@ -62,7 +62,7 @@ export function buildDecor(scene, { rand, instanced, trees }) {
       mush.push({ x, y: groundAt(x, z) - 0.01, z, sx: s, sy: s, sz: s, rz: (rand() - 0.5) * 0.3, color });
     }
   }
-  instanced(scene, mushroomGeometry(), mush, { shadow: false });
+  instanced(scene, mushroomGeometry(), mush, { shadow: false, decor: true });
 
   // ---------- สระ: กกขึ้นริมน้ำเป็นกระจุก + ใบบัวลอยน้ำ ----------
   const reeds = [];
@@ -77,7 +77,7 @@ export function buildDecor(scene, { rand, instanced, trees }) {
     if (x < PIER.x1 + 0.8 && z > PIER.z0 - 0.8 && z < PIER.z1 + 0.8) continue; // ข้างสะพานโล่งไว้ มองเห็นทุ่นตกปลา
     if (rand() < 0.6) reedClump(x, z);
   }
-  instanced(scene, reedGeometry(), reeds, { shadow: false });
+  instanced(scene, reedGeometry(), reeds, { shadow: false, decor: true });
 
   const pads = [];
   const flowers = [];

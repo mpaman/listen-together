@@ -294,6 +294,7 @@ function emitDuelEvents(roomId, room, events, now) {
     else if (ev.type === 'act') audience.emit('duel:act', { id: ev.id, act: ev.act, on: ev.on, ms: ev.ms });
     else if (ev.type === 'dodge') audience.emit('duel:dodge', ev);
     else if (ev.type === 'healed') audience.emit('duel:healed', ev);
+    else if (['status', 'dot', 'trap', 'trapEnd', 'zone', 'orb'].includes(ev.type)) audience.emit(`duel:${ev.type}`, ev);
     else if (ev.type === 'revive' || ev.type === 'revived') audience.emit(`duel:${ev.type}`, ev);
   }
 }
@@ -681,7 +682,7 @@ io.on('connection', (socket) => {
   socket.on('duel:pose', (raw) => {
     const match = myMatch();
     if (!match || !allowDuelPose(Date.now())) return;
-    const pose = setDuelPose(match, socket.id, raw);
+    const pose = setDuelPose(match, socket.id, raw, Date.now());
     if (!pose) return;
     // socket.to = ไม่ส่งกลับหาตัวเอง
     socket.to(audienceOf(roomId, match)).volatile.emit('duel:pose', { id: socket.id, ...pose });

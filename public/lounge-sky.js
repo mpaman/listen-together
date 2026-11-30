@@ -192,6 +192,7 @@ export function createSky({ scene, container, sun, hemi, lamps, softwareGpu, red
   const splash = buildSplash(scene);
   const chip = buildChip(container);
   const rainMax = softwareGpu ? 200 : RAIN_MAX;
+  let detail = 1; // คุณภาพต่ำ = เม็ดฝนน้อยลง
   const light = new THREE.Vector3(8, 18, 10);
   const disc = new THREE.Vector3();
   let weather = null;
@@ -258,6 +259,9 @@ export function createSky({ scene, container, sun, hemi, lamps, softwareGpu, red
       weather = next ?? null;
       nextAt = 0;
     },
+    setDetail(v) {
+      detail = v;
+    },
     override(next) {
       fake = next;
       snap();
@@ -288,14 +292,14 @@ export function createSky({ scene, container, sun, hemi, lamps, softwareGpu, red
       splash.mesh.visible = rain.mesh.visible && !softwareGpu;
       if (!rain.mesh.visible) return;
       const calm = reducedMotion.matches ? 0.4 : 1;
-      rain.geo.setDrawRange(0, Math.round(rainMax * wet * calm) * 6);
+      rain.geo.setDrawRange(0, Math.round(rainMax * wet * calm * detail) * 6);
       rain.uniforms.uTime.value = time;
       rain.uniforms.uCenter.value.copy(focus);
       rain.uniforms.uWind.value = cur.wind;
       // สีเม็ดฝนสว่างกว่าฟ้านิดหน่อย (กลางคืนไม่ขาวโพลน กลางวันไม่กลืนพื้น)
       rain.uniforms.uColor.value.setHex(hexOf(cur.amb));
       rain.uniforms.uOpacity.value = 0.3 + 0.15 * (1 - cur.lamp);
-      if (splash.mesh.visible) splash.update(dt, focus, Math.round(SPLASH_MAX * wet * calm), groundAt);
+      if (splash.mesh.visible) splash.update(dt, focus, Math.round(SPLASH_MAX * wet * calm * detail), groundAt);
     },
   };
 }

@@ -76,6 +76,8 @@ function createPool(scene, material, count, size) {
 }
 
 export function createFx(scene) {
+  let detail = 1; // คุณภาพต่ำ = อนุภาคน้อยลง (ท่า/ระยะเท่าเดิม)
+  const some = (n) => Math.max(1, Math.round(n * detail));
   const dust = createPool(scene, new THREE.MeshLambertMaterial({ flatShading: true }), DUST_POOL, SIZE);
   // toneMapped: false = สีไม่ถูกบีบลงตอน tone map → ประกายขาวเหลืองยังจ้าจริง
   const glow = createPool(
@@ -87,7 +89,7 @@ export function createFx(scene) {
 
   // ปล่อยฝุ่น n ก้อนที่ (x, y, z) · spread = กระจายแนวนอน · up = พุ่งขึ้น · back = ดันไปทางหลัง (ทิศ bx, bz)
   function puff(x, y, z, { n = 2, spread = 1.2, up = 1.2, hex = 0xd8c8a8, bx = 0, bz = 0, back = 0, size = 1 } = {}) {
-    for (let k = 0; k < n; k += 1) {
+    for (let k = 0; k < some(n); k += 1) {
       const a = Math.random() * Math.PI * 2;
       const s = spread * (0.4 + Math.random() * 0.6);
       dust.emit({
@@ -108,7 +110,7 @@ export function createFx(scene) {
 
   // ประกายตอนตีโดน: พุ่งออกรอบทิศเร็วมากแล้วหยุดทันที (drag สูง) · อายุสั้น ให้รู้สึก "เปรี๊ยะ"
   function spark(x, y, z, { n = 12, speed = 7, hex = 0xfff1b0, size = 1, life = 0.22 } = {}) {
-    for (let k = 0; k < n; k += 1) {
+    for (let k = 0; k < some(n); k += 1) {
       // สุ่มทิศบนทรงกลม (ไม่ใช่แค่แนวนอน) ประกายจะได้แตกเป็นดาว
       const a = Math.random() * Math.PI * 2;
       const u = Math.random() * 2 - 1;
@@ -130,7 +132,7 @@ export function createFx(scene) {
 
   // แสงลอยขึ้นช้าๆ: ออร่าตอนกินยา / วิญญาณหลุดตอนน็อก · กระจายเป็นวงรอบตัว
   function rise(x, y, z, { n = 14, radius = 0.5, up = 1.6, hex = 0x4ade80, size = 1, life = 0.9 } = {}) {
-    for (let k = 0; k < n; k += 1) {
+    for (let k = 0; k < some(n); k += 1) {
       const a = Math.random() * Math.PI * 2;
       const r = radius * Math.sqrt(Math.random());
       glow.emit({
@@ -181,5 +183,5 @@ export function createFx(scene) {
     updateRings(dt);
   }
 
-  return { puff, spark, rise, ring, update };
+  return { puff, spark, rise, ring, update, setDetail: (v) => { detail = v; } };
 }

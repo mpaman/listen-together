@@ -23,6 +23,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,500;0,600;0,700;1,800&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/duel-ink.css" />
 </head>
 <body>
   <!-- ไอคอนทั้งหมดอยู่ที่นี่ที่เดียว แล้วอ้างด้วย <use href="#i-..."> -->
@@ -188,6 +189,8 @@
             </div>
           </section>
         </div>
+        <!-- iPhone: ต้องแตะตัววิดีโอเองครั้งแรก (app.js renderTapHint) · แตะทะลุป้ายนี้ได้ -->
+        <p class="tap-hint" id="tap-hint" role="status" hidden>แตะวิดีโอ 1 ครั้งเพื่อเริ่มเสียง</p>
         <div class="screen-empty" id="screen-empty">
           <img class="screen-mark" src="/img/logo.svg" alt="" width="120" height="120" />
         </div>
@@ -299,7 +302,13 @@
             <button type="button" class="panel-cta" id="wardrobe-random"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg>สุ่มทั้งชุด</button>
           </section>
           <section class="lounge-panel" id="keys-panel" role="dialog" aria-labelledby="keys-title" hidden>
-            <header class="panel-head"><h3 id="keys-title">ตั้งค่าปุ่ม</h3><button type="button" class="icon-btn panel-close" aria-label="ปิดตั้งค่าปุ่ม"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></header>
+            <header class="panel-head"><h3 id="keys-title">ตั้งค่า</h3><button type="button" class="icon-btn panel-close" aria-label="ปิดตั้งค่า"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></header>
+            <div class="set-rows">
+              <label class="set-label" for="set-sens">ความไวกล้อง/เมาส์</label>
+              <div class="set-sens"><input type="range" id="set-sens" aria-describedby="set-sens-val"><input type="number" id="set-sens-num" inputmode="numeric" aria-label="ความไวกล้อง เปอร์เซ็นต์"><span id="set-sens-val">%</span></div>
+              <label class="set-label" for="set-quality">คุณภาพภาพ</label>
+              <div><select id="set-quality" aria-describedby="set-quality-note"></select><p class="set-note" id="set-quality-note">ลดแค่ภาพ · ระยะสกิล ดาเมจ และวงเตือนเท่ากันทุกระดับ</p></div>
+            </div>
             <p class="keys-help">กดปุ่มทางขวาของท่าที่จะเปลี่ยน แล้วกดปุ่มบนคีย์บอร์ดที่ถนัด · เลือกปุ่มที่มีท่าอื่นใช้อยู่ = สลับกันให้ · จำไว้ในเครื่องนี้</p>
             <div class="keys-rows" id="keys-rows"></div>
             <label class="keys-toggle"><input type="checkbox" id="keys-mouse"><span>สลับเมาส์: คลิกขวา = ตี · คลิกซ้าย = บล็อก</span></label>
@@ -366,7 +375,7 @@
               <svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg>
             </button>
             <button type="button" class="icon-btn" id="wardrobe-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="แต่งตัว" title="แต่งตัว (เลือกเองทีละส่วน)"><svg class="icon" aria-hidden="true"><use href="#i-shirt"/></svg></button>
-            <button type="button" class="icon-btn" id="keys-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="ตั้งค่าปุ่ม" title="ตั้งค่าปุ่ม: เปลี่ยนปุ่มเอง / สลับเมาส์"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+            <button type="button" class="icon-btn" id="keys-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="ตั้งค่า" title="ตั้งค่า: ความไวเมาส์ / คุณภาพภาพ / ปุ่ม"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
             <button type="button" class="icon-btn" id="fullscreen-btn" aria-pressed="false" aria-label="เต็มจอ" title="เต็มจอ (Enter ในลานประลอง) · Esc ออก"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg></button>
             <button type="button" class="icon-btn" id="guide-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="วิธีเล่น" title="วิธีเล่น: แต่ละปุ่มทำอะไร (?)"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg></button>
           </div>

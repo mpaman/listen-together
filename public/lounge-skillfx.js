@@ -417,7 +417,7 @@ export function createSkillFx(scene, { lite = false, calm = () => false } = {}) 
     return add(mark(m, 4), life, (k) => m.scale.setScalar(0.15 + (radius - 0.15) * (1 - (1 - k) ** 3)), { delay });
   }
   function wall(x, y, z, { hex = 0xffffff, hex2 = 0xffffff, radius = 2.5, height = 0.9, life = 0.5 } = {}) {
-    if (lite) return null;
+    if (lite || !detail.glowFx) return null;
     const m = mesh(UNIT.wall, 'wall', hex, hex2);
     m.position.set(x, y, z);
     return add(m, life, (k) => {
@@ -426,7 +426,7 @@ export function createSkillFx(scene, { lite = false, calm = () => false } = {}) 
     });
   }
   function dome(x, y, z, { hex = 0xffffff, radius = 2, life = 0.4 } = {}) {
-    if (lite) return null;
+    if (lite || !detail.glowFx) return null;
     const m = mesh(UNIT.dome, 'dome', hex);
     m.position.set(x, y, z);
     return add(m, life, (k) => m.scale.setScalar(0.3 + radius * (1 - (1 - k) ** 3)));
@@ -477,7 +477,9 @@ export function createSkillFx(scene, { lite = false, calm = () => false } = {}) 
   }
 
   // ---------- อนุภาค ----------
-  const count = (n) => (lite ? Math.ceil(n / 3) : n);
+  let detail = { fx: 1, glowFx: true };
+  // เครื่อง CPU วาดกับคุณภาพต่ำ: อนุภาคน้อยลง ไม่มีโดม/กำแพงแสง · รอยฟัน วงเตือน และคลื่นยังอยู่ครบ ให้อ่านท่าได้เท่าเดิม
+  const count = (n) => Math.ceil(n * (lite ? 1 / 3 : detail.fx));
   // กระจายรอบจุด · dir = ดันไปทิศหนึ่ง · ringR = เกิดตามขอบวงแล้วพุ่งออก
   function burst(pool, x, y, z, { n = 10, speed = 3, up = 1, size = [0.3, 0.9], life = 0.6, hex = 0xffffff, hex2, drag = 4, g = 0, fade = 1, dir = null, push = 0, ringR = 0, jitter = 0.15, floor } = {}) {
     for (let i = 0; i < count(n); i += 1) {
@@ -584,5 +586,5 @@ export function createSkillFx(scene, { lite = false, calm = () => false } = {}) 
     for (const pool of [glow, smoke]) pool.emit({ x: 0, y: -60, z: 0, vx: 0, vy: 0, vz: 0, s0: 0.1, s1: 0.1, life: 0.5, hex: 0xffffff });
   }
 
-  return { slash, beam, wave, wall, dome, flare, shield, decal, spikes, fire, embers, fog, gather, burst: (o) => burst(glow, o.x, o.y, o.z, o), flameOrb, disposeOrb, stop, update, clear, warm, now: () => clock, stats: () => live.length };
+  return { slash, beam, wave, wall, dome, flare, shield, decal, spikes, fire, embers, fog, gather, burst: (o) => burst(glow, o.x, o.y, o.z, o), flameOrb, disposeOrb, stop, update, clear, warm, setDetail: (next) => { detail = next; }, now: () => clock, stats: () => live.length };
 }

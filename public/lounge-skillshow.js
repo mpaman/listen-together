@@ -12,6 +12,8 @@ export const SKILL_HEX = {
   sword: 0xbfe3ff, dagger: 0xb98cff, spear: 0xffd84a, hammer: 0xff8a3c, bow: 0x6dffa8, staff: 0xff6a3c, shield: 0x63c7ff, fists: 0xffe27a, frost: 0x8fe3ff,
 };
 
+const VENOM_HEX = 0x9dff5a;
+
 // sfx = createSkillFx · fx = อนุภาค voxel เดิม (ประกาย/ฝุ่น) · env = { alive() ยังวาดลานอยู่ไหม, shake(sec) }
 export function createSkillShow(sfx, fx, env) {
   // ทำทีหลัง ms · ออกจากลานไปแล้วไม่ทำ
@@ -76,6 +78,70 @@ export function createSkillShow(sfx, fx, env) {
       sfx.shield(entry, { hex: SKILL_HEX.sword, radius: 1.2, life: s.window / 1000 + 0.08 });
       sfx.decal('rune', entry.pos.x, entry.pos.z, { hex: SKILL_HEX.sword, radius: 1.1, life: s.window / 1000 + 0.2, at: entry, gain: 0.6 });
       repeat(s.window, 80, () => sfx.gather(entry.pos.x, entry.viewY + CHEST, entry.pos.z, { n: 4, radius: 1.3, hex: SKILL_HEX.sword, life: 0.25 }));
+    },
+    // กระโจนถล่ม: ฝุ่นตอนถีบตัว → ลงพื้นแตกเป็นวง หินแทงขึ้น (จุดลงมาจาก server/คำนวณร่วม)
+    leap(entry, s, ry, windup, ms, ex) {
+      sfx.fog(entry.pos.x, 0.12, entry.pos.z, { n: 12, speed: 2.8, up: 0.8, size: [0.5, 1.4], life: 0.7, hex: 0xb5a592, fade: 0.5 });
+      rocks(entry.pos.x, entry.pos.z, 0.8, 5);
+      repeat(windup, 40, () => sfx.burst({ x: entry.pos.x, y: entry.viewY + 0.9, z: entry.pos.z, n: 2, speed: 0.4, up: 0.1, size: [0.6, 0.1], life: 0.35, hex: SKILL_HEX.hammer, fade: 0.6, jitter: 0.5 }));
+      later(windup, () => {
+        const { x, z } = ex.at;
+        const r = s.radius + BODY_RADIUS;
+        slam(x, z, r, true);
+        rockRing(x, z, r * 0.9, 12, 0.95);
+        sfx.dome(x, 0, z, { hex: 0xffb27a, radius: r * 0.8, life: 0.35 });
+        sfx.embers(x, 0.3, z, { n: 20, speed: 4, up: 4, hex: 0xffc861, hex2: 0xc2280c, g: 7, life: 1 });
+        env.shake(0.35);
+      });
+    },
+    // แนวหอกผุด: พื้นร้าวไล่ไปทีละจุด แล้วหอกหินแทงขึ้น
+    spikes(entry, s, ry, windup, ms, ex) {
+      repeat(windup, 60, () => sfx.gather(entry.pos.x, entry.viewY + 0.4, entry.pos.z, { n: 3, radius: 1.1, hex: SKILL_HEX.spear, life: 0.22 }));
+      ex.points.forEach((p, i) => later(windup + i * s.every, () => {
+        sfx.decal('crack', p.x, p.z, { hex: SKILL_HEX.spear, radius: s.radius * 1.2, life: 2.2 });
+        sfx.spikes('rock', Array.from({ length: 7 }, (_, n) => {
+          const mid = n === 6; // เล่มกลางสูงสุด ตั้งตรง
+          const a = (n / 6) * Math.PI * 2;
+          const d = mid ? 0 : s.radius * 0.55;
+          return { x: p.x + Math.cos(a) * d, y: -0.1, z: p.z + Math.sin(a) * d, a: Math.PI / 2 - a, lean: mid ? 0 : 0.28, spin: n, w: mid ? 0.3 : 0.18, h: mid ? 2 : 1.2, delay: 0 };
+        }), { life: 1.1, hold: 0.5 });
+        sfx.wave(p.x, 0.06, p.z, { hex: SKILL_HEX.spear, radius: s.radius + BODY_RADIUS, life: 0.35 });
+        fx.spark(p.x, 1, p.z, { n: 12, speed: 6, hex: 0xffe9a0, life: 0.3 });
+        rocks(p.x, p.z, s.radius, 5);
+        env.shake(0.12);
+      }));
+    },
+    // มีดพิษ: ควันเขียวจากมือ แสงเขียวตามแนวปา
+    venom(entry, s, ry, windup) {
+      sfx.fog(entry.pos.x, entry.viewY + 0.7, entry.pos.z, { n: 6, speed: 0.8, up: 0.8, size: [0.4, 1], life: 0.5, hex: 0x2f6b1e, fade: 0.55 });
+      later(windup, () => {
+        const p = ahead(entry, ry, 0.5);
+        sfx.beam(p.x, entry.viewY + 1, p.z, ry, 2.2, { hex: VENOM_HEX, width: 0.3, life: 0.26 });
+        muzzle(entry, ry, VENOM_HEX, 1.2);
+      });
+    },
+    // วางกับดัก: ประกายเหล็กที่เท้า (ตัวกับดักวาดใน lounge-duelfield.js)
+    trap(entry, s, ry, windup) {
+      later(windup, () => {
+        fx.spark(entry.pos.x, 0.25, entry.pos.z, { n: 10, speed: 4, hex: 0xdfe8ff, life: 0.25 });
+        sfx.wave(entry.pos.x, 0.06, entry.pos.z, { hex: SKILL_HEX.bow, radius: s.radius + 0.4, life: 0.35 });
+      });
+    },
+    // น้ำแข็งเกาะขา: วงเวท → น้ำแข็งเลื้อยตามพื้นออกไปเป็นแฉก
+    icegrip(entry, s, ry, windup) {
+      SKILL.frost(entry, s, ry, windup);
+      const { x, z } = entry.pos;
+      later(windup, () => {
+        const list = [];
+        for (let arm = 0; arm < 6; arm += 1) {
+          const a = (arm / 6) * Math.PI * 2;
+          for (let i = 1; i <= 4; i += 1) {
+            const d = ((s.radius + BODY_RADIUS) * i) / 4.4;
+            list.push({ x: x + Math.cos(a) * d, y: -0.05, z: z + Math.sin(a) * d, a: Math.PI / 2 - a, lean: 0.5, spin: i, w: 0.16, h: 0.35 + i * 0.06, delay: i * 0.05 });
+          }
+        }
+        sfx.spikes('ice', list, { life: 1.6, hold: 0.8 });
+      });
     },
     bash(entry, s, ry, windup) {
       later(windup, () => {
@@ -174,8 +240,9 @@ export function createSkillShow(sfx, fx, env) {
       });
     },
   };
-  function skill(entry, key, s, windup, ry, ms) {
-    SKILL[key]?.(entry, s, ry, windup, ms);
+  // ex = ตำแหน่งในฉาก: at (จุดลงของกระโจน) / points (แนวหอก)
+  function skill(entry, key, s, windup, ry, ms, ex) {
+    SKILL[key]?.(entry, s, ry, windup, ms, ex);
   }
   // ง้างธนู/ร่าย: พลังไหลเข้าจุดปล่อย
   function draw(entry, ry, ms, hex) {
@@ -304,7 +371,7 @@ export function createSkillShow(sfx, fx, env) {
   function impact(entry, ev, heavy) {
     const y = entry.viewY + 1;
     const { x, z } = entry.pos;
-    const hex = SKILL_HEX[ev.weapon] ?? { frost: SKILL_HEX.frost, quake: SKILL_HEX.hammer, whirl: SKILL_HEX.hammer, meteor: SKILL_HEX.staff, backstab: SKILL_HEX.dagger, knife: SKILL_HEX.dagger, snipe: SKILL_HEX.bow, volley: SKILL_HEX.bow, pierce: SKILL_HEX.spear, sweep: SKILL_HEX.spear }[ev.weapon] ?? 0xfff1b0;
+    const hex = SKILL_HEX[ev.weapon] ?? { frost: SKILL_HEX.frost, quake: SKILL_HEX.hammer, whirl: SKILL_HEX.hammer, meteor: SKILL_HEX.staff, backstab: SKILL_HEX.dagger, knife: SKILL_HEX.dagger, snipe: SKILL_HEX.bow, volley: SKILL_HEX.bow, leap: SKILL_HEX.hammer, spikes: SKILL_HEX.spear, venom: VENOM_HEX, trap: 0xdfe8ff, icegrip: SKILL_HEX.frost, parry: SKILL_HEX.sword, pierce: SKILL_HEX.spear, sweep: SKILL_HEX.spear }[ev.weapon] ?? 0xfff1b0;
     const dir = { x: ev.kx ?? 0, z: ev.kz ?? 0 };
     const power = Math.min(1, (ev.dmg || 0) / 28);
     if (ev.weapon !== 'whirl') sfx.flare(x, y, z, { hex, size: 1.1 + power * 1.4, life: 0.16 + power * 0.08, gain: 0.6 });
@@ -315,17 +382,10 @@ export function createSkillShow(sfx, fx, env) {
       sfx.wave(x, entry.viewY + 0.06, z, { hex, radius: 1.8, life: 0.4 });
       sfx.fog(x, 0.15, z, { n: 10, speed: 2.4, up: 0.8, size: [0.4, 1.4], life: 0.7, hex: 0xc9bfae, fade: 0.45, dir, push: 2 });
     }
-    if (ev.slow) {
-      // โดนทำให้ช้า: น้ำแข็ง/เงาเกาะเท้า
-      const cold = ev.weapon === 'frost';
-      if (cold) {
-        sfx.spikes('ice', Array.from({ length: 7 }, (_, i) => {
-          const a = (i / 7) * Math.PI * 2;
-          return { x: x + Math.cos(a) * 0.38, y: entry.viewY - 0.04, z: z + Math.sin(a) * 0.38, a: Math.PI / 2 - a, lean: 0.3, spin: i, w: 0.16, h: 0.4 + Math.random() * 0.25 };
-        }), { life: 1.1, hold: 0.7 });
-        sfx.decal('frost', x, z, { hex: 0x7fd0f5, radius: 0.9, life: 1.8 });
-      } else sfx.fog(x, 0.2, z, { n: 8, speed: 0.6, up: 0.5, size: [0.4, 1], life: 1, hex: 0x3a2a55, fade: 0.5 });
-    }
+    // สถานะที่ติด (น้ำแข็ง/พิษ/ช้า…) วาดค้างบนตัวใน lounge-duelbody.js ตลอดเวลาที่ติดจริง · ตรงนี้แค่จังหวะที่เกาะ
+    if (ev.root) sfx.decal('frost', x, z, { hex: ev.weapon === 'trap' ? 0xc0cbdc : 0x7fd0f5, radius: 0.9, life: ev.root / 1000 });
+    if (ev.poison) sfx.fog(x, 0.9, z, { n: 10, speed: 1, up: 0.8, size: [0.4, 1.2], life: 0.9, hex: 0x3f8a22, fade: 0.6 });
+    if (ev.launch) sfx.fog(x, 0.15, z, { n: 10, speed: 2.4, up: 1.6, size: [0.4, 1.4], life: 0.7, hex: 0xc9bfae, fade: 0.5 });
   }
   // สวนกลับสำเร็จ: เกราะแตกเป็นแสง + กากบาทคม
   function parried(entry) {
@@ -335,6 +395,14 @@ export function createSkillShow(sfx, fx, env) {
     sfx.dome(entry.pos.x, entry.viewY, entry.pos.z, { hex: SKILL_HEX.sword, radius: 1.8, life: 0.35 });
     for (const tilt of [0.8, -0.8]) sfx.slash(entry.pos.x, y, entry.pos.z, entry.ry, { range: 2.1, arc: 1.7, hex: SKILL_HEX.sword, tilt, flip: tilt < 0, life: 0.4, gain: 1.1 });
     sfx.embers(p.x, y, p.z, { n: 20, speed: 5, up: 2, hex: 0xffffff, hex2: 0x5fb0ff });
+  }
+
+  // ตีลูกยิงกลับ: วาบเหล็กปัดออก + วงลมตามทิศที่ลูกกลับไป
+  function reflected(entry, ry) {
+    const p = ahead(entry, ry, 0.6);
+    sfx.slash(entry.pos.x, entry.viewY + 1, entry.pos.z, ry, { range: 1.9, arc: 2, hex: 0xffffff, tilt: 0.5, life: 0.32, gain: 1 });
+    sfx.wave(p.x, entry.viewY + 1, p.z, { hex: SKILL_HEX.sword, radius: 1.2, life: 0.32, ry });
+    fx.spark(p.x, entry.viewY + 1, p.z, { n: 22, speed: 9, hex: 0xdff0ff, life: 0.3 });
   }
 
   // ---------- ลูกยิง ----------
@@ -355,7 +423,7 @@ export function createSkillShow(sfx, fx, env) {
         if (Math.random() < 0.3) sfx.fog(px, y + 0.1, pz, { n: 1, speed: 0.3, up: 0.9, size: [0.3 * k, 1 * k], life: 0.8, hex: 0x4a4038, fade: 0.35 });
         if (Math.random() < 0.15) sfx.embers(px, y, pz, { n: 1, speed: 1.2, up: 1, hex: 0xffc861, hex2: 0xc2280c });
       } else {
-        const hex = SKILL_HEX[s.kind === 'knife' ? 'dagger' : 'bow'];
+        const hex = (s.kind === 'knife' ? VENOM_HEX : SKILL_HEX.bow);
         sfx.burst({ x: px, y, z: pz, n: 1, speed: 0.1, up: 0.05, size: [s.big ? 0.34 : s.kind === 'knife' ? 0.28 : 0.18, 0.02], life: s.big ? 0.42 : 0.28, hex, fade: 0.9, jitter: 0.04 });
       }
     }
@@ -388,7 +456,7 @@ export function createSkillShow(sfx, fx, env) {
       }
       return;
     }
-    const hex = SKILL_HEX[s.kind === 'knife' ? 'dagger' : 'bow'];
+    const hex = (s.kind === 'knife' ? VENOM_HEX : SKILL_HEX.bow);
     sfx.flare(x, y, z, { hex, size: s.big ? 2.4 : 1, life: 0.18, gain: 0.7 });
     fx.spark(x, y, z, { n: s.big ? 18 : 7, speed: s.big ? 8 : 5, hex, life: 0.25 });
     if (s.big) sfx.wave(x, y, z, { hex, radius: 1.3, life: 0.35, ry: Math.atan2(s.vx, s.vz) });
@@ -401,5 +469,5 @@ export function createSkillShow(sfx, fx, env) {
     later(windup, () => muzzle(entry, ry, hex, kind === 'staff' ? 1.6 : 1));
   }
 
-  return { swing, slam, skill, charge, chargingTick, chargeFull, impact, parried, shotTick, shotBurst, shootWindup };
+  return { swing, slam, skill, charge, chargingTick, chargeFull, impact, parried, reflected, shotTick, shotBurst, shootWindup };
 }

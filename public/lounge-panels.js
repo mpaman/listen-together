@@ -1,6 +1,7 @@
 // แผงลอยบนลาน 3D: วิธีเล่น (ปุ่ม ?) · แต่งตัว · เมนูประลอง · ตั้งค่าปุ่ม
 // เปิดได้ทีละแผง · Esc/ปุ่ม X ปิดแล้วคืน focus ให้ปุ่มที่กดเปิด · ไม่ปิดเมื่อคลิกฉาก (แต่งตัวอยู่ก็หมุนกล้องดูตัวเองได้)
-import { attackSpec, CHARGES, CLASS_CHARGE, CLASS_KINDS, CLASS_NAMES, CLASS_SKILL, cleanClass, COMBOS, PERFECT_BLOCK, RIPOSTE, SHIELD, SKILLS, STAMINA, WEAPONS, WEAPON_KINDS } from './arena-rules.js';
+import { AUTO, onSettings, SENS, setSettings, settings, TIERS } from './lounge-settings.js';
+import { attackSpec, CHARGES, CLASS_CHARGE, CLASS_HP, CLASS_KINDS, CLASS_NAMES, CLASS_SKILL, cleanClass, COMBOS, PERFECT_BLOCK, RIPOSTE, SHIELD, SKILLS, STAMINA, WEAPONS, WEAPON_KINDS } from './arena-rules.js';
 import { ICON_CREDIT, icon as gameIcon } from './game-icons.js';
 import { CLASS_COLORS } from './lounge-duel.js';
 import { BODY_COLORS, LOOK_PARTS } from './lounge-avatar.js';
@@ -50,7 +51,7 @@ function desktopGuide() {
       ['i-sword', [], 'ประลอง: เลือกอาชีพ · หาคู่ (คนจริง) · สู้กับ NPC · ลองอาชีพ'],
       ['i-dice', [], 'สุ่มตัวละครใหม่ทั้งตัว'],
       ['i-shirt', [], 'แต่งตัวเอง เลือกทีละส่วน'],
-      ['i-keyboard', [], 'ตั้งค่าปุ่ม: เปลี่ยนปุ่มเอง / สลับเมาส์ซ้าย-ขวา'],
+      ['i-keyboard', [], 'ตั้งค่า: ความไวเมาส์ / คุณภาพภาพ / เปลี่ยนปุ่มเอง'],
     ]],
     ['ในลานประลอง', [
       ['i-expand', [k('fullscreen')], 'เต็มจอ + ล็อกเมาส์ (เมาส์หมุนกล้อง ไม่หลุดขอบจอ) · Esc ออก'],
@@ -133,11 +134,13 @@ function createNpcWeaponPicker() {
 }
 const TYPE_NAMES = { melee: 'ประชิด', slam: 'ทุบเป็นวง', shot: 'ยิงไกล' };
 const FASTEST_COOLDOWN = Math.min(...WEAPON_KINDS.map((k) => WEAPONS[k].cooldown));
+const MAX_HP = Math.max(...Object.values(CLASS_HP));
 const MAX_DMG = Math.max(...WEAPON_KINDS.map((k) => WEAPONS[k].dmg));
 // ตัวเลขดิบอ่านยาก → แปลงเป็นแถบ 0–1 เทียบกับอาวุธอื่นในลาน
-function weaponStats(w) {
+function weaponStats(kind, w) {
   const reach = w.type === 'shot' ? 1 : Math.min(1, (w.range + (w.radius ?? 0)) / 3);
   return [
+    ['เลือด', CLASS_HP[kind] / MAX_HP, String(CLASS_HP[kind])],
     ['ดาเมจ', w.dmg / MAX_DMG, String(w.dmg)],
     ['ความไว', FASTEST_COOLDOWN / w.cooldown, `${(1000 / w.cooldown).toFixed(1)}/วิ`],
     ['ระยะ', reach, w.type === 'shot' ? 'ไกล' : `${w.range} m`],
@@ -177,7 +180,7 @@ function createClassPicker() {
     const w = WEAPONS[kind];
     const skillKey = CLASS_SKILL[kind];
     const sk = SKILLS[skillKey];
-    const rows = weaponStats(w).map(([label, k, text]) => `
+    const rows = weaponStats(kind, w).map(([label, k, text]) => `
       <div class="wd-row"><dt>${label}</dt><dd><span class="wd-bar"><i style="transform:scaleX(${Math.max(0.06, k).toFixed(2)})"></i></span><span class="wd-val">${text}</span></dd></div>`).join('');
     const extra = (w.pierce ? ` · ทะลุบล็อก ${Math.round(w.pierce * 100)}%` : '')
       + (w.wall ? ` · บล็อก 1 ครั้งใช้สตามินา ${SHIELD.cost}` : '');
@@ -282,8 +285,31 @@ export function createPanels({ getLook, setLook, randomLook }) {
   // สลับจอ/เสียบเมาส์ระหว่างเปิดอยู่ → คู่มือเปลี่ยนชุดตาม
   desktopQuery.addEventListener('change', () => {
     if (openName === 'guide') document.getElementById('guide-body').innerHTML = guideHtml();
-    if ((openName === 'duel' || openName === 'keys') && !isDesktop()) close(false);
+    if (openName === 'duel' && !isDesktop()) close(false);
   });
+
+  // ---------- ตั้งค่า: ความไวกล้อง + คุณภาพภาพ ----------
+  const sensRange = document.getElementById('set-sens');
+  const sensNum = document.getElementById('set-sens-num');
+  const qualitySel = document.getElementById('set-quality');
+  for (const el of [sensRange, sensNum]) Object.assign(el, { min: SENS.min, max: SENS.max, step: SENS.step });
+  sensNum.step = 1; // พิมพ์เลขละเอียดได้ แถบเลื่อนทีละ 5
+  qualitySel.innerHTML = [[AUTO, 'อัตโนมัติ (ลดเองถ้าเครื่องช้า)'], ...TIERS.map((t) => [t.label, t.label])]
+    .map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
+  function renderSettings() {
+    const { sens, quality } = settings();
+    sensRange.value = sens;
+    if (document.activeElement !== sensNum) sensNum.value = sens; // กำลังพิมพ์อยู่อย่าทับ
+    qualitySel.value = quality;
+  }
+  sensRange.addEventListener('input', () => setSettings({ sens: sensRange.value }));
+  sensNum.addEventListener('change', () => {
+    setSettings({ sens: sensNum.value });
+    sensNum.value = settings().sens;
+  });
+  qualitySel.addEventListener('change', () => setSettings({ quality: qualitySel.value }));
+  onSettings(renderSettings);
+  renderSettings();
 
   // ---------- ตั้งค่าปุ่ม ----------
   // กดปุ่มของท่าไหน = รอรับปุ่มถัดไปที่กด (Esc ยกเลิก) · ปุ่มนั้นมีท่าอื่นใช้อยู่ = สลับกันให้

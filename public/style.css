@@ -249,6 +249,10 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
 }
 .screen iframe, #player { position: absolute; inset: 0; width: 100%; height: 100%; }
 .screen-shield { position: absolute; inset: 0; }
+/* iPhone แตะวิดีโอเองครั้งแรก: แผ่นใส/ปกหลบให้แตะถึงตัวเล่น */
+.needs-tap .screen-shield, .needs-tap .screen-art { display: none; }
+.tap-hint { position: absolute; inset: auto 8px 8px; z-index: 2; margin: 0; padding: 10px 12px; border-radius: 10px; background: rgb(8 8 26 / 0.88); color: #fff; font-size: 15px; font-weight: 600; text-align: center; pointer-events: none; }
+.tap-hint[hidden] { display: none; }
 .screen-empty {
   position: absolute;
   inset: 0;
@@ -1792,7 +1796,11 @@ kbd {
 }
 .lock-hint[hidden] { display: none; }
 #fullscreen-btn[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
-@media (hover: none), (pointer: coarse) { #fullscreen-btn, #keys-btn { display: none; } }
+@media (hover: none), (pointer: coarse) {
+  #fullscreen-btn { display: none; }
+  /* จอสัมผัส: หน้าตั้งค่าเหลือแค่ความไวกล้อง + คุณภาพภาพ */
+  #keys-panel :is(.keys-help, .keys-rows, .keys-toggle, .keys-note, #keys-reset) { display: none; }
+}
 
 /* ---------- ตั้งค่าปุ่ม ---------- */
 #keys-panel { bottom: auto; max-height: calc(100% - 20px); }
@@ -1812,6 +1820,17 @@ kbd {
 .keys-cap.is-waiting { background: var(--amber); color: var(--on-accent); box-shadow: 0 0 0 2px rgb(254 174 52 / 0.45); animation: keys-wait 1s ease-in-out infinite; }
 @keyframes keys-wait { 50% { box-shadow: 0 0 0 5px rgb(254 174 52 / 0.15); } }
 @media (prefers-reduced-motion: reduce) { .keys-cap.is-waiting { animation: none; } }
+.set-rows { display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; align-items: center; margin-bottom: 12px; font-size: 0.84rem; }
+.set-label { font-weight: 600; }
+.set-sens { display: flex; align-items: center; gap: 8px; }
+.set-sens input[type="range"] { flex: 1; min-width: 0; min-height: 32px; accent-color: var(--amber); }
+.set-sens input[type="number"], .set-rows select { min-height: 36px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+.set-sens input[type="number"] { width: 64px; }
+.set-rows select { width: 100%; }
+.set-rows select option { color: #111; background: #fff; }
+.set-note { margin: 4px 0 0; font-size: 0.75rem; opacity: 0.75; }
+.keys-rows { min-height: 110px; }
+#keys-panel > :not(.keys-rows) { flex-shrink: 0; }
 .keys-toggle { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 0.84rem; cursor: pointer; }
 .keys-toggle input { width: 18px; height: 18px; accent-color: var(--amber); }
 .keys-note { margin: 0; min-height: 1.2em; color: #fee761; font-size: 0.78rem; }

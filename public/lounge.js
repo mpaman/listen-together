@@ -23,7 +23,8 @@ import { canFly, canGlide, canOpenGlide, FLY, flyVy, glideMove, glideVy } from '
 import { buildMonument, MONUMENT } from './lounge-monument.js';
 import { backdropHeight } from './lounge-ground.js';
 import { createSky } from './lounge-sky.js';
-import { setSurfaceDetail } from './lounge-surface.js';
+import { setSurfaceDetail, showSurface } from './lounge-surface.js';
+import { AUTO, createAutoTier, onSettings, setSettings, settings, TIERS } from './lounge-settings.js';
 
 const WALK_SPEED = 3;
 const RUN_SPEED = 5.2; // กด Shift ค้าง
@@ -38,15 +39,6 @@ const BUBBLE_LEN = 70;
 const SNAP_DIST = 4;
 const PICK_DIST = 1; // เดินเข้าใกล้ของเท่านี้ = เก็บ
 const PICK_RETRY_MS = 800; // server ปฏิเสธ (อีกคนเก็บไปก่อน) → ไม่ส่งซ้ำรัวๆ
-// ความละเอียด (กด V สลับ · จำไว้ในเครื่อง): เรนเดอร์สูงเท่านี้พิกเซลแล้วขยาย · 300 = ภาพแตกแบบ 8-bit · Infinity = เต็มจอ
-// ยิ่งคมยิ่งกินเครื่อง → เครื่องช้าเลือก 8-bit แล้ว FPS จะกลับมา
-const QUALITY = [
-  { label: '8-bit', height: 300 },
-  { label: 'คม', height: 600 },
-  { label: 'คมสุด', height: Infinity },
-];
-// v2 = เปลี่ยนค่าเริ่มต้นเป็นคมสุด (Man 11-28) · เปลี่ยนชื่อ key เพื่อให้เครื่องที่เคยจำ 'คม' ไว้ได้ค่าใหม่ 1 ครั้ง
-const QUALITY_KEY = 'lounge-quality-v2';
 const RUN_FOV_KICK = 5; // วิ่งแล้วมุมกล้องกว้างขึ้นนิดๆ ให้รู้สึกเร็ว
 const BASE_FOV = 40;
 const SKY = 0x2b2747; // สีก่อน lounge-sky.js วาดเฟรมแรก (จากนั้นตามเวลา/อากาศจริง)
@@ -66,6 +58,7 @@ const COYOTE_MS = 120; // เพิ่งเดินตกขอบไปแป
 const STUCK_MS = 600; // แตะพื้นให้เดินแต่ติดหน้าผานานเท่านี้ → เลิกเดิน ไม่ดันกำแพงค้าง
 // หมุนกล้อง (คลิกขวาลาก): yaw = หมุนรอบตัว · pitch = มุมก้ม (ค่าเดิม ≈ 55° จากแนวราบ)
 const ORBIT_SPEED = 0.008;
+const orbitSpeed = () => ORBIT_SPEED * (settings().sens / 100);
 const TAP_SLOP = 8; // px ที่นิ้ว/เมาส์ขยับได้แล้วยังนับเป็น "แตะ" (เกินนี้ = ลาก)
 const LOOK_SPEED = 0.0028; // ล็อกเมาส์ในลานประลอง: ขยับเมาส์ 1 px = หมุนกล้องเท่านี้ (rad)
 const desktopQuery = matchMedia('(hover: hover) and (pointer: fine)');
@@ -153,7 +146,21 @@ function createTag(layer, name, isMe, bot = false) {
   crown.className = 'lounge-crown';
   crown.hidden = true;
   label.append(crown, ...(bot ? [icon('robot', 'icon lounge-bot-ico')] : []), isMe ? `${name} (คุณ)` : name);
-  tag.append(bubble, emote, label);
+  // ตอนสู้: ไอคอนอาชีพหน้าชื่อ + หลอดเลือดเล็ก + ไอคอนสถานะเหนือป้าย (ซ่อนในลานฟังเพลง)
+  const face = document.createElement('span');
+  face.className = 'lounge-face';
+  face.hidden = true;
+  const mini = document.createElement('span');
+  mini.className = 'lounge-mini';
+  mini.hidden = true;
+  mini.append(document.createElement('i'));
+  const states = document.createElement('div');
+  states.className = 'lounge-states';
+  states.hidden = true;
+  label.prepend(face);
+  label.append(mini);
+  tag.append(bubble, emote, states, label);
+  const fightKey = {};
   layer.append(tag);
   const timers = {};
   // content = ข้อความ หรือ element (ไอคอน)
@@ -174,6 +181,29 @@ function createTag(layer, name, isMe, bot = false) {
       if (!EMOTES[type]) return;
       emote.dataset.emote = type;
       flash(emote, 'emote', icon(EMOTES[type], 'icon lounge-emote-ico'), EMOTE_MS);
+    },
+    // fight = { color, icon, pct, states } (HTML ไอคอนจากโค้ดเราเอง) · null = กลับเป็นป้ายในลานฟังเพลง · เรียกทุกเฟรมได้ แตะ DOM เฉพาะตอนเปลี่ยน
+    setFight: (fight) => {
+      const set = (key, value, apply) => {
+        if (fightKey[key] === value) return;
+        fightKey[key] = value;
+        apply();
+      };
+      set('on', Boolean(fight), () => {
+        tag.classList.toggle('is-fight', Boolean(fight));
+        face.hidden = mini.hidden = !fight;
+      });
+      set('states', fight?.states ?? '', () => {
+        states.innerHTML = fight?.states ?? '';
+        states.hidden = !fight?.states;
+      });
+      if (!fight) return;
+      set('icon', fight.icon, () => (face.innerHTML = fight.icon));
+      set('color', fight.color, () => face.style.setProperty('--c', fight.color));
+      set('pct', fight.pct.toFixed(3), () => {
+        mini.firstChild.style.transform = `scaleX(${fight.pct})`;
+        mini.classList.toggle('is-low', fight.pct <= 0.3);
+      });
     },
     setWins: (n) => {
       crown.hidden = !(n > 0);
@@ -204,7 +234,11 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   // ต้องรู้ก่อนสร้าง renderer เพราะ antialias ตั้งได้ตอนสร้าง context เท่านั้น → ส่องชื่อการ์ดจอจาก context ชั่วคราวแล้วทิ้ง
   const softwareGpu = probeSoftwareGpu();
   // ลบรอยหยักขอบ (MSAA): Man 11-29 "ภาพยังดูเป็น pixel ทั้งที่ปรับสุดแล้ว" · ความละเอียดเต็มจออยู่แล้ว ที่แตกคือขอบเป็นขั้นบันได
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !softwareGpu, powerPreference: 'high-performance' });
+  // คุณภาพ: เลือกเองไว้ = ใช้ตามนั้น · อัตโนมัติ = เริ่มคมสุด (มือถือเริ่มกลาง · CPU วาดเริ่มต่ำสุด) แล้วลดเองถ้าช้า
+  const autoStart = softwareGpu ? 0 : matchMedia('(pointer: coarse)').matches ? 2 : TIERS.length - 1;
+  const tierOf = (label) => TIERS.findIndex((t) => t.label === label);
+  const startTier = settings().quality === AUTO ? autoStart : tierOf(settings().quality);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !softwareGpu && startTier >= 2, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = !softwareGpu;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap; // เงาขอบนุ่ม (เดิม Basic ขอบแข็ง เป็นฟันเลื่อยตามพื้น)
   if (softwareGpu) {
@@ -692,6 +726,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     if (duel?.inArena()) {
       if (type === 'punch') return duel.attack(); // F ในลาน = ใช้อาวุธที่ถือ (server ตัดสินว่าโดนไหม)
       if (type !== 'jump') return; // อีโมตปิดในลาน (ไม่ให้กดผิดแล้วยืนนิ่งให้โดนตี)
+      if (!duel.canJump()) return; // มึน/ลอย/ขาถูกตรึง
     }
     if (type === 'jump' && !jump(entry)) return;
     entry.av.play(type);
@@ -775,7 +810,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       return { dx: 0, dz: 0, want: 0 };
     }
     // ใกล้ถึงแล้วค่อยๆ ชะลอ (ไม่หยุดกึก) แต่ไม่ช้าจนคลาน
-    return { dx, dz, want: WALK_SPEED * Math.min(1, Math.max(0.3, left / 0.9)) };
+    // ในลาน: มึน/ตรึง/ช้า มีผลกับการแตะเดินด้วย (เดิมแตะพื้นหนีได้)
+    return { dx, dz, want: WALK_SPEED * Math.min(1, Math.max(0.3, left / 0.9)) * (duel?.inArena() ? duel.moveScale() : 1) };
   }
 
   // ขยับไปตามความเร็ว แล้วดันออกจากของแข็ง/ตัวคนอื่น
@@ -1004,13 +1040,12 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     }
   }
 
-  let quality = Math.max(0, QUALITY.findIndex((q) => q.label === localStorage.getItem(QUALITY_KEY)));
-  if (localStorage.getItem(QUALITY_KEY) === null) quality = softwareGpu ? 0 : QUALITY.length - 1; // ค่าเริ่มต้น = คมสุด (Man 11-28) · ใช้ CPU วาด = 8-bit เพราะเต็มจอจะเหลือไม่กี่ FPS
+  let quality = startTier;
   function fitCamera() {
     const { clientWidth: w, clientHeight: h } = container;
     if (!w || !h) return;
-    // ความละเอียดต่ำแล้วให้ CSS ขยายแบบ pixelated (ดู .lounge-view canvas) · คมสุด = ตามจอจริง (จอ retina ไม่เกิน 2 เท่า)
-    renderer.setPixelRatio(Math.min(Math.min(devicePixelRatio, 2), QUALITY[quality].height / h));
+    // ความละเอียดต่ำแล้วให้ CSS ขยาย · คมสุด = ตามจอจริง (จอ retina ไม่เกิน 2 เท่า)
+    renderer.setPixelRatio(Math.min(devicePixelRatio, TIERS[quality].dpr, TIERS[quality].height / h));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -1023,7 +1058,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   // ลานฟังเพลงจึงไม่เปิด (FPS เดิม) · threshold สูง = ฟุ้งเฉพาะของที่จ้ามาก (ประกาย/รอยฟัน) ไม่ใช่ทั้งฉาก
   let bloom = null; // { composer } เมื่อโหลดเสร็จ · 'loading' ระหว่างโหลด
   function wantsBloom() {
-    return !softwareGpu && quality === QUALITY.length - 1 && Boolean(duel?.inArena());
+    return !softwareGpu && TIERS[quality].bloom && Boolean(duel?.inArena());
   }
   async function loadBloom() {
     bloom = 'loading';
@@ -1059,12 +1094,59 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     if (bloom?.composer) bloom.composer.render();
     else renderer.render(scene, camera);
   }
-  function cycleQuality() {
-    quality = (quality + 1) % QUALITY.length;
-    localStorage.setItem(QUALITY_KEY, QUALITY[quality].label);
+  // ปรับทุกอย่างที่เป็นแค่ภาพตามระดับ · กติกา/ฟิสิกส์ไม่แตะ
+  const decor = [];
+  scene.traverse((o) => o.userData.decor && decor.push(o));
+  let frameNo = 0;
+  function applyQuality(next) {
+    quality = next;
+    const q = TIERS[quality];
+    const shadows = q.shadow > 0 && !softwareGpu;
+    // ใช้ castShadow ไม่ใช่ shadowMap.enabled: three คอมไพล์วัสดุใหม่ให้เองเมื่อจำนวนไฟที่มีเงาเปลี่ยน
+    sun.castShadow = shadows;
+    if (shadows && sun.shadow.mapSize.x !== q.shadow) {
+      sun.shadow.mapSize.set(q.shadow, q.shadow);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+    renderer.shadowMap.autoUpdate = q.shadowEvery === 1;
+    renderer.shadowMap.needsUpdate = true;
+    showSurface(q.surface);
+    for (const mesh of decor) {
+      mesh.count = Math.round(mesh.userData.decor * q.decor);
+      mesh.visible = mesh.count > 0;
+    }
+    for (const { light } of lamps) if (light) light.visible = q.lamps;
+    chill.setLight(q.lamps);
+    fx.setDetail(q.fx);
+    duel?.setDetail(q);
+    sky.setDetail(q.rain);
     fitCamera();
     sizeBloom();
-    onNotice(`ความละเอียด: ${QUALITY[quality].label}`);
+  }
+  let auto = null;
+  function followSettings({ quality: want }) {
+    if (want !== AUTO) {
+      auto = null;
+      if (tierOf(want) !== quality) applyQuality(tierOf(want));
+      return;
+    }
+    if (auto) return;
+    auto = createAutoTier({
+      start: autoStart,
+      onDrop: (tier) => {
+        applyQuality(tier);
+        onNotice(`เครื่องช้า ลดคุณภาพภาพเป็น "${TIERS[tier].label}" ให้ลื่นขึ้น (กด V หรือหน้าตั้งค่าเพื่อเลือกเอง)`);
+      },
+    });
+    if (quality !== autoStart) applyQuality(autoStart);
+  }
+  onSettings(followSettings);
+  function cycleQuality() {
+    const order = [AUTO, ...TIERS.map((t) => t.label)];
+    const next = order[(order.indexOf(settings().quality) + 1) % order.length];
+    setSettings({ quality: next });
+    onNotice(next === AUTO ? `คุณภาพภาพ: อัตโนมัติ (ตอนนี้ ${TIERS[quality].label})` : `คุณภาพภาพ: ${next}`);
   }
 
   // ---------- ตัวนับ FPS (กด P เปิด/ปิด) ----------
@@ -1077,7 +1159,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   function tickFps(now) {
     fpsFrames += 1;
     if (now - fpsSince < 500) return;
-    if (!fpsTag.hidden) fpsTag.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsSince))} FPS · ${QUALITY[quality].label}${softwareGpu ? ' · CPU วาด (ไม่ใช้การ์ดจอ)' : ''}${wantsBloom() && bloom?.composer ? ' · bloom' : ''} · ${renderer.info.render.calls} draw`; // draw = จำนวนชิ้นที่สั่งวาดต่อเฟรม (ยิ่งเยอะยิ่งหนัก)
+    if (!fpsTag.hidden) fpsTag.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsSince))} FPS · ${TIERS[quality].label}${softwareGpu ? ' · CPU วาด (ไม่ใช้การ์ดจอ)' : ''}${wantsBloom() && bloom?.composer ? ' · bloom' : ''} · ${renderer.info.render.calls} draw`; // draw = จำนวนชิ้นที่สั่งวาดต่อเฟรม (ยิ่งเยอะยิ่งหนัก)
     fpsFrames = 0;
     fpsSince = now;
   }
@@ -1232,8 +1314,9 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     view: container,
     fullscreenEl: container.closest('.game') ?? container,
     onLook: (dx, dy) => {
-      camYaw -= dx * LOOK_SPEED;
-      camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, camPitch + dy * LOOK_SPEED));
+      const speed = LOOK_SPEED * (settings().sens / 100);
+      camYaw -= dx * speed;
+      camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, camPitch + dy * speed));
       placeCamera();
     },
     // ซ้าย = ตี (กดค้าง = ชาร์จ ปล่อยแล้วออกท่า) · ขวาค้าง = บล็อก (สลับกันได้ในหน้าตั้งค่าปุ่ม) · -1 = หลุดล็อก (ปล่อยการ์ด/ปล่อยชาร์จ)
@@ -1346,8 +1429,15 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       entry.vy = Math.max(entry.vy, 2 + dist);
       sendPose(performance.now(), true);
     },
+    // ลอยขึ้น sec วินาทีแล้วตกพอดี (โดนทุบลอย / กระโจนเอง)
+    launch: (sec) => {
+      const entry = me();
+      if (entry) entry.vy = Math.max(entry.vy, (GRAVITY * sec) / 2);
+    },
   });
 
+  applyQuality(quality);
+  followSettings(settings());
   let last = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
@@ -1401,6 +1491,9 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     animateGround(now);
     kickFov(dt);
     followCamera(dt);
+    frameNo += 1;
+    if (!renderer.shadowMap.autoUpdate && frameNo % TIERS[quality].shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+    if (!document.hidden) auto?.frame(now);
     sky.update(dt, now, { camera, focus, inArena: duel.inArena() || duel.watching(), groundAt: land.groundAt });
     render();
     placeTags(container.clientWidth, container.clientHeight);
@@ -1440,8 +1533,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   });
   canvas.addEventListener('pointermove', (e) => {
     if (orbit?.id !== e.pointerId) return;
-    camYaw -= (e.clientX - orbit.x) * ORBIT_SPEED;
-    camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, camPitch + (e.clientY - orbit.y) * ORBIT_SPEED));
+    camYaw -= (e.clientX - orbit.x) * orbitSpeed();
+    camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, camPitch + (e.clientY - orbit.y) * orbitSpeed()));
     orbit.x = e.clientX;
     orbit.y = e.clientY;
     placeCamera();
@@ -1476,8 +1569,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     if (!swipe.moved && Math.hypot(dx, dy) <= TAP_SLOP) return;
     swipe.moved = true;
     downAt = null; // ลากหมุนแล้ว ปล่อยนิ้วไม่ต้องเดิน
-    camYaw -= dx * ORBIT_SPEED;
-    camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, camPitch + dy * ORBIT_SPEED));
+    camYaw -= dx * orbitSpeed();
+    camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, camPitch + dy * orbitSpeed()));
     swipe.x = e.clientX;
     swipe.y = e.clientY;
     placeCamera();
@@ -1696,6 +1789,12 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       skill: (ev) => duel.skill(ev),
       charge: (ev) => duel.charge(ev),
       parry: (ev) => duel.parry(ev),
+      status: (ev) => duel.status(ev),
+      dot: (ev) => duel.dot(ev),
+      trap: (ev) => duel.trap(ev),
+      trapEnd: (ev) => duel.trapEnd(ev),
+      zone: (ev) => duel.zone(ev),
+      orb: (ev) => duel.orb(ev),
       stamina: (values) => duel.stamina(values),
       dodge: (ev) => duel.dodge(ev),
       healed: (ev) => duel.healed(ev),

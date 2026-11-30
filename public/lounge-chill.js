@@ -409,5 +409,5 @@ export function buildChill(scene, { blocks, instanced }) {
       plaza.rotation.y -= dt * (calm ? 0.1 : 0.25);
     }
   }
-  return { lamps: [{ light: null, bulb }], update };
+  return { lamps: [{ light: null, bulb }], update, setLight: (on) => { fire.light.visible = on; } };
 }

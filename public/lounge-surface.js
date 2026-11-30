@@ -11,6 +11,9 @@ let enabled = true;
 let texture = null;
 export const setSurfaceDetail = (on) => { enabled = on; };
 export const surfaceDetail = () => enabled;
+// เปิด/ปิดลายระหว่างเล่น (คุณภาพต่ำ): ใช้ uniform ร่วมตัวเดียว ไม่ต้องคอมไพล์ shader ใหม่ทุกวัสดุ · ปิดแล้วไม่อ่านลายเลย
+const uSurfOn = { value: 1 };
+export const showSurface = (on) => { uSurfOn.value = on ? 1 : 0; };
 
 // ทยอยคิดลายทีละ ~4 ms ระหว่างเฟรม เสร็จแล้วค่อยส่งเข้าการ์ดจอทีเดียว
 const SLICE_MS = 4;
@@ -57,6 +60,7 @@ vSurfN = mat3(modelMatrix) * surfN;
 `;
 const FRAG_PARS = `
 uniform sampler2D uSurf;
+uniform float uSurfOn;
 varying vec3 vSurfP;
 varying vec3 vSurfN;
 float surfHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -221,6 +225,7 @@ export function withSurface(mat, kind, { local = false } = {}) {
   const vary = extra ? `varying ${extra[0]} ${extra[2]};\n` : '';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uSurf = { value: surfaceTexture() };
+    shader.uniforms.uSurfOn = uSurfOn;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_PARS}${vary}${extra ? `attribute ${extra[0]} ${extra[1]};\n` : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>\n${local ? 'vSurfP = position; vSurfN = normal;' : VERT_MAIN}${extra ? `${extra[2]} = ${extra[1]};\n` : ''}`);
@@ -229,10 +234,12 @@ export function withSurface(mat, kind, { local = false } = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         float surfHeight = 0.0;
         float surfShine = 0.0;
-        {
-          vec3 p = vSurfP;
-          surfDx = dFdx(p);
-          surfDy = dFdy(p);
+        vec3 surfP0 = vSurfP;
+        vec3 surfDx0 = dFdx(surfP0), surfDy0 = dFdy(surfP0);
+        if (uSurfOn > 0.5) {
+          vec3 p = surfP0;
+          surfDx = surfDx0;
+          surfDy = surfDy0;
           vec3 w = pow(abs(normalize(vSurfN)), vec3(4.0));
           w /= w.x + w.y + w.z;
           float sH = 0.0, sAmp = 0.0, sBump = 0.0, sMul = 1.0, sShine = 0.0;

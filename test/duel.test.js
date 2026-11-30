@@ -579,7 +579,8 @@ test('ปัดติดแล้วปัดต่อได้ทันที (
   assert.equal(stepDuel(arena, first).find((e) => e.type === 'hit').perfect, true);
   // a หายมึนแล้วตีอีกที ห่างจากการยกครั้งแรกน้อยกว่า rearm
   act(match, 'b', 'block', first + 50, false);
-  const again = first + PERFECT_BLOCK.stun + 10;
+  match.fighters.a.stunUntil = 0; // ดูแค่ rearm (มึนยาวเท่า rearm พอดี)
+  const again = first + 450;
   match.fighters.b.riposteUntil = 0; // ไม่สวน ดูแค่การปัด
   attack(match, 'a', 0, again);
   const second = again + WEAPONS.sword.windup;

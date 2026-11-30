@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSyncer } from '../public/sync.js';
+
+const S = { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 };
+
+// ตัวเล่นจำลอง: กรอแล้วหยุดโหลด seekMs ก่อนเล่นต่อ (มือถือช้า) · blocked = เบราว์เซอร์ไม่ยอมให้เริ่มเสียงเอง (iPhone)
+function fakePlayer({ seekMs = 100, blocked = false, staleMs = 0 } = {}) {
+  let t = 0;
+  let pos = 0;
+  let state = S.UNSTARTED;
+  let busyUntil = 0;
+  let shown = { at: 0, pos: 0 };
+  const log = { seeks: 0, plays: 0, loads: 0 };
+  const jump = (to) => {
+    pos = to;
+    busyUntil = t + seekMs;
+    state = S.BUFFERING;
+  };
+  return {
+    log,
+    states: S,
+    load: (_, start) => { log.loads += 1; if (blocked) pos = start; else jump(start); },
+    unload() { state = S.UNSTARTED; },
+    play() { log.plays += 1; if (!blocked && state !== S.BUFFERING && state !== S.PLAYING) state = S.PLAYING; },
+    pause() { state = S.PAUSED; },
+    seek(to) { log.seeks += 1; jump(to); },
+    state: () => state,
+    currentTime: () => (staleMs ? shown.pos : pos),
+    duration: () => 300,
+    tap() { blocked = false; jump(pos); },
+    advance(ms) {
+      t += ms;
+      if (state === S.BUFFERING && t >= busyUntil) state = S.PLAYING;
+      else if (state === S.PLAYING) pos += ms / 1000;
+      if (t - shown.at >= staleMs) shown = { at: t, pos };
+    },
+    truePos: () => pos,
+  };
+}
+
+function run(player, seconds, { onTick } = {}) {
+  let now = 1_000_000;
+  const syncer = createSyncer(player, { now: () => now });
+  const room = { isPlaying: true, position: 20, refTime: now, currentId: 'a', queue: [{ id: 'a', videoId: 'v' }] };
+  for (let ms = 0; ms < seconds * 1000; ms += 100) {
+    now += 100;
+    player.advance(100);
+    if (ms % 400 === 0) syncer.reconcile(room, now);
+    onTick?.(ms, syncer, room, now);
+  }
+  return { syncer, drift: player.truePos() - (room.position + (now - room.refTime) / 1000) };
+}
+
+test('เครื่องเร็ว: ตรงกับห้องโดยแทบไม่ต้องกรอ', () => {
+  const p = fakePlayer({ seekMs: 100 });
+  const { drift } = run(p, 20);
+  assert.ok(Math.abs(drift) < 0.35, `คลาด ${drift}`);
+  assert.ok(p.log.seeks <= 1, `กรอ ${p.log.seeks}`);
+});
+
+test('มือถือช้า (กรอใช้ 0.9 วิ): ไม่กรอวนไม่จบ และคลาดเหลือไม่เกิน 0.5 วิ', () => {
+  const p = fakePlayer({ seekMs: 900 });
+  const { drift } = run(p, 40);
+  assert.ok(p.log.seeks <= 4, `กรอ ${p.log.seeks} ครั้ง`);
+  assert.ok(Math.abs(drift) < 0.5, `คลาด ${drift}`);
+});
+
+test('ตัวเล่นรายงานเวลาช้าเป็นช่วง (อัปเดตทุก 0.8 วิ): ไม่กรอมั่ว', () => {
+  const p = fakePlayer({ seekMs: 200, staleMs: 800 });
+  run(p, 40);
+  assert.ok(p.log.seeks <= 3, `กรอ ${p.log.seeks} ครั้ง`);
+});
+
+test('iPhone ไม่ยอมเริ่มเสียงเอง: บอกให้แตะวิดีโอ · แตะแล้วหายและตรงห้อง', () => {
+  const p = fakePlayer({ seekMs: 600, blocked: true });
+  const seen = [];
+  const { syncer, drift } = run(p, 40, {
+    onTick(ms, s) {
+      if (ms === 3000 || ms === 9000) seen.push(s.needsTap());
+      if (ms === 10_000) p.tap();
+    },
+  });
+  assert.deepEqual(seen, [false, true]);
+  assert.equal(syncer.needsTap(), false);
+  assert.ok(Math.abs(drift) < 0.5, `คลาด ${drift}`);
+});

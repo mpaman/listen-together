@@ -3,7 +3,7 @@
 // พิกัดในไฟล์นี้เป็นพิกัด "ในลาน" (กลางลาน = 0,0) หน้าเว็บค่อยบวกตำแหน่งลานในโลก 3D เอง
 
 export const ARENA_HALF = 9; // ลานสี่เหลี่ยม 18 × 18 m
-export const HP_MAX = 100;
+export const HP_MAX = 100; // ค่ากลาง · เลือดเต็มจริงต่างกันตามอาชีพ ใช้ hpMaxOf(cls)
 export const COUNTDOWN_MS = 3000;
 export const FIGHT_MS = 120_000; // 1v1
 export const TEAM_FIGHT_MS = 180_000; // 2v2 ยาวกว่า เพราะมีล้มแล้วชุบ
@@ -44,6 +44,16 @@ export const obstaclesOf = (map) => (ARENA_MAPS[map] ?? ARENA_MAPS.stone).obstac
 // ลานหินเดิม (โค้ด/test ที่ยังไม่รู้จักหลายแผนที่ใช้ค่านี้)
 export const PILLARS = ARENA_MAPS.stone.obstacles;
 
+// ---------- ลูกแก้วกลางลาน (Man เลือก 2026-11-30 ให้มีแค่อย่างเดียว ถังระเบิด/ลังไม่เอา) ----------
+// โผล่ทุก every ms หลังลูกก่อนถูกเก็บ · สลับ 2 แบบ: heal = เติมเลือด · cd = สกิล Q พร้อมใช้ทันที · ใครถึงก่อนได้ก่อน
+export const ORB = { every: 25000, radius: 0.95, heal: 15, kinds: ['heal', 'cd'] };
+// ซากปราสาทมีก้อนหินกลางลาน ลูกแก้วจึงสลับโผล่สองข้างก้อนหิน (ห่างจุดเกิดของสองฝั่งเท่ากัน)
+const ORB_SPOTS = { stone: [{ x: 0, z: 0 }], ruins: [{ x: 2.6, z: 0 }, { x: -2.6, z: 0 }], snow: [{ x: 0, z: 0 }] };
+export const orbSpot = (map, n) => {
+  const spots = ORB_SPOTS[map] ?? ORB_SPOTS.stone;
+  return spots[n % spots.length];
+};
+
 // คนแรกเกิดฝั่ง +z หันเข้ากลาง (ry = π) · คนที่สองฝั่ง -z (ry = 0)
 export const SPAWNS = [
   { x: 0, z: 6.5, ry: Math.PI },
@@ -74,27 +84,27 @@ export const WEAPONS = {
   sword: {
     name: 'ดาบ', type: 'melee', dmg: 12, range: 2, arc: 80, windup: 160, cooldown: 600, knock: 1.6, move: 1, anim: 'slash',
     guard: 0.7, hint: 'ฟันเป็นพัดข้างหน้า บล็อกได้ดีพอใช้',
-    pro: 'สมดุล ฟันกว้าง ใช้ง่าย', con: 'ไม่มีจุดเด่นพิเศษ',
+    pro: 'สมดุล สวนกลับทำมึนนาน', con: 'สวนพลาดแล้วเสียจังหวะ',
   },
   dagger: {
-    name: 'มีดคู่', type: 'melee', dmg: 6, range: 1.5, arc: 70, windup: 100, cooldown: 320, knock: 0.6, move: 1.12, anim: 'jab',
+    name: 'มีดคู่', type: 'melee', dmg: 6, range: 1.5, arc: 70, windup: 100, cooldown: 300, knock: 0.6, move: 1.15, anim: 'jab',
     guard: 0.5, hint: 'กดรัวๆ ตามติดตัว ใช้คู่กับการกลิ้ง',
-    pro: 'ฟันรัวที่สุด วิ่งเร็วขึ้น', con: 'ระยะสั้น ทีละนิด',
+    pro: 'ฟันรัวที่สุด วิ่งเร็วสุด แทงหลังเลือดไหล', con: 'ระยะสั้น เลือดน้อย',
   },
   hammer: {
-    name: 'ค้อนยักษ์', type: 'slam', dmg: 26, range: 1.5, radius: 1.9, windup: 520, cooldown: 1250, knock: 3.2, move: 0.85, anim: 'slam',
+    name: 'ค้อนยักษ์', type: 'slam', dmg: 26, range: 1.5, radius: 1.9, windup: 520, cooldown: 1250, knock: 3.2, move: 0.75, anim: 'slam',
     guard: 0.8, hint: 'ทุบเป็นวงข้างหน้า มีวงแดงเตือนอีกฝ่าย · ทะลุบล็อกครึ่งหนึ่ง', pierce: 0.5,
-    pro: 'แรงสุด ทุบเป็นวง กระเด็นไกล', con: 'ง้างนาน เดินช้า กระโดดหลบได้',
+    pro: 'แรงสุด เลือดเยอะสุด กระโจนเข้าหาได้', con: 'เดินช้าสุด ง้างนาน กระโดดหลบได้',
   },
   spear: {
-    name: 'หอก', type: 'melee', dmg: 17, range: 3, arc: 36, windup: 220, cooldown: 680, knock: 2, move: 0.95, anim: 'stab',
+    name: 'หอก', type: 'melee', dmg: 17, range: 3, arc: 36, windup: 220, cooldown: 680, knock: 2, move: 0.92, anim: 'stab',
     guard: 0.6, hint: 'แทงตรงไกล 3 m ยืนห่างแล้วจิ้ม',
-    pro: 'แทงไกลที่สุด', con: 'แนวแคบ เล็งพลาดง่าย',
+    pro: 'แทงไกลที่สุด หอกผุดทำให้ล้ม', con: 'แนวแคบ เล็งพลาดง่าย',
   },
   bow: {
-    name: 'ธนู', type: 'shot', dmg: 12, speed: 20, radius: 0.35, life: 1.2, windup: 260, cooldown: 850, knock: 0.8, move: 0.85, anim: 'shoot',
+    name: 'ธนู', type: 'shot', dmg: 12, speed: 20, radius: 0.35, life: 1.2, windup: 280, cooldown: 850, knock: 0.8, move: 0.92, anim: 'shoot',
     guard: 0.3, hint: 'ยิงลูกเร็ว หลบหลังเสาได้ · กระโดดข้ามลูกได้',
-    pro: 'ยิงไกล ลูกเร็ว', con: 'โดนเสาบัง กระโดดข้ามได้',
+    pro: 'ยิงไกล วางกับดักคุมพื้นที่', con: 'โดนเสาบัง เหยียบกับดักตัวเองได้',
   },
   shield: {
     name: 'โล่ใหญ่', type: 'melee', dmg: 11, range: 1.5, arc: 90, windup: 140, cooldown: 520, knock: 2.2, move: 0.85, anim: 'jab',
@@ -102,9 +112,9 @@ export const WEAPONS = {
     pro: 'บล็อกแทบไม่เข้า (1 ดาเมจ)', con: 'ตีเบา เดินช้า สตามินาหมดโล่ก็กันไม่อยู่',
   },
   staff: {
-    name: 'คทาไฟ', type: 'shot', dmg: 20, speed: 9, radius: 0.85, life: 2, windup: 380, cooldown: 1700, knock: 2.4, move: 0.9, anim: 'cast',
+    name: 'คทาไฟ', type: 'shot', dmg: 20, speed: 9, radius: 0.85, life: 2, windup: 380, cooldown: 1700, knock: 2.4, move: 0.88, anim: 'cast',
     guard: 0.4, hint: 'ลูกไฟใหญ่ช้า ยิงดักทางที่อีกฝ่ายจะเดินไป',
-    pro: 'ลูกไฟใหญ่ โดนง่าย แรง', con: 'ลูกช้า ยิงช้า หลบทันถ้าระวัง',
+    pro: 'ลูกไฟใหญ่แรง น้ำแข็งตรึงขา', con: 'เลือดน้อย ยิงช้า เดินช้า',
   },
 };
 // อาชีพที่พักไว้ก่อน (Man ขอ 2026-11-30 เอาผู้พิทักษ์ออก): เลือกไม่ได้ บอทไม่สุ่ม เครื่องที่เคยเลือกไว้ = กลับไปนักดาบ
@@ -119,15 +129,61 @@ export const WEAPON_KINDS = Object.keys(WEAPONS).filter((kind) => kind !== 'fist
 export const CLASS_KINDS = WEAPON_KINDS;
 export const DEFAULT_CLASS = 'sword';
 
+// เลือดเต็มของแต่ละอาชีพ (Man ขอ 2026-11-30 ให้มีจุดเด่นจุดด้อยชัดขึ้น) · ตัวช้าเลือดเยอะ ตัวไว/ยิงไกลเลือดน้อย · ค่าจูนจาก sim:balance
+export const CLASS_HP = { sword: 100, dagger: 95, hammer: 110, spear: 108, bow: 95, staff: 94, shield: 100 };
+export const hpMaxOf = (cls) => CLASS_HP[cls] ?? HP_MAX;
+
+// ---------- สถานะ (Man ขอ 2026-11-30 ให้เห็นผลชัด มีไอคอน + หลอดเวลา) ----------
+// ลำดับนี้ = ลำดับไอคอนบนหน้าจอ (หนักไปเบา)
+// มึน/ลอย = ทำอะไรไม่ได้ · ตรึง = เดิน กลิ้ง กระโดดไม่ได้ แต่ตีกับบล็อกได้ · ช้า = เดิน ×SLOW_MOVE · พิษ/เลือดไหล = เสียเลือดเรื่อยๆ
+export const STATUS_KINDS = ['stun', 'launch', 'root', 'slow', 'poison', 'bleed'];
+export const STATUSES = {
+  stun: { name: 'มึน', hex: 0xfee761 },
+  launch: { name: 'ลอย', hex: 0xf77622 },
+  root: { name: 'ตรึง', hex: 0x8bd3e6 },
+  slow: { name: 'ช้า', hex: 0x3b82f6 },
+  poison: { name: 'พิษ', hex: 0x63c74d },
+  bleed: { name: 'เลือดไหล', hex: 0xe43b44 },
+};
+// กันล็อกต่อเนื่อง: หมดมึน/ลอย/ตรึงแล้ว โดนสามอย่างนี้ซ้ำไม่ได้อีกพักหนึ่ง
+export const CC_IMMUNE_MS = 2500;
+// พิษ/เลือดไหล: ทุก every ms เสีย dmg · ไม่ฆ่า (เหลือ 1) จะได้ไม่จบเกมตอนยืนหนีอยู่เฉยๆ
+export const DOT = { every: 1000, poison: 2, bleed: 2 };
+export const BACKSTAB_BLEED = 3000;
+
 // type ของสกิล: parry = ตั้งท่ารับ (ไม่มีท่าตี) · melee = ฟันพัดข้างหน้าเหมือนอาวุธ · around = รอบตัวเป็นวง · shot = ยิงลูก
+// leap = กระโจนไปลงจุดหมาย · line = ผุดเป็นแนวทีละจุด · trap = วางกับดักที่เท้า
 // ค่ากลางที่ใช้เหมือน WEAPONS: dmg / range / arc / windup / knock / pierce · cd = cooldown (ms)
-// stun = คนโดนมึนกี่ ms (ทำอะไรไม่ได้) · slow = คนโดนเดินช้าลงกี่ ms (คูณ SLOW_MOVE)
+// stun / launch / root / slow / poison = คนโดนติดสถานะกี่ ms
 // ทุกท่าที่แรงต้องมีสัญญาณให้หลบได้ (Man: "ต้องหลบได้") → มี windup เสมอ ยกเว้นสวนกลับซึ่งเป็นท่ารับ
 export const SKILLS = {
+  // ชุดที่ 2 (Man อนุมัติ 2026-11-30) ----------
   parry: {
-    cls: 'sword', name: 'สวนกลับ', type: 'parry', window: 400, cd: 8000, counter: 15, stun: 500,
-    hint: 'ตั้งท่ารับ 0.4 วิ ถ้าโดนตีช่วงนี้ไม่เสียเลือด แล้วสวนกลับ 15 + มึน (ลูกยิงแค่กันได้ ไม่สวน)',
+    // ค่าเดิมก่อน 11-30: window 400, cd 8000, counter 15, stun 500, ลูกยิงแค่กันได้ไม่สวน
+    cls: 'sword', name: 'สวนกลับ', type: 'parry', window: 600, cd: 9000, counter: 18, stun: 1200, reflect: 0.6, whiff: 500, delay: 160, step: 1.1,
+    hint: 'ตั้งท่า 0.6 วิ โดนฟันช่วงนี้ = ไม่เสียเลือด ก้าวสวนฟันกลับ 18 มึน 1.2 วิ · ลูกยิงตีกลับไปหาคนยิง · ไม่มีใครตี = เสียจังหวะ 0.5 วิ',
   },
+  leap: {
+    cls: 'hammer', name: 'กระโจนถล่ม', type: 'leap', dmg: 16, reach: 5, radius: 1.9, windup: 600, knock: 1.2, launch: 700, ground: true, crack: 2000, recover: 600, cd: 10000, anim: 'slam',
+    hint: 'กระโดดไกล 5 m ทุบลงพื้น โดนแล้วลอยล้ม 0.7 วิ · พื้นแตกทำให้เดินช้า 2 วิ · มีวงเตือน กระโดดหลบได้',
+  },
+  venom: {
+    cls: 'dagger', name: 'มีดพิษ', type: 'shot', dmg: 8, speed: 16, radius: 0.3, life: 1, windup: 140, knock: 0.4, slow: 2000, poison: 4000, cd: 9000, anim: 'jab', look: 'knife',
+    hint: 'ปามีด 8 เดินช้า 2 วิ + ติดพิษเลือดไหล 4 วิ · บล็อกได้ = ไม่ติดพิษ · แทงหลัง (ท่าชาร์จ) ทำให้เลือดไหล',
+  },
+  spikes: {
+    cls: 'spear', name: 'แนวหอกผุด', type: 'line', dmg: 16, points: [1.7, 3.6, 5.5], every: 110, radius: 0.95, windup: 450, knock: 0.6, launch: 700, ground: true, cd: 9000, anim: 'slam',
+    hint: 'ปักหอกลงพื้น หอกผุดเป็นแนวตรง 3 จุดไกล 5.5 m โดนแล้วลอยล้ม · มีวงเตือน กระโดดหลบได้',
+  },
+  trap: {
+    cls: 'bow', name: 'กับดัก', type: 'trap', dmg: 6, radius: 0.6, windup: 250, arm: 800, root: 1500, max: 6, knock: 0, cd: 6000, anim: 'chop',
+    hint: 'วางกับดักที่เท้า (สูงสุด 6 อัน) เหยียบแล้วโดนตรึง 1.5 วิ · อยู่จนกว่าจะมีคนเหยียบ โดนได้ทั้งสองฝั่ง กระโดดข้ามได้',
+  },
+  icegrip: {
+    cls: 'staff', name: 'น้ำแข็งเกาะขา', type: 'around', dmg: 6, radius: 2.4, windup: 350, knock: 0, root: 1500, ground: true, cd: 11000, anim: 'cast',
+    hint: 'น้ำแข็งแผ่รอบตัว 2.4 m เกาะขาให้ขยับไม่ได้ 1.5 วิ · กระโดดหลบได้',
+  },
+  // ชุดเดิม (พักไว้ใน SKILLS_OFF · เอากลับ = ลบชื่อออกจากรายการนั้น แล้วใส่ตัวใหม่แทน) ----------
   bash: {
     cls: 'shield', name: 'กระแทกโล่', type: 'melee', dmg: 8, range: 2, arc: 80, windup: 200, knock: 1.4, lunge: 1.5, stun: 500, cd: 8000, anim: 'jab',
     // พุ่งแค่ 1.5 m (แดชเดิม 3 m ที่ Man ปิดเพราะโกง) และต้องง้างก่อน อีกฝ่ายเห็นแล้วกลิ้งหลบได้
@@ -157,6 +213,8 @@ export const SKILLS = {
     hint: 'ปามีด 10 ดาเมจ อีกฝ่ายเดินช้า 1.2 วิ',
   },
 };
+// สกิลที่พักไว้ (Man: "สกินเก่าไม่ต้องลบก็ได้ เผื่อได้กลับมาใช้") · กติกา/effect/เทสยังอยู่ครบ
+export const SKILLS_OFF = ['bash', 'whirl', 'sweep', 'volley', 'frost', 'knife'];
 // ---------- คอมโบ 1-2-3 (Man ขอ 2026-11-29) ----------
 // ตีโดน/วืดแล้วกดต่อภายใน COMBO_WINDOW ms หลังพร้อมตี = จังหวะถัดไป · ช้ากว่านั้น/โดนตี/กลิ้ง/ใช้สกิล = กลับจังหวะ 1
 // แต่ละจังหวะทับค่าอาวุธเฉพาะที่ระบุ: anim = ท่า · mult = คูณดาเมจ · windup/cooldown = บวกเพิ่ม (ms) · knock = คูณระยะกระเด็น
@@ -214,10 +272,10 @@ export const CHARGES = {
   },
   backstab: {
     cls: 'dagger', name: 'แทงหลัง', type: 'melee', dmg: 14, range: 1.6, arc: 80, windup: 100, knock: 0.8, lunge: 1.6, back: 2, anim: 'dchop',
-    hint: 'พุ่งแทงคู่ ถ้าอยู่ข้างหลังเขา ดาเมจ ×2',
+    hint: 'พุ่งแทงคู่ ถ้าอยู่ข้างหลังเขา ดาเมจ ×2 + เลือดไหล 3 วิ',
   },
   quake: {
-    cls: 'hammer', name: 'ทุบแผ่นดิน', type: 'around', ground: true, dmg: 28, radius: 3, windup: 220, knock: 3, stun: 700, anim: 'slam',
+    cls: 'hammer', name: 'ทุบแผ่นดิน', type: 'around', ground: true, dmg: 28, radius: 3, windup: 220, knock: 3, stun: 900, anim: 'slam',
     hint: 'ทุบพื้นเป็นวงรอบตัว 3 m โดนแล้วมึน · กระโดดหลบได้',
   },
   pierce: {
@@ -252,7 +310,8 @@ export function chargeSpec(key, power) {
 }
 
 // อาชีพ → สกิล Q
-export const CLASS_SKILL = Object.fromEntries(Object.entries(SKILLS).map(([key, s]) => [s.cls, key]));
+// อาชีพที่สกิลใหม่ยังไม่มี (ผู้พิทักษ์ที่พักอยู่) ใช้ตัวเดิมของอาชีพนั้น
+export const CLASS_SKILL = Object.fromEntries([...SKILLS_OFF, ...Object.keys(SKILLS).filter((key) => !SKILLS_OFF.includes(key))].map((key) => [SKILLS[key].cls, key]));
 // ชื่ออาชีพ (โชว์ในเมนู/หน้าชื่อ)
 export const CLASS_NAMES = { sword: 'นักดาบ', shield: 'ผู้พิทักษ์', hammer: 'คนเถื่อน', spear: 'ทหารหอก', bow: 'นักธนู', staff: 'จอมเวท', dagger: 'นักฆ่า' };
 export const SLOW_MOVE = 0.5; // โดนทำให้ช้า = เดินเร็วเท่านี้
@@ -293,7 +352,7 @@ export const BLOCK_MOVE = 0.5; // ยกการ์ดอยู่เดิน�
 // ปัดจังหวะพอดี (Man 11-29 อยากให้บล็อกน่ากด): ยกการ์ดไม่เกิน window ms ก่อนโดน = ไม่เสียเลือด + คนตีเสียหลัก stun ms
 // rearm = ยกการ์ดซ้ำเร็วกว่านี้ไม่ได้ช่วงปัด (กันกดบล็อกรัวๆ ให้ติดช่วงปัดตลอด ต้องอ่านจังหวะจริง)
 // ทำไม 220: ปุ่มกดจากเครื่องถึง server มีหน่วง ช่วงแคบกว่านี้คนเน็ตช้าจะปัดไม่ติดเลย
-export const PERFECT_BLOCK = { window: 220, rearm: 700, stun: 500 };
+export const PERFECT_BLOCK = { window: 220, rearm: 700, stun: 700 };
 // สวนกลับหลังบล็อก: บล็อกโดน (แบบไหนก็ได้) แล้วตีภายใน window ms = ดาเมจ ×mult และง้างเร็วขึ้น (windup ×speed)
 // ให้คนที่ตั้งรับได้เปลี่ยนเป็นฝ่ายรุก ไม่ใช่แค่ลดดาเมจแล้วยืนเฉย
 // ท่าสวนเป็นจังหวะ 1 ของคอมโบเสมอ + ดาเมจเพิ่ม ×mult แต่เพิ่มไม่เกิน cap (11-29 จำลองแล้ว: ค้อนสวน ×1.5 ไม่มีเพดาน = 63 ทีเดียวเกือบตาย)
@@ -312,3 +371,28 @@ export const clampArena = (v) => clamp(v, -(ARENA_HALF - BODY_RADIUS), ARENA_HAL
 export function inPillar(x, z, pad = 0, obstacles = PILLARS) {
   return obstacles.some((p) => Math.abs(x - p.x) < p.sx + pad && Math.abs(z - p.z) < p.sz + pad);
 }
+
+// จุดลงของกระโจน: มีศัตรูอยู่ทางที่เล็งในระยะ = ลงตรงตัวเขา (ตำแหน่งตอนกด เดินออกก็พ้น) · ไม่มี = สุดระยะ · ติดเสาถอยเข้ามา
+// ใช้ร่วมกันทั้ง server (ตัดสิน) และหน้าเว็บ (พุ่งทันทีตอนกด ไม่รอ server ตอบ) · foes = [{ x, z }]
+const cm = (v) => Math.round(v * 100) / 100;
+export function leapLanding(from, ry, s, foes, obstacles) {
+  const fx = Math.sin(ry);
+  const fz = Math.cos(ry);
+  let d = s.reach;
+  for (const foe of foes) {
+    const dx = foe.x - from.x;
+    const dz = foe.z - from.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < s.reach && dist > 0.3 && (dx * fx + dz * fz) / dist > 0.9) d = Math.min(d, Math.max(0.5, dist - 0.4));
+  }
+  for (; d > 0; d -= 0.3) {
+    const x = clampArena(from.x + fx * d);
+    const z = clampArena(from.z + fz * d);
+    if (!inPillar(x, z, BODY_RADIUS, obstacles)) return { x: cm(x), z: cm(z) };
+  }
+  return { x: from.x, z: from.z };
+}
+// จุดผุดของแนวหอก (เรียงจากใกล้ไปไกล)
+// จุดที่เลยขอบลานไม่ผุด (หอกโผล่กลางอากาศนอกลานแล้วดูพัง)
+export const linePoints = (from, ry, s) => s.points.map((d) => ({ x: cm(from.x + Math.sin(ry) * d), z: cm(from.z + Math.cos(ry) * d) }))
+  .filter((p) => Math.abs(p.x) <= ARENA_HALF && Math.abs(p.z) <= ARENA_HALF);

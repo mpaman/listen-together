@@ -86,7 +86,7 @@ const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
-function instanced(scene, geometry, items, { shadow = true, receive = true, flat = false, surface = null } = {}) {
+function instanced(scene, geometry, items, { shadow = true, receive = true, flat = false, surface = null, decor = false } = {}) {
   const mat = new THREE.MeshLambertMaterial({ flatShading: flat });
   const inst = new THREE.InstancedMesh(geometry, surface ? withSurface(mat, surface) : mat, items.length);
   const m = new THREE.Matrix4();
@@ -99,6 +99,7 @@ function instanced(scene, geometry, items, { shadow = true, receive = true, flat
   });
   inst.castShadow = shadow;
   inst.receiveShadow = receive;
+  if (decor) inst.userData.decor = items.length; // ของตกแต่งล้วนๆ (ไม่ชน) คุณภาพต่ำวาดแค่บางส่วน
   scene.add(inst);
   return inst;
 }
@@ -259,8 +260,8 @@ function buildNature(scene, rand, blocks) {
     stems.push({ x, y: base + tall / 2, z, sy: tall, color: C.grass[3] });
     heads.push({ x, y: base + tall, z, rx: (rand() - 0.5) * 0.6, ry: rand() * 6, color: pick(C.flower, rand) });
   }
-  instanced(scene, new THREE.CylinderGeometry(0.01, 0.014, 1, 4), stems, { shadow: false });
-  instanced(scene, flowerGeometry(), heads, { shadow: false });
+  instanced(scene, new THREE.CylinderGeometry(0.01, 0.014, 1, 4), stems, { shadow: false, decor: true });
+  instanced(scene, flowerGeometry(), heads, { shadow: false, decor: true });
 
   // กอหญ้าโรยทั่วลาน: ทำให้พื้นไม่เรียบเป็นแผ่นสี (ไม่ทำเงา เล็กเกินจะเห็นเงาอยู่แล้ว)
   const tufts = [];
@@ -271,7 +272,7 @@ function buildNature(scene, rand, blocks) {
     const s = 0.7 + rand() * 0.6;
     tufts.push({ x, y: groundAt(x, z), z, sx: s, sy: s, sz: s, ry: rand() * 6, color: pick(C.grass, rand) });
   }
-  instanced(scene, tuftGeometry(), tufts, { shadow: false });
+  instanced(scene, tuftGeometry(), tufts, { shadow: false, decor: true });
 
   // หินก้อนใหญ่ (ชนได้ กระโดดข้ามได้) + กรวดเล็กโรยข้างๆ (แค่ภาพ)
   const rocks = [];
