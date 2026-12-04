@@ -21,6 +21,7 @@ import { isJunk, outcomeOf, recordOutcome } from './taste.js';
 import { findSimilar } from './lastfm.js';
 import { estimateUnits, pickAutofill } from './autofill.js';
 import { fetchUpNext, probeSources } from './ytmusic.js';
+import { createSuggestCache, pickNameSuggestions, pickSuggestions, resolveNamed } from './suggest.js';
 import { findLyrics } from './lyrics.js';
 import { translateLines } from './translate.js';
 import { createWeather } from './weather.js';
@@ -417,6 +418,23 @@ async function maybeAutofill(roomId, room) {
   }
 }
 
+// เพลงแนะนำต่อจากเพลงที่เล่นอยู่ (กด + เข้าคิวเอง) · ใช้ YouTube Music อย่างเดียว ไม่กินโควตา
+const suggestCached = createSuggestCache();
+
+// YouTube Music ก่อน (ได้คลิปเลย) · พัง/ว่าง (เช่นโดนบล็อกบน Render) และมี key Last.fm → ได้ชื่อเพลงจาก Last.fm แทน
+async function suggestionsFor(room, current) {
+  const view = { current, history: room.history ?? [], queue: room.state.queue };
+  try {
+    const cands = await suggestCached(`yt:${current.videoId}`, Date.now(), () => fetchUpNext(current.videoId, fetch, console.error));
+    const items = pickSuggestions(cands, view);
+    if (items.length || !LASTFM_KEY) return items;
+  } catch (err) {
+    if (!LASTFM_KEY) throw err;
+  }
+  const found = await suggestCached(`fm:${current.videoId}`, Date.now(), () => findSimilar(current, LASTFM_KEY));
+  return pickNameSuggestions(found, view);
+}
+
 // ---------- โหมด host ("ฟังตามผม") ----------
 // ข้อมูลประกอบที่ไม่ต้องอยู่ใน state ที่ส่งให้ทุกคน: hostSince (ได้เป็น host เมื่อไร), hostActiveAt (เล่นเพลงล่าสุดเมื่อไร)
 function startHost(roomId, room, socketId, name, prevName) {
@@ -512,6 +530,38 @@ io.on('connection', (socket) => {
   });
 
   // กด "ฟังตามผม": ตอบ { ok } / { confirm, host } (host เดิมกำลังเปิดเพลง ต้องถามก่อน) / { error }
+  socket.on('suggest', async (_raw, ack) => {
+    const room = roomId && rooms.get(roomId);
+    if (typeof ack !== 'function') return;
+    if (!room || !allow()) return ack({ items: [] });
+    const current = room.state.queue.find((item) => item.id === room.state.currentId);
+    if (!current) return ack({ items: [] });
+    try {
+      ack({ forId: current.id, items: await suggestionsFor(room, current) });
+    } catch (err) {
+      console.error('[suggest]', err.message);
+      ack({ forId: current.id, items: [], error: 'หาเพลงแนะนำไม่ได้ตอนนี้' });
+    }
+  });
+
+  // กด + เพลงแนะนำที่มาจาก Last.fm (ยังไม่มีคลิป) → ค้นหาคลิปตอนนี้ · ใช้โควตาเท่ากับคนค้นเอง 1 ครั้ง
+  socket.on('suggest:resolve', async (raw, ack) => {
+    const room = roomId && rooms.get(roomId);
+    if (typeof ack !== 'function') return;
+    if (!room || !allow()) return ack({ error: 'ลองใหม่อีกครั้ง' });
+    if (!API_KEY) return ack({ error: 'ยังไม่ได้ตั้ง YOUTUBE_API_KEY — ค้นหาคลิปไม่ได้' });
+    const current = room.state.queue.find((item) => item.id === room.state.currentId);
+    try {
+      ack(await resolveNamed(raw, { current, history: room.history ?? [], queue: room.state.queue }, {
+        search: (q) => search(q, API_KEY),
+        keepSongLength: (items) => keepSongLength(items, API_KEY),
+      }));
+    } catch (err) {
+      console.error('[suggest:resolve]', err.message);
+      ack({ error: err.status === 403 ? 'โควต้าค้นหาวันนี้หมดแล้ว' : 'ค้นหาคลิปไม่สำเร็จ' });
+    }
+  });
+
   socket.on('host:start', (payload, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const room = roomId && rooms.get(roomId);

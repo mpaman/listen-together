@@ -141,6 +141,55 @@ function applyState(next, force = false) {
   syncer?.reconcile(room, clock.serverNow());
 }
 
+// เพลงแนะนำต่อจากเพลงที่เล่นอยู่ (กล่องท้ายคิว): ขอ server ครั้งเดียวต่อเพลง · โหมด host ไม่ใช้คิว เลยไม่แสดง
+// เพลงที่เข้าคิวไปแล้ว (ใครกดก็ตาม) ตัดออกตอนวาด ไม่ต้องขอใหม่
+const suggest = { forId: null, items: [], page: 0 };
+function loadSuggest() {
+  const id = room?.host ? null : room?.currentId ?? null;
+  if (id === suggest.forId) return;
+  Object.assign(suggest, { forId: id, items: [], page: 0 });
+  if (!id || !joined) return;
+  socket.emit('suggest', null, (res) => {
+    if (suggest.forId !== id || !Array.isArray(res?.items)) return; // เพลงเปลี่ยนไปแล้วระหว่างรอ
+    suggest.items = res.items;
+    renderQueue();
+  });
+}
+// เพลงจาก YouTube Music มีคลิปแล้วเพิ่มได้เลย · เพลงจาก Last.fm (ไม่มี videoId) ให้ server ค้นหาคลิปก่อน
+// หาคลิปที่ตรงชื่อไม่เจอ → เปิดผลค้นด้วยชื่อเพลงนั้นให้เลือกเอง · คืน false = ปุ่ม + กดได้อีก
+function addSuggestion(item) {
+  if (item.videoId) {
+    addToQueue(item);
+    return true;
+  }
+  return new Promise((resolve) => {
+    socket.emit('suggest:resolve', { artist: item.artist, track: item.track }, (res) => {
+      if (res?.item) {
+        addToQueue(res.item);
+        return resolve(true);
+      }
+      if (res?.query) {
+        $('search-input').value = res.query;
+        runSearch(res.query);
+      } else ui.toast(res?.error ?? 'เพิ่มเพลงไม่สำเร็จ');
+      resolve(false);
+    });
+  });
+}
+function suggestView() {
+  if (room?.host) return null;
+  const inQueue = new Set(room.queue.map((q) => q.videoId));
+  return {
+    items: suggest.items.filter((item) => !item.videoId || !inQueue.has(item.videoId)),
+    page: suggest.page,
+    onAdd: addSuggestion,
+    onMore: () => {
+      suggest.page += 1;
+      renderQueue();
+    },
+  };
+}
+
 // ระหว่างลากเรียงคิว ห้ามวาดคิวใหม่ (แถวที่ถืออยู่จะหลุดมือ) → จำไว้ แล้ววาดตอนปล่อย
 let queueDrag = null;
 let queueDirty = false;
@@ -150,7 +199,8 @@ function renderQueue() {
     return;
   }
   queueDirty = false;
-  ui.renderQueue(room, { onJump: (id) => send({ type: 'jump', id }), onRemove: (id) => send({ type: 'remove', id }) });
+  loadSuggest();
+  ui.renderQueue(room, { onJump: (id) => send({ type: 'jump', id }), onRemove: (id) => send({ type: 'remove', id }), suggest: suggestView() });
   queueDrag?.restoreFocus();
 }
 

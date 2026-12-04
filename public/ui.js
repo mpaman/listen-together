@@ -203,7 +203,74 @@ function queueSub(item) {
   return item.channel ? `${item.channel} · ${who}` : who;
 }
 
-export function renderQueue(room, { onJump, onRemove }) {
+// เพลงที่เล่นไปแล้ว (อยู่ก่อนเพลงที่กำลังเล่น) พับไว้เป็นค่าเริ่ม (Man 12-04: โหมดแนวเดียวกันเติมไปเรื่อยๆ แล้วคิวยาวรก)
+// ยังอยู่ในคิวครบ แค่ซ่อน · กดเปิดดู/เล่นซ้ำได้ · จำการเปิดปิดไว้ตลอดที่เปิดหน้าอยู่
+let showPlayed = false;
+
+function playedToggle(rows) {
+  const li = el('li', 'played-toggle-row');
+  const btn = el('button', 'played-toggle');
+  btn.type = 'button';
+  const label = el('span', '', '');
+  btn.append(icon('chevron-right', 'icon played-chevron'), label);
+  const apply = () => {
+    btn.setAttribute('aria-expanded', String(showPlayed));
+    label.textContent = `${showPlayed ? 'ซ่อน' : 'ดู'}เพลงที่เล่นไปแล้ว ${rows.length} เพลง`;
+    for (const r of rows) r.hidden = !showPlayed;
+  };
+  btn.addEventListener('click', () => {
+    showPlayed = !showPlayed;
+    apply();
+  });
+  apply();
+  li.append(btn);
+  return li;
+}
+
+// กล่องเพลงแนะนำท้ายคิว (แบบ Spotify) · อยู่ใน <li> ซ้อน <ol> เพื่อไม่ให้ระบบลากเรียงคิวนับเป็นแถวเพลง
+// suggest = { items, page, onAdd, onMore } · items ว่าง = ไม่แสดงกล่อง
+export const SUGGEST_PAGE = 4;
+function suggestBlock({ items, page, onAdd, onMore }) {
+  const li = el('li', 'suggest-block');
+  const head = el('div', 'suggest-head');
+  const title = el('span', 'suggest-title');
+  title.append(icon('spark', 'icon icon-inline'), document.createTextNode('แนะนำต่อจากเพลงนี้'));
+  head.append(title);
+  const pages = Math.ceil(items.length / SUGGEST_PAGE);
+  if (pages > 1) {
+    const more = el('button', 'suggest-more', 'เพลงอื่น');
+    more.type = 'button';
+    more.addEventListener('click', onMore);
+    head.append(more);
+  }
+  const ol = el('ol', 'list suggest-list');
+  const start = (page % pages) * SUGGEST_PAGE;
+  for (const item of items.slice(start, start + SUGGEST_PAGE)) {
+    const { row } = songRow(item, item.channel || 'YouTube');
+    // เพลงจาก Last.fm ยังไม่มีคลิป = ไม่มีรูป → ใช้กล่องไอคอนโน้ตแทน (ขนาดเท่ารูปปก แถวไม่กระโดด)
+    if (!item.thumb) {
+      const blank = el('span', 'thumb thumb-blank');
+      blank.append(icon('note'));
+      row.querySelector('.thumb').replaceWith(blank);
+    }
+    const add = iconButton('plus', `เพิ่ม ${item.title} เข้าคิว`, 'icon-btn add');
+    // onAdd คืน true/false (หรือ promise) · เพลงที่ต้องค้นหาคลิปก่อนใช้เวลา → ปิดปุ่มไว้ระหว่างรอ กันกดซ้ำ
+    add.addEventListener('click', async () => {
+      add.disabled = true;
+      add.setAttribute('aria-busy', 'true');
+      const ok = await onAdd(item);
+      add.removeAttribute('aria-busy');
+      if (ok === false) add.disabled = false;
+      else markAdded(add);
+    });
+    row.append(add);
+    ol.append(row);
+  }
+  li.append(head, ol);
+  return li;
+}
+
+export function renderQueue(room, { onJump, onRemove, suggest }) {
   const list = $('queue');
   list.replaceChildren();
   if (room.queue.length === 0) {
@@ -211,8 +278,11 @@ export function renderQueue(room, { onJump, onRemove }) {
     empty.append(el('strong', '', 'คิวยังว่าง'), el('span', '', 'ค้นเพลงด้านบนแล้วกด +'));
     list.append(empty);
   }
-  for (const item of room.queue) {
+  const currentIndex = room.queue.findIndex((q) => q.id === room.currentId);
+  const playedRows = [];
+  for (const [index, item] of room.queue.entries()) {
     const { row, meta } = songRow(item, queueSub(item));
+    if (index < currentIndex) playedRows.push(row);
     row.dataset.id = item.id;
     const handle = iconButton('grip', `ย้าย ${item.title} (ลาก หรือกดลูกศรขึ้น/ลง)`, 'icon-btn drag-handle');
     row.prepend(handle);
@@ -239,6 +309,8 @@ export function renderQueue(room, { onJump, onRemove }) {
     row.append(remove);
     list.append(row);
   }
+  if (playedRows.length) list.prepend(playedToggle(playedRows));
+  if (suggest?.items.length) list.append(suggestBlock(suggest));
   firstQueueRender = false;
   const playable = room.queue.filter((q) => !q.blocked).length;
   $('queue-count').textContent = room.queue.length ? `${playable} เพลง` : '';

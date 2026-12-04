@@ -8,7 +8,11 @@ export function createQueueDrag(list, { onMove, onEnd }) {
   let drag = null;
   let focusId = null; // แถวที่ต้องคืนโฟกัสหลังวาดคิวใหม่ (ย้ายด้วยคีย์บอร์ด)
 
-  const rowsOf = () => [...list.querySelectorAll(':scope > .song')];
+  const allRows = () => [...list.querySelectorAll(':scope > .song')];
+  // เพลงที่เล่นไปแล้วพับซ่อนอยู่หัวคิวได้ → ลากได้แค่แถวที่มองเห็น
+  const rowsOf = () => allRows().filter((r) => !r.hidden);
+  // ลำดับที่ส่งให้ server นับทั้งคิว → บวกจำนวนแถวที่ซ่อนอยู่ข้างหน้า (แถวซ่อนอยู่หัวคิวเสมอ)
+  const hiddenBefore = () => Math.max(0, allRows().findIndex((r) => !r.hidden));
   const contentY = (clientY) => clientY - list.getBoundingClientRect().top + list.scrollTop;
 
   function start(e, handle) {
@@ -58,9 +62,10 @@ export function createQueueDrag(list, { onMove, onEnd }) {
     list.classList.remove('is-sorting');
     if (!cancelled && to !== from) {
       const rest = rows.filter((r) => r !== row);
-      if (to >= rest.length) list.append(row);
+      // ลากไปท้ายสุด: วางต่อแถวสุดท้าย ไม่ใช่ท้าย list (ท้าย list มีกล่องเพลงแนะนำ)
+      if (to >= rest.length) rest[rest.length - 1].after(row);
       else list.insertBefore(row, rest[to]);
-      onMove(row.dataset.id, to);
+      onMove(row.dataset.id, hiddenBefore() + to);
     }
     onEnd();
   }
@@ -83,7 +88,7 @@ export function createQueueDrag(list, { onMove, onEnd }) {
     const to = rows.indexOf(row) + (e.key === 'ArrowUp' ? -1 : 1);
     if (to < 0 || to >= rows.length) return;
     focusId = row.dataset.id;
-    onMove(row.dataset.id, to);
+    onMove(row.dataset.id, hiddenBefore() + to);
   });
 
   return {

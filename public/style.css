@@ -2249,3 +2249,35 @@ body.is-empty .search { border-color: var(--edge); box-shadow: 3px 3px 0 var(--a
 /* ชื่อในแชท: สีพื้น avatar เป็นสีอ่อน ใช้เป็นตัวอักษรตรงๆ บนพื้นสว่างจะอ่านไม่ออก → ผสมกับสีตัวอักษรของธีม
    (ธีมสว่างได้สีเข้มขึ้น ธีมมืดได้สีอ่อน) ยังเห็นว่าเป็นสีเดียวกับวงกลมของคนนั้น */
 .chat-name { color: color-mix(in srgb, var(--hue, var(--muted)) 45%, var(--text)); }
+
+/* คิว: เพลงที่เล่นไปแล้วพับไว้หัวคิว (Man 12-04) */
+.queue .song[hidden] { display: none; }
+.played-toggle-row { padding: 2px 0 4px; }
+.played-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: var(--r-row);
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.played-toggle:hover { color: var(--text); background: var(--surface-3); }
+.played-chevron { width: 16px; height: 16px; transition: transform var(--t-fast) ease-out; }
+.played-toggle[aria-expanded='true'] .played-chevron { transform: rotate(90deg); }
+
+/* กล่องเพลงแนะนำท้ายคิว */
+.suggest-block { margin-top: 10px; padding-top: 8px; border-top: 2px solid var(--line-strong); }
+.suggest-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 4px 6px; min-height: 36px; }
+.suggest-title { display: flex; align-items: center; gap: 6px; font-size: 0.84rem; font-weight: 600; color: var(--muted); }
+.suggest-title .icon { color: var(--lilac); }
+.suggest-more { min-height: 36px; padding: 0 12px; border-radius: var(--r-row); color: var(--accent-text); font-size: 0.84rem; font-weight: 600; }
+.suggest-more:hover { background: var(--surface-3); }
+.queue .suggest-list .song { grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; padding-left: 6px; }
+@media (prefers-reduced-motion: reduce) { .played-chevron { transition: none; } }
+.thumb-blank { display: grid; place-items: center; color: var(--muted); }
+.thumb-blank .icon { width: 18px; height: 18px; }
+.suggest-list .add[aria-busy='true'] { opacity: 0.5; cursor: progress; }
