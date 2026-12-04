@@ -18,13 +18,14 @@ export function estimateUnits(useLastfm) {
 }
 
 // คืน { picks, seedArtist, units, fromLastfm, fromYtMusic }
-export async function pickAutofill({ seed, history, queue, lastSeedArtist, count }, deps) {
+// pinned = เพลงที่คนกด "ต่อแนวจากเพลงนี้" → ใช้เป็นเพลงตั้งต้นตรงๆ ไม่ให้ระบบเลือก · blocked = ศิลปินที่กด "ไม่เอาแนวนี้"
+export async function pickAutofill({ seed, history, queue, lastSeedArtist, count, pinned = null, blocked = [] }, deps) {
   const {
     search, keepSongLength, suggestCandidates, findSimilar, upNext,
     useLastfm, useYouTube = true, onError = () => {}, rand = Math.random,
   } = deps;
-  const base = pickSeed(history, seed, lastSeedArtist, rand);
-  let ctx = buildContext(history, queue, base);
+  const base = pinned ?? pickSeed(history, seed, lastSeedArtist, rand, blocked);
+  let ctx = buildContext(history, queue, base, blocked);
   const picks = [];
   let units = 0;
   // เพลงที่เลือกแล้วนับเป็น "เคยเห็น" → รอบถัดไปไม่เลือกเพลงเดียวกันคนละคลิปซ้ำ

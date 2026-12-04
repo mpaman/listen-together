@@ -1072,6 +1072,7 @@ body.is-following .search:has(input:disabled),
 body.is-following .when-empty { opacity: 0.4; }
 body.is-following .ctrl:disabled { transform: none; }
 /* visibility ไม่ใช่ display:none — แถวคิวเป็น grid ถ้าเอาช่องออกคอลัมน์จะเลื่อน */
+body.is-following .queue .row-actions .icon-btn:not(.remove),
 body.is-following .queue .remove,
 body.is-following .queue .drag-handle { visibility: hidden; }
 body.is-following .queue .song-meta { pointer-events: none; }
@@ -1352,13 +1353,15 @@ body.is-playing .stage[data-view='cover'] .cover-art { animation: cover-breathe 
 @media (prefers-reduced-motion: reduce) { .song.is-skeleton { animation: none; } }
 
 /* ---------- จอ MV บนเวที 3D ----------
-   ตัวเล่น YouTube ตัวเดิมถูกยกไปวางทับจอเวที (app.js placeStageMv ตั้ง transform ให้ทุกครั้งที่กล้องขยับ)
-   ขนาดคงที่ 640×360 แล้วให้ matrix3d บิดลงมุมจอ · ไม่รับคลิก (คลิกต้องทะลุไปเดินในลาน) */
+   ตัวเล่น YouTube ตัวเดิมถูกยกไปวางตรงจอเวที (app.js placeStageMv ตั้ง transform ให้ทุกครั้งที่กล้องขยับ)
+   ขนาดคงที่ 640×360 แล้วให้ matrix3d บิดลงมุมจอ · ไม่รับคลิก (คลิกต้องทะลุไปเดินในลาน)
+   Man 12-04: เดิมวางเหนือหน้าเกม → บังตัวละครที่ยืนหน้าจอ · ตอนนี้วางใต้หน้าเกม แล้วฉาก 3D เจาะรูโปร่งตรงจอ (lounge.js buildScreen)
+   ตัวละครหน้าจอจึงถูกวาดทับวิดีโอตามระยะจริง */
 .screen.is-on-stage {
   position: fixed;
   top: 0;
   left: 0;
-  z-index: 26; /* เหนือหน้าเกม (.game = 25) */
+  z-index: 24; /* ใต้หน้าเกม (.game = 25) โผล่ให้เห็นแค่ตรงรูจอ */
   width: 640px;
   height: 360px;
   aspect-ratio: auto;
@@ -1369,6 +1372,16 @@ body.is-playing .stage[data-view='cover'] .cover-art { animation: cover-breathe 
 }
 /* บนเวทีโชว์แค่วิดีโอ — ปก/เนื้อเพลง/ป้ายว่างของโหมดจอปกติไม่ตามมา */
 .screen.is-on-stage > :not(iframe) { visibility: hidden; }
+/* หน้าเกมโปร่งให้เห็นวิดีโอข้างใต้ · หน้าหลักที่อยู่ใต้หน้าเกมซ่อนไว้ (ไม่งั้นโผล่ตามขอบหน้าเกม) ยกเว้นตัววิดีโอ
+   ใช้ visibility ไม่ใช่ display: ตัวเล่น YouTube ต้องไม่ถูกถอดจากหน้า ไม่งั้นเพลงหยุด */
+body.is-mv-stage .game,
+body.is-mv-stage .game .lounge-view { background: transparent; }
+body.is-mv-stage .topbar,
+body.is-mv-stage .layout,
+body.is-mv-stage .mnav { visibility: hidden; }
+body.is-mv-stage .game,
+body.is-mv-stage .screen.is-on-stage { visibility: visible; }
+body.is-mv-stage .screen.is-on-stage > :not(iframe) { visibility: hidden; }
 /* มินิเกม: ถ่างสองนิ้วต้องซูมลาน ไม่ใช่ซูมหน้าเว็บ */
 .game .lounge-view { touch-action: none; }
 
@@ -2281,3 +2294,18 @@ body.is-empty .search { border-color: var(--edge); box-shadow: 3px 3px 0 var(--a
 .thumb-blank { display: grid; place-items: center; color: var(--muted); }
 .thumb-blank .icon { width: 18px; height: 18px; }
 .suggest-list .add[aria-busy='true'] { opacity: 0.5; cursor: progress; }
+
+/* ---------- ปุ่มคุมแนวในแถวคิว (Man 12-04) ---------- */
+.queue .row-actions { display: flex; align-items: center; }
+.queue .seed-btn[aria-pressed='true'] { color: var(--accent-text); }
+.queue .ban-btn:hover:not(:disabled) { color: var(--coral); }
+.queue .seed-chip { color: var(--accent-text); font-weight: 500; margin-right: 6px; }
+/* จอที่มีเมาส์: โชว์ปุ่มต่อแนวเฉพาะแถวที่ชี้/โฟกัส (ไม่ให้ทุกแถวรก) · ที่กดไว้แล้วโชว์ตลอด */
+@media (hover: hover) {
+  .queue .song:not(:hover):not(:focus-within) .seed-btn[aria-pressed='false'] { opacity: 0; }
+}
+/* จอสัมผัส: ไม่มี hover → โชว์ปุ่มต่อแนวแค่เพลงที่เล่นอยู่ + เพลงที่กดไว้ ไม่งั้นแถวแคบเกิน */
+@media (hover: none) {
+  .queue .song:not(.is-current) .seed-btn[aria-pressed='false'] { display: none; }
+}
+

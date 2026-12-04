@@ -13,7 +13,8 @@ export const WHEN_EMPTY_MODES = Object.freeze(['stop', 'loop', 'similar']);
 
 // โหมด "ฟังตาม host": เพลง/ตำแหน่งมาจาก YouTube Music ในเครื่อง host คนเดียว
 // คำสั่งที่ทำให้ห้องเล่นต่างจาก host ต้องถูกเมินทั้งหมด ไม่งั้นห้องกับเครื่อง host จะเพี้ยนกัน
-const HOST_LOCKED = new Set(['add', 'addMany', 'autofill', 'play', 'pause', 'seek', 'next', 'prev', 'jump', 'remove', 'move', 'mode', 'ended']);
+const HOST_LOCKED = new Set(['add', 'addMany', 'autofill', 'play', 'pause', 'seek', 'next', 'prev', 'jump', 'remove', 'move', 'mode', 'ended', 'seed', 'dislike']);
+const BLOCKED_MAX = 30; // ศิลปินที่กด "ไม่เอาแนวนี้" จำได้สูงสุดเท่านี้ เกินแล้วลืมคนเก่าสุด
 // host ส่งสถานะมาทุกวิ — broadcast ใหม่เฉพาะตอนคลาดจากที่ห้องคำนวณไว้เกินนี้ (กันส่งคิวทั้งก้อนให้ทุกคนทุกวินาที)
 const HOST_RESYNC_SEC = 1;
 
@@ -27,6 +28,8 @@ export function createRoomState(now) {
     finished: false,
     whenEmpty: 'loop', // Man ขอ 2026-11-26: ไม่อยากให้ต่อเพลงเองอัตโนมัติ · อยากได้ก็กด "แนวเดียวกัน" เอง
     host: null, // { socketId, name } ตอนมีคนเป็น host
+    seedId: null, // เพลงในคิวที่คนกด "ต่อแนวจากเพลงนี้" · null = ระบบเลือกเพลงตั้งต้นเอง
+    blockedArtists: [], // { key, name } ที่คนกด "ไม่เอาแนวนี้" · ระบบเติมจะไม่หยิบศิลปินพวกนี้อีก
     version: 0,
   };
 }
@@ -117,12 +120,13 @@ function addItem(state, item, now) {
 function removeItem(state, id, now) {
   const idx = state.queue.findIndex((item) => item.id === id);
   if (idx === -1) return state;
-  const queue = state.queue.filter((item) => item.id !== id);
-  if (id !== state.currentId) return { ...state, queue };
+  // เอาเพลงที่ล็อกแนวไว้ออก = เลิกล็อก (ไม่งั้นระบบจะยึดเพลงที่ไม่อยู่ในคิวแล้ว)
+  const rest = { ...state, queue: state.queue.filter((item) => item.id !== id), seedId: id === state.seedId ? null : state.seedId ?? null };
+  if (id !== state.currentId) return rest;
   // ลบเพลงที่กำลังเล่น → ไปเพลงที่อยู่ตำแหน่งเดิม (ตัวถัดไปเลื่อนขึ้นมา)
-  const replacement = findPlayable(queue, idx, 1) ?? findPlayable(queue, idx - 1, -1);
-  if (!replacement) return { ...state, queue, currentId: null, isPlaying: false, position: 0, refTime: now };
-  return startItem({ ...state, queue }, replacement.id, now, state.isPlaying);
+  const replacement = findPlayable(rest.queue, idx, 1) ?? findPlayable(rest.queue, idx - 1, -1);
+  if (!replacement) return { ...rest, currentId: null, isPlaying: false, position: 0, refTime: now };
+  return startItem(rest, replacement.id, now, state.isPlaying);
 }
 
 // รับเฉพาะเพลงที่กำลังเล่น (ตัวเล่นเพิ่ง error จริง) — กัน client ป้าย blocked ใส่เพลงไหนก็ได้
@@ -184,6 +188,23 @@ function moveItem(state, id, to) {
   return { ...state, queue: [...rest.slice(0, target), state.queue[from], ...rest.slice(target)] };
 }
 
+// กดซ้ำเพลงเดิม = เลิกล็อก · id ที่ไม่มีในคิว = ไม่ทำอะไร
+function setSeed(state, id) {
+  if (id === null || id === state.seedId) return state.seedId === null ? state : { ...state, seedId: null };
+  const item = state.queue.find((q) => q.id === id);
+  return item && !item.blocked ? { ...state, seedId: id } : state;
+}
+
+// action มาจาก planDislike (server เติม artist/removeIds ให้แล้ว) · ถ้ากดเพลงที่กำลังเล่น = ข้ามไปเพลงถัดไปด้วย
+function dislike(state, { id, artist, removeIds }, now) {
+  if (!artist?.key || !state.queue.some((q) => q.id === id)) return state;
+  const drop = new Set((removeIds ?? []).filter((rid) => rid !== state.currentId));
+  const blockedArtists = [...(state.blockedArtists ?? []).filter((a) => a.key !== artist.key), artist].slice(-BLOCKED_MAX);
+  let next = { ...state, queue: state.queue.filter((q) => !drop.has(q.id)), blockedArtists };
+  if (drop.has(next.seedId)) next = { ...next, seedId: null };
+  return id === next.currentId ? goNext(next, now) : next;
+}
+
 function jumpTo(state, id, now) {
   const item = state.queue.find((q) => q.id === id);
   if (!item || item.blocked) return state;
@@ -221,6 +242,10 @@ function applyAction(state, action, now) {
       return action.id === state.currentId ? goNext(state, now) : state;
     case 'blocked':
       return markBlocked(state, action.id, now);
+    case 'seed':
+      return setSeed(state, action.id);
+    case 'dislike':
+      return dislike(state, action, now);
     case 'mode':
       return state.whenEmpty === action.mode ? state : { ...state, whenEmpty: action.mode };
     // มาจาก server เท่านั้น (sanitizeAction ไม่ยอมให้ client ส่ง type นี้)

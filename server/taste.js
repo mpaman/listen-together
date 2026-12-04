@@ -154,22 +154,23 @@ export function outcomeOf(prev, next, action, now) {
 }
 
 // ศิลปินที่ห้องข้ามมากกว่าฟังจบ
-export function skippedArtists(history) {
+export function skippedArtists(history, blocked = []) {
   const score = new Map();
   for (const h of history) {
     const key = artistKey(h);
     if (!key) continue;
     score.set(key, (score.get(key) ?? 0) + (h.outcome === 'skipped' ? 1 : -1));
   }
-  return new Set([...score].filter(([, n]) => n > 0).map(([key]) => key));
+  // blocked = ศิลปินที่มีคนกด "ไม่เอาแนวนี้" (Man 12-04) → ตัดทิ้งเสมอ ไม่สนว่าเคยฟังจบกี่เพลง
+  return new Set([...[...score].filter(([, n]) => n > 0).map(([key]) => key), ...blocked]);
 }
 
 // เลือกเพลงตั้งต้นสำหรับค้น:
 //  - กองตัวเลือก = เพลงที่ห้องฟังจบล่าสุด ศิลปินละ 1 เพลง (ไม่เกิน SEED_POOL คน) + เพลงที่เล่นอยู่
 //  - ตัดศิลปินที่ห้องข้ามบ่อยออก · ไม่ใช้ศิลปินเดียวกับรอบที่แล้ว (สลับกันไป ไม่วนคนเดียว)
 //  - ห้องยังไม่มีประวัติ → ใช้เพลงที่เล่นอยู่ (พฤติกรรมเดิม)
-export function pickSeed(history, current, lastSeedArtist, rand = Math.random) {
-  const disliked = skippedArtists(history);
+export function pickSeed(history, current, lastSeedArtist, rand = Math.random, blocked = []) {
+  const disliked = skippedArtists(history, blocked);
   const pool = [];
   const seen = new Set();
   const consider = (item) => {
@@ -255,10 +256,10 @@ function selectRanked(scored, ctx, count) {
 
 // ของที่ห้ามแนะนำซ้ำ: ทุกเพลงในคิว + ทุกเพลงที่เคยเล่นในห้อง (ทั้ง id และชื่อเพลงหลัก)
 // excludeCores = ชื่อเพลง (songKeys) ของทุกเพลงพวกนี้ · artists = ท่อนที่รู้ว่าเป็นศิลปิน (ใช้แยกชื่อเพลง)
-export function buildContext(history, queue, seed) {
+export function buildContext(history, queue, seed, blocked = []) {
   const seen = [...history, ...queue];
   return withCandidates(
-    { seen, excludeVideoIds: new Set(seen.map((item) => item.videoId)), disliked: skippedArtists(history), seedArtist: artistKey(seed) },
+    { seen, excludeVideoIds: new Set(seen.map((item) => item.videoId)), disliked: skippedArtists(history, blocked), seedArtist: artistKey(seed) },
     [],
   );
 }
@@ -270,4 +271,25 @@ export function withCandidates(ctx, cands) {
   const excludeCores = new Set(ctx.extraCores ?? []); // extraCores = ชื่อเพลงที่ห้ามซ้ำที่ไม่มีคลิป (เช่นส่งมาจาก test)
   for (const item of seen) for (const key of songKeys(item.title, artists)) excludeCores.add(key);
   return { ...ctx, artists, excludeCores };
+}
+
+// ---------- ปุ่ม "ไม่เอาแนวนี้" บนเพลงที่ระบบเติมให้ (Man 12-04) ----------
+// เดิมห้องจะรู้ว่าไม่ชอบศิลปินไหนก็ต่อเมื่อกดข้ามเร็ว (ไม่ถึง SKIP_UNDER_SEC) ซึ่งไม่มีใครรู้ → ให้บอกตรงๆ ได้
+// ชื่อศิลปินไว้โชว์ (ไม่ใช่ตัวพิมพ์เล็กแบบ artistKey)
+export const artistLabel = (item) => String(item?.channel ?? '').replace(TOPIC_RE, '').replace(CHANNEL_NOISE_RE, '').trim();
+
+// แปลงคำขอจาก client ({ id }) เป็น action ที่ reducer ใช้ได้เลย · คืน null = ไม่ทำอะไร
+// รับเฉพาะเพลงที่ระบบเติม (auto) ที่ยังไม่เล่นผ่านไป — เพลงที่คนเพิ่มเองไม่ใช่ "แนวที่ระบบเดา"
+// เอาเพลงที่ระบบเติมของศิลปินนี้ที่ยังรอเล่นออกด้วย · เพลงที่เล่นไปแล้วเก็บไว้ (เป็นแค่ประวัติ)
+export function planDislike(state, id) {
+  const current = state.queue.findIndex((item) => item.id === state.currentId);
+  const index = state.queue.findIndex((item) => item.id === id);
+  const item = state.queue[index];
+  if (!item?.auto || index < current) return null;
+  const key = artistKey(item);
+  if (!key) return null;
+  const removeIds = state.queue
+    .filter((q, i) => i > current && q.id !== state.currentId && q.auto && artistKey(q) === key)
+    .map((q) => q.id);
+  return { type: 'dislike', id, artist: { key, name: artistLabel(item) || key }, removeIds };
 }

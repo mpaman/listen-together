@@ -5,7 +5,7 @@
 //   ไม่ค้นล่วงหน้าทั้งรายการ เพราะ 12 เพลง = 1,200 หน่วยต่อเพลงที่เปิด โควตาหมดในไม่กี่ชั่วโมง
 // กรองด้วย taste.js ตัวเดียวกับโหมดแนวเดียวกัน: ไม่เอาเพลงที่ห้องฟังแล้ว/อยู่ในคิว และศิลปินที่ห้องกดข้าม
 import { bestMatch, chooseSimilar } from './lastfm.js';
-import { buildContext, pickInOrder, scoreCandidate } from './taste.js';
+import { artistKey, buildContext, pickInOrder, scoreCandidate } from './taste.js';
 
 export const SUGGEST_MAX = 12; // ส่งไปทีเดียว หน้าเว็บโชว์ทีละ 4 กด "เพลงอื่น" วนดูได้โดยไม่ต้องถาม server ใหม่
 export const SUGGEST_TTL_MS = 10 * 60 * 1000;
@@ -32,17 +32,24 @@ export function createSuggestCache(ttl = SUGGEST_TTL_MS) {
 }
 
 // คัดทุกครั้งที่ขอ (ถูก) เพราะคิว/ประวัติเปลี่ยนตลอด เพลงที่เพิ่งมีคนกดเข้าคิวจะหายจากรายการเอง
-export function pickSuggestions(cands, { current, history, queue }, max = SUGGEST_MAX) {
+export function pickSuggestions(cands, { current, history, queue, blocked }, max = SUGGEST_MAX) {
   if (!current || !Array.isArray(cands) || cands.length === 0) return [];
-  const ctx = buildContext(history ?? [], queue ?? [], current);
-  return pickInOrder(cands, ctx, max).map(({ videoId, title, channel, thumb, sec }) => ({ videoId, title, channel, thumb, sec }));
+  const ctx = buildContext(history ?? [], queue ?? [], current, blocked ?? []);
+  // artistKey แนบไปด้วย: มีคนกด "ไม่เอาแนวนี้" หน้าเว็บจะตัดเพลงศิลปินนั้นออกจากรายการที่ถืออยู่ได้ทันที ไม่ต้องขอใหม่
+  return pickInOrder(cands, ctx, max).map((c) => ({ videoId: c.videoId, title: c.title, channel: c.channel, thumb: c.thumb, sec: c.sec, artistKey: artistKey(c) }));
 }
 
 // ผลจาก Last.fm → รายการที่ยังไม่มีคลิป (ไม่มี videoId) · ศิลปินละเพลง ไม่ซ้ำศิลปินตั้งต้น · rand ส่งเข้ามาให้ test ได้
-export function pickNameSuggestions({ artist, similar }, { current, history, queue }, max = SUGGEST_MAX, rand = Math.random) {
+export function pickNameSuggestions({ artist, similar }, { current, history, queue, blocked }, max = SUGGEST_MAX, rand = Math.random) {
   if (!current || !Array.isArray(similar) || similar.length === 0) return [];
-  const ctx = buildContext(history ?? [], queue ?? [], current);
-  return chooseSimilar(similar, ctx, artist, max, rand).map((s) => ({ artist: s.artist, track: s.track, title: s.track, channel: s.artist }));
+  const ctx = buildContext(history ?? [], queue ?? [], current, blocked ?? []);
+  return chooseSimilar(similar, ctx, artist, max, rand).map((s) => ({
+    artist: s.artist,
+    track: s.track,
+    title: s.track,
+    channel: s.artist,
+    artistKey: artistKey({ channel: s.artist }),
+  }));
 }
 
 const cleanName = (v) => (typeof v === 'string' ? v.trim().slice(0, NAME_MAX) : '');

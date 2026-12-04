@@ -270,7 +270,31 @@ function suggestBlock({ items, page, onAdd, onMore }) {
   return li;
 }
 
-export function renderQueue(room, { onJump, onRemove, suggest }) {
+// ปุ่มคุมโหมด "แนวเดียวกัน" ในแถวคิว (Man 12-04)
+// ต่อแนว: มีเฉพาะตอนเปิดโหมดแนวเดียวกัน · ไม่เอาแนวนี้: เฉพาะเพลงที่ระบบเติม ที่ยังไม่เล่นผ่านไป
+function steerButtons(item, { room, index, currentIndex, onSeed, onDislike }) {
+  const buttons = [];
+  if (room.whenEmpty === 'similar' && !item.blocked) {
+    const pinned = room.seedId === item.id;
+    const seed = iconButton('target', pinned ? `เลิกต่อแนวจาก ${item.title}` : `ต่อแนวจาก ${item.title}`, 'icon-btn seed-btn');
+    seed.setAttribute('aria-pressed', String(pinned));
+    seed.title = pinned ? 'กำลังต่อแนวจากเพลงนี้ (กดอีกครั้งเพื่อเลิก)' : 'ต่อแนวจากเพลงนี้';
+    seed.addEventListener('click', () => onSeed(pinned ? null : item.id));
+    buttons.push(seed);
+  }
+  if (item.auto && index >= currentIndex) {
+    const artist = artistName(item);
+    const ban = iconButton('ban', `ไม่เอาแนว ${artist}`, 'icon-btn ban-btn');
+    ban.title = `ไม่เอาแนวนี้ (ไม่เติมเพลงของ ${artist} อีก)`;
+    ban.addEventListener('click', () => onDislike(item.id));
+    buttons.push(ban);
+  }
+  return buttons;
+}
+
+const artistName = (item) => String(item.channel ?? '').replace(/\s*-\s*Topic$/i, '').trim() || 'ศิลปินนี้';
+
+export function renderQueue(room, { onJump, onRemove, onSeed, onDislike, suggest }) {
   const list = $('queue');
   list.replaceChildren();
   if (room.queue.length === 0) {
@@ -306,7 +330,11 @@ export function renderQueue(room, { onJump, onRemove, suggest }) {
     }
     const remove = iconButton('x', `เอา ${item.title} ออกจากคิว`, 'icon-btn remove');
     remove.addEventListener('click', () => onRemove(item.id));
-    row.append(remove);
+    const actions = el('span', 'row-actions');
+    actions.append(...steerButtons(item, { room, index, currentIndex, onSeed, onDislike }), remove);
+    // ป้ายข้อความแทนเส้นขอบ เพราะแถวที่กำลังเล่นใช้เส้นขอบซ้ายอยู่แล้ว
+    if (room.seedId === item.id) meta.querySelector('.song-sub').prepend(el('span', 'seed-chip', 'ต้นแนว'));
+    row.append(actions);
     list.append(row);
   }
   if (playedRows.length) list.prepend(playedToggle(playedRows));
@@ -513,6 +541,8 @@ function eventText(ev) {
     case 'remove': return `${by} เอาเพลงออกจากคิว`;
     case 'move': return ev.title ? `${by} ย้าย “${ev.title}”` : `${by} เรียงคิวใหม่`;
     case 'mode': return `${by} ตั้งเมื่อคิวหมด: ${MODE_LABEL[ev.mode] ?? ev.mode}`;
+    case 'seed': return ev.title ? `${by} ให้ต่อแนวจาก “${ev.title}”` : `${by} ให้ระบบเลือกแนวเอง`;
+    case 'dislike': return `${by} ไม่เอาแนว ${ev.artist} — จะไม่เติมเพลงของศิลปินนี้อีก`;
     case 'autofill': return `ต่อเพลงแนวเดียวกันให้ ${ev.count} เพลง`;
     case 'addMany': return `${by} เพิ่ม ${ev.count} เพลงจาก playlist`;
     case 'blocked': return 'ข้ามเพลงที่เล่นในเว็บนี้ไม่ได้';
@@ -524,7 +554,8 @@ function eventText(ev) {
 
 export function toastEvent(ev) {
   const text = eventText(ev);
-  if (text) toast(text, ev.type === 'autofill' ? 'spark' : null);
+  const ICON_OF = { autofill: 'spark', seed: 'target', dislike: 'ban' };
+  if (text) toast(text, ICON_OF[ev.type] ?? null);
 }
 
 // face = ชื่อคน → ใส่รูปโปรไฟล์แทนไอคอน

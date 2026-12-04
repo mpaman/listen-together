@@ -179,8 +179,10 @@ function addSuggestion(item) {
 function suggestView() {
   if (room?.host) return null;
   const inQueue = new Set(room.queue.map((q) => q.videoId));
+  // ศิลปินที่เพิ่งมีคนกด "ไม่เอาแนวนี้" → ตัดออกจากรายการที่ถืออยู่เลย ไม่รอเปลี่ยนเพลง
+  const blocked = new Set((room.blockedArtists ?? []).map((a) => a.key));
   return {
-    items: suggest.items.filter((item) => !item.videoId || !inQueue.has(item.videoId)),
+    items: suggest.items.filter((item) => (!item.videoId || !inQueue.has(item.videoId)) && !blocked.has(item.artistKey)),
     page: suggest.page,
     onAdd: addSuggestion,
     onMore: () => {
@@ -200,7 +202,13 @@ function renderQueue() {
   }
   queueDirty = false;
   loadSuggest();
-  ui.renderQueue(room, { onJump: (id) => send({ type: 'jump', id }), onRemove: (id) => send({ type: 'remove', id }), suggest: suggestView() });
+  ui.renderQueue(room, {
+    onJump: (id) => send({ type: 'jump', id }),
+    onRemove: (id) => send({ type: 'remove', id }),
+    onSeed: (id) => send({ type: 'seed', id }),
+    onDislike: (id) => send({ type: 'dislike', id }),
+    suggest: suggestView(),
+  });
   queueDrag?.restoreFocus();
 }
 
@@ -731,6 +739,8 @@ function placeStageMv() {
   if (transform === stageTransform) return;
   stageTransform = transform;
   screen.classList.toggle('is-on-stage', Boolean(matrix));
+  // MV อยู่ใต้หน้าเกม → ต้องให้พื้นหลังหน้าเกมโปร่ง (style.css body.is-mv-stage) วิดีโอถึงโผล่ผ่านรูจอได้
+  document.body.classList.toggle('is-mv-stage', Boolean(matrix));
   screen.style.transform = transform;
   lounge?.setMv(Boolean(matrix));
 }
@@ -908,6 +918,7 @@ const CHART_REGIONS = [
   { id: 'TH', label: 'ไทย' },
   { id: 'US', label: 'สากล' },
   { id: 'KR', label: 'เกาหลี' },
+  { id: 'TW', label: 'จีน' }, // ใช้ชาร์ตไต้หวัน เพราะ YouTube ไม่มีชาร์ตจีนแผ่นดินใหญ่
 ];
 const CHART_STORE_KEY = 'listen-together:chart-region';
 const CHART_CLIENT_TTL_MS = 10 * 60 * 1000;

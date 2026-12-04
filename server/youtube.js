@@ -220,7 +220,8 @@ export async function search(query, apiKey) {
 // ---------- ชาร์ตเพลงยอดนิยม (Top 50) ----------
 // videos?chart=mostPopular หมวดเพลง = "กำลังมาแรงบน YouTube" ของประเทศนั้น (ไม่ใช่ยอดสตรีมแบบ Spotify)
 // เรียก 1 ครั้ง = 1 หน่วยโควตา ได้สูงสุด 50 คลิป (เอามากกว่านี้ต้องเปิดหน้าถัดไป หน้าละ 1 หน่วย) · API บังคับระบุประเทศ ไม่มีชาร์ตทั่วโลก
-export const CHART_REGIONS = ['TH', 'US', 'KR'];
+// TW = แทนชาร์ตจีน (Man 12-04): YouTube ใช้ในจีนแผ่นดินใหญ่ไม่ได้ ไม่มีชาร์ต CN · ไต้หวันได้เพลงจีนกลางเป็นหลัก
+export const CHART_REGIONS = ['TH', 'US', 'KR', 'TW'];
 const CHART_MAX = 50;
 const CHART_TTL_MS = 3 * 60 * 60 * 1000; // ชาร์ตเปลี่ยนช้า ดึงใหม่ทุก 3 ชม. พอ (วันละไม่เกิน 8 หน่วยต่อประเทศ)
 const chartCache = new Map(); // region → { at, items }

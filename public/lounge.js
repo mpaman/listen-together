@@ -11,7 +11,7 @@ import { icon } from './icons.js';
 // นั่งพื้น: สะโพกลงมาเหลือแค่ความหนาขา (~0.11 m) → ขาเหยียดวางราบกับพื้นพอดี
 const FLOOR_SIT_DROP = 0.11 - SEAT_HIP;
 import { animateItem, buildItem, ITEM_NAMES } from './lounge-items.js';
-import { buildWorld, HALF_X, HALF_Z, onDanceFloor, pushOutOfBlocks, SEATS } from './lounge-world.js';
+import { buildWorld, HALF_X, HALF_Z, pushOutOfBlocks, SEATS } from './lounge-world.js';
 import { AIR_STEP, blockedAt, cellAt, fishingSpot, groundAt, STEP_UP, supportAt } from './lounge-terrain.js';
 import { bobberSpot, buildFishModel, buildPond } from './lounge-pond.js';
 import { CAST_MS, cast, createFishing, FISH, logCatch, reel, tick as fishTick } from './lounge-fishing.js';
@@ -100,9 +100,21 @@ function buildScreen(scene) {
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture }));
   screen.position.set(0, (MV.y0 + MV.y1) / 2, MV.z - 0.02);
   scene.add(screen);
+  // รูโปร่งใสตรงจอ (Man 12-04: MV ลอยบังตัวละครที่ยืนหน้าจอ) — ตัวเล่น YouTube ย้ายไปอยู่ "ใต้" canvas แล้ว
+  // ตรงนี้เขียน alpha = 0 ลง canvas → เห็นวิดีโอข้างล่างทะลุขึ้นมา · ของที่อยู่หน้าจอวาดทีหลังด้วย depth test เลยบังวิดีโอได้ตามจริง
+  // transparent + NoBlending: ต้องเป็น transparent ไม่งั้น three บังคับ alpha = 1 ให้วัตถุทึบ · ไม่ผสมสี = ทับเป็น 0 จริงๆ
+  // หดขอบเข้า 1% ให้วิดีโอ (ขนาดเต็มจอ) ล้นรูเล็กน้อย ไม่เห็นพื้นหลังหน้าเว็บตามขอบตอนปัดเศษพิกเซล
+  const hole = new THREE.Mesh(
+    new THREE.PlaneGeometry(w * 0.99, h * 0.99),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, blending: THREE.NoBlending, fog: false }),
+  );
+  hole.position.set(0, (MV.y0 + MV.y1) / 2, MV.z - 0.015);
+  hole.visible = false;
+  scene.add(hole);
 
   // mv = มีวิดีโอวางทับเต็มจออยู่ → ทาพื้นมืดไว้เฉยๆ (โผล่ให้เห็นแค่ตอนวิดีโอยังโหลด)
   function draw(title, isPlaying, mv = false) {
+    hole.visible = mv;
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = isPlaying && !mv ? '#262b44' : '#181425';
@@ -240,7 +252,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   const autoStart = softwareGpu ? 0 : matchMedia('(pointer: coarse)').matches ? 2 : TIERS.length - 1;
   const tierOf = (label) => TIERS.findIndex((t) => t.label === label);
   const startTier = settings().quality === AUTO ? autoStart : tierOf(settings().quality);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !softwareGpu && startTier >= 2, powerPreference: 'high-performance' });
+  // alpha: true ให้เจาะรูจอ MV ได้ (ดู buildScreen) · ฉากมีสีท้องฟ้าเต็มจออยู่แล้ว ส่วนอื่นยังทึบเหมือนเดิม
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !softwareGpu && startTier >= 2, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = !softwareGpu;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap; // เงาขอบนุ่ม (เดิม Basic ขอบแข็ง เป็นฟันเลื่อยตามพื้น)
   if (softwareGpu) {
@@ -1507,11 +1520,9 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       entry.viewY = rising ? entry.viewY + (entry.pos.y - entry.viewY) * (1 - Math.exp(-dt * 20)) : entry.pos.y;
       entry.av.root.position.set(entry.pos.x, entry.viewY + (entry.lastDrop ?? 0) * entry.av.sitAmount(), entry.pos.z);
       entry.av.root.rotation.y = entry.ry;
-      // ยืนนิ่งบนฟลอร์ตอนเพลงเล่น → โยกตามจังหวะ (ทุกเครื่องคิดเองจากตำแหน่ง ไม่ต้องส่งผ่าน server)
-      const groove = music && !seated && !rest && entry.speed < 0.15 && onDanceFloor(entry.pos.x, entry.pos.z) ? beats : null;
-      entry.dancing = groove !== null;
+      // Man 12-04 ให้เอาการโยกเองบนพรมแดงออก (ไฟพื้นยังกะพริบตามเพลงเหมือนเดิม) · ท่าเต้นยังกดจากอีโมตได้
       const motion = trackMotion(entry, dt, seated);
-      entry.av.update(animDt, { speed: entry.speed, seated, groove, rest, ...motion });
+      entry.av.update(animDt, { speed: entry.speed, seated, rest, ...motion });
       drawFishing(id, entry, now);
     }
     fx.update(animDt);
@@ -1789,7 +1800,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
 
   return {
     // ใช้ตอน ?debug=1: ดูตำแหน่งตัวละครทุกตัว
-    debug: () => [...avatars.entries()].map(([id, e]) => ({ id, me: id === myId, x: +e.pos.x.toFixed(2), y: +e.pos.y.toFixed(2), z: +e.pos.z.toFixed(2), ry: +e.ry.toFixed(2), sit: e.sit, held: e.av.held(), dancing: Boolean(e.dancing), fish: Boolean(e.fish), grounded: e.grounded })),
+    debug: () => [...avatars.entries()].map(([id, e]) => ({ id, me: id === myId, x: +e.pos.x.toFixed(2), y: +e.pos.y.toFixed(2), z: +e.pos.z.toFixed(2), ry: +e.ry.toFixed(2), sit: e.sit, held: e.av.held(), fish: Boolean(e.fish), grounded: e.grounded })),
     // ใช้ตอน ?debug=1 / ทดสอบ: ย้ายตัวเราไปจุดนั้นทันที (pane ถูกซ่อน = เฟรมช้า เดินจริงไม่ทัน)
     // วัดเวลาวาดจริงต่อเฟรม (ms) โดยสั่งวาดติดกัน n เฟรมแล้วรอการ์ดจอทำเสร็จ (readPixels บังคับรอ)
     // ใช้ได้แม้ pane/แท็บถูกซ่อน (ตอนซ่อน rAF หยุด ป้าย FPS จึงวัดไม่ได้) · tris = จำนวนสามเหลี่ยมต่อเฟรม

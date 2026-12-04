@@ -17,7 +17,7 @@ import { cooldownLeftSec, decideHostStart, HOST_GRACE_MS } from './host.js';
 import { cleanHostState, cleanName, isRoomId, makeQueueItem, normalizeRoomId, sanitizeAction } from './validate.js';
 import { zipFolder } from './zip.js';
 import { CHART_REGIONS, fetchPlaylist, fetchTopChart, isAutoMix, isVideoId, keepSongLength, parsePlaylistId, resolveLink, search, suggestCandidates } from './youtube.js';
-import { isJunk, outcomeOf, recordOutcome } from './taste.js';
+import { isJunk, outcomeOf, planDislike, recordOutcome } from './taste.js';
 import { findSimilar } from './lastfm.js';
 import { estimateUnits, pickAutofill } from './autofill.js';
 import { fetchUpNext, probeSources } from './ytmusic.js';
@@ -332,6 +332,8 @@ function describeEvent(action, actor, seq, state) {
   if (action.type === 'add') event.title = action.item.title;
   if (action.type === 'autofill' || action.type === 'addMany') event.count = action.items.length;
   if (action.type === 'mode') event.mode = action.mode;
+  if (action.type === 'seed') event.title = state.queue.find((item) => item.id === state.seedId)?.title ?? null;
+  if (action.type === 'dislike') event.artist = action.artist.name;
   if (action.type === 'move') event.title = state.queue.find((item) => item.id === action.id)?.title;
   if (action.type === 'hostStart' && action.prev) event.prev = action.prev;
   if (action.type === 'hostStop') event.reason = action.reason;
@@ -376,6 +378,8 @@ function takeAutofillBudget(room, now) {
   return { entry, useLastfm, useYouTube };
 }
 
+const blockedKeys = (room) => (room.state.blockedArtists ?? []).map((a) => a.key);
+
 // ระหว่างรอผลค้น ห้องอาจเปลี่ยนไปแล้ว (เปลี่ยนโหมด / เปลี่ยนเพลง / มีคนเพิ่มเพลงเอง) → เติมเฉพาะถ้ายังต้องเติมจริง
 const stillNeedsFill = (room, seedId) =>
   room.state.whenEmpty === 'similar' && room.state.currentId === seedId && needsAutofill(room.state);
@@ -392,7 +396,15 @@ async function maybeAutofill(roomId, room) {
   try {
     // เพลงตั้งต้นเลือกจากรสนิยมห้อง (taste.js) · ต่อด้วยคิว YouTube Music ก่อน ไม่พอค่อยใช้ Last.fm / ค้นชื่อศิลปิน (autofill.js)
     const result = await pickAutofill(
-      { seed, history: room.history ?? [], queue: room.state.queue, lastSeedArtist: room.lastSeedArtist, count: AUTOFILL_COUNT },
+      {
+        seed,
+        history: room.history ?? [],
+        queue: room.state.queue,
+        lastSeedArtist: room.lastSeedArtist,
+        count: AUTOFILL_COUNT,
+        pinned: room.state.queue.find((item) => item.id === room.state.seedId) ?? null,
+        blocked: blockedKeys(room),
+      },
       {
         useLastfm: budget.useLastfm,
         useYouTube: budget.useYouTube,
@@ -423,7 +435,7 @@ const suggestCached = createSuggestCache();
 
 // YouTube Music ก่อน (ได้คลิปเลย) · พัง/ว่าง (เช่นโดนบล็อกบน Render) และมี key Last.fm → ได้ชื่อเพลงจาก Last.fm แทน
 async function suggestionsFor(room, current) {
-  const view = { current, history: room.history ?? [], queue: room.state.queue };
+  const view = { current, history: room.history ?? [], queue: room.state.queue, blocked: blockedKeys(room) };
   try {
     const cands = await suggestCached(`yt:${current.videoId}`, Date.now(), () => fetchUpNext(current.videoId, fetch, console.error));
     const items = pickSuggestions(cands, view);
@@ -525,7 +537,9 @@ io.on('connection', (socket) => {
   socket.on('action', (raw) => {
     const room = roomId && rooms.get(roomId);
     if (!room || !allow()) return;
-    const action = sanitizeAction(raw, userName);
+    const clean = sanitizeAction(raw, userName);
+    // "ไม่เอาแนวนี้": หาศิลปิน + เพลงที่ต้องเอาออกที่ server (client ส่งมาแค่ id)
+    const action = clean?.type === 'dislike' ? planDislike(room.state, clean.id) : clean;
     if (action) dispatch(roomId, room, action, { name: userName, socketId: socket.id });
   });
 

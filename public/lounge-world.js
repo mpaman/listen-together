@@ -50,7 +50,7 @@ function seeded(seed) {
   };
 }
 
-// ฟลอร์เต้น = พรมแดงกลางเวที (วงกลมรัศมี 3) · ยืนนิ่งบนนี้ตอนเพลงเล่น → ตัวละครโยกตามเพลงเอง
+// ฟลอร์ = พรมแดงกลางเวที (วงกลมรัศมี 3) · ไฟพื้นกะพริบตามเพลง (เลิกให้ตัวละครโยกเองตั้งแต่ 12-04)
 export const DANCE_FLOOR = { x: 0, z: 0.6, r: 3 };
 export const onDanceFloor = (x, z) => Math.hypot(x - DANCE_FLOOR.x, z - DANCE_FLOOR.z) <= DANCE_FLOOR.r;
 

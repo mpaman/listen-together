@@ -10,7 +10,7 @@ const MAX_NAME = 24;
 const MAX_TITLE = 200;
 const MAX_POSITION_SEC = 24 * 60 * 60;
 const MAX_ADD_MANY = 100; // = PLAYLIST_MAX ใน youtube.js
-const ID_ACTIONS = new Set(['jump', 'remove', 'ended', 'blocked']);
+const ID_ACTIONS = new Set(['jump', 'remove', 'ended', 'blocked', 'dislike']);
 const PLAIN_ACTIONS = new Set(['play', 'pause', 'next', 'prev']);
 
 const cleanText = (value, max) =>
@@ -95,6 +95,11 @@ export function sanitizeAction(raw, addedBy) {
     const to = Number(raw.to);
     const okId = typeof raw.id === 'string' && raw.id.length <= 64;
     return okId && Number.isInteger(to) && to >= 0 && to < MAX_QUEUE ? { type, id: raw.id, to } : null;
+  }
+  // ต่อแนวจากเพลงนี้ · id = null คือเลิกล็อก
+  if (type === 'seed') {
+    if (raw.id === null) return { type, id: null };
+    return typeof raw.id === 'string' && raw.id.length <= 64 ? { type, id: raw.id } : null;
   }
   if (type === 'mode') return WHEN_EMPTY_MODES.includes(raw.mode) ? { type, mode: raw.mode } : null;
   return null;

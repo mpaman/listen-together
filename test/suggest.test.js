@@ -23,7 +23,7 @@ test('แนะนำ: ไม่เอาเพลงที่อยู่ใน
   const queue = [current, { id: 'q2', ...song('inq', 'คิดถึง', 'Potato - Topic') }];
   const picks = pickSuggestions(cands, { current, history, queue });
   assert.deepEqual(picks.map((p) => p.videoId), [vid('new')]);
-  assert.deepEqual(Object.keys(picks[0]).sort(), ['channel', 'sec', 'thumb', 'title', 'videoId']);
+  assert.deepEqual(Object.keys(picks[0]).sort(), ['artistKey', 'channel', 'sec', 'thumb', 'title', 'videoId']);
 });
 
 test('แนะนำ: ไม่มีเพลงเล่นอยู่ หรือไม่มีผลจาก YouTube = รายการว่าง', () => {
@@ -71,7 +71,7 @@ test('สำรอง Last.fm: ได้ชื่อเพลงไม่มี�
   ];
   const history = [{ ...song('old', 'คิดถึง - Potato', 'Potato - Topic'), outcome: 'played' }];
   const picks = pickNameSuggestions({ artist: 'Bodyslam', similar }, { current, history, queue: [current] }, 12, () => 0);
-  assert.deepEqual(picks, [{ artist: 'Big Ass', track: 'เล่นของสูง', title: 'เล่นของสูง', channel: 'Big Ass' }]);
+  assert.deepEqual(picks, [{ artist: 'Big Ass', track: 'เล่นของสูง', title: 'เล่นของสูง', channel: 'Big Ass', artistKey: 'big ass' }]);
 });
 
 test('กด + เพลงจาก Last.fm: ค้นเจอคลิปที่ตรงชื่อ = ได้คลิป · ไม่เจอ = คืนคำค้นให้เลือกเอง', async () => {
