@@ -9,12 +9,13 @@ import { surfaceDetail, withSurface } from './lounge-surface.js';
 import { createSkillFx } from './lounge-skillfx.js';
 import { createSkillShow } from './lounge-skillshow.js';
 import { createBodyFx } from './lounge-duelbody.js';
+import { createGuardFx } from './lounge-guardfx.js';
 import { createDuelField, ORB_NAMES } from './lounge-duelfield.js';
 import { createStatusBook, headIcons, renderChips } from './duel-status.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildItem, animateItem } from './lounge-items.js';
 import {
-  ARENA_HALF, attackSpec, BLOCK_MOVE, BODY_RADIUS, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, CLASS_SKILL, COMBO_WINDOW, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, leapLanding, linePoints, obstaclesOf, POTION, RESULT_MS, RIPOSTE,
+  ARENA_HALF, attackSpec, BLOCK_MOVE, BODY_RADIUS, canPlunge, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, CLASS_SKILL, COMBO_WINDOW, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, leapLanding, linePoints, obstaclesOf, PLUNGE, plungeBusy, PLUNGES, plungeWindup, POTION, RESULT_MS, RIPOSTE,
   ROLL_DIST, ROLL_MS, SKILL_RECOVER_MS, SKILLS, SLOW_MOVE, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS, REVIVE, STATUSES, TEAMS,
 } from './arena-rules.js';
 import { actionOf, labelOf, mouseSwapped } from './keybinds.js';
@@ -357,6 +358,7 @@ export function createDuel(ctx) {
   const show = createSkillShow(sfx, fx, { alive: viewing, shake: (sec) => !reducedMotion.matches && ctx.shake(sec) });
   const book = createStatusBook(); // สถานะที่ติดอยู่ของทุกคนในแมตช์ (server บอก เครื่องนับถอยหลัง)
   const body = createBodyFx({ scene, sfx, avatars: ctx.avatars, book, calm: () => reducedMotion.matches });
+  const guard = createGuardFx({ scene, fx, calm: () => reducedMotion.matches });
   const field = createDuelField({ scene, sfx, fx, toWorld, isMine: (by) => fighterOf(by)?.team === (myFighter()?.team ?? 0) });
   const hops = new Map(); // คนที่กำลังลอยล้ม ไอดี → { from, until }
   const missSeen = new Set(); // คำเตือนที่ขึ้นไปแล้วในแมตช์นี้
@@ -873,6 +875,8 @@ export function createDuel(ctx) {
       const bz = entry.pos.z + Math.cos(entry.ry) * 0.5;
       if (ev.perfect) perfectBlock(entry, ev, bx, bz);
       else {
+        guard.ripple(ev.target);
+        blockSlide(entry, ev);
         floatText(entry, Number.isFinite(ev.raw) ? `กัน ${ev.raw} → ${ev.dmg}` : `บล็อก −${ev.dmg}`, 'is-blocked');
         fx.puff(bx, entry.viewY + 1.1, bz, { n: 10, spread: 2.4, up: 1.2, hex: 0xc0cbdc });
         fx.spark(bx, entry.viewY + 1.1, bz, { n: 16, speed: 7, hex: 0x9fdcff }); // ประกายฟ้าเงิน = ชนโล่/อาวุธ ไม่ใช่โดนเนื้อ
@@ -881,6 +885,7 @@ export function createDuel(ctx) {
       if (ev.target === ctx.myId()) {
         riposteUntil = performance.now() + RIPOSTE.window;
         floatText(entry, 'สวนได้!', 'is-riposte-ready');
+        guard.gold(ev.target, RIPOSTE.window); // ประกายทองที่มือตลอดช่วงที่สวนได้ (ข้อความลอยอ่านไม่ทันกลางวงตี)
       }
     } else {
       if (ev.target === ctx.myId()) ctx.standUp?.(); // โดนตีตอนนอนยั่ว = สะดุ้งลุก
@@ -890,6 +895,7 @@ export function createDuel(ctx) {
       floatText(entry, `-${ev.dmg}`, heavyHit ? 'is-heavy' : '');
       if (ev.riposte) floatText(entry, 'สวนกลับ!', 'is-riposte');
       if (ev.backstab) floatText(entry, 'แทงหลัง!', 'is-backstab');
+      if (ev.guardMiss) floatText(entry, 'กันไม่ทัน!', 'is-guardmiss'); // ยกการ์ดอยู่แต่โดนจากข้าง/หลัง
       if (ev.spilled) spillDrink(entry, ev.target);
       stopAura(ev.target); // โดนตีเข้า = หลุดชาร์จ (server ตัดให้แล้ว)
       if (ev.target === ctx.myId()) breakFlow();
@@ -1128,9 +1134,26 @@ export function createDuel(ctx) {
     renderHud();
   }
 
+  // บล็อกได้แต่โดนดัน: ฝุ่นลากที่เท้าไปทางที่กระเด็น (กระโดดฟันกระเด็นไกล ฝุ่นเยอะกว่า)
+  function blockSlide(entry, ev) {
+    if (!ev.knock) return;
+    const n = ev.plunge ? 14 : 5;
+    fx.puff(entry.pos.x, entry.viewY + 0.1, entry.pos.z, { n, spread: 1.4, up: 0.5, hex: 0xc9bfae, bx: (ev.kx ?? 0) * -2, bz: (ev.kz ?? 0) * -2, size: ev.plunge ? 1.4 : 1 });
+    if (ev.plunge) floatText(entry, 'กระเด็น!', 'is-stun');
+  }
+
   // ปัดจังหวะพอดี: วาบขาวใหญ่ + วงแหวน + ป้าย "ปัด!" · คนตีระยะประชิดเสียหลัก (server ตั้งมึนแล้ว ส่ง stagger มา)
   function perfectBlock(entry, ev, bx, bz) {
     floatText(entry, 'ปัด!', 'is-perfect');
+    guard.shatter(ev.target);
+    const foe = ctx.avatars.get(ev.by);
+    if (foe) {
+      // เศษโล่พุ่งใส่คนตี (บอกว่าใครโดนปัด) · สีแบนขาว/ฟ้า ไม่ใช่แสงเรือง
+      const dx = foe.pos.x - entry.pos.x;
+      const dz = foe.pos.z - entry.pos.z;
+      const d = Math.hypot(dx, dz) || 1;
+      sfx.embers(bx, entry.viewY + 1.1, bz, { n: 18, speed: 4, up: 1.2, hex: 0xffffff, hex2: 0x9fdcff, dir: { x: dx / d, z: dz / d }, push: 7, g: 8, life: 0.45 });
+    }
     fx.ring(bx, entry.viewY + 1.1, bz, { hex: 0xffffff, radius: 1.4, life: 0.28 });
     fx.spark(bx, entry.viewY + 1.1, bz, { n: 30, speed: 11, hex: 0xffffff, size: 1.3, life: 0.3 });
     fx.spark(bx, entry.viewY + 1.1, bz, { n: 12, speed: 6, hex: 0x9fdcff });
@@ -1167,10 +1190,40 @@ export function createDuel(ctx) {
   }
 
   function swing(ev) {
-    if (!viewing() || ev.id === ctx.myId()) return; // ท่าของเราเล่นไปแล้วตอนกด
+    if (!viewing()) return;
+    if (ev.id === ctx.myId()) {
+      // ท่าของเราเล่นไปแล้วตอนกด · กระโดดฟัน: server ตัดสินจุดลงเอง → หันเส้นทางพุ่งไปจุดนั้น (เหมือนกระโจน)
+      const now = performance.now();
+      if (ev.plunge && motion?.next) motion.next.at = toWorld(ev.x, ev.z);
+      else if (ev.plunge && motion) dashTo(ctx.me(), toWorld(ev.x, ev.z), motion.until - now, now);
+      return;
+    }
     const entry = ctx.avatars.get(ev.id);
     entry?.av.setGuard(false); // ตีแล้ว server ลดการ์ดให้เอง
-    playSwing(entry, ev.weapon, ev.windup, ev.ry, ev.step ?? 0);
+    if (ev.plunge) playPlunge(entry, ev.weapon, ev.ry, toWorld(ev.x, ev.z), ev.windup);
+    else playSwing(entry, ev.weapon, ev.windup, ev.ry, ev.step ?? 0);
+  }
+
+  // กระโดดฟัน (ทุกเครื่องเห็นเหมือนกัน): ท่าฟันลง + วงแดงตรงจุดลงตั้งแต่กด (หลบทัน) + ลงพื้นแล้วฝุ่น/พื้นแตก/รอยฟัน
+  function playPlunge(entry, kind, ry, at, windup) {
+    const p = PLUNGES[kind];
+    if (!entry || !p) return;
+    if (entry.target) entry.target.ry = ry;
+    entry.av.play(p.anim, { sec: windup / 1000 + 0.45, hitAt: windup / 1000 });
+    groundRing(at.x, at.z, p.radius, 0xe43b44, windup);
+    const hex = hexOf(CLASS_COLORS[kind] ?? '#ffffff');
+    setTimeout(() => {
+      if (!viewing()) return;
+      // เส้นพุ่งลง: ลากจากตัวไปจุดลง
+      const dist = Math.hypot(at.x - entry.pos.x, at.z - entry.pos.z);
+      if (dist > 0.2) sfx.beam(entry.pos.x, entry.viewY + 0.9, entry.pos.z, Math.atan2(at.x - entry.pos.x, at.z - entry.pos.z), dist, { hex, width: 0.35, life: PLUNGE.fall / 1000 + 0.1 });
+    }, PLUNGE.hang);
+    setTimeout(() => {
+      if (!viewing()) return;
+      show.slam(at.x, at.z, p.radius, true);
+      show.swing(entry, { anim: p.anim, range: p.radius, arc: 140 }, kind, ry, true);
+      fx.ring(at.x, 0.06, at.z, { hex: 0xfff1b0, radius: p.radius + BODY_RADIUS, life: 0.3 });
+    }, windup);
   }
 
   // ท่าบล็อก/กลิ้ง/แดชของทุกคน (server ยืนยันแล้ว) · ของเราเล่นไปก่อนแล้ว เลยสนใจแค่ตอนโดนปฏิเสธ
@@ -1631,6 +1684,7 @@ export function createDuel(ctx) {
     if (!entry || !f || !canAct(now) || blocking || chargeFrom || now < readyAt) return;
     ctx.standUp?.();
     if (closable) hideTip(); // เริ่มสู้แล้ว ป้ายสอนไม่ต้องค้าง
+    if (canPlunge(f.weapon) && !entry.grounded && entry.pos.y >= PLUNGE.minY && !isRooted(now)) return plungeAttack(entry, f, now);
     // เพิ่งบล็อกได้ = ท่าสวน: จังหวะ 1 + ง้างเร็วขึ้นเท่ากับ server (ดาเมจ server คิดเอง)
     const riposte = now < riposteUntil;
     const step = riposte ? 0 : nextComboStep(f.weapon, combo, now, comboUntil);
@@ -1638,6 +1692,7 @@ export function createDuel(ctx) {
     const ry = aimRy(entry);
     const windup = riposte ? Math.round(spec.windup * RIPOSTE.speed) : spec.windup;
     riposteUntil = 0;
+    guard.gold(ctx.myId(), 0); // ใช้สิทธิ์สวนไปแล้ว
     readyFrom = now;
     readyAt = now + spec.cooldown;
     combo = step;
@@ -1646,6 +1701,29 @@ export function createDuel(ctx) {
     playSwing(entry, f.weapon, windup, ry, step);
     ctx.sendPoseNow(); // ให้ server รู้ตำแหน่งล่าสุดก่อนตัดสิน (ปกติส่งทุก 75 ms)
     ctx.send.attack(ry);
+  }
+
+  // กระโดดฟัน: ค้างกลางอากาศ hang แล้วพุ่งลงไปจุดลง (จุดเดียวกับที่ server คิด · server ตอบมาแล้วปรับตาม)
+  // ระหว่างค้าง/พุ่งทำอย่างอื่นไม่ได้ · ลงแล้วชะงัก recover (ช่องให้อีกฝ่ายสวน) · คอมโบขาด
+  function plungeAttack(entry, f, now) {
+    const p = PLUNGES[f.weapon];
+    const ry = aimRy(entry);
+    const windup = plungeWindup();
+    const from = toLocal(entry.pos.x, entry.pos.z);
+    const land = leapLanding(from, ry, p, foes().map((x) => toLocal(x.entry.pos.x, x.entry.pos.z)), obstacles);
+    const at = toWorld(land.x, land.z);
+    breakFlow();
+    guard.gold(ctx.myId(), 0);
+    readyFrom = now;
+    readyAt = now + plungeBusy();
+    busyUntil = now + windup;
+    face = { ry, until: now + windup + FACE_HOLD_MS };
+    // ช่วงค้าง: ไม่ขยับแนวราบ · หมดค้างแล้วพุ่งไปจุดลงในเวลา fall (next ถูกปรับได้ถ้า server ตอบจุดลงมาก่อน)
+    motion = { vx: 0, vz: 0, until: now + PLUNGE.hang, next: { at, ms: PLUNGE.fall } };
+    ctx.plunge(PLUNGE.hang, PLUNGE.fall);
+    playPlunge(entry, f.weapon, ry, at, windup);
+    ctx.sendPoseNow();
+    ctx.send.attack(ry, { air: true });
   }
 
   // บล็อก (คลิกขวา/X ค้าง): ยกการ์ดทันทีในเครื่อง · server ยืนยัน/ปฏิเสธทีหลัง
@@ -1888,9 +1966,27 @@ export function createDuel(ctx) {
   }
 
   // ความเร็วบังคับตอนกลิ้ง/แดช (หมดเวลาแล้วคืน null)
+  // motion.next = ช่วงถัดไปต่อทันที (กระโดดฟัน: ค้างกลางอากาศ → พุ่งลง)
   function currentMotion(now) {
-    if (motion && now >= motion.until) motion = null;
+    if (motion && now >= motion.until) {
+      const next = motion.next;
+      motion = null;
+      const entry = ctx.me();
+      if (next && entry) dashTo(entry, next.at, next.ms, now);
+    }
     return motion;
+  }
+
+  // โล่แสงของทุกคนในแมตช์ที่ยกการ์ดอยู่ · ของเราใช้ blocking (ขึ้นทันทีที่กด ไม่รอ server)
+  function tickGuards(dt, now) {
+    const list = [];
+    for (const f of match?.fighters ?? []) {
+      const entry = ctx.avatars.get(f.id);
+      if (!entry || f.left) continue;
+      const on = f.id === ctx.myId() ? blocking : Boolean(entry.av.guarding?.());
+      list.push({ id: f.id, entry, on });
+    }
+    guard.tick(dt, now, list);
   }
 
   // ---------- ตัวเลขดาเมจ/ข้อความลอยขึ้นจากหัว ----------
@@ -2146,7 +2242,11 @@ export function createDuel(ctx) {
   // ---------- ทุกเฟรม ----------
   function tick(dt, now) {
     renderClock(now);
-    if (!viewing()) return;
+    if (!viewing()) {
+      guard.clear(); // ออกจากลาน = ไม่ทิ้งโล่ค้างไว้ในฉาก
+      return;
+    }
+    tickGuards(dt, now);
     const t = now / 1000;
     sfx.update(dt);
     for (const flame of arena.flames) animateItem(flame, t);

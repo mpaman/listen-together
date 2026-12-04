@@ -364,6 +364,33 @@ export const SHOT_HEIGHT = 1;
 // ค้อนทุบพื้น: ลอยสูงจากพื้นที่คนทุบยืนเกินเท่านี้ = รอด
 export const SLAM_DODGE_Y = 0.6;
 
+// ---------- กระโดดฟัน (Man อนุมัติ 2026-12-04 แบบ ก) ----------
+// กดตีตอนลอยสูงจากพื้นตั้งแต่ minY = ค้างกลางอากาศ hang ms แล้วพุ่งลงไปข้างหน้า fall ms ฟันเป็นวงตรงจุดลง
+// ลงแล้วชะงัก recover ms (ช่องให้อีกฝ่ายสวน) · มีวงแดงบนพื้นตั้งแต่กด ให้กลิ้งหลบทัน (Man: "ต้องหลบได้")
+// บล็อกได้ตามปกติ แต่คนบล็อกกระเด็นไกล blockKnock (แบบ ก: ไม่ทะลุการ์ด กันคนกระโดดรัวอย่างเดียว)
+// ปัดได้ = คนกระโดดเสียหลัก stagger ms (นานกว่าตีปกติ เพราะท่านี้เสี่ยงกว่า)
+// serverMinY = เกณฑ์ที่ server ใช้ (ต่ำกว่าหน้าเว็บ) เผื่อตำแหน่งที่ส่งมาช้ากว่าภาพนิดหน่อย
+export const PLUNGE = { minY: 0.4, serverMinY: 0.2, hang: 120, fall: 160, recover: 450, stagger: 800, blockKnock: 2.4 };
+// ธนู/คทาไม่มี (ยิงกลางอากาศได้ตามเดิม) · reach = พุ่งไปข้างหน้าไกลสุด (เจอคู่ก่อนก็ลงตรงคู่)
+// มีดคู่ไม่มี: จำลองบอทชนบอท 12-04 แบบฟันลง 2 ครั้ง ชนะเหลือ 35–38% ทุกค่าที่ลอง (ดาเมจ 8/10, ชะงัก 450/200)
+// ถอดท่าออก = กลับมา 44% → มีดคู่เป็นสายรัว/กลิ้ง ท่าที่ต้องเสี่ยงลอยทำให้เสียเปรียบ
+export const PLUNGES = {
+  sword: { name: 'ฟันดิ่ง', dmg: 16, reach: 1.5, radius: 1.6, knock: 1.8, anim: 'chop' },
+  hammer: { name: 'ทุบดิ่ง', dmg: 22, reach: 1.5, radius: 2.2, knock: 2, anim: 'slam' },
+  spear: { name: 'แทงดิ่ง', dmg: 18, reach: 2.5, radius: 1.2, knock: 1.6, anim: 'stab' },
+  shield: { name: 'ทุบโล่ลง', dmg: 12, reach: 1.5, radius: 1.6, knock: 2.2, anim: 'chop' },
+};
+export const canPlunge = (kind) => Boolean(PLUNGES[kind]);
+export const plungeWindup = () => PLUNGE.hang + PLUNGE.fall;
+// ตีต่อได้อีกครั้งหลังกดกระโดดฟันกี่ ms (ง้าง + ชะงักหลังลง) · server กับหน้าเว็บใช้ตัวเดียวกัน
+export const plungeBusy = () => plungeWindup() + PLUNGE.recover;
+// ค่าท่าที่ server ใช้ตัดสิน (โครงเดียวกับสกิล: type/dmg/radius/knock) · heavy = เอฟเฟกต์ระดับท่าหนัก
+export function plungeSpec(kind) {
+  const p = PLUNGES[kind];
+  if (!p) return null;
+  return { ...p, key: 'plunge', weapon: kind, type: 'plunge', heavy: true, blockKnock: PLUNGE.blockKnock, stagger: PLUNGE.stagger };
+}
+
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const clampArena = (v) => clamp(v, -(ARENA_HALF - BODY_RADIUS), ARENA_HALF - BODY_RADIUS);
 

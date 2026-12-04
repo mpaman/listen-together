@@ -4,7 +4,7 @@
 // ฟังก์ชันในไฟล์นี้ไม่แตะ socket/เวลาเครื่อง: รับ now เข้ามา คืนรายการเหตุการณ์ ให้ index.js เป็นคนกระจาย
 import {
   ARENA_HALF, attackSpec, BLOCK_ARC, BODY_HEIGHT, BODY_RADIUS, CHARGE, chargePower, chargeSpec, CHARGES, CLASS_CHARGE, PERFECT_BLOCK, RIPOSTE, riposteDmg, CLASS_SKILL, COMBO_WINDOW, nextComboStep, clampArena, cleanClass, COUNTDOWN_MS, DASH_ENABLED, DASH_MS, FIGHT_MS, SHIELD,
-  hpMaxOf, BACKSTAB_BLEED, leapLanding, linePoints, inPillar, obstaclesOf, pickMap, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHOT_HEIGHT, SKILL_RECOVER_MS, SKILLS, SLAM_DODGE_Y, SPAWNS, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS,
+  hpMaxOf, BACKSTAB_BLEED, canPlunge, leapLanding, PLUNGE, plungeBusy, plungeSpec, plungeWindup, linePoints, inPillar, obstaclesOf, pickMap, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHOT_HEIGHT, SKILL_RECOVER_MS, SKILLS, SLAM_DODGE_Y, SPAWNS, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS,
   REVIVE, TEAM_FIGHT_MS, TEAM_SIZE, TEAM_SPAWNS,
 } from '../public/arena-rules.js';
 import { RESTS } from './avatar.js';
@@ -387,10 +387,12 @@ function regen(match, now, dt) {
 // กดฟัน/ยิง: เช็คช่วงเวลา + cooldown แล้วตั้งให้โดนจริงหลังง้างเสร็จ · ry = ทิศที่เล็ง (หน้าเว็บช่วยเล็งหาคู่ให้นิดนึง)
 // กดต่อเนื่องในช่วง COMBO_WINDOW = จังหวะคอมโบถัดไป (ท่า/ดาเมจต่างกัน ดู COMBOS)
 // คืน { weapon, ry, windup, step } ให้ทุกเครื่องเล่นท่า หรือ null ถ้ายังกดไม่ได้ (ชาร์จอยู่ก็ตีปกติไม่ได้)
-export function attack(match, id, rawRy, now) {
+// air = หน้าเว็บบอกว่ากดตอนลอย → ถ้าอาวุธมีท่ากระโดดฟัน และตำแหน่งที่ server รู้ลอยจริง = กระโดดฟัน (ไม่ผ่านเกณฑ์ = ตีปกติ)
+export function attack(match, id, rawRy, now, { air = false } = {}) {
   const f = match?.fighters[id];
   if (!f || match.phase !== 'fight' || now < f.readyAt || busy(f, now) || f.chargeFrom) return null;
   const ry = Number.isFinite(rawRy) ? wrapAngle(rawRy) : f.pose.ry;
+  if (air && canPlunge(f.weapon) && f.pose.y >= PLUNGE.serverMinY && !held(f, now)) return plunge(match, f, ry, now);
   // เพิ่งบล็อกได้ = ท่าสวน: จังหวะ 1 เสมอ ง้างเร็วขึ้น ดาเมจเพิ่ม (ใช้ได้ครั้งเดียว)
   const riposte = now < f.riposteUntil;
   const step = riposte ? 0 : nextComboStep(f.weapon, f.combo, now, f.comboUntil);
@@ -404,6 +406,21 @@ export function attack(match, id, rawRy, now) {
   f.pose.ry = round(ry);
   match.pending.push({ by: id, kind: f.weapon, step, ry, at: now + windup, ...(riposte ? { riposte: true } : {}) });
   return { weapon: f.weapon, ry: round(ry), windup, step, ...(riposte ? { riposte: true } : {}) };
+}
+
+// กระโดดฟัน: จุดลงตัดสินแบบเดียวกับกระโจน (เจอคู่ในทางก่อนก็ลงตรงคู่ · ติดเสาถอยเข้ามา) · ระหว่างพุ่งลงทำอย่างอื่นไม่ได้ (leapUntil)
+// คอมโบขาด
+function plunge(match, f, ry, now) {
+  const p = plungeSpec(f.weapon);
+  const windup = plungeWindup();
+  const to = leapLanding(f.pose, ry, p, foesOf(match, f.id).map((foe) => foe.pose), match.obstacles);
+  breakFlow(f);
+  f.blocking = false;
+  f.leapUntil = now + windup;
+  f.readyAt = now + plungeBusy();
+  f.pose.ry = round(ry);
+  match.pending.push({ by: f.id, kind: f.weapon, plunge: true, ry, at: now + windup, center: to });
+  return { weapon: f.weapon, ry: round(ry), windup, step: 0, plunge: true, x: to.x, z: to.z };
 }
 
 // ล้างคอมโบ + ชาร์จที่ค้างอยู่ (โดนตี/กลิ้ง/ใช้สกิล/เปลี่ยนอาชีพ)
@@ -498,6 +515,7 @@ function guarding(target, from) {
 export function specOf(p) {
   if (p.counterOn) return { key: 'parry', type: 'melee', dmg: SKILLS.parry.counter, knock: 1.2, stun: SKILLS.parry.stun, range: 2.5, arc: 360, counter: true, heavy: true };
   if (p.charge) return chargeSpec(p.charge, p.power ?? 1);
+  if (p.plunge) return plungeSpec(p.kind);
   if (p.skill) return { key: p.skill, ...SKILLS[p.skill] };
   const spec = attackSpec(p.kind, p.step ?? 0);
   return p.riposte ? { ...spec, dmg: riposteDmg(spec.dmg), riposte: true } : spec;
@@ -546,6 +564,8 @@ function applyHit(match, by, target, spec, from, events, now) {
   let perfect = false;
   let stagger = 0;
   const guarded = !spec.unblockable && guarding(target, from);
+  // ยกการ์ดอยู่แต่โดนจากข้าง/หลัง = บอกหน้าเว็บ ให้ขึ้น "กันไม่ทัน!" (คนเล่นจะได้ไม่งงว่าทำไมการ์ดไม่ช่วย)
+  const guardMiss = !guarded && !spec.unblockable && target.blocking;
   if (guarded && now < target.perfectUntil) {
     // ปัดจังหวะพอดี: ไม่เสียเลือด ไม่กระเด็น ไม่เสียสตามินา (ชนะทุกท่า แม้ท่าทะลุบล็อก เพราะต้องใช้ฝีมือ)
     // คนตีระยะประชิดเสียหลัก มึน + คอมโบขาด · ลูกยิงแค่ปัดทิ้ง เพราะคนยิงอยู่ไกล
@@ -557,7 +577,7 @@ function applyHit(match, by, target, spec, from, events, now) {
     target.perfectReadyAt = 0;
     const attacker = match.fighters[by];
     if (attacker && spec.type !== 'shot') {
-      stagger = PERFECT_BLOCK.stun;
+      stagger = spec.stagger ?? PERFECT_BLOCK.stun; // ปัดกระโดดฟันได้ = เสียหลักนานกว่า
       applyStatuses(attacker, { stun: stagger }, false, now, true);
       breakFlow(attacker);
     }
@@ -570,7 +590,7 @@ function applyHit(match, by, target, spec, from, events, now) {
       spend(target, wallCost, now);
       dmg = Math.min(dmg, SHIELD.chip);
     } else dmg -= Math.round(dmg * shield.guard * (1 - (spec.pierce ?? 0)));
-    knock *= 0.35;
+    knock = spec.blockKnock ?? knock * 0.35; // กระโดดฟัน: กันได้แต่กระเด็นไกล (แบบ ก)
     blocked = true;
   }
   if (spec.nonLethal) dmg = Math.max(0, Math.min(dmg, target.hp - 1));
@@ -587,7 +607,7 @@ function applyHit(match, by, target, spec, from, events, now) {
   // ปลดท่าที่ง้างอยู่กลางอากาศ (กระโจน) เมื่อโดนทำให้ขยับไม่ได้
   if (got.stun || got.launch || got.root) {
     target.leapUntil = 0;
-    match.pending = match.pending.filter((p) => p.by !== target.id || p.skill !== 'leap');
+    match.pending = match.pending.filter((p) => p.by !== target.id || (p.skill !== 'leap' && !p.plunge)); // ร่วงลงเฉยๆ ไม่ฟัน
   }
   if (got.root) knock = 0;
   if (match.teams) stopRevivesBy(match, target.id, events); // คนชุบโดนตี (แม้บล็อกได้) = นับใหม่
@@ -596,6 +616,7 @@ function applyHit(match, by, target, spec, from, events, now) {
     type: 'hit', by, target: target.id, weapon: spec.key, dmg, blocked, hp: target.hp, stamina: Math.round(target.stamina),
     ...got, ...(spec.counter ? { counter: true } : {}), ...(spec.heavy ? { heavy: true } : {}), ...(spec.backstab ? { backstab: true } : {}), ...(spilled ? { spilled: true } : {}),
     ...(downed ? { down: true } : {}), ...(blocked ? { raw: spec.dmg } : {}), ...(perfect ? { perfect: true } : {}), ...(stagger ? { stagger } : {}), ...(spec.riposte ? { riposte: true } : {}),
+    ...(guardMiss ? { guardMiss: true } : {}), ...(spec.type === 'plunge' ? { plunge: true } : {}),
     ...knockbackOf(from, target.pose, knock),
   });
   if (target.hp > 0) return;
@@ -709,6 +730,11 @@ function resolvePending(match, now, events) {
       attacker.pose = { ...attacker.pose, ...p.center, y: 0 };
       addCrack(match, p.by, p.center.x, p.center.z, spec.radius, spec.crack, now, events);
     }
+    if (p.plunge) {
+      // กระโดดฟันถึงพื้น: วางตัวที่จุดลง (หน้าเว็บพุ่งไปเองแล้ว ส่งตำแหน่งตามมาทีหลัง) · ไม่มีพื้นแตก
+      attacker.leapUntil = 0;
+      attacker.pose = { ...attacker.pose, ...p.center, y: 0 };
+    }
     // คนจริง: ชดเชยหน่วง (หันตามเป้าเท่าที่จำกัด) · ค้อนทุบไม่หันตาม เพราะวงแดงเตือนต้องตรงกับที่ทุบจริง
     if (!isBot(p.by) && (spec.type === 'shot' || spec.type === 'melee')) p.ry = assistAim(attacker, foesOf(match, p.by), p.ry, spec, now);
     if (spec.type === 'shot') {
@@ -749,7 +775,7 @@ function strikeArea(match, p, spec, attacker, target, events, now) {
 }
 
 function touches(p, spec, from, to) {
-  if (spec.type === 'around' || spec.type === 'leap' || spec.type === 'line') {
+  if (spec.type === 'around' || spec.type === 'leap' || spec.type === 'line' || spec.type === 'plunge') {
     // รอบตัวเป็นวง (หมุนค้อน/วงน้ำแข็ง): อยู่ในรัศมี + ความสูงพอๆ กัน · กระโดดข้ามไม่ได้เพราะไม่ใช่ทุบพื้น
     // ground = ทุบแผ่นดิน: กระโดดลอยพ้นพื้นทันก็รอด (เหมือนค้อนทุบปกติ)
     const dodged = spec.ground && to.y - from.y > SLAM_DODGE_Y;

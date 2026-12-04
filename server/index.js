@@ -692,7 +692,7 @@ io.on('connection', (socket) => {
     const match = myMatch();
     const now = Date.now();
     if (!match || !allowAttack(now)) return;
-    const swing = duelAttack(match, socket.id, raw?.ry, now);
+    const swing = duelAttack(match, socket.id, raw?.ry, now, { air: raw?.air === true });
     if (swing) io.to(audienceOf(roomId, match)).emit('duel:swing', { id: socket.id, ...swing });
   });
 

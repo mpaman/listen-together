@@ -862,6 +862,16 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     if (entry.fly && !isFlyer()) entry.fly = false; // หมดสิทธิ์บินกลางอากาศ (มีแชมป์ใหม่/เข้าลาน) → ร่วงตามปกติ
     const floorY = land.supportAt(entry.pos.x, entry.pos.z);
     const wasGrounded = entry.grounded;
+    if (entry.hangUntil) {
+      // กระโดดฟัน: ค้างอยู่ = ไม่ตก · หมดค้าง = ตั้งความเร็วให้ถึงพื้นพอดีใน diveSec (คิดแรงโน้มถ่วงที่ยังดึงอยู่ด้วย)
+      if (now < entry.hangUntil) {
+        entry.vy = 0;
+        return;
+      }
+      const t = entry.diveSec;
+      entry.vy = Math.min(-0.5, -Math.max(0, entry.pos.y - floorY) / t + (GRAVITY * t) / 2);
+      entry.hangUntil = 0;
+    }
     if (entry.fly) entry.vy = flyVy(entry.vy, dt, { up: flyHeld, down: running, y: entry.pos.y, idle: coarse.matches ? -0.8 : 0 });
     else entry.vy = entry.glide ? glideVy(entry.vy, dt, GRAVITY) : entry.vy - GRAVITY * dt;
     entry.pos.y += entry.vy * dt;
@@ -927,7 +937,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     // หันตัวแบบนุ่ม (lerp) ทุกกรณี · ตัวเลขยิ่งมาก = หมุนทันใจขึ้น
     const turn = (to, rate) => (entry.ry = angleLerp(entry.ry, to, 1 - Math.exp(-dt * rate)));
     const faceLock = duel?.faceLock();
-    if (forced) turn(Math.atan2(vel.x, vel.z), 30); // กลิ้งไปทางไหน หันไปทางนั้น (ท่าม้วนตัวไปข้างหน้า)
+    if (forced && (vel.x || vel.z)) turn(Math.atan2(vel.x, vel.z), 30); // กลิ้งไปทางไหน หันไปทางนั้น · ค้างกลางอากาศ (ความเร็ว 0) ไม่หัน
     else if (faceLock !== null && faceLock !== undefined) turn(faceLock, 28); // กำลังฟัน: หันทางที่ฟันจนจบท่า แม้เดินอยู่
     // นอกนั้น (รวมตอนเต็มจอ) หันตามทิศที่เดิน WASD — เดิมเต็มจอหันตามกล้อง แต่เดินถอยแล้วดูเหมือนเดินถอยหลังแปลกๆ
     else if (sp > 0.25) entry.ry = angleLerp(entry.ry, Math.atan2(vel.x, vel.z), 1 - Math.exp(-dt * 12));
@@ -1361,7 +1371,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     myId: () => myId,
     notice: (text, iconName) => onNotice(text, iconName), // iconName = ไอคอนใน sprite (ไม่ใช้ emoji)
     send: {
-      attack: (ry) => onDuelAttack?.({ ry }),
+      attack: (ry, extra) => onDuelAttack?.({ ry, ...extra }), // extra.air = กดตอนลอย (กระโดดฟัน)
       skill: (ry) => onDuelSkill?.({ ry }),
       charge: (on, ry) => onDuelCharge?.({ on, ry }),
       act: (type, on) => onDuelAct?.({ type, on }),
@@ -1441,6 +1451,15 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       }
       entry.vy = Math.max(entry.vy, 2 + dist);
       sendPose(performance.now(), true);
+    },
+    // กระโดดฟัน: ค้างกลางอากาศ hangMs แล้วดิ่งลงถึงพื้นใน fallMs (updateVertical เป็นคนทำ)
+    plunge: (hangMs, fallMs) => {
+      const entry = me();
+      if (!entry) return;
+      entry.hangUntil = performance.now() + hangMs;
+      entry.diveSec = fallMs / 1000;
+      entry.vy = 0;
+      entry.glide = false;
     },
     // ลอยขึ้น sec วินาทีแล้วตกพอดี (โดนทุบลอย / กระโจนเอง)
     launch: (sec) => {

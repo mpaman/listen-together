@@ -1736,6 +1736,8 @@ kbd {
 .duel-dmg.is-perfect { color: #ffffff; font-size: 1.6rem; text-shadow: 0 2px 0 #181425, 2px 2px 0 #0099db; }
 .duel-dmg.is-riposte { color: #fee761; font-size: 1.05rem; text-shadow: 0 2px 0 #181425, 2px 2px 0 #e43b44; margin-top: -32px; }
 .duel-dmg.is-riposte-ready { color: #fee761; font-size: 0.85rem; text-shadow: 0 2px 0 #181425; margin-top: -30px; }
+/* ยกการ์ดอยู่แต่โดนจากข้าง/หลัง: แดงหมึก บอกว่าการ์ดหันผิดทาง */
+.duel-dmg.is-guardmiss { color: #ff7a84; font-size: 0.95rem; text-shadow: 0 2px 0 #181425; margin-top: -32px; }
 .duel-dmg.is-parry { color: #c0cbdc; text-shadow: 0 2px 0 #181425, 0 0 8px #feae34; font-size: 1rem; }
 /* ท่าหนัก (จังหวะ 3 ของคอมโบ / ท่าชาร์จ): ตัวเลขใหญ่ สีส้ม ให้รู้ว่าตีแรงกว่าปกติ · แทงหลัง = ม่วงสีอาชีพมีดคู่ */
 .duel-dmg.is-heavy { color: #feae34; font-size: 1.55rem; text-shadow: 0 2px 0 #181425, 0 0 10px #e43b44; }
