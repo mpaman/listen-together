@@ -193,6 +193,10 @@
         </div>
         <!-- iPhone: ต้องแตะตัววิดีโอเองครั้งแรก (app.js renderTapHint) · แตะทะลุป้ายนี้ได้ -->
         <p class="tap-hint" id="tap-hint" role="status" hidden>แตะวิดีโอ 1 ครั้งเพื่อเริ่มเสียง</p>
+        <!-- iPad/iPhone: เล่นแบบปิดเสียงไปก่อน (app.js autoMuted) แล้วให้แตะปุ่มของเว็บเราเปิดเสียง ไม่ต้องแตะตัววิดีโอ YouTube -->
+        <button type="button" class="unmute-btn" id="unmute-btn" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg>แตะเพื่อเปิดเสียง
+        </button>
         <div class="screen-empty" id="screen-empty">
           <img class="screen-mark" src="/img/logo.svg" alt="" width="120" height="120" />
         </div>

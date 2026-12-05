@@ -57,7 +57,9 @@ let panels = null; // แผงวิธีเล่น / แต่งตัว 
 let stageView = null;
 let screenFull = null; // ดูจอเต็มจอ (screen-full.js)
 // เสียงเพลงเครื่องนี้ · host ฟังจาก YouTube Music อยู่แล้ว → บังคับปิดเสียงเว็บ (ไม่ทับค่าที่ผู้ใช้ตั้ง)
-const volume = createVolume({ getPlayer: () => player, forcedMute: () => isHosting });
+// autoMuted: เบราว์เซอร์ไม่ยอมเริ่มเสียงเอง (iPad/iPhone) → เล่นแบบปิดเสียงไปก่อนจนกว่าจะแตะปุ่มเปิดเสียง
+let autoMuted = false;
+const volume = createVolume({ getPlayer: () => player, forcedMute: () => isHosting || autoMuted });
 let wakeLock = null;
 let mediaSession = null;
 
@@ -806,7 +808,7 @@ function tick() {
   if (!room || !player || !joined) return;
   const now = clock.serverNow();
   syncer.reconcile(room, now);
-  renderTapHint(syncer.needsTap() && !isHosting);
+  handleBlockedAudio();
   // กันกรณีพลาด event ENDED (เช่นแท็บอยู่เบื้องหลัง) → ดูจากเวลาที่ควรจะเล่นถึงแทน
   const duration = player.duration();
   if (room.isPlaying && duration > 0 && expectedPosition(room, now) > duration + 1) reportEnd();
@@ -820,6 +822,32 @@ function tick() {
   }
 }
 let shownYtmLive = false;
+
+// iPad (Man 12-05): ค้างวงหมุน แตะตัววิดีโอก็ไม่เริ่ม (ตัวเล่นปิดปุ่มควบคุมของ YouTube ไว้)
+// แต่ iOS ยอมให้เล่นเองถ้าปิดเสียง → ปิดเสียงแล้วสั่งเล่น ให้เพลงเดินตามห้องไปก่อน แล้วโชว์ปุ่มเปิดเสียงของเว็บเรา
+// ถ้าเปิดเสียงแล้ว iOS ยังไม่ยอม ตัวเล่นจะหยุด → ครบ 4.5 วิก็กลับมาปิดเสียงเล่นต่อเอง ไม่ค้างตลอด
+function handleBlockedAudio() {
+  const stuck = syncer.needsTap() && !isHosting;
+  if (stuck) {
+    if (!autoMuted) {
+      autoMuted = true;
+      volume.apply();
+    }
+    // สั่งซ้ำทุกรอบจนเล่นจริง: ตัวเล่นค้าง BUFFERING ตัว sync ไม่สั่ง play ให้ และคำสั่งแรกอาจไปถึงก่อนปิดเสียงเสร็จ
+    player.play();
+  }
+  $('unmute-btn').hidden = !(autoMuted && !isHosting);
+  renderTapHint(stuck);
+}
+
+function unmuteByTap() {
+  autoMuted = false;
+  volume.apply();
+  player?.play();
+  syncer?.resume();
+  $('unmute-btn').hidden = true;
+}
+$('unmute-btn').addEventListener('click', unmuteByTap);
 
 // iPhone/iPad ไม่ยอมให้เว็บสั่งเริ่มเสียงเอง ต้องแตะที่ตัววิดีโอจริงๆ 1 ครั้ง (การกดปุ่มเข้าห้องไม่นับ เพราะวิดีโออยู่คนละเว็บ)
 // → เปิดทางให้แตะทะลุแผ่นใส/ปก พอเริ่มเล่นแล้วบังคืนเหมือนเดิม
