@@ -5,7 +5,7 @@
 //   ไม่ค้นล่วงหน้าทั้งรายการ เพราะ 12 เพลง = 1,200 หน่วยต่อเพลงที่เปิด โควตาหมดในไม่กี่ชั่วโมง
 // กรองด้วย taste.js ตัวเดียวกับโหมดแนวเดียวกัน: ไม่เอาเพลงที่ห้องฟังแล้ว/อยู่ในคิว และศิลปินที่ห้องกดข้าม
 import { bestMatch, chooseSimilar } from './lastfm.js';
-import { artistKey, buildContext, pickInOrder, scoreCandidate } from './taste.js';
+import { artistKey, buildContext, pickInOrder, scoreCandidate, searchQueryFor } from './taste.js';
 
 export const SUGGEST_MAX = 12; // ส่งไปทีเดียว หน้าเว็บโชว์ทีละ 4 กด "เพลงอื่น" วนดูได้โดยไม่ต้องถาม server ใหม่
 export const SUGGEST_TTL_MS = 10 * 60 * 1000;
@@ -37,6 +37,12 @@ export function pickSuggestions(cands, { current, history, queue, blocked }, max
   const ctx = buildContext(history ?? [], queue ?? [], current, blocked ?? []);
   // artistKey แนบไปด้วย: มีคนกด "ไม่เอาแนวนี้" หน้าเว็บจะตัดเพลงศิลปินนั้นออกจากรายการที่ถืออยู่ได้ทันที ไม่ต้องขอใหม่
   return pickInOrder(cands, ctx, max).map((c) => ({ videoId: c.videoId, title: c.title, channel: c.channel, thumb: c.thumb, sec: c.sec, artistKey: artistKey(c) }));
+}
+
+// คำค้นของทางสำรองสุดท้าย (ค้นชื่อศิลปินใน YouTube) — ใช้ตอน YouTube Music โดนบล็อกและ Last.fm ใช้ไม่ได้ (2026-12-05)
+// ได้ศิลปินเดิมเป็นหลัก แต่ดีกว่าแถบว่าง · ใช้ตัวเดียวกับขั้น 1 ของ autofill จะได้ค้นชื่อศิลปินไม่ใช่ชื่อเพลงเต็ม
+export function suggestSearchQuery({ current, history, queue, blocked }) {
+  return searchQueryFor(current, buildContext(history ?? [], queue ?? [], current, blocked ?? []).artists);
 }
 
 // ผลจาก Last.fm → รายการที่ยังไม่มีคลิป (ไม่มี videoId) · ศิลปินละเพลง ไม่ซ้ำศิลปินตั้งต้น · rand ส่งเข้ามาให้ test ได้

@@ -111,13 +111,16 @@ let order = ['music', 'web']; // แหล่งที่ใช้ได้ล�
 // พักแค่ชั่วคราว เผื่อ Render ย้าย IP หรือ YouTube ปลดบล็อก จะกลับมาใช้ได้เอง
 export const BLOCK_MS = 6 * 60 * 60 * 1000;
 const BLOCKED_STATUS = 403;
+// timeout ก็พักด้วยแต่สั้นกว่า: บน Render 403 บางทีตอบช้าเกิน 6 วิเลยกลายเป็น timeout (log 2026-12-05)
+// ถ้าไม่พัก ทุกรอบเติมคิว/แถบแนะนำต้องรอ 6 วิฟรี · 429 ยังไม่พัก (โดนจำกัดชั่วคราว รอบหน้าอาจผ่าน)
+export const TIMEOUT_PAUSE_MS = 30 * 60 * 1000;
 let blockedUntil = {}; // ชื่อแหล่ง → เวลาที่พ้นช่วงพัก
 
 // ลองทีละแหล่ง · ได้เพลงจากแหล่งไหนก็จบ · พังหมด → throw ให้ autofill ถอยไปขั้นถัดไป
 export async function fetchUpNext(videoId, fetchImpl = fetch, log = () => {}, now = Date.now) {
   if (!isVideoId(videoId)) return [];
   const ready = order.filter((name) => !(blockedUntil[name] > now()));
-  if (!ready.length) throw new Error('ทุกแหล่งโดนบล็อก (403) พักอยู่');
+  if (!ready.length) throw new Error('ทุกแหล่งพักอยู่ (โดนบล็อก 403 / timeout)');
   const errors = [];
   for (const name of ready) {
     const t0 = Date.now();
@@ -130,6 +133,7 @@ export async function fetchUpNext(videoId, fetchImpl = fetch, log = () => {}, no
       errors.push(`${name}: ว่าง`);
     } catch (err) {
       if (err.status === BLOCKED_STATUS) blockedUntil = { ...blockedUntil, [name]: now() + BLOCK_MS };
+      else if (err.name === 'TimeoutError') blockedUntil = { ...blockedUntil, [name]: now() + TIMEOUT_PAUSE_MS };
       errors.push(`${name}: ${reasonOf(err)} (${Date.now() - t0} ms)`);
       log(`[ytmusic] ${errors.at(-1)}`);
     }

@@ -18,10 +18,10 @@ import { cleanHostState, cleanName, isRoomId, makeQueueItem, normalizeRoomId, sa
 import { zipFolder } from './zip.js';
 import { CHART_REGIONS, fetchPlaylist, fetchTopChart, isAutoMix, isVideoId, keepSongLength, parsePlaylistId, resolveLink, search, suggestCandidates } from './youtube.js';
 import { isJunk, outcomeOf, planDislike, recordOutcome } from './taste.js';
-import { findSimilar } from './lastfm.js';
-import { estimateUnits, pickAutofill } from './autofill.js';
+import { findSimilar, lastfmUsable } from './lastfm.js';
+import { estimateUnits, pickAutofill, UNITS_LENGTH, UNITS_SEARCH } from './autofill.js';
 import { fetchUpNext, probeSources } from './ytmusic.js';
-import { createSuggestCache, pickNameSuggestions, pickSuggestions, resolveNamed } from './suggest.js';
+import { createSuggestCache, pickNameSuggestions, pickSuggestions, resolveNamed, suggestSearchQuery } from './suggest.js';
 import { findLyrics } from './lyrics.js';
 import { translateLines } from './translate.js';
 import { createWeather } from './weather.js';
@@ -369,13 +369,23 @@ function takeAutofillBudget(room, now) {
   if (now - (room.lastFillAt ?? 0) < AUTOFILL_ROOM_COOLDOWN_MS) return null;
   room.lastFillAt = now;
   const used = autofillLog.reduce((sum, entry) => sum + entry.units, 0);
-  const useLastfm = Boolean(API_KEY && LASTFM_KEY) && used + estimateUnits(true) <= AUTOFILL_DAILY_UNITS;
+  // Last.fm ปิดอยู่ (เช่น key ต้องเป็น Pro) → ไม่ต้องจองงบเผื่อขั้น 2 ที่ไม่ได้ใช้
+  const useLastfm = Boolean(API_KEY) && lastfmUsable(LASTFM_KEY) && used + estimateUnits(true) <= AUTOFILL_DAILY_UNITS;
   const units = estimateUnits(useLastfm);
   // ไม่มี key / งบวันนี้หมด → ยังเติมได้ด้วย YouTube Music (ขั้น 0 ไม่กินโควตา) แค่ไม่มีทางสำรอง
   const useYouTube = Boolean(API_KEY) && used + units <= AUTOFILL_DAILY_UNITS;
   const entry = { at: now, units: useYouTube ? units : 0 };
   autofillLog.push(entry);
   return { entry, useLastfm, useYouTube };
+}
+
+// จองโควตาจากงบเดียวกับ autofill (ใช้กับแถบแนะนำ ทางสำรองสุดท้าย) · ไม่พอ = false
+function reserveUnits(units, now) {
+  while (autofillLog.length && now - autofillLog[0].at > DAY_MS) autofillLog.shift();
+  const used = autofillLog.reduce((sum, entry) => sum + entry.units, 0);
+  if (used + units > AUTOFILL_DAILY_UNITS) return false;
+  autofillLog.push({ at: now, units });
+  return true;
 }
 
 const blockedKeys = (room) => (room.state.blockedArtists ?? []).map((a) => a.key);
@@ -430,21 +440,43 @@ async function maybeAutofill(roomId, room) {
   }
 }
 
-// เพลงแนะนำต่อจากเพลงที่เล่นอยู่ (กด + เข้าคิวเอง) · ใช้ YouTube Music อย่างเดียว ไม่กินโควตา
+// เพลงแนะนำต่อจากเพลงที่เล่นอยู่ (กด + เข้าคิวเอง)
 const suggestCached = createSuggestCache();
+const SUGGEST_SEARCH_UNITS = UNITS_SEARCH + UNITS_LENGTH;
 
-// YouTube Music ก่อน (ได้คลิปเลย) · พัง/ว่าง (เช่นโดนบล็อกบน Render) และมี key Last.fm → ได้ชื่อเพลงจาก Last.fm แทน
+// ลองทีละทาง ได้เพลงเมื่อไหร่ก็จบ:
+//  1. YouTube Music (ได้คลิปเลย ไม่กินโควตา) — บน Render โดนบล็อก IP เป็นช่วงๆ
+//  2. Last.fm (ได้แค่ชื่อเพลง) — ข้ามถ้าปิดอยู่ (key ต้องเป็น Pro ตั้งแต่ 2026-12-05)
+//  3. ค้นชื่อศิลปินใน YouTube (101 หน่วย หักงบเดียวกับ autofill · cache ต่อเพลง 10 นาที) — ได้ศิลปินเดิมเป็นหลัก แต่แถบไม่ว่าง
 async function suggestionsFor(room, current) {
   const view = { current, history: room.history ?? [], queue: room.state.queue, blocked: blockedKeys(room) };
+  let lastError = null;
   try {
     const cands = await suggestCached(`yt:${current.videoId}`, Date.now(), () => fetchUpNext(current.videoId, fetch, console.error));
     const items = pickSuggestions(cands, view);
-    if (items.length || !LASTFM_KEY) return items;
+    if (items.length) return items;
   } catch (err) {
-    if (!LASTFM_KEY) throw err;
+    lastError = err;
   }
-  const found = await suggestCached(`fm:${current.videoId}`, Date.now(), () => findSimilar(current, LASTFM_KEY));
-  return pickNameSuggestions(found, view);
+  if (lastfmUsable(LASTFM_KEY)) {
+    try {
+      const found = await suggestCached(`fm:${current.videoId}`, Date.now(), () => findSimilar(current, LASTFM_KEY));
+      const items = pickNameSuggestions(found, view);
+      if (items.length) return items;
+    } catch (err) {
+      lastError = err;
+      console.error('[suggest:lastfm]', err.message);
+    }
+  }
+  if (!API_KEY) {
+    if (lastError) throw lastError;
+    return [];
+  }
+  const cands = await suggestCached(`ys:${current.videoId}`, Date.now(), () => {
+    if (!reserveUnits(SUGGEST_SEARCH_UNITS, Date.now())) throw new Error('งบโควตา YouTube วันนี้หมด');
+    return suggestCandidates(suggestSearchQuery(view), new Set(), API_KEY);
+  });
+  return pickSuggestions(cands, view);
 }
 
 // ---------- โหมด host ("ฟังตามผม") ----------

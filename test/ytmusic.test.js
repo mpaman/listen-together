@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { artistFromByline, BLOCK_MS, fetchUpNext, parseClock, parseUpNext, parseWebMix, resetSourceOrder } from '../server/ytmusic.js';
+import { artistFromByline, BLOCK_MS, fetchUpNext, parseClock, parseUpNext, parseWebMix, resetSourceOrder, TIMEOUT_PAUSE_MS } from '../server/ytmusic.js';
 
 const vid = (s) => s.padEnd(11, 'x');
 const row = (id, title, byline, len) => ({
@@ -132,7 +132,7 @@ test('fetchUpNext: แหล่งที่ได้ 403 (โดนบล็อ�
   resetSourceOrder();
 });
 
-test('fetchUpNext: พังแบบอื่น (timeout/429) ไม่พัก ลองใหม่รอบหน้า', async () => {
+test('fetchUpNext: 429 ไม่พัก ลองใหม่รอบหน้า', async () => {
   resetSourceOrder();
   let calls = 0;
   const busy = async () => {
@@ -141,6 +141,24 @@ test('fetchUpNext: พังแบบอื่น (timeout/429) ไม่พั�
   };
   await assert.rejects(fetchUpNext(vid('seed'), busy));
   await assert.rejects(fetchUpNext(vid('seed'), busy));
+  assert.equal(calls, 4);
+  resetSourceOrder();
+});
+
+test('fetchUpNext: timeout พักแหล่งนั้น TIMEOUT_PAUSE_MS (สั้นกว่า 403) แล้วลองใหม่', async () => {
+  resetSourceOrder();
+  let calls = 0;
+  const slow = async () => {
+    calls += 1;
+    throw Object.assign(new Error('aborted'), { name: 'TimeoutError' });
+  };
+  const t0 = 1_000_000;
+  await assert.rejects(fetchUpNext(vid('seed'), slow, () => {}, () => t0), /TimeoutError/);
+  assert.equal(calls, 2);
+  // ช่วงพัก: ไม่ต้องรอ timeout ซ้ำ
+  await assert.rejects(fetchUpNext(vid('seed'), slow, () => {}, () => t0 + 60_000), /พัก/);
+  assert.equal(calls, 2);
+  await assert.rejects(fetchUpNext(vid('seed'), slow, () => {}, () => t0 + TIMEOUT_PAUSE_MS + 1), /TimeoutError/);
   assert.equal(calls, 4);
   resetSourceOrder();
 });

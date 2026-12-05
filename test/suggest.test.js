@@ -1,7 +1,7 @@
 // เพลงแนะนำต่อจากเพลงที่เล่นอยู่ (Man 12-04): กรองเพลงที่ห้องฟังแล้ว/อยู่ในคิว · ไม่ยิงซ้ำต่อเพลงเดิม
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSuggestCache, pickNameSuggestions, pickSuggestions, resolveNamed } from '../server/suggest.js';
+import { createSuggestCache, pickNameSuggestions, pickSuggestions, resolveNamed, suggestSearchQuery } from '../server/suggest.js';
 
 const vid = (s) => s.padEnd(11, 'x');
 const song = (id, title, channel) => ({ videoId: vid(id), title, channel, thumb: `t-${id}`, sec: 200 });
@@ -82,4 +82,9 @@ test('กด + เพลงจาก Last.fm: ค้นเจอคลิปท�
   const miss = await resolveNamed({ artist: 'Big Ass', track: 'เล่นของสูง' }, room, deps([song('x', 'เพลงอื่น', 'ช่องอื่น')]));
   assert.deepEqual(miss, { query: 'Big Ass เล่นของสูง' });
   assert.ok((await resolveNamed({ artist: '', track: 'x' }, room, deps([]))).error);
+});
+
+test('suggestSearchQuery: ค้นด้วยชื่อศิลปิน (ช่อง Topic) ไม่ใช่ชื่อเพลงเต็ม', () => {
+  const current = { id: 'c', videoId: 'v1', title: 'Yellow', channel: 'Coldplay - Topic' };
+  assert.equal(suggestSearchQuery({ current, history: [], queue: [current], blocked: [] }), 'Coldplay');
 });

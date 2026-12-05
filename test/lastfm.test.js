@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bestMatch, chooseSimilar, findSimilar, lookupsFor, parseSimilarArtists, parseSimilarTracks, parseTopTracks } from '../server/lastfm.js';
+import { bestMatch, chooseSimilar, findSimilar, lastfmUsable, lookupsFor, OFF_MS, parseSimilarArtists, parseSimilarTracks, parseTopTracks, resetLastfm } from '../server/lastfm.js';
 
 const ctxOf = (over = {}) => ({ excludeVideoIds: new Set(), excludeCores: new Set(), disliked: new Set(), seedArtist: '', ...over });
 
@@ -106,4 +106,18 @@ test('findSimilar: ถามซ้ำใช้ cache ไม่ยิงเน็
   await findSimilar(item, 'k', impl);
   await findSimilar(item, 'k', impl);
   assert.equal(calls.length, 1);
+});
+
+test('findSimilar: ต้องเป็น Pro (error 33) → ปิด Last.fm OFF_MS ไม่ยิงเน็ตอีก · error 10 ไม่ปิด', async () => {
+  resetLastfm();
+  const { impl, calls } = fakeFetch({ 'track.getsimilar': () => ({ error: 33, message: 'Pro Required' }) });
+  await assert.rejects(findSimilar({ channel: 'Uniq5 - Topic', title: 'Song5' }, 'k', impl), /Last.fm error 33/);
+  assert.equal(calls.length, 1);
+  assert.equal(lastfmUsable('k'), false);
+  assert.equal(lastfmUsable('k', Date.now() + OFF_MS + 1), true);
+  await assert.rejects(findSimilar({ channel: 'Uniq6 - Topic', title: 'Song6' }, 'k', impl), /ปิดอยู่/);
+  assert.equal(calls.length, 1);
+  resetLastfm();
+  assert.equal(lastfmUsable('k'), true);
+  assert.equal(lastfmUsable(''), false);
 });

@@ -111,6 +111,19 @@ export function bestMatch(results, want, scoreFn) {
 // ---------- เรียก API ----------
 const cache = new Map();
 
+// error ที่ลองใหม่ก็ไม่หาย: 33 = ต้องเป็น Pro (Last.fm เปลี่ยนเงื่อนไข เจอบน Render 2026-12-05 ทุก method) · 26 = key โดนระงับ
+// → ปิด Last.fm ไว้ OFF_MS ไม่งั้นทุกรอบเติมคิว/แถบแนะนำต้องยิงไปโดน error ก่อนถอยไปทางอื่น
+// ปิดแค่ชั่วคราว เผื่อ Man สมัคร Pro หรือเปลี่ยน key แล้ว server ไม่ได้ restart
+const PERMANENT_ERRORS = new Set([26, 33]);
+export const OFF_MS = 24 * 60 * 60 * 1000;
+let offUntil = 0;
+
+export const lastfmUsable = (apiKey, now = Date.now()) => Boolean(apiKey) && offUntil <= now;
+export const resetLastfm = () => {
+  offUntil = 0;
+  cache.clear();
+};
+
 async function call(params, apiKey, fetchImpl) {
   const key = JSON.stringify(params);
   const hit = cache.get(key);
@@ -122,6 +135,7 @@ async function call(params, apiKey, fetchImpl) {
   });
   const json = await res.json().catch(() => ({}));
   // error 6 = หาเพลง/ศิลปินไม่เจอ → ถือว่าไม่มีผล (cache ไว้ด้วย) · error อื่น (key ผิด/โดนจำกัด) → โยนให้ถอยไปขั้น 1
+  if (PERMANENT_ERRORS.has(json?.error)) offUntil = Date.now() + OFF_MS;
   if (json?.error && json.error !== 6) throw new Error(`Last.fm error ${json.error}: ${json.message ?? ''}`);
   if (!res.ok && json?.error !== 6) throw new Error(`Last.fm ตอบกลับ ${res.status}`);
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
@@ -132,6 +146,7 @@ async function call(params, apiKey, fetchImpl) {
 // คืน { artist: ชื่อศิลปินตั้งต้นที่ Last.fm รู้จัก, similar: [{artist, track, match}] }
 // ลำดับ: เพลงคล้าย (track.getSimilar) → ไม่พอ → ศิลปินคล้าย + เพลงดังของศิลปินพวกนั้น
 export async function findSimilar(item, apiKey, fetchImpl = fetch) {
+  if (!lastfmUsable(apiKey)) throw new Error('Last.fm ปิดอยู่ (key ใช้ไม่ได้ เช่นต้องเป็น Pro)');
   const lookups = lookupsFor(item);
   for (const { artist, track } of lookups) {
     const similar = parseSimilarTracks(await call({ method: 'track.getsimilar', artist, track, limit: String(TRACK_LIMIT) }, apiKey, fetchImpl));
