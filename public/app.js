@@ -785,7 +785,35 @@ async function initPlayer() {
       drift: () => (room ? player.currentTime() - expectedPosition(room, clock.serverNow()) : null),
       playerState: () => player.state(),
     };
+    startDebugPanel();
   }
+}
+
+// กล่องดูค่าบนจอ (?debug=1) — iPad ไม่มี console ให้ดู (Man 12-05: แก้ 2 รอบยังหมุน ต้องเห็นสถานะจริงก่อนแก้ต่อ)
+// บันทึกทุกครั้งที่สถานะตัวเล่นเปลี่ยน: วินาทีนับจากเปิดหน้า + ชื่อสถานะ + เวลาในวิดีโอ
+const STATE_NAMES = { '-1': 'ยังไม่เริ่ม', 0: 'จบ', 1: 'เล่น', 2: 'หยุด', 3: 'หมุน', 5: 'คิวไว้' };
+function startDebugPanel() {
+  const box = document.createElement('pre');
+  box.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:9999;max-width:96vw;margin:0;padding:6px 8px;border-radius:8px;background:rgb(0 0 0 / 0.82);color:#7CFC00;font:11px/1.35 ui-monospace,monospace;white-space:pre-wrap;pointer-events:none';
+  document.body.append(box);
+  const startedAt = Date.now();
+  const log = [];
+  let last = null;
+  setInterval(() => {
+    const state = player.state();
+    const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
+    if (state !== last) {
+      last = state;
+      log.push(`${sec}s ${STATE_NAMES[state] ?? state} t=${player.currentTime().toFixed(1)}`);
+      if (log.length > 14) log.shift();
+    }
+    const expected = room ? expectedPosition(room, clock.serverNow()).toFixed(1) : '-';
+    box.textContent = [
+      `ตอนนี้ ${STATE_NAMES[state] ?? state} · t=${player.currentTime().toFixed(1)} · ห้อง=${expected}`,
+      `ปิดเสียงอยู่=${player.isMuted()} · autoMuted=${autoMuted} · needsTap=${syncer.needsTap()}`,
+      ...log,
+    ].join('\n');
+  }, 250);
 }
 
 function updateSyncBadge(now) {
