@@ -5,7 +5,8 @@ import { createSyncer } from '../public/sync.js';
 const S = { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 };
 
 // ตัวเล่นจำลอง: กรอแล้วหยุดโหลด seekMs ก่อนเล่นต่อ (มือถือช้า) · blocked = เบราว์เซอร์ไม่ยอมให้เริ่มเสียงเอง (iPhone)
-function fakePlayer({ seekMs = 100, blocked = false, staleMs = 0 } = {}) {
+// spinning = แบบ iPad: ไม่ยอมเริ่มเสียงแล้วค้างอยู่สถานะ BUFFERING (วงหมุน) แทนที่จะค้าง UNSTARTED
+function fakePlayer({ seekMs = 100, blocked = false, spinning = false, staleMs = 0 } = {}) {
   let t = 0;
   let pos = 0;
   let state = S.UNSTARTED;
@@ -20,7 +21,12 @@ function fakePlayer({ seekMs = 100, blocked = false, staleMs = 0 } = {}) {
   return {
     log,
     states: S,
-    load: (_, start) => { log.loads += 1; if (blocked) pos = start; else jump(start); },
+    load: (_, start) => {
+      log.loads += 1;
+      if (!blocked) return jump(start);
+      pos = start;
+      if (spinning) { state = S.BUFFERING; busyUntil = Infinity; }
+    },
     unload() { state = S.UNSTARTED; },
     play() { log.plays += 1; if (!blocked && state !== S.BUFFERING && state !== S.PLAYING) state = S.PLAYING; },
     pause() { state = S.PAUSED; },
@@ -29,6 +35,7 @@ function fakePlayer({ seekMs = 100, blocked = false, staleMs = 0 } = {}) {
     currentTime: () => (staleMs ? shown.pos : pos),
     duration: () => 300,
     tap() { blocked = false; jump(pos); },
+    stall(ms) { state = S.BUFFERING; busyUntil = t + ms; }, // เน็ตกระตุกกลางเพลง
     advance(ms) {
       t += ms;
       if (state === S.BUFFERING && t >= busyUntil) state = S.PLAYING;
@@ -84,4 +91,30 @@ test('iPhone ไม่ยอมเริ่มเสียงเอง: บอ�
   assert.deepEqual(seen, [false, true]);
   assert.equal(syncer.needsTap(), false);
   assert.ok(Math.abs(drift) < 0.5, `คลาด ${drift}`);
+});
+
+test('iPad ไม่ยอมเริ่มเสียงแล้วค้างวงหมุน (BUFFERING): ก็ต้องบอกให้แตะวิดีโอ', () => {
+  const p = fakePlayer({ seekMs: 600, blocked: true, spinning: true });
+  const seen = [];
+  const { syncer, drift } = run(p, 40, {
+    onTick(ms, s) {
+      if (ms === 3000 || ms === 9000) seen.push(s.needsTap());
+      if (ms === 10_000) p.tap();
+    },
+  });
+  assert.deepEqual(seen, [false, true]);
+  assert.equal(syncer.needsTap(), false);
+  assert.ok(Math.abs(drift) < 0.5, `คลาด ${drift}`);
+});
+
+test('เล่นไปแล้วเน็ตกระตุกนาน (BUFFERING 8 วิ): ไม่ขึ้นป้ายให้แตะ', () => {
+  const p = fakePlayer({ seekMs: 200 });
+  const seen = [];
+  run(p, 40, {
+    onTick(ms, s) {
+      if (ms === 15_000) p.stall(8000);
+      if (ms > 15_000 && ms < 23_000 && s.needsTap()) seen.push(ms);
+    },
+  });
+  assert.deepEqual(seen, []);
 });

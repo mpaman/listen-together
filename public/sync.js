@@ -38,6 +38,7 @@ export function createSyncer(player, { now: clockNow = Date.now } = {}) {
   let offTicks = 0;
   let playingSince = null; // เริ่มเล่นต่อเนื่องเมื่อไหร่
   let silentSince = null; // ห้องเล่นอยู่แต่เครื่องนี้ไม่เริ่มสักที ตั้งแต่เมื่อไหร่
+  let started = false; // เพลงนี้เคยเล่นได้จริงแล้วหรือยัง (แยก "เล่นไม่ได้เลย" ออกจาก "เน็ตกระตุกกลางเพลง")
   let anchor = { pos: null, at: 0 }; // เวลาล่าสุดที่ตัวเล่นรายงาน (มือถืออัปเดตเป็นช่วงๆ)
   const S = player.states;
 
@@ -100,6 +101,7 @@ export function createSyncer(player, { now: clockNow = Date.now } = {}) {
       loadedItemId = item.id;
       fails = 0;
       silentSince = null;
+      started = false;
       // ต้นเพลงไม่เผื่อ ไม่งั้นหัวเพลงโดนตัด
       jumpTo(expected > 3 ? expected + lead : expected, (to) => player.load(item.videoId, to, room.isPlaying));
       awaiting = expected > 3;
@@ -116,6 +118,7 @@ export function createSyncer(player, { now: clockNow = Date.now } = {}) {
       }
       if (state === S.PLAYING) {
         silentSince = null;
+        started = true;
         followPlaying(expected);
         return;
       }
@@ -123,7 +126,11 @@ export function createSyncer(player, { now: clockNow = Date.now } = {}) {
       if (state === S.PAUSED || state === S.CUED || state === S.UNSTARTED) {
         silentSince ??= clockNow();
         player.play();
+        return;
       }
+      // iPad (Man 12-05): ไม่ยอมเริ่มเสียงเองแล้วค้างวงหมุน BUFFERING ไม่ใช่ UNSTARTED → เดิมป้าย "แตะวิดีโอ" ไม่ขึ้น
+      // แผ่นใสเลยบังวิดีโอต่อ แตะยังไงก็ไม่ถึง · นับเฉพาะตอนเพลงนี้ยังไม่เคยเล่นได้ เน็ตกระตุกกลางเพลงไม่นับ
+      if (state === S.BUFFERING && !started) silentSince ??= clockNow();
       return;
     }
 
