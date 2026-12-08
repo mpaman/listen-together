@@ -46,7 +46,7 @@ function themeSession(initialTime, saved = {}) {
   const initial = { ...dataset };
   vm.runInContext(controller + '\ncreateThemeToggle(button);', context);
   return {
-    dataset, initial, click: () => click(),
+    dataset, initial, storage, click: () => click(),
     reachBoundary() {
       now += scheduled.delay;
       scheduled.callback();
@@ -66,8 +66,21 @@ test('Christmas starts on December 1 and ends on January 1 in Bangkok', () => {
 
 test('a tab left open restores the saved theme and clears the snow at expiry', () => {
   const session = themeSession(end - 1, { 'listen-together:theme': 'dark' });
-  session.click();
+  assert.equal(session.initial.theme, 'christmas');
   assert.equal(session.dataset.theme, 'christmas');
+  session.click();
+  assert.deepEqual(session.dataset, { theme: 'light', sceneTheme: '' });
   session.reachBoundary();
   assert.deepEqual(session.dataset, { theme: 'dark', sceneTheme: '' });
+});
+
+test('an explicit seasonal choice survives reload without changing the usual preference', () => {
+  const base = { 'listen-together:theme': 'dark' };
+  const session = themeSession(start, base);
+  session.click();
+  assert.equal(session.dataset.theme, 'light');
+  const reloaded = themeSession(start, Object.fromEntries(session.storage));
+  assert.deepEqual(reloaded.initial, { theme: 'light', sceneTheme: '' });
+  assert.deepEqual(reloaded.dataset, reloaded.initial);
+  assert.equal(session.storage.get('listen-together:theme'), 'dark');
 });

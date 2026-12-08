@@ -26,10 +26,10 @@
       var saved, override;
       try {
         saved = localStorage.getItem('listen-together:theme');
-        override = localStorage.getItem('listen-together:season');
+        if (season) override = localStorage.getItem('listen-together:season:' + season.id + ':' + Date.parse(season.start));
       } catch (e) {}
-      var normal = ['system', 'light', 'dark'].includes(saved) ? saved : null;
-      var active = season && (!normal || override === season.id);
+      var active = season && !['system', 'light', 'dark'].includes(override);
+      var normal = season ? override : saved;
       var dark = normal === 'dark' || (normal !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = active ? season.id : (dark ? 'dark' : 'light');
       document.documentElement.dataset.sceneTheme = active ? season.scene : '';

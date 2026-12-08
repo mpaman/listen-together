@@ -5,11 +5,11 @@ const ORDER = ['system', 'light', 'dark'];
 const LABEL = { system: 'ธีม: ตามเครื่อง', light: 'ธีม: สว่าง', dark: 'ธีม: มืด' };
 const BAR_COLOR = { light: '#f4efe6', dark: '#1a1817' };
 
-function readPreference() {
+function readPreference(key) {
   try {
-    return { base: localStorage.getItem(KEY), override: localStorage.getItem(SEASON_KEY) };
+    return localStorage.getItem(key);
   } catch {
-    return {};
+    return null;
   }
 }
 
@@ -20,28 +20,30 @@ export function createThemeToggle(button) {
     end: Date.parse(season.end),
   }));
   const media = window.matchMedia('(prefers-color-scheme: dark)');
-  let { base, override } = readPreference();
+  let base = readPreference(KEY);
+  let override;
+  let seasonKey;
   let timer;
 
   function refresh(advance = false) {
     clearTimeout(timer);
     const now = Date.now();
     const season = schedule.find(({ start, end }) => start <= now && now < end);
-    const normal = ORDER.includes(base) ? base : null;
+    const key = season ? `${SEASON_KEY}:${season.id}:${season.start}` : null;
+    if (seasonKey !== key) {
+      seasonKey = key;
+      override = key ? readPreference(key) : null;
+    }
+    const normal = season ? override : base;
     const choices = season ? [season.id, ...ORDER] : ORDER;
-    let mode = season && (!normal || override === season.id) ? season.id : normal ?? 'system';
+    let mode = ORDER.includes(normal) ? normal : season?.id ?? 'system';
 
     if (advance) {
       mode = choices[(choices.indexOf(mode) + 1) % choices.length];
-      override = mode === season?.id ? mode : null;
-      if (!override) base = mode;
+      if (season) override = mode;
+      else base = mode;
       try {
-        if (override) {
-          localStorage.setItem(SEASON_KEY, override);
-        } else {
-          localStorage.setItem(KEY, base);
-          localStorage.removeItem(SEASON_KEY);
-        }
+        localStorage.setItem(seasonKey ?? KEY, mode);
       } catch {
         // โหมดส่วนตัวยังสลับธีมได้ในแท็บนี้
       }
