@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildBackdrop, buildTerrainMesh, buildWater } from './lounge-ground.js';
+import { buildBackdrop, buildTerrainMesh, buildWater, coverGroundWithSnow } from './lounge-ground.js';
 import { buildDecor } from './lounge-decor.js';
 import { withSurface } from './lounge-surface.js';
 import { MONUMENT } from './lounge-monument.js';
@@ -137,7 +137,16 @@ function buildGround(scene, rand) {
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(HALF_X * 2 + 2, HALF_Z * 2 + 2), new THREE.MeshBasicMaterial({ visible: false }));
   plane.rotation.x = -Math.PI / 2;
   scene.add(plane);
-  return [terrain, backdrop, plane];
+  const snow = coverGroundWithSnow(terrain.children[0]);
+  const meadowColor = meadow.material.color.clone();
+  return {
+    floor: [terrain, backdrop, plane],
+    coverWithSnow(enabled) {
+      snow(enabled);
+      if (enabled) meadow.material.color.setHex(0xd5e9f3);
+      else meadow.material.color.copy(meadowColor);
+    },
+  };
 }
 
 // รั้วไม้: เสากลมกลึง + ราวกลม (ราว = ทรงกระบอกยาว 1 หน่วยวางนอน แล้วยืดตามแนว)
@@ -351,6 +360,114 @@ function buildSofa(side) {
   return sofa;
 }
 
+function buildWinterFigures(decor) {
+  const white = 0xf9f8ef;
+  const coal = 0x242b35;
+  const red = 0xc52d42;
+  const sphere = new THREE.SphereGeometry(1, 16, 10);
+  const ball = (group, color, x, y, z, sx, sy = sx, sz = sx) => {
+    mesh(group, sphere, color, x, y, z, { shadow: false }).scale.set(sx, sy, sz);
+  };
+
+  const santa = new THREE.Group();
+  santa.position.set(-6.4, 0, -4.3);
+  ball(santa, red, 0, 0.63, 0, 0.49, 0.55, 0.37);
+  ball(santa, coal, 0, 0.55, 0, 0.49, 0.095, 0.38);
+  block(santa, 0.2, 0.16, 0.06, 0xffca67, 0, 0.55, 0.37, { shadow: false });
+  for (const side of [-1, 1]) {
+    ball(santa, coal, side * 0.23, 0.13, 0.16, 0.19, 0.13, 0.27);
+    ball(santa, red, side * 0.48, 0.76, 0.11, 0.17, 0.28, 0.17);
+    ball(santa, white, side * 0.51, 0.57, 0.16, 0.13);
+    ball(santa, coal, side * 0.115, 1.33, 0.278, 0.032);
+  }
+  ball(santa, 0xf0b78f, 0, 1.24, 0, 0.31);
+  ball(santa, 0xf0b78f, 0, 1.24, 0.36, 0.077);
+  ball(santa, white, 0, 1.06, 0.24, 0.29, 0.25, 0.18);
+  ball(santa, white, 0, 1.49, 0, 0.34, 0.08, 0.33);
+  const hat = mesh(santa, new THREE.ConeGeometry(0.32, 0.5, 14), red, 0.08, 1.69, 0, { shadow: false });
+  hat.rotation.z = -0.36;
+  ball(santa, white, 0.17, 1.93, 0, 0.095);
+
+  const snowman = new THREE.Group();
+  snowman.position.set(6.4, 0, -4.3);
+  ball(snowman, white, 0, 0.43, 0, 0.51, 0.43, 0.51);
+  ball(snowman, white, 0, 0.98, 0, 0.36);
+  ball(snowman, white, 0, 1.44, 0, 0.29);
+  ball(snowman, red, 0, 1.22, 0, 0.33, 0.085, 0.33);
+  block(snowman, 0.13, 0.32, 0.07, red, 0.18, 1.06, 0.3, { shadow: false });
+  for (const x of [-0.11, 0.11]) ball(snowman, coal, x, 1.5, 0.26, 0.04);
+  for (const y of [0.73, 0.9, 1.04]) ball(snowman, coal, 0, y, 0.345, 0.047);
+  mesh(snowman, new THREE.ConeGeometry(0.065, 0.27, 10), 0xed873e, 0, 1.4, 0.39, { shadow: false }).rotation.x = Math.PI / 2;
+  mesh(snowman, new THREE.CylinderGeometry(0.34, 0.34, 0.06, 16), coal, 0, 1.67, 0, { shadow: false });
+  mesh(snowman, new THREE.CylinderGeometry(0.2, 0.23, 0.29, 16), coal, 0, 1.83, 0, { shadow: false });
+  decor.add(santa, snowman);
+}
+
+function buildSnowfall(decor) {
+  const rand = seeded(20261208);
+  const positions = new THREE.BufferAttribute(new Float32Array(150 * 3), 3);
+  positions.setUsage(THREE.DynamicDrawUsage);
+  for (let i = 0; i < positions.count; i += 1) {
+    positions.setXYZ(i, (rand() - 0.5) * 30, rand() * 10, (rand() - 0.5) * 24);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', positions);
+  const flakes = new THREE.Points(geometry, new THREE.PointsMaterial({
+    color: 0xf1f8ff, size: 0.075, transparent: true, opacity: 0.83, depthWrite: false,
+  }));
+  flakes.frustumCulled = false;
+  decor.add(flakes);
+  return (dt, calm) => {
+    flakes.visible = !calm;
+    if (calm) return;
+    for (let i = 0; i < positions.count; i += 1) {
+      const y = positions.getY(i) - dt * (0.85 + (i % 5) * 0.13);
+      positions.setY(i, y < 0 ? y + 10 : y);
+    }
+    positions.needsUpdate = true;
+  };
+}
+
+function buildChristmasStage(scene, coverWithSnow) {
+  const decor = new THREE.Group();
+  const gold = new THREE.MeshBasicMaterial({ color: 0xffcf6b });
+  const red = new THREE.MeshBasicMaterial({ color: 0xe84d55 });
+  const bulb = new THREE.SphereGeometry(0.075, 8, 6);
+
+  // วางหลังลำโพงและเหนือกรอบจอ เพื่อให้เห็นของประดับโดยไม่บัง MV
+  for (const x of [-4.1, 4.1]) {
+    const z = -7.25;
+    block(decor, 0.24, 0.68, 0.24, 0x744735, x, 0.34, z, { shadow: false });
+    for (const [y, radius, color] of [[1, 0.86, 0x18523b], [1.62, 0.67, 0x23684b], [2.19, 0.48, 0x34815f]]) {
+      mesh(decor, new THREE.ConeGeometry(radius, 1.16, 8), color, x, y, z, { shadow: false });
+      for (let i = 0; i < 5; i += 1) {
+        const angle = i * Math.PI * 2 / 5;
+        mesh(decor, bulb, i % 2 ? red : gold, x + Math.cos(angle) * radius * 0.75, y - 0.36,
+          z + Math.sin(angle) * radius * 0.75, { shadow: false });
+      }
+    }
+    mesh(decor, new THREE.OctahedronGeometry(0.19), gold, x, 2.88, z, { shadow: false });
+    block(decor, 0.44, 0.38, 0.4, 0xb72c42, x + 0.52, 0.24, z + 0.46, { shadow: false });
+    block(decor, 0.09, 0.39, 0.41, gold, x + 0.52, 0.24, z + 0.46, { shadow: false });
+  }
+  for (let i = 0; i < 15; i += 1) {
+    const x = (i - 7) * 0.4;
+    mesh(decor, bulb, i % 2 ? red : gold, x, 3.26 + x * x * 0.035, -6.24, { shadow: false });
+  }
+  buildWinterFigures(decor);
+  const snowfall = buildSnowfall(decor);
+  scene.add(decor);
+  let enabled;
+  return (snow, dt, calm) => {
+    if (snow !== enabled) {
+      enabled = snow;
+      decor.visible = snow;
+      coverWithSnow(snow);
+    }
+    if (snow) snowfall(dt, calm);
+  };
+}
+
 function buildStage(scene, blocks) {
   // ผนังหลังเวที + กรอบจอ (จอ 4.44 × 2.5 ที่ y 0.45–2.95 = MV ใน lounge.js · กรอบเผื่อขอบรอบละ 0.2)
   // ผนังกว้างแค่เผื่อขอบกรอบนิดหน่อย (เดิม 9 ม. เหลือผนังว่างสองข้างเยอะ) · ลำโพง x ±5.4 ยืนขนาบด้านนอก
@@ -450,7 +567,7 @@ export function buildWorld(scene) {
   const rand = seeded(20261105);
   // สระ: ชนตามรูปโค้งจริง (pushOutOfPond) · ลอยสูงกว่า y1 (กระโดด/บิน) ข้ามได้
   const blocks = [{ pond: true, y0: -1, y1: 0.6 }];
-  const floor = buildGround(scene, rand);
+  const { floor, coverWithSnow } = buildGround(scene, rand);
   buildFence(scene);
   const { speakers, seatHits, lamps } = buildStage(scene, blocks);
   const chill = buildChill(scene, { blocks, instanced });
@@ -458,7 +575,8 @@ export function buildWorld(scene) {
   const { trees } = buildNature(scene, rand, blocks);
   // ชั้นประดับใช้ RNG ของตัวเอง → เพิ่ม/ลดของประดับแล้วต้นไม้/หิน (ที่ชนได้) ไม่ขยับที่ · ทุกเครื่องยังเห็นตรงกัน
   buildDecor(scene, { rand: seeded(20261129), instanced, trees });
-  return { floor, speakers, seatHits, blocks, floorLights, lamps: [...lamps, ...chill.lamps], chill };
+  const updateSeason = buildChristmasStage(scene, coverWithSnow);
+  return { updateSeason, floor, speakers, seatHits, blocks, floorLights, lamps: [...lamps, ...chill.lamps], chill };
 }
 
 // ผลักวงกลมของตัวละคร (x, z) ออกจากสิ่งกีดขวาง · คืนตำแหน่งใหม่

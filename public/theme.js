@@ -1,43 +1,69 @@
-// ธีมสว่าง/มืด: ปุ่มบนแถบหัววน "ตามเครื่อง → สว่าง → มืด" แล้วจำไว้ในเครื่องนี้
-// ค่าเริ่มแรกถูกตั้งตั้งแต่สคริปต์สั้นใน <head> ของ index.html (กันหน้ากระพริบสีผิดก่อนโหลด module) — ใช้ key เดียวกัน
+// เก็บธีมเทศกาลแยกจากธีมประจำ เพื่อคืนค่าเดิมเมื่อถึงวันสิ้นสุด
 const KEY = 'listen-together:theme';
+const SEASON_KEY = 'listen-together:season';
 const ORDER = ['system', 'light', 'dark'];
 const LABEL = { system: 'ธีม: ตามเครื่อง', light: 'ธีม: สว่าง', dark: 'ธีม: มืด' };
-// สีแถบ browser บนมือถือ ให้ตรงกับพื้นของธีม (ค่าเดียวกับ --bg ใน style.css)
 const BAR_COLOR = { light: '#f4efe6', dark: '#1a1817' };
 
-function readMode() {
+function readPreference() {
   try {
-    const saved = localStorage.getItem(KEY);
-    return ORDER.includes(saved) ? saved : 'system';
+    return { base: localStorage.getItem(KEY), override: localStorage.getItem(SEASON_KEY) };
   } catch {
-    return 'system'; // โหมดส่วนตัวบางเบราว์เซอร์ห้ามอ่าน localStorage
+    return {};
   }
 }
 
 export function createThemeToggle(button) {
+  const schedule = JSON.parse(document.getElementById('seasonal-themes').textContent).map((season) => ({
+    ...season,
+    start: Date.parse(season.start),
+    end: Date.parse(season.end),
+  }));
   const media = window.matchMedia('(prefers-color-scheme: dark)');
-  let mode = readMode();
+  let { base, override } = readPreference();
+  let timer;
 
-  function apply() {
+  function refresh(advance = false) {
+    clearTimeout(timer);
+    const now = Date.now();
+    const season = schedule.find(({ start, end }) => start <= now && now < end);
+    const normal = ORDER.includes(base) ? base : null;
+    const choices = season ? [season.id, ...ORDER] : ORDER;
+    let mode = season && (!normal || override === season.id) ? season.id : normal ?? 'system';
+
+    if (advance) {
+      mode = choices[(choices.indexOf(mode) + 1) % choices.length];
+      override = mode === season?.id ? mode : null;
+      if (!override) base = mode;
+      try {
+        if (override) {
+          localStorage.setItem(SEASON_KEY, override);
+        } else {
+          localStorage.setItem(KEY, base);
+          localStorage.removeItem(SEASON_KEY);
+        }
+      } catch {
+        // โหมดส่วนตัวยังสลับธีมได้ในแท็บนี้
+      }
+    }
+
+    const active = mode === season?.id;
     const resolved = mode === 'system' ? (media.matches ? 'dark' : 'light') : mode;
     document.documentElement.dataset.theme = resolved;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR_COLOR[resolved]);
+    document.documentElement.dataset.sceneTheme = active ? season.scene : '';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', active ? season.barColor : BAR_COLOR[resolved]);
+    const label = active ? season.label : LABEL[mode];
     button.dataset.mode = mode;
-    button.setAttribute('aria-label', `${LABEL[mode]} (กดเพื่อเปลี่ยน)`);
-    button.title = LABEL[mode];
+    button.setAttribute('aria-label', `${label} (กดเพื่อเปลี่ยน)`);
+    button.title = label;
+
+    // ปลุกแท็บเมื่อถึงรอยต่อของฤดูกาล โดยจำกัดเวลาตามขนาดที่ setTimeout รับได้
+    const next = Math.min(...schedule.flatMap(({ start, end }) => [start, end]).filter((date) => date > now));
+    if (Number.isFinite(next)) timer = setTimeout(refresh, Math.min(next - now, 2_147_483_647));
   }
 
-  button.addEventListener('click', () => {
-    mode = ORDER[(ORDER.indexOf(mode) + 1) % ORDER.length];
-    try {
-      localStorage.setItem(KEY, mode);
-    } catch {
-      // จำไม่ได้ก็ยังเปลี่ยนธีมได้ แค่รีโหลดแล้วกลับเป็นค่าเดิม
-    }
-    apply();
-  });
-  // ตั้งเป็น "ตามเครื่อง" แล้วเครื่องสลับมืด/สว่างเอง (เช่นตอนค่ำ) → เปลี่ยนตามทันที
-  media.addEventListener('change', () => mode === 'system' && apply());
-  apply();
+  button.addEventListener('click', () => refresh(true));
+  media.addEventListener('change', () => refresh());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  refresh();
 }

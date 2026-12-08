@@ -367,6 +367,27 @@ function addCliffCell(out, ix, iz, level, kind) {
 }
 
 // พื้นทั้งลาน = ผิวดินลาด + พื้นเวที + หน้าผา (Group เดียว · raycast คลิกเดินหาลูกให้เอง)
+export function coverGroundWithSnow(mesh) {
+  const { geometry } = mesh;
+  const original = geometry.getAttribute('color');
+  const positions = geometry.getAttribute('position');
+  const snow = original.clone();
+  const white = hex(0xe1f1fa);
+  const color = new THREE.Color();
+  for (let i = 0; i < positions.count; i += 1) {
+    const x = positions.getX(i);
+    const z = positions.getZ(i);
+    // เว้นผิวน้ำและให้ทางเดินยังมีสีเดิมโผล่ผ่านหิมะ
+    if (pondRho(x, z) < 1) continue;
+    const coverage = onPath(x, z) ? 0.42 : 0.88;
+    color.fromBufferAttribute(original, i).lerp(white, coverage);
+    snow.setXYZ(i, color.r, color.g, color.b);
+  }
+  return (enabled) => {
+    geometry.setAttribute('color', enabled ? snow : original);
+  };
+}
+
 export function buildTerrainMesh() {
   const out = collector();
   buildStageFloor(out);

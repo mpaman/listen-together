@@ -276,7 +276,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   scene.add(sun, sun.target);
 
   setSurfaceDetail(!softwareGpu); // ลายผิวคิดต่อพิกเซล · CPU วาดไม่ไหว → ต้องตั้งก่อนสร้างฉาก
-  const { floor, seatHits, speakers, blocks, floorLights, lamps, chill } = buildWorld(scene);
+  const { updateSeason, floor, seatHits, speakers, blocks, floorLights, lamps, chill } = buildWorld(scene);
   const drawScreen = buildScreen(scene);
   const fx = createFx(scene);
   // แท่นแชมป์ปลายทางเดินฝั่งใต้: ชนได้ถึงความสูงแท่น+รูปปั้น (บินข้ามได้)
@@ -1492,6 +1492,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   function step(now) {
     const dt = Math.max(0, Math.min((now - last) / 1000, 0.1)); // ไม่ให้ติดลบ (debugFrames เดินเวลาล่วงหน้า แล้ว rAF จริงตามมาทีหลัง)
     last = now;
+    updateSeason(document.documentElement.dataset.sceneTheme === 'snow', dt, reducedMotion.matches);
     // เวลาของท่าทาง/อนุภาค: ช้าลงตอน hit-stop · การเดิน/ส่งตำแหน่ง/นับเวลาใช้ dt จริงเสมอ (ไม่ให้เพี้ยนกับเครื่องอื่น)
     const animDt = stopT > 0 ? dt * HIT_STOP_SPEED : dt;
     stopT = Math.max(0, stopT - dt);

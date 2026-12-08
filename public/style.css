@@ -2184,7 +2184,7 @@ body.is-empty .search-go { background: var(--amber); color: var(--on-accent); }
 /* ==========================================================================
    ธีม (2026-11-30) · Man เลือก: สว่าง = Spider Comic · มืด = Charcoal Ink · icon แผ่นเสียงแมงมุม
    ทิศทาง "หนังสือการ์ตูน": สีเรียบ เส้นหมึก เงาแข็งไม่เบลอ — ตัดแสงฟุ้ง/gradient วงกลมทิ้ง (Man ว่าดูเป็น AI)
-   theme.js ตั้ง <html data-theme="light|dark"> ก่อนวาดหน้า (สคริปต์สั้นใน <head>) จึงไม่ต้องมี media query ที่นี่
+   theme.js ตั้ง <html data-theme="christmas|light|dark"> ก่อนวาดหน้า (สคริปต์สั้นใน <head>) จึงไม่ต้องมี media query ที่นี่
    ชื่อตัวแปรเดิม (--amber/--mint/--lilac/--coral) คงไว้ให้ selector/JS เดิมใช้ต่อ: amber = สีหลัก, mint/lilac = สีรอง
    contrast ทุกคู่ ≥ 4.5 (วัดใน design/dark-preview.html)
    ========================================================================== */
@@ -2237,6 +2237,34 @@ body.is-empty .search-go { background: var(--amber); color: var(--on-accent); }
   --ink: #0d0c0b;
 }
 
+:root[data-theme='christmas'],
+:root[data-theme='christmas'] :is(.screen, .game) {
+  color-scheme: dark;
+  color: var(--text);
+  --bg: #10271e;
+  --surface: #17382b;
+  --surface-2: #204536;
+  --surface-3: #2d5544;
+  --line: #426756;
+  --line-strong: #648673;
+  --edge: #081a13;
+  --text: #fff4e0;
+  --muted: #c4d3c3;
+  --faint: #a5bca9;
+  --amber: #b72c42;
+  --amber-hover: #c7374c;
+  --accent-text: #ffda8a;
+  --on-accent: #fff;
+  --mint: #a2e1be;
+  --lilac: #e5cead;
+  --coral: #ffad9f;
+  --ink: #081a13;
+}
+
+:root[data-theme='christmas'] .topbar {
+  box-shadow: inset 0 -2px #e7b862;
+}
+
 /* ---------- ลายเส้นการ์ตูน: เส้นขอบหมึก + เงาแข็ง ---------- */
 .brand-name { font-weight: 700; }
 .brand-name em { font-style: italic; font-weight: 800; }
@@ -2259,6 +2287,7 @@ body.is-empty .search { border-color: var(--edge); box-shadow: 3px 3px 0 var(--a
 .theme-btn { width: 40px; padding: 0; justify-content: center; }
 .theme-btn .icon { width: 18px; height: 18px; }
 .theme-btn .icon-theme { display: none; }
+.theme-btn[data-mode='christmas'] .icon-christmas,
 .theme-btn[data-mode='system'] .icon-system,
 .theme-btn[data-mode='light'] .icon-light,
 .theme-btn[data-mode='dark'] .icon-dark { display: block; }

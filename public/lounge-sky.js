@@ -287,7 +287,7 @@ export function createSky({ scene, container, sun, hemi, lamps, softwareGpu, red
       paint(inArena);
       dome.mesh.position.copy(camera.position);
 
-      const wet = inArena ? 0 : cur.rain;
+      const wet = inArena || document.documentElement.dataset.sceneTheme === 'snow' ? 0 : cur.rain;
       rain.mesh.visible = wet > 0.02;
       splash.mesh.visible = rain.mesh.visible && !softwareGpu;
       if (!rain.mesh.visible) return;

@@ -259,12 +259,26 @@ function buildArena(scene, floor, map) {
       flames.push(torch);
     }
   }
-  return { root, flames, map, hit };
+  // เกาะขอบกำแพงไว้เพื่อให้พื้นประลองและแนวมองของผู้เล่นโล่ง
+  const bulbs = [];
+  for (let i = 1; i < size; i += 1) {
+    const offset = i - ARENA_HALF;
+    const color = i % 2 ? 0xe84d55 : 0xffcf6b;
+    for (const side of [-1, 1]) {
+      const edge = side * (ARENA_HALF + 0.25);
+      bulbs.push({ x: offset, y: 0.87, z: edge, color }, { x: edge, y: 0.87, z: offset, color });
+    }
+  }
+  const christmas = instancedIn(root, new THREE.SphereGeometry(0.085, 8, 6), bulbs, new THREE.MeshBasicMaterial());
+  christmas.castShadow = christmas.receiveShadow = false;
+  return { root, flames, map, hit, christmas };
 }
 
 // ทิ้งลานเก่า (แมตช์ใหม่ได้แผนที่ต่างไป) · คืนหน่วยความจำการ์ดจอของ geometry ที่สร้างเฉพาะลานนี้
 function disposeArena(scene, floor, arena) {
   scene.remove(arena.root);
+  arena.christmas.dispose();
+  arena.christmas.material.dispose();
   const at = floor.indexOf(arena.hit);
   if (at >= 0) floor.splice(at, 1);
   arena.root.traverse((o) => {
@@ -2249,6 +2263,7 @@ export function createDuel(ctx) {
     tickGuards(dt, now);
     const t = now / 1000;
     sfx.update(dt);
+    arena.christmas.visible = document.documentElement.dataset.sceneTheme === 'snow';
     for (const flame of arena.flames) animateItem(flame, t);
     for (const [id, s] of shots) {
       s.mesh.position.x += s.vx * dt;
