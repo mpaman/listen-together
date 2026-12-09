@@ -408,6 +408,7 @@ socket.on('duel:charge', (ev) => lounge?.duel.charge(ev));
 socket.on('duel:parry', (ev) => lounge?.duel.parry(ev));
 for (const name of ['status', 'dot', 'trap', 'trapEnd', 'zone', 'orb']) socket.on(`duel:${name}`, (ev) => lounge?.duel[name](ev));
 socket.on('duel:stamina', (values) => lounge?.duel.stamina(values));
+socket.on('duel:ultimateImpact', (ev) => lounge?.duel.ultimateImpact(ev));
 socket.on('duel:dodge', (ev) => lounge?.duel.dodge(ev));
 socket.on('duel:healed', (ev) => lounge?.duel.healed(ev));
 socket.on('duel:close', (ev) => {

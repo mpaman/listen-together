@@ -54,7 +54,8 @@ export function stepDots(match, now, events) {
     const dmg = Math.min(kinds.reduce((sum, k) => sum + DOT[k], 0), f.hp - 1);
     if (f.hp <= 0 || dmg <= 0) continue;
     f.hp -= dmg;
-    events.push({ type: 'dot', target: f.id, kinds, dmg, hp: f.hp });
+    if (!f.ultUsed) f.ultDamage += dmg;
+    events.push({ type: 'dot', target: f.id, ultDamage: f.ultDamage, kinds, dmg, hp: f.hp });
   }
 }
 
