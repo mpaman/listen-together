@@ -132,7 +132,6 @@ test('ตีได้หลังง้างเสร็จ เลือดล�
   const hit = events.find((e) => e.type === 'hit');
   assert.equal(hit.target, 'b');
   assert.equal(hit.hp, HP_MAX - WEAPONS.fists.dmg);
-  assert.equal(hit.ultDamage, HP_MAX - hit.hp);
   assert.ok(hit.kz > 0.9); // กระเด็นออกไปทางที่โดนตี
   assert.ok(attack(match, 'a', 0, t + WEAPONS.fists.cooldown));
 });
@@ -588,47 +587,4 @@ test('ปัดติดแล้วปัดต่อได้ทันที (
   assert.ok(second - 100 - (first - 100) < PERFECT_BLOCK.rearm);
   act(match, 'b', 'block', second - 100, true);
   assert.equal(stepDuel(arena, second).find((e) => e.type === 'hit').perfect, true);
-});
-
-test('ultimate charges from lost HP and can be cast once and strikes the core first', () => {
-  const { arena, match, t } = fighting();
-  place(match, 'a', 0, 0);
-  place(match, 'b', 1, 0);
-  assert.equal(act(match, 'a', 'ultimate', t), null);
-  match.fighters.a.ultDamage = publicMatch(match, t).fighters[0].hpMax * 0.6;
-  const hp = match.fighters.b.hp;
-  assert.equal(act(match, 'a', 'ultimate', t).act, 'ultimate');
-  assert.equal(act(match, 'a', 'ultimate', t), null);
-  stepDuel(arena, t + 699);
-  assert.equal(match.fighters.b.hp, hp);
-  stepDuel(arena, t + 700);
-  assert.equal(match.fighters.b.hp, hp - 16);
-});
-
-test('outer echo hits only after its own warning', () => {
-  const { arena, match, t } = fighting();
-  place(match, 'a', 0, 0);
-  place(match, 'b', 0, 0);
-  match.fighters.a.ultDamage = 100;
-  act(match, 'a', 'ultimate', t);
-  place(match, 'b', 0, 4);
-  const hp = match.fighters.b.hp;
-  const events = stepDuel(arena, t + 700);
-  assert.ok(events.some((ev) => ev.type === 'ultimateImpact'));
-  assert.equal(match.fighters.b.hp, hp);
-  stepDuel(arena, t + 1350);
-  assert.equal(match.fighters.b.hp, hp - 24);
-});
-
-test('moving back inside the core avoids the echo', () => {
-  const { arena, match, t } = fighting();
-  place(match, 'a', 0, 0);
-  place(match, 'b', 0, 4);
-  match.fighters.a.ultDamage = 100;
-  act(match, 'a', 'ultimate', t);
-  const hp = match.fighters.b.hp;
-  stepDuel(arena, t + 700);
-  place(match, 'b', 0, 1);
-  stepDuel(arena, t + 1350);
-  assert.equal(match.fighters.b.hp, hp);
 });

@@ -423,5 +423,3 @@ export function leapLanding(from, ry, s, foes, obstacles) {
 // จุดที่เลยขอบลานไม่ผุด (หอกโผล่กลางอากาศนอกลานแล้วดูพัง)
 export const linePoints = (from, ry, s) => s.points.map((d) => ({ x: cm(from.x + Math.sin(ry) * d), z: cm(from.z + Math.cos(ry) * d) }))
   .filter((p) => Math.abs(p.x) <= ARENA_HALF && Math.abs(p.z) <= ARENA_HALF);
-
-export const ULTIMATE = Object.freeze({ charge: 0.6, windup: 700, interval: 650, inner: 2.4, outer: 5, firstDamage: 16, echoDamage: 24 });

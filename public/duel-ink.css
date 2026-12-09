@@ -204,28 +204,3 @@
 
 /* ป้ายบนหัวตั้ง z-index เองตามความลึก: กักไว้ในชั้นนี้ ไม่ให้ลอยทับหลอดเลือด/นาฬิกา */
 .lounge-layer { z-index: 0; isolation: isolate; }
-
-.duel-kit .duel-slots {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 5px;
-}
-.duel-kit .duel-slots button {
-  appearance: none; pointer-events: auto; cursor: pointer; font: inherit;
-  min-height: 40px; color: #fff4db; background: #202b32; border: 2px solid #10151b; border-radius: 7px;
-}
-.duel-kit .duel-slots button:focus-visible { outline: 3px solid #ffcb68; outline-offset: 2px; }
-.duel-kit .duel-slot.is-skill { box-shadow: inset 0 -3px var(--cls, #77dce5); }
-.duel-kit .duel-potion { color: #a2ebbd; }
-.duel-kit .duel-ultimate {
-  grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; position: relative;
-  overflow: hidden; padding: 3px 10px 8px; color: #10191e; background: #ffca67;
-}
-.duel-kit .duel-ultimate[hidden] { display: none; }
-.duel-kit .duel-ultimate:disabled { cursor: default; background: #20353d; color: #d7eeee; opacity: 1; }
-.duel-ultimate .ult-value { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
-.duel-ultimate::after {
-  content: ''; position: absolute; inset: auto 0 0; height: 5px;
-  background: linear-gradient(to right, #72deec var(--ult-fill, 0%), #10191e var(--ult-fill, 0%));
-}
-@media (max-width: 720px) {
-  .duel-kit .duel-slots button { min-height: 44px; }
-}

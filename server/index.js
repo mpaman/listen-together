@@ -293,7 +293,6 @@ function emitDuelEvents(roomId, room, events, now) {
     else if (ev.type === 'parry') audience.emit('duel:parry', ev);
     else if (ev.type === 'pose') audience.volatile.emit('duel:pose', { id: ev.id, ...ev.pose });
     else if (ev.type === 'act') audience.emit('duel:act', { id: ev.id, act: ev.act, on: ev.on, ms: ev.ms });
-    else if (ev.type === 'ultimateImpact') audience.emit('duel:ultimateImpact', ev);
     else if (ev.type === 'dodge') audience.emit('duel:dodge', ev);
     else if (ev.type === 'healed') audience.emit('duel:healed', ev);
     else if (['status', 'dot', 'trap', 'trapEnd', 'zone', 'orb'].includes(ev.type)) audience.emit(`duel:${ev.type}`, ev);

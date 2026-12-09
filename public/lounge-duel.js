@@ -15,7 +15,7 @@ import { createStatusBook, headIcons, renderChips } from './duel-status.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildItem, animateItem } from './lounge-items.js';
 import {
-  ULTIMATE, ARENA_HALF, attackSpec, BLOCK_MOVE, BODY_RADIUS, canPlunge, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, CLASS_SKILL, COMBO_WINDOW, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, leapLanding, linePoints, obstaclesOf, PLUNGE, plungeBusy, PLUNGES, plungeWindup, POTION, RESULT_MS, RIPOSTE,
+  ARENA_HALF, attackSpec, BLOCK_MOVE, BODY_RADIUS, canPlunge, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, CLASS_SKILL, COMBO_WINDOW, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, leapLanding, linePoints, obstaclesOf, PLUNGE, plungeBusy, PLUNGES, plungeWindup, POTION, RESULT_MS, RIPOSTE,
   ROLL_DIST, ROLL_MS, SKILL_RECOVER_MS, SKILLS, SLOW_MOVE, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS, REVIVE, STATUSES, TEAMS,
 } from './arena-rules.js';
 import { actionOf, labelOf, mouseSwapped } from './keybinds.js';
@@ -303,11 +303,9 @@ function buildHud(container) {
     <div class="duel-status" aria-live="polite"></div>
     <div class="duel-kit-stam" role="meter" aria-label="สตามินา" aria-valuemin="0" aria-valuemax="${STAMINA.max}"><i></i></div>
     <div class="duel-slots">
-      <button type="button" class="duel-slot is-weapon"><span class="duel-ico"></span><span class="duel-slot-nm"></span><i class="cd"></i></button>
-      <button type="button" class="duel-slot is-skill"><kbd></kbd><span class="duel-ico"></span><span class="duel-slot-nm"></span><i class="sweep"></i><b class="sec"></b></button>
-
-      <button type="button" class="duel-potion"><kbd>E</kbd><span>ยา</span><i class="sweep"></i><b class="sec"></b></button>
-      <button type="button" class="duel-ultimate" hidden title="เบสดรอป · กระแทกวงใน แล้วตามด้วยวงนอก"><kbd>R</kbd><svg aria-hidden="true" viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M6 12a6 6 0 0 1 6-6m6 6a6 6 0 0 1-6 6"/></svg><strong>เบสดรอป</strong><span class="ult-value"></span></button>
+      <div class="duel-slot is-weapon"><span class="duel-ico"></span><span class="duel-slot-nm"></span><i class="cd"></i></div>
+      <div class="duel-slot is-skill"><kbd></kbd><span class="duel-ico"></span><span class="duel-slot-nm"></span><i class="sweep"></i><b class="sec"></b></div>
+      <div class="duel-potion"><kbd>E</kbd><span>ยา</span><i class="sweep"></i><b class="sec"></b></div>
     </div>
     <div class="duel-practice" role="group" aria-label="เปลี่ยนอาวุธในมือ (โหมดลองอาวุธ)" hidden>
       ${WEAPON_KINDS.map((kind) => `<button type="button" class="duel-pick" data-kind="${kind}" style="--cls:${CLASS_COLORS[kind]}">${icon(kind, 'gi duel-pick-ico')}${CLASS_NAMES[kind]}</button>`).join('')}
@@ -363,32 +361,6 @@ export function createDuel(ctx) {
   const { scene, floor, fx, camera, container, layer } = ctx;
   let arena = null; // สร้างตอนประลองครั้งแรก (คนที่ไม่เคยประลองไม่ต้องเสียเวลาสร้าง)
   const ui = buildHud(container);
-  const ultButton = ui.kit.querySelector('.duel-ultimate');
-  const ultValue = ultButton.querySelector('.ult-value');
-  ui.weaponSlot.addEventListener('click', () => attack());
-  ui.skillSlot.addEventListener('click', useSkill);
-  ui.potion.addEventListener('click', drink);
-  ultButton.addEventListener('click', requestUltimate);
-  function requestUltimate() {
-    if (!inArena || match?.practice || match?.teams) return false;
-    if (canAct(performance.now()) && !ultButton.disabled) ctx.send.act('ultimate');
-    return true;
-  }
-  function ultimateImpact(ev) {
-    if (!viewing()) return;
-    const w = toWorld(ev.x, ev.z);
-    const radius = ev.echo ? ULTIMATE.outer : ULTIMATE.inner;
-    const hex = ev.echo ? 0xffbd59 : 0x72deec;
-    sfx.wave(w.x, 0.08, w.z, { hex, radius, life: 0.38 });
-    if (ev.echo) {
-      fx.spark(w.x, 0.45, w.z, { n: 25, speed: 8, hex });
-    } else {
-      const life = ULTIMATE.interval / 1000;
-      sfx.decal('rune', w.x, w.z, { hex: 0xffbd59, radius: ULTIMATE.outer, life });
-      sfx.decal('rune', w.x, w.z, { hex: 0x72deec, radius: ULTIMATE.inner, life });
-      flashStatus('จังหวะสอง · หลบเข้ากลางหรือออกนอกวง');
-    }
-  }
   let match = null; // publicMatch ล่าสุดของแมตช์ที่แสดงอยู่ (ของเราเองหรือคู่ที่กดดู · ไม่มี = null)
   const active = new Map(); // แมตช์ที่กำลังสู้ในห้องตอนนี้: id → { ids, names, over } (ซ่อนตัวคนที่อยู่ในลาน + รายการให้กดดู)
   let phaseEndsAt = 0; // performance.now() ที่ช่วงปัจจุบันจะหมด
@@ -904,10 +876,7 @@ export function createDuel(ctx) {
   function hit(ev) {
     if (!match) return;
     const f = match.fighters.find((x) => x.id === ev.target);
-    if (f) {
-      f.hp = ev.hp;
-      f.ultDamage = ev.ultDamage;
-    }
+    if (f) f.hp = ev.hp;
     if (Number.isFinite(ev.stamina)) stamina.set(ev.target, ev.stamina);
     renderHud();
     if (!viewing()) return;
@@ -1023,7 +992,6 @@ export function createDuel(ctx) {
     const f = fighterOf(ev.target);
     if (!f) return;
     f.hp = ev.hp;
-    f.ultDamage = ev.ultDamage;
     renderHud();
     const entry = viewing() && ctx.avatars.get(ev.target);
     if (!entry) return;
@@ -1275,18 +1243,6 @@ export function createDuel(ctx) {
   // ท่าบล็อก/กลิ้ง/แดชของทุกคน (server ยืนยันแล้ว) · ของเราเล่นไปก่อนแล้ว เลยสนใจแค่ตอนโดนปฏิเสธ
   function act(ev) {
     if (!viewing()) return;
-    if (ev.act === 'ultimate') {
-      const fighter = fighterOf(ev.id);
-      if (fighter) fighter.ultUsed = true;
-      const entry = ctx.avatars.get(ev.id);
-      const w = toWorld(ev.x, ev.z);
-      const life = ULTIMATE.windup / 1000;
-      sfx.decal('rune', w.x, w.z, { hex: 0x72deec, radius: ULTIMATE.inner, life });
-      sfx.gather(w.x, 0.5, w.z, { n: 10, hex: 0x72deec, radius: ULTIMATE.inner, life });
-      if (entry) floatText(entry, 'เบสดรอป!', 'is-heavy');
-      flashStatus('จังหวะแรก · ถอยจากวงใน');
-      return;
-    }
     if (ev.id === ctx.myId()) {
       if (Number.isFinite(ev.stamina)) setMyStamina(ev.stamina);
       if (ev.act === 'denied') {
@@ -2241,12 +2197,6 @@ export function createDuel(ctx) {
     if (ui.kit.hidden) return;
     const f = myFighter();
     if (f) {
-      ultButton.hidden = Boolean(match.teams || match.practice);
-      const percent = Math.min(100, Math.floor((f.ultDamage || 0) * 100 / (maxHp(f) * ULTIMATE.charge)));
-      ultButton.disabled = f.ultUsed || percent < 100 || match.phase !== 'fight';
-      ultButton.style.setProperty('--ult-fill', (f.ultUsed ? 0 : percent) + '%');
-      const label = f.ultUsed ? 'ใช้แล้ว' : percent === 100 ? 'พร้อม' : percent + '%';
-      if (ultValue.textContent !== label) ultValue.textContent = label;
       const left = readyAt > now ? (readyAt - now) / Math.max(1, readyAt - readyFrom) : 0;
       ui.weaponSlot.querySelector('.cd').style.transform = `scaleX(${left})`;
       // สกิล: วงมืดกวาดตามเวลาที่เหลือ + ตัวเลขวินาที (ไม่บอกด้วยสีอย่างเดียว) · พร้อม = กระพริบเบาๆ ครั้งเดียว
@@ -2351,7 +2301,6 @@ export function createDuel(ctx) {
     close,
     pose,
     act,
-    requestUltimate, ultimateImpact,
     skill: skillEvent,
     parry,
     status,

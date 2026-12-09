@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 66" fill="none">
+  <defs>
+    <g id="sprig" stroke-linecap="round">
+      <path d="M0 0Q30 9 62 1" stroke="#a88e55" stroke-width="2"/>
+      <path d="m9 2 10-7m-6 8 9 7m0-7 12-9m-7 9 11 8m-2-8 12-9m-8 9 13 6m-5-8 11-7" stroke="#6eb18b" stroke-width="3"/>
+      <path d="m12 3 9-4m7 6 8 4m4-6 8-5" stroke="#c5dbab" stroke-width="2"/>
+    </g>
+    <g id="half">
+      <use href="#sprig" transform="translate(13 12) rotate(9)"/>
+      <use href="#sprig" transform="translate(56 21) rotate(1)"/>
+      <use href="#sprig" transform="translate(103 23) rotate(-6)"/>
+      <path d="M59 23v10m52-11v14" stroke="#ecc47d"/>
+      <circle cx="59" cy="39" r="6" fill="#d84e60"/><circle cx="57" cy="37" r="1.5" fill="#ffe4cc"/>
+      <circle cx="111" cy="43" r="8" fill="#edbd6c"/><path d="M104 42q7 5 14 0" stroke="#a8763a" stroke-width="2"/>
+      <path d="m31 34 1.4 4.6L37 40l-4.6 1.4L31 46l-1.4-4.6L25 40l4.6-1.4Z" fill="#ffd99a"/>
+    </g>
+  </defs>
+  <use href="#half"/><use href="#half" transform="translate(320 0) scale(-1 1)"/>
+  <path d="m158 24-9 23-3-7-8 2 14-21m10 3 9 23 3-7 8 2-14-21" fill="#a92f48"/>
+  <path d="M159 21Q135-4 137 16q-3 17 22 8m2-3q24-25 22-5 3 17-22 8" fill="#df5263" stroke="#942b42" stroke-width="2"/>
+  <rect x="155" y="17" width="10" height="10" rx="4" fill="#f6cc83"/>
+</svg>

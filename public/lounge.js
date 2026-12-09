@@ -1762,7 +1762,6 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
         if (!e.repeat) toggleCombatScreen();
         return e.preventDefault();
       }
-      if (e.code === 'KeyR' && !action && !e.repeat && duel.requestUltimate()) return e.preventDefault();
       if (e.code === 'KeyT' && !action && !e.repeat && duel.closeTips()) return e.preventDefault(); // เข้าใจแล้ว ปิดการสอน
       if (duel.key(action, true, e.repeat)) return e.preventDefault();
     }

@@ -3,7 +3,7 @@
 // server เป็นคนตัดสินดาเมจทั้งหมด (คนตีแค่บอกว่า "ฟันแล้ว" คนโดนแค่ส่งตำแหน่ง) → โกงยิงโดนเองไม่ได้
 // ฟังก์ชันในไฟล์นี้ไม่แตะ socket/เวลาเครื่อง: รับ now เข้ามา คืนรายการเหตุการณ์ ให้ index.js เป็นคนกระจาย
 import {
-  ULTIMATE, ARENA_HALF, attackSpec, BLOCK_ARC, BODY_HEIGHT, BODY_RADIUS, CHARGE, chargePower, chargeSpec, CHARGES, CLASS_CHARGE, PERFECT_BLOCK, RIPOSTE, riposteDmg, CLASS_SKILL, COMBO_WINDOW, nextComboStep, clampArena, cleanClass, COUNTDOWN_MS, DASH_ENABLED, DASH_MS, FIGHT_MS, SHIELD,
+  ARENA_HALF, attackSpec, BLOCK_ARC, BODY_HEIGHT, BODY_RADIUS, CHARGE, chargePower, chargeSpec, CHARGES, CLASS_CHARGE, PERFECT_BLOCK, RIPOSTE, riposteDmg, CLASS_SKILL, COMBO_WINDOW, nextComboStep, clampArena, cleanClass, COUNTDOWN_MS, DASH_ENABLED, DASH_MS, FIGHT_MS, SHIELD,
   hpMaxOf, BACKSTAB_BLEED, canPlunge, leapLanding, PLUNGE, plungeBusy, plungeSpec, plungeWindup, linePoints, inPillar, obstaclesOf, pickMap, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHOT_HEIGHT, SKILL_RECOVER_MS, SKILLS, SLAM_DODGE_Y, SPAWNS, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS,
   REVIVE, TEAM_FIGHT_MS, TEAM_SIZE, TEAM_SPAWNS,
 } from '../public/arena-rules.js';
@@ -167,7 +167,6 @@ export function createMatch(arena, players, now, extra = {}) {
     const kind = cleanClass(cls);
     // weapon = อาวุธในมือ = อาชีพ (ชื่อเดียวกัน) · skillReadyAt = สกิล Q ใช้ได้อีกเมื่อไหร่
     fighters[id] = {
-      ultDamage: 0, ultUsed: false, ultAt: 0,
       id, name, side, team: extra.teams ? team : side, left: false, safeUntil: 0, reviveBy: null, reviveFrom: 0, hp: hpMaxOf(kind), cls: kind, weapon: kind, readyAt: 0, skillReadyAt: 0, parryUntil: 0, whiffUntil: 0, leapUntil: 0, spinUntil: 0,
       ...newStatuses(),
       combo: 0, comboUntil: 0, chargeFrom: 0, perfectUntil: 0, perfectReadyAt: 0, riposteUntil: 0,
@@ -223,7 +222,7 @@ export function publicMatch(match, now) {
     fighters: match.order.map((id) => {
       const f = match.fighters[id];
       return {
-        ultDamage: f.ultDamage, ultUsed: f.ultUsed, id, name: f.name, side: f.side, team: f.team, left: f.left, reviveBy: f.reviveBy, reviveIn: f.reviveFrom ? Math.max(0, f.reviveFrom + REVIVE.ms - now) : 0, hp: f.hp, hpMax: hpMaxOf(f.cls), status: statusLeft(f, now), cls: f.cls, weapon: f.weapon, skillIn: Math.max(0, f.skillReadyAt - now),
+        id, name: f.name, side: f.side, team: f.team, left: f.left, reviveBy: f.reviveBy, reviveIn: f.reviveFrom ? Math.max(0, f.reviveFrom + REVIVE.ms - now) : 0, hp: f.hp, hpMax: hpMaxOf(f.cls), status: statusLeft(f, now), cls: f.cls, weapon: f.weapon, skillIn: Math.max(0, f.skillReadyAt - now),
         stamina: Math.round(f.stamina), blocking: f.blocking, charging: f.chargeFrom > 0, potionIn: Math.max(0, f.potionReadyAt - now), drinking: f.drinkUntil > now, pose: f.pose, ...(f.look ? { look: f.look, npc: true } : {}),
       };
     }),
@@ -362,14 +361,6 @@ export function act(match, id, type, now, on = true) {
     if (next) f.perfectReadyAt = now + PERFECT_BLOCK.rearm;
     else f.perfectUntil = 0;
     return { act: 'block', on: next };
-  }
-  if (type === 'ultimate') {
-    if (match.practice || match.teams || f.ultUsed || busy(f, now) || f.ultDamage < hpMaxOf(f.cls) * ULTIMATE.charge) return null;
-    f.ultUsed = true;
-    f.ultCenter = { x: f.pose.x, z: f.pose.z };
-    f.ultEcho = false;
-    f.ultAt = now + ULTIMATE.windup;
-    return { act: 'ultimate', ...f.ultCenter };
   }
   if (type === 'heal') return drink(match, f, now);
   const cost = { roll: STAMINA.roll, ...(DASH_ENABLED ? { dash: STAMINA.dash } : {}) }[type];
@@ -603,7 +594,6 @@ function applyHit(match, by, target, spec, from, events, now) {
     blocked = true;
   }
   if (spec.nonLethal) dmg = Math.max(0, Math.min(dmg, target.hp - 1));
-  if (by !== target.id && match.fighters[by] && !target.ultUsed) target.ultDamage += Math.min(target.hp, dmg);
   target.hp = Math.max(0, target.hp - dmg);
   // มึน: บล็อกได้ = ไม่มึน (ยกการ์ดรับกระแทกโล่ทันก็ไม่เสียจังหวะ) · ช้า: โดนแม้บล็อก (น้ำแข็ง/มีดเฉี่ยวก็ยังช้า)
   if (!blocked) breakFlow(target);
@@ -623,7 +613,7 @@ function applyHit(match, by, target, spec, from, events, now) {
   if (match.teams) stopRevivesBy(match, target.id, events); // คนชุบโดนตี (แม้บล็อกได้) = นับใหม่
   const downed = match.teams && target.hp === 0;
   events.push({
-    type: 'hit', by, target: target.id, ultDamage: target.ultDamage, weapon: spec.key, dmg, blocked, hp: target.hp, stamina: Math.round(target.stamina),
+    type: 'hit', by, target: target.id, weapon: spec.key, dmg, blocked, hp: target.hp, stamina: Math.round(target.stamina),
     ...got, ...(spec.counter ? { counter: true } : {}), ...(spec.heavy ? { heavy: true } : {}), ...(spec.backstab ? { backstab: true } : {}), ...(spilled ? { spilled: true } : {}),
     ...(downed ? { down: true } : {}), ...(blocked ? { raw: spec.dmg } : {}), ...(perfect ? { perfect: true } : {}), ...(stagger ? { stagger } : {}), ...(spec.riposte ? { riposte: true } : {}),
     ...(guardMiss ? { guardMiss: true } : {}), ...(spec.type === 'plunge' ? { plunge: true } : {}),
@@ -853,26 +843,6 @@ export function stepDuel(arena, now, dt = 0.05) {
 }
 
 // เปลี่ยนช่วง (นับถอยหลัง → สู้ → จบ) + ท่าที่ง้างเสร็จ + ลูกยิง ของแมตช์เดียว
-function stepUltimate(match, now, events) {
-  for (const f of Object.values(match.fighters)) {
-    if (!f.ultAt || now < f.ultAt) continue;
-    const echo = f.ultEcho;
-    f.ultAt = echo ? 0 : now + ULTIMATE.interval;
-    f.ultEcho = true;
-    const [foe] = foesOf(match, f.id);
-    const center = f.ultCenter;
-    events.push({ type: 'ultimateImpact', echo, ...center });
-    const distance = Math.hypot(foe.pose.x - center.x, foe.pose.z - center.z);
-    const inRange = echo ? distance > ULTIMATE.inner && distance <= ULTIMATE.outer : distance <= ULTIMATE.inner;
-    if (!inRange) continue;
-    applyHit(match, f.id, foe, {
-      key: 'bassDrop', type: 'ultimate', dmg: echo ? ULTIMATE.echoDamage : ULTIMATE.firstDamage,
-      knock: echo ? 1.8 : 0.7, heavy: true,
-    }, center, events, now);
-    if (match.phase !== 'fight') return;
-  }
-}
-
 function stepMatch(arena, match, now, dt) {
   const events = [];
   if (match.phase === 'countdown' && now - match.phaseAt >= COUNTDOWN_MS) {
@@ -882,9 +852,6 @@ function stepMatch(arena, match, now, dt) {
   }
   if (match.phase === 'fight') {
     for (const f of Object.values(match.fighters)) recordTrail(f, now);
-    stepUltimate(match, now, events);
-  }
-  if (match.phase === 'fight') {
     regen(match, now, dt);
     finishDrinks(match, now, events);
     resolvePending(match, now, events);

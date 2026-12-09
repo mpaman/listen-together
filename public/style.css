@@ -2346,3 +2346,28 @@ body.is-empty .search { border-color: var(--edge); box-shadow: 3px 3px 0 var(--a
   .queue .song:not(.is-current) .seed-btn[aria-pressed='false'] { display: none; }
 }
 
+
+:root[data-theme='christmas'] :is(.gate-card, .now)::before {
+  content: '';
+  display: block;
+  width: min(100%, 20rem);
+  height: 3.75rem;
+  margin: 0 auto;
+  background: url('/img/christmas-garland.svg') center / contain no-repeat;
+  pointer-events: none;
+}
+
+:root[data-theme='christmas'] .now {
+  padding: .25rem .85rem 1rem;
+  border: 1px solid #577957;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at top, #31583e, #16382c 72%);
+}
+
+:root[data-theme='christmas'] .topbar {
+  background: linear-gradient(100deg, #213e32, #163529 65%, #452c32);
+}
+
+@media (max-width: 600px) {
+  :root[data-theme='christmas'] .now::before { height: 2.5rem; }
+}
