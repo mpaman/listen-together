@@ -115,6 +115,32 @@ app.get('/api/top', async (req, res) => {
   }
 });
 
+const regionalSeeds = new Map([
+  ['isan', 'Bf69Cb7GWu4'],
+  ['north', 'xPdJuOOO8Xw'],
+  ['south', 'O4LPMp1qTSg'],
+]);
+const regionalMixCache = createSuggestCache(3 * 60 * 60 * 1000);
+
+app.get('/api/regional-mix', async (req, res) => {
+  const seed = regionalSeeds.get(req.query.region);
+  if (!seed) return res.status(400).json({ error: 'ไม่พบหมวดเพลง' });
+  try {
+    const items = await regionalMixCache(seed, Date.now(), async () => {
+      const songs = await fetchUpNext(seed);
+      const unique = new Map();
+      for (const song of songs) {
+        if (!unique.has(song.videoId) && !isJunk(song.title)) unique.set(song.videoId, song);
+      }
+      if (!unique.size) throw new Error('ไม่มีเพลงในมิกซ์');
+      return [...unique.values()].slice(0, 50);
+    });
+    return res.json({ items });
+  } catch {
+    return res.status(503).json({ error: 'ยังโหลดมิกซ์เพลงไม่ได้' });
+  }
+});
+
 app.get('/api/resolve', async (req, res) => {
   try {
     const item = await resolveLink(String(req.query.u ?? '').slice(0, 300));

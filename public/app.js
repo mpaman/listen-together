@@ -933,14 +933,16 @@ const hasPlaylist = (text) => /[?&]list=[A-Za-z0-9_-]{10,}/.test(text);
 
 // ลิงก์ที่มี list= → แสดงทั้ง playlist ให้กด "เพิ่มทั้งหมด" ได้
 // ถ้าดึงไม่ได้ (Mix อัตโนมัติ / ส่วนตัว) แต่ลิงก์มีเพลงเดี่ยวอยู่ด้วย → ถอยไปเพิ่มเพลงเดี่ยวนั้นแทน
-async function showPlaylist(q) {
+async function showPlaylist(q, request) {
   try {
     const { items } = await getJson(`/api/playlist?u=${encodeURIComponent(q)}`);
+    if (request !== resultsRequest) return '';
     ui.renderResults(items, `Playlist · ${items.length} เพลง`, addToQueue, { onAddAll: () => addAllToQueue(items) });
     return '';
   } catch (err) {
     if (!/[?&]v=/.test(q)) throw err;
     const { item } = await getJson(`/api/resolve?u=${encodeURIComponent(q)}`);
+    if (request !== resultsRequest) return '';
     ui.renderResults([item], 'จากลิงก์ (เพลงเดียว)', addToQueue);
     return `${err.message} — แสดงเฉพาะเพลงในลิงก์`;
   }
@@ -949,21 +951,27 @@ async function showPlaylist(q) {
 async function runSearch(text) {
   const q = text.trim();
   if (!q) return;
+  const request = ++resultsRequest;
   ui.setHint('กำลังค้น…');
   try {
     if (hasPlaylist(q)) {
-      return ui.setHint(await showPlaylist(q));
+      const hint = await showPlaylist(q, request);
+      if (request === resultsRequest) ui.setHint(hint);
+      return;
     } else if (looksLikeLink(q)) {
       const { item } = await getJson(`/api/resolve?u=${encodeURIComponent(q)}`);
+      if (request !== resultsRequest) return;
       ui.renderResults([item], 'จากลิงก์', addToQueue);
     } else if (searchEnabled) {
       const { results } = await getJson(`/api/search?q=${encodeURIComponent(q)}`);
+      if (request !== resultsRequest) return;
       ui.renderResults(results, `ผลการค้นหา “${q}”`, addToQueue);
     } else {
       throw new Error('ระบบค้นหายังไม่เปิด — คัดลอกลิงก์เพลงจาก YouTube Music มาวางแทน');
     }
     ui.setHint('');
   } catch (err) {
+    if (request !== resultsRequest) return;
     ui.setPopover(false);
     ui.setHint(err.message, true);
   }
@@ -985,6 +993,7 @@ let chartRegion = CHART_REGIONS.some((r) => r.id === localStorage.getItem(CHART_
 const chartHandlers = { onAdd: addToQueue, onAddMany: addAllToQueue, onRegion: (id) => showChart(id) };
 
 async function showChart(region = chartRegion) {
+  const request = ++resultsRequest;
   chartRegion = region;
   localStorage.setItem(CHART_STORE_KEY, region);
   ui.setHint('');
@@ -996,9 +1005,9 @@ async function showChart(region = chartRegion) {
     const { items } = await getJson(`/api/top?region=${region}`);
     chartCache.set(region, { at: Date.now(), items });
     // กดสลับประเทศเร็วๆ → วาดเฉพาะประเทศที่เลือกล่าสุด
-    if (chartRegion === region) ui.renderChart({ ...base, items }, chartHandlers);
+    if (request === resultsRequest) ui.renderChart({ ...base, items }, chartHandlers);
   } catch (err) {
-    if (chartRegion === region) ui.renderChart({ ...base, error: err.message }, chartHandlers);
+    if (request === resultsRequest) ui.renderChart({ ...base, error: err.message }, chartHandlers);
   }
 }
 
@@ -1087,7 +1096,55 @@ function bindTransport() {
   }
 }
 
+const REGIONAL_SONGS = {
+  'เพลงอีสาน': [
+    { videoId: 'Bf69Cb7GWu4', title: 'ไสว่าสิบ่ถิ่มกัน', channel: 'ก้อง ห้วยไร่' },
+    { videoId: '5BtT7dMkbdg', title: 'คำแพง', channel: 'แซ็ค ชุมแพ' },
+  ],
+  'เพลงเหนือ': [
+    { videoId: 'xPdJuOOO8Xw', title: 'ล่องแม่ปิง', channel: 'สุนทรี เวชานนท์' },
+    { videoId: 'rO4qKwj5NwE', title: 'พี่สาวครับ', channel: 'จรัล มโนเพ็ชร' },
+  ],
+  'เพลงใต้': [
+    { videoId: 'O4LPMp1qTSg', title: 'มหาลัยวัวชน', channel: 'วงพัทลุง' },
+    { videoId: 'XfzpSF86OLk', title: 'ปักษ์ใต้บ้านเรา', channel: 'วงแฮมเมอร์' },
+  ],
+};
+
+let resultsRequest = 0;
+const regionalIds = { 'เพลงอีสาน': 'isan', 'เพลงเหนือ': 'north', 'เพลงใต้': 'south' };
+
+function bindRegionalSongs() {
+  const group = $('regional-songs');
+  for (const [label, songs] of Object.entries(REGIONAL_SONGS)) {
+    const region = regionalIds[label];
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'chart-open';
+    button.textContent = label;
+    button.setAttribute('aria-controls', 'results-pop');
+    button.addEventListener('click', async () => {
+      const request = ++resultsRequest;
+      ui.setPopover(false);
+      ui.setHint(`กำลังโหลดมิกซ์${label}…`);
+      try {
+        const { items } = await getJson(`/api/regional-mix?region=${region}`);
+        if (request !== resultsRequest) return;
+        ui.setHint('');
+        ui.renderResults(items, `มิกซ์${label} · ${items.length} เพลง`, addToQueue);
+      } catch {
+        if (request !== resultsRequest) return;
+        const items = songs.map(song => ({ ...song, thumb: `https://i.ytimg.com/vi/${song.videoId}/mqdefault.jpg` }));
+        ui.setHint('โหลดมิกซ์ไม่ได้ ลองเลือกจากเพลงสำรองได้');
+        ui.renderResults(items, `${label} · เพลงสำรอง`, addToQueue);
+      }
+    });
+    group.append(button);
+  }
+}
+
 function bindSearch() {
+  bindRegionalSongs();
   $('search-form').addEventListener('submit', (e) => {
     e.preventDefault();
     runSearch($('search-input').value);
