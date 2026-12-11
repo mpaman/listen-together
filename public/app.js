@@ -16,6 +16,7 @@ import { createTeamLobby } from './duel-lobby.js';
 import { createStageView } from './stage-view.js';
 import { createScreenFull } from './screen-full.js';
 import { createVolume } from './volume.js';
+import { canRecord, createRecorder, createVoicePlayer, formatDur } from './voice.js';
 import { createMediaSession, registerServiceWorker } from './pwa.js';
 import { createMobileNav } from './mobile-nav.js';
 import { createThemeToggle } from './theme.js';
@@ -559,13 +560,15 @@ async function onHostClick() {
 function onChat(msg) {
   const mine = isMine(msg);
   ui.appendChatMessage(msg, mine);
-  lounge?.say(msg.bySocket, msg.text);
+  // ข้อความเสียงไม่มี text → ใช้ป้ายแทน ทั้งบนหัวตัวละครและในป๊อปอัป
+  const said = msg.voice ? `ข้อความเสียง ${formatDur(msg.voice.dur)}` : msg.text;
+  lounge?.say(msg.bySocket, said);
   if (!mine) notifier.chat(); // อยู่แท็บอื่น → ติ๊ง + ตัวเลขบนชื่อแท็บ
   if (mine || (activeTab === 'chat' && !document.hidden)) return;
   unread += 1;
   ui.setUnread(unread);
   if (activeTab !== 'chat') {
-    const text = msg.text.length > CHAT_TOAST_LEN ? `${msg.text.slice(0, CHAT_TOAST_LEN)}…` : msg.text;
+    const text = said.length > CHAT_TOAST_LEN ? `${said.slice(0, CHAT_TOAST_LEN)}…` : said;
     ui.toast(`${msg.name}: ${text}`, 'chat', msg.name);
   }
 }
@@ -606,7 +609,62 @@ function bindChat() {
   renderSound();
   $('chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    sendChat($('chat-input'));
+    // กำลังอัดอยู่ ปุ่มส่งตัวเดิม = หยุดอัดแล้วส่งเสียง
+    if (recorder.isRecording()) recorder.stop();
+    else sendChat($('chat-input'));
+  });
+  bindVoice();
+}
+
+// ---------- ข้อความเสียง ----------
+const recorder = createRecorder({
+  onTick: (sec) => ui.setRecordTime(formatDur(sec)),
+  onDone: (blob, dur) => {
+    ui.setRecording(false);
+    sendVoice(blob, dur);
+  },
+});
+
+const voicePlayer = createVoicePlayer({
+  fetchClip: (id) =>
+    new Promise((resolve, reject) => {
+      socket.timeout(10_000).emit('voice:get', id, (err, res) => {
+        if (err || !res || res.error) reject(new Error(res?.error ?? 'โหลดเสียงไม่สำเร็จ'));
+        else resolve(res);
+      });
+    }),
+  onState: (id, playing, progress) => ui.setVoiceState(id, playing, progress),
+  duck: (on) => volume.duck(on),
+});
+
+async function sendVoice(blob, dur) {
+  if (!joined) return;
+  const audio = await blob.arrayBuffer();
+  socket.emit('voice', { audio, mime: blob.type, dur }, (res) => res?.error && ui.toast(res.error));
+}
+
+function bindVoice() {
+  const mic = $('chat-mic');
+  mic.hidden = !canRecord(); // เบราว์เซอร์เก่า/ไม่มีไมค์ → ไม่โชว์ปุ่มเลย ดีกว่ากดแล้วพัง
+  mic.addEventListener('click', async () => {
+    if (!joined) return;
+    try {
+      await recorder.start();
+      ui.setRecording(true);
+    } catch (err) {
+      ui.setRecording(false);
+      ui.toast(err?.name === 'NotAllowedError' ? 'ยังไม่ได้อนุญาตให้ใช้ไมค์' : 'เปิดไมค์ไม่ได้');
+    }
+  });
+  $('voice-cancel').addEventListener('click', () => {
+    recorder.cancel();
+    ui.setRecording(false);
+  });
+  // ปุ่มเล่นอยู่ในบรรทัดแชทที่วาดใหม่ได้ตลอด → ฟังที่กล่องแชทกล่องเดียว
+  $('chat-log').addEventListener('click', (e) => {
+    const btn = e.target.closest('.voice-play');
+    if (!btn) return;
+    voicePlayer.toggle(Number(btn.dataset.voiceId)).catch((err) => ui.toast(err?.message || 'เล่นเสียงไม่ได้'));
   });
 }
 

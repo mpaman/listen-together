@@ -2,6 +2,7 @@
 // กฎ: ข้อความจากผู้ใช้/YouTube ใส่ด้วย textContent เสมอ (กันชื่อเพลงแปลกๆ แทรก HTML)
 import { animalFor, animalSvg, colorFor, setRoomLooks } from './animal-avatar.js';
 import { icon } from './icons.js';
+import { formatDur } from './voice.js';
 import { currentItem, expectedPosition } from './sync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -475,9 +476,46 @@ function chatRow(msg, isMine) {
     face.setAttribute('aria-hidden', 'true'); // ชื่ออยู่ข้างๆ แล้ว ไม่ต้องให้โปรแกรมอ่านจออ่านซ้ำ
     li.append(face, head);
   }
-  li.append(el('p', 'chat-text', msg.text));
+  li.append(msg.voice ? voiceBubble(msg) : el('p', 'chat-text', msg.text));
   lastChat = msg;
   return li;
+}
+
+// ฟองข้อความเสียง: ปุ่มเล่น + แถบความคืบหน้า + ความยาว · กดแล้ว app.js ไปดึงเสียงจาก server
+function voiceBubble(msg) {
+  const box = el('div', 'chat-text chat-voice');
+  box.dataset.voiceId = String(msg.id);
+  const btn = iconButton('play', `เล่นข้อความเสียง ${formatDur(msg.voice.dur)}`, 'voice-play');
+  btn.dataset.voiceId = String(msg.id);
+  const bar = el('span', 'voice-bar');
+  bar.setAttribute('aria-hidden', 'true');
+  box.append(btn, bar, el('span', 'voice-len', formatDur(msg.voice.dur)));
+  return box;
+}
+
+export function setVoiceState(id, playing, progress) {
+  const box = document.querySelector(`.chat-voice[data-voice-id="${id}"]`);
+  if (!box) return;
+  box.classList.toggle('is-playing', playing);
+  box.style.setProperty('--p', String(progress));
+  const btn = box.querySelector('.voice-play');
+  btn.querySelector('use')?.setAttribute('href', playing ? '#i-pause' : '#i-play');
+  btn.setAttribute('aria-label', `${playing ? 'หยุด' : 'เล่น'}ข้อความเสียง ${box.querySelector('.voice-len').textContent}`);
+}
+
+// ระหว่างอัด ช่องพิมพ์หลบให้แถบเวลาอัด · ปุ่มส่งตัวเดิมใช้ส่งเสียง
+export function setRecording(on) {
+  const form = $('chat-form');
+  form.classList.toggle('is-recording', on);
+  $('chat-input').hidden = on;
+  $('voice-rec').hidden = !on;
+  $('chat-mic').hidden = on;
+  form.querySelector('.chat-send').setAttribute('aria-label', on ? 'ส่งข้อความเสียง' : 'ส่งข้อความ');
+  if (!on) setRecordTime('0:00');
+}
+
+export function setRecordTime(text) {
+  $('voice-time').textContent = text;
 }
 
 // วาดใหม่ทั้งหมด (ตอนเข้าห้อง / ต่อใหม่) — ประวัติจาก server

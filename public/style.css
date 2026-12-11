@@ -553,6 +553,25 @@ body.is-playing .ctrl-main .icon-pause { opacity: 1; transform: none; filter: no
 .chat-form input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: none; }
 .chat-form input::placeholder { color: var(--faint, var(--muted)); }
 .chat-form .chat-send { color: var(--accent-text); }
+/* ข้อความเสียง: ปุ่มไมค์ข้างปุ่มส่ง · ระหว่างอัดช่องพิมพ์หลบให้แถบเวลา */
+.chat-form .chat-mic { color: var(--muted); }
+.chat-form .chat-mic[hidden], .chat-form input[hidden] { display: none; }
+.chat-form .chat-mic:hover { color: var(--text); }
+.voice-rec { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; margin-left: -8px; font-variant-numeric: tabular-nums; }
+.voice-rec[hidden] { display: none; }
+.voice-cancel { color: var(--muted); }
+.voice-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent-text); animation: pulse 1.2s ease-in-out infinite; }
+.voice-time { font-size: 0.9rem; color: var(--muted); }
+.voice-time > span { color: var(--text); font-weight: 600; }
+.chat-voice { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; min-width: 180px; }
+.chat-voice .voice-play { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--amber); color: var(--on-accent); cursor: pointer; }
+.chat-voice .voice-play:hover { background: var(--amber-hover); }
+.chat-voice .voice-play:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.chat-voice .voice-play .icon { width: 18px; height: 18px; }
+/* แถบความคืบหน้า: ใช้ scaleX แทนการเปลี่ยนความกว้าง (ไม่บังคับ layout ใหม่ทุกเฟรม) */
+.voice-bar { position: relative; flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text) 18%, transparent); overflow: hidden; }
+.voice-bar::after { content: ''; position: absolute; inset: 0; background: var(--accent-text); transform-origin: left; transform: scaleX(var(--p, 0)); }
+.voice-len { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .count { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .when-empty { display: flex; align-items: center; gap: 10px; margin: 0 4px 10px; }

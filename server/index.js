@@ -12,6 +12,7 @@ import {
   acceptChallenge, cancelChallenge, declineChallenge, sendChallenge, CHALLENGE_TTL_MS, joinTeam, leaveTeam, lobbyView,
 } from './duel.js';
 import { appendChat, cleanChatText, createChatLimiter } from './chat.js';
+import { appendVoice, cleanVoice, VOICE_BURST, VOICE_WINDOW_MS } from './voice.js';
 import { createRoomState, needsAutofill, reduce } from './room.js';
 import { cooldownLeftSec, decideHostStart, HOST_GRACE_MS } from './host.js';
 import { cleanHostState, cleanName, isRoomId, makeQueueItem, normalizeRoomId, sanitizeAction } from './validate.js';
@@ -500,7 +501,7 @@ function getOrCreateRoom(roomId) {
   let room = rooms.get(roomId);
   if (!room) {
     if (rooms.size >= MAX_ROOMS) return null;
-    room = { state: createRoomState(Date.now()), users: new Map(), items: createItemState(), arena: createArena(), cleanupTimer: null, chat: [], chatSeq: 0 };
+    room = { state: createRoomState(Date.now()), users: new Map(), items: createItemState(), arena: createArena(), cleanupTimer: null, chat: [], chatSeq: 0, voices: new Map() };
     rooms.set(roomId, room);
   }
   clearTimeout(room.cleanupTimer);
@@ -539,6 +540,7 @@ io.on('connection', (socket) => {
   let userName = '';
   const allow = createRateLimiter();
   const allowChat = createChatLimiter();
+  const allowVoice = createChatLimiter(VOICE_BURST, VOICE_WINDOW_MS);
   const allowPose = createPerSecondLimiter(POSE_LIMIT_PER_SEC);
   const allowGesture = createPerSecondLimiter(GESTURE_LIMIT_PER_SEC);
   const me = () => roomId && rooms.get(roomId)?.users.get(socket.id);
@@ -662,6 +664,30 @@ io.on('connection', (socket) => {
     room.chat = appendChat(room.chat, message);
     io.to(roomId).emit('chat', message);
     return reply({ ok: true });
+  });
+
+  // ข้อความเสียง: บรรทัดแชทส่งแค่ความยาวคลิป ตัวเสียงค่อยดึงตอนกดเล่น (voice:get)
+  // คนเข้าห้องทีหลังจะได้ไม่ต้องโหลดเสียงทุกคลิปพร้อมประวัติแชท
+  socket.on('voice', (raw, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const room = roomId && rooms.get(roomId);
+    if (!room) return reply({ error: 'ยังไม่ได้เข้าห้อง' });
+    const clip = cleanVoice(raw);
+    if (clip.error) return reply(clip);
+    if (!allowVoice(Date.now())) return reply({ error: 'ส่งเสียงถี่ไป รอแป๊บนึง' });
+    room.chatSeq += 1;
+    const message = { id: room.chatSeq, name: userName, voice: { dur: clip.dur }, at: Date.now(), bySocket: socket.id };
+    room.voices = appendVoice(room.voices, message.id, { audio: clip.audio, mime: clip.mime });
+    room.chat = appendChat(room.chat, message);
+    io.to(roomId).emit('chat', message);
+    return reply({ ok: true });
+  });
+
+  socket.on('voice:get', (id, ack) => {
+    if (typeof ack !== 'function' || !allow()) return;
+    const clip = roomId && rooms.get(roomId)?.voices.get(id);
+    if (!clip) return ack({ error: 'คลิปนี้หมดอายุแล้ว' });
+    return ack(clip);
   });
 
   // ห้อง 3D: ตำแหน่งส่งแบบ volatile (หลุดบางแพ็กเก็ตได้ ตัวถัดไปมาแทน) · ท่าทาง/หน้าตาส่งปกติ

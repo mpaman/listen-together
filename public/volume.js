@@ -5,6 +5,7 @@
 export const VOLUME_KEY = 'listen-together:volume';
 const DEFAULT_LEVEL = 80;
 const STEP = 5;
+const DUCK_RATIO = 0.25; // ตอนเล่นข้อความเสียง เพลงเหลือ 1/4 ให้ฟังเพื่อนพูดรู้เรื่อง
 
 // ค่าที่เก็บไว้เสีย/ไม่มี → ค่าเริ่มต้น · ปัดให้อยู่ 0..100
 export function parseSaved(raw) {
@@ -28,6 +29,7 @@ export function iconFor(level, muted) {
  */
 export function createVolume({ getPlayer, forcedMute, storage = globalThis.localStorage }) {
   let state = parseSaved(read());
+  let ducked = false; // ลดเสียงเพลงชั่วคราวตอนเล่นข้อความเสียง (ไม่จำลง storage)
   const views = [];
 
   function read() {
@@ -49,7 +51,7 @@ export function createVolume({ getPlayer, forcedMute, storage = globalThis.local
   function apply() {
     const player = getPlayer();
     if (player) {
-      player.setVolume(state.level);
+      player.setVolume(ducked ? Math.round(state.level * DUCK_RATIO) : state.level);
       if (forcedMute() || state.muted || state.level === 0) player.mute();
       else player.unmute();
     }
@@ -97,5 +99,11 @@ export function createVolume({ getPlayer, forcedMute, storage = globalThis.local
     return view;
   }
 
-  return { apply, bind, toggleMute, get: () => ({ ...state }) };
+  function duck(on) {
+    if (ducked === on) return;
+    ducked = on;
+    apply();
+  }
+
+  return { apply, bind, toggleMute, duck, get: () => ({ ...state }) };
 }
