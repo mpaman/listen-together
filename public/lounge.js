@@ -3,6 +3,7 @@
 // ต่อย: เครื่องของ "คนที่โดน" เป็นคนเช็คว่าโดนไหม แล้วกระเด็นเอง (ไม่ต้องให้ server คำนวณ)
 // ของในลาน: server เป็นคนวาง/ตัดสินว่าใครเก็บได้ เครื่องเราแค่บอกว่า "เดินทับชิ้นนี้แล้ว"
 import * as THREE from 'three';
+import { previewStyle } from './lounge-kuro.js';
 import { gpuNameOf, isSoftwareGpu } from './gpu-check.js';
 import { HEAD_TOP, SEAT_HIP } from './lounge-avatar.js';
 import { createAvatar } from './lounge-model.js';
@@ -326,7 +327,9 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   // ---------- จัดการตัวละคร ----------
   function add({ id, name, look, pose, held, bot = false }) {
     remove(id);
-    const av = createAvatar(look);
+    const skin = id === myId ? new URLSearchParams(location.search).get('avatar') : null;
+    const preview = previewStyle(skin);
+    const av = createAvatar(look, { preview, kirito: skin === 'kirito' });
     av.setHeld(held ?? null);
     const isMe = id === myId;
     // client เก่าไม่ส่ง y มา → ยืนบนพื้นตรงนั้น

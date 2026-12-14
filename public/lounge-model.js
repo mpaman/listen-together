@@ -3,6 +3,8 @@
 // - ระหว่างโหลดไฟล์ (~3.6 MB ต่อคลาส) โชว์ตัวกล่องไปก่อน คนในห้องจะไม่หายวับ · โหลดไม่ได้ = ใช้ตัวกล่องต่อ
 // - ท่าทางมาจากคลิปในไฟล์ (76 ท่า) · ท่าที่ไม่มีคลิป (โบกมือ/ปรบมือ/ร้องไห้/โกรธ) หมุนกระดูกแขนเองทับท่าเดิน
 // - ท่าตี/ดื่ม/ยกการ์ด ใช้แค่ "ตัวท่อนบน" (ตั้งแต่ spine ขึ้นไป) ขายังเดิน/ยืนตามจริง ไม่ไถลไปทั้งตัว
+import { createKirito } from './lounge-kirito.js';
+import { dressKuro } from './lounge-kuro.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -267,14 +269,20 @@ function reachHand(model, upper, lower, hand, target, pole, k) {
   aimBone(lower, _E, _H, _T);
 }
 
-export function createAvatar(look) {
+export function createAvatar(look, { preview = null, kirito = false } = {}) {
+  const rogue = CLASSES.findIndex(c => c.file === 'Rogue');
+  let updatePreview;
+  let gaitSpeed = 0;
+  let stridePhase = 0;
+  let custom;
+
   const root = new THREE.Group(); // lounge.js ตั้งตำแหน่ง/ทิศของตัวนี้
   const box = createBoxAvatar(boxLook(look)); // ตัวกล่องระหว่างรอโหลด
   root.add(box.root);
   const holder = new THREE.Group(); // ขยับเอง: ลดตัวตอนนั่ง เด้ง ย่อ เอียง หมุน
   root.add(holder);
 
-  let cls = look?.cls ?? 0;
+  let cls = preview ? rogue : look?.cls ?? 0;
   let curLook = look ?? {};
   let backAnim = null; // ของบนหลังที่ขยับได้ (ปีก/ผ้าคลุม/เจ็ตแพ็ก)
   let extras = []; // หมวก/ของบนหลังแบบเก่าที่แปะไว้ (ไว้ถอดตอนเปลี่ยนชุด)
@@ -347,6 +355,7 @@ export function createAvatar(look) {
         handL: bone('hand.l'), handR: bone('hand.r'),
       },
     };
+    if (preview) updatePreview = dressKuro(m, preview);
     holder.add(model);
     applyLook();
     box.root.visible = false;
@@ -365,8 +374,15 @@ export function createAvatar(look) {
   }
   holder.visible = false;
   load(cls);
+  if (kirito) {
+    loader.loadAsync('/models/kirito/kirito.glb').then(({ scene }) => {
+      custom = createKirito(scene);
+      holder.add(custom.root);
+    }).catch(err => console.warn('โหลด Kirito ไม่สำเร็จ ใช้โมเดลเดิม', err));
+  }
 
   function setLook(next) {
+    if (preview) return;
     curLook = next ?? {};
     box.setLook(boxLook(next));
     const nextCls = next?.cls ?? 0;
@@ -389,6 +405,7 @@ export function createAvatar(look) {
 
   // ย้อมสีเสื้อ/ผ้าคลุม · ซ่อน/โชว์หมวกประจำตัว · แปะหมวกและของบนหลังแบบเก่า
   function applyLook() {
+    if (preview) return;
     if (!m) return;
     const { body = 0, outfit = 0, hat = HAT_OWN, back = 0 } = curLook;
     m.model.traverse((o) => {
@@ -585,6 +602,12 @@ export function createAvatar(look) {
   }
 
   // ---------- ทุกเฟรม ----------
+  function syncStride(actions, phase) {
+    const { lower, upper } = actions;
+    lower.timeScale = upper.timeScale = 0;
+    lower.time = upper.time = phase * lower.getClip().duration;
+  }
+
   function update(dt, opts = {}) {
     const { speed = 0, seated = false, groove = null, air = null, lean = 0, rest = null, glide = false, fly = false } = opts;
     const spread = glide || fly;
@@ -609,7 +632,9 @@ export function createAvatar(look) {
     squash *= Math.exp(-dt * 7);
 
     // น้ำหนักท่าพื้นฐาน (รวมกัน = 1): นอน → นั่ง → ลอย → ยืน/เดิน/วิ่ง
-    const move = Math.min(speed, 1.8);
+    const targetSpeed = Math.min(speed, 1.8);
+    gaitSpeed = preview?.classic ? THREE.MathUtils.damp(gaitSpeed, targetSpeed, 17, dt) : targetSpeed;
+    const move = gaitSpeed < .01 ? 0 : gaitSpeed;
     const run = clamp01((move - 1) / 0.6);
     const going = clamp01(move * 2.5);
     const lieW = lieK;
@@ -626,8 +651,17 @@ export function createAvatar(look) {
       walk: groundW * going * (1 - run),
       run: groundW * going * run,
     };
-    if (m.loco.walk) m.loco.walk.lower.timeScale = m.loco.walk.upper.timeScale = Math.max(0.6, move * 1.1);
-    if (m.loco.run) m.loco.run.lower.timeScale = m.loco.run.upper.timeScale = Math.max(0.8, move / 1.6);
+    const { walk, run: sprint } = m.loco;
+    if (preview?.classic && walk && sprint) {
+      // ให้เท้าข้างเดียวกันลงพื้นเมื่อเปลี่ยนท่า แม้คลิปเดินกับวิ่งยาวต่างกัน
+      const cadence = (1.38 + .57 * run) * Math.min(1, move);
+      stridePhase = (stridePhase + dt * cadence * groundW) % 1;
+      syncStride(walk, stridePhase);
+      syncStride(sprint, stridePhase);
+    } else {
+      if (walk) walk.lower.timeScale = walk.upper.timeScale = Math.max(.6, move * 1.1);
+      if (sprint) sprint.lower.timeScale = sprint.upper.timeScale = Math.max(.8, move / 1.6);
+    }
 
     // ท่าชั่วคราว: ค่อยๆ ผสมเข้า/ออก · ท่าค้าง (hold) อยู่เต็มจนกว่าจะสั่งท่าอื่น
     let g = 0;
@@ -655,7 +689,14 @@ export function createAvatar(look) {
     }
     restoreClean(); // ต้องคืนท่าก่อน mixer: mixer เขียนกระดูกเฉพาะตอนค่าเปลี่ยน ถ้าไม่คืน ท่าเสริมจะสะสมทับเฟรมก่อนจนหัวหมุน
     m.mixer.update(dt);
+    if (custom) {
+      m.model.visible = false;
+      custom.update(dt, { speed, air, seated }, Boolean(rod?.parent || rest || fly || glide));
+    }
     saveClean();
+    if (preview?.classic && m.bones.spine) {
+      m.bones.spine.rotation.x += .14 * run * groundW * (1 - g);
+    }
 
     // ขยับทั้งตัวเอง: ชดเชยระดับนั่ง · ย่อตอนลงพื้น · เอียงเข้าโค้ง · เด้งตามเพลง
     const hipTarget = rest === 'sit' ? FLOOR_HIP : CHAIR_HIP;
@@ -678,6 +719,9 @@ export function createAvatar(look) {
     overlayHello();
     if (glideK > 0.01 && !gesture) hands(_tL.set(0.72, 1.02, -0.12), _tR.set(-0.72, 1.02, -0.12), glideK); // กางแขนออกข้างตามปีก
     if (dancing) overlayGroove(groove);
+    updatePreview?.(!heldKind && !rod?.parent && !seated && !rest && !fly && !glide, move, seated, air, {
+      dt, hands, carryPole, phase: stridePhase, free: groundW * (1 - g) * (1 - guardK),
+    });
 
     if (crown) {
       crownT += dt;
@@ -728,10 +772,12 @@ export function createAvatar(look) {
   const POLE_R = new THREE.Vector3(-1, -1, -0.4);
   const _tL = new THREE.Vector3();
   const _tR = new THREE.Vector3();
-  function hands(left, right, k) {
+  // ท่าเก็บดาบยกมือออกด้านข้าง จึงกำหนดข้อศอกลงด้านหลังเพื่อหลีกเลี่ยงแนวเดียวกับข้อมือ
+  const carryPole = new THREE.Vector3(0, -1, -.45);
+  function hands(left, right, k, pole) {
     const b = m.bones;
-    if (left) reachHand(m.model, b.armL, b.foreL, b.handL, left, POLE_L, k);
-    if (right) reachHand(m.model, b.armR, b.foreR, b.handR, right, POLE_R, k);
+    if (left) reachHand(m.model, b.armL, b.foreL, b.handL, left, pole ?? POLE_L, k);
+    if (right) reachHand(m.model, b.armR, b.foreR, b.handR, right, pole ?? POLE_R, k);
   }
 
   function overlayGesture() {
