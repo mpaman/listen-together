@@ -130,12 +130,15 @@ const MESA = { x0: 17, x1: 27, z0: -21, z1: -13, level: 6 };
 const MESA_STAIRS = { x0: 11, x1: 17, z0: -17, z1: -15 }; // ขึ้นทีละขั้นตามแกน x
 // เสากระโดด (parkour) มุมล่าง: ต้องกระโดดข้ามช่องว่างไล่ขึ้นไปจนถึงหอชมวิว
 // [ช่อง x, ช่อง z, ขั้น]
-const PILLARS = [
-  [3, 16, 1], [5, 16, 2], [7, 16, 3], [9, 15, 4], [9, 13, 5], [7, 12, 6], [5, 13, 7],
-  [3, 12, 8], [3, 13, 8], [2, 12, 8], [2, 13, 8], // หอชมวิว 2×2
+export const SKY_ROUTE = [
+  [3, 16, 1], [5, 16, 2], [7, 16, 3], [9, 17, 4], [11, 15, 5],
+  [9, 13, 6], [7, 14, 7], [5, 12, 8], [4, 14, 9], [2, 12, 10],
+];
+export const PILLARS = [
+  ...SKY_ROUTE, [1, 12, 10], [2, 13, 10], [1, 13, 10],
 ];
 const PILLAR_MAP = new Map(PILLARS.map(([x, z, l]) => [`${x},${z}`, l]));
-export const PARKOUR = { x0: 1.5, x1: 10.5, z0: 11.5, z1: 17.5 };
+export const PARKOUR = { x0: -0.5, x1: 12.5, z0: 8, z1: 18.5 };
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const rectDist = (x, z, r, pad) => Math.hypot(Math.max(r.x0 - pad - x, 0, x - r.x1 - pad), Math.max(r.z0 - pad - z, 0, z - r.z1 - pad));

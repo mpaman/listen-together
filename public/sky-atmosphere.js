@@ -1,0 +1,127 @@
+import * as T from 'three';
+
+function canvas(width, height) {
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  return c.getContext('2d');
+}
+
+function texture(ctx) {
+  const map = new T.CanvasTexture(ctx.canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  return map;
+}
+
+function gradient(ctx, x, y, r, stops) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  stops.forEach((color, i) => g.addColorStop(i / (stops.length - 1), color));
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, 2*r, 2*r);
+}
+
+// ใช้พาโนรามาที่คำนวณแสงบนชั้นเมฆไว้แล้ว เพื่อลดภาระตอนเข้าด่านและระหว่างเล่น
+export function sunset(scene) {
+  const map = new T.TextureLoader().load(new URL('./sky-evening.webp', import.meta.url).href);
+  map.colorSpace = T.SRGBColorSpace;
+  map.wrapS = T.RepeatWrapping;
+  const dome = new T.Mesh(new T.SphereGeometry(94,64,40),
+    new T.MeshBasicMaterial({map, side:T.BackSide, fog:false, depthWrite:false}));
+  scene.add(dome);
+  return dome;
+}
+
+export function meadow(rand) {
+  const ctx = canvas(512,512);
+  ctx.fillStyle='#fffde6';
+  ctx.fillRect(0,0,512,512);
+  for(let i=0;i<2700;i++){
+    ctx.fillStyle=i%2?'#69968457':'#dae09270';
+    ctx.beginPath();
+    ctx.ellipse(rand()*512,rand()*512,1+rand()*9,1+rand()*3,rand()*3,0,6.29);
+    ctx.fill();
+  }
+  return texture(ctx);
+}
+
+export function glow(scene, color, x, y, z, size) {
+  const ctx = canvas(64,64);
+  gradient(ctx,32,32,32,['#ffffffca','#ffffff42','#ffffff00']);
+  const halo = new T.Sprite(new T.SpriteMaterial({
+    map:texture(ctx), color, blending:T.AdditiveBlending, depthWrite:false,
+  }));
+  halo.position.set(x,y,z);
+  halo.scale.setScalar(size);
+  scene.add(halo);
+}
+
+// รวมดอกย่อยเป็นช่อโปร่งหนึ่งแผ่น แทนการสร้าง mesh แยกทุกกลีบ
+export function flowerMaterial(rand) {
+  const ctx = canvas(256,256);
+  for(let i=0;i<115;i++) {
+    const angle = i*2.4, r = Math.sqrt(rand())*105;
+    const x=128+Math.cos(angle)*r, y=128+Math.sin(angle)*r;
+    const size=4+rand()*8;
+    ctx.fillStyle = ['#ffd2e7','#fff5fb','#ffa9ca','#ffcfda'][i%4];
+    for(let j=0;j<5;j++) {
+      const a=j*1.257+angle;
+      ctx.beginPath();
+      ctx.ellipse(x+Math.cos(a)*size*.78,y+Math.sin(a)*size*.78,size,size*.64,a,0,6.29);
+      ctx.fill();
+    }
+    ctx.fillStyle='#ffb34d';
+    ctx.fillRect(x-2,y-2,4,4);
+  }
+  // หันช่อเข้าหากล้องเพื่อให้ดอกไม้ไม่กลายเป็นเส้นบางเมื่อมองจากด้านข้าง
+  const material = new T.MeshBasicMaterial({map:texture(ctx),alphaTest:.48});
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+      vec4 mvPosition = modelViewMatrix * instanceMatrix[3];
+      mvPosition.xy += position.xy * vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
+      gl_Position = projectionMatrix * mvPosition;
+    `);
+  };
+  return material;
+}
+
+export function cascadeMaterial() {
+  return new T.ShaderMaterial({
+    uniforms:{clock:{value:0}},
+    transparent:true,side:T.DoubleSide,depthWrite:false,forceSinglePass:true,
+    vertexShader:`varying vec2 flow;
+      void main(){
+        flow=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`varying vec2 flow;
+      uniform float clock;
+      void main(){
+        float v=flow.y-clock*.36;
+        float u=flow.x+.013*sin(v*33.+flow.x*9.);
+        float streak=sin(u*39.+sin(v*16.))*sin(v*17.+u*14.);
+        float foam=pow(abs(streak),5.)+pow(abs(sin(u*18.+v*2.)),14.)*.46;
+        float edge=smoothstep(.32,.5,abs(u-.5));
+        vec3 water=mix(vec3(.11,.57,.77),vec3(.52,.93,.98),.42+.3*sin(u*22.+v*3.));
+        float lip=1.-smoothstep(.04,.15,abs(flow.y-.08));
+        gl_FragColor=vec4(mix(water,vec3(.95,1.,1.),clamp(foam+edge*.48+lip*.38,0.,1.)),
+          (.81+.12*streak)*(1.-smoothstep(.45,1.,flow.y)));
+      }`,
+  });
+}
+
+export function cascade(scene,material,x,y,z,width) {
+  const geo = new T.PlaneGeometry(1,1,10,40);
+  const {position,uv}=geo.attributes;
+  for(let i=0;i<position.count;i++) {
+    const v=1-uv.getY(i), u=uv.getX(i)-.5;
+    uv.setY(i,v);
+    const drop=Math.max(0,v-.075);
+    const spill=.44*(1-Math.exp(-v*23))+.36*v;
+    position.setXYZ(i, u*width*(1-.22*v),-.21*v-12*drop*drop,
+      spill+.025*Math.sin(u*18));
+  }
+  const mesh = new T.Mesh(geo,material);
+  mesh.position.set(x,y+.045,z);
+  mesh.rotation.y=.59;
+  scene.add(mesh);
+}

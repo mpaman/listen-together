@@ -837,6 +837,40 @@ a.room-btn { text-decoration: none; }
   cursor: pointer;
   touch-action: manipulation;
 }
+.sky-controls, .is-sky .lounge-sky { display: none; }
+.is-sky .parkour { top: 8px; left: 8px; text-align: center; width: max-content; padding: 4px; }
+.is-sky .parkour button + button { margin-left: 8px; }
+@media (any-pointer: coarse), (max-width: 700px) {
+  .is-sky .parkour { font-size: 12px; }
+  .is-sky .sky-controls {
+    position: absolute; inset: auto 16px 18%; display: flex; justify-content: space-between;
+    pointer-events: none; z-index: 5;
+  }
+  .sky-controls button {
+    pointer-events: auto; touch-action: none; user-select: none; min-width: 64px;
+    min-height: 58px; background: #201739db; border: 2px solid #ffdc85;
+    border-radius: 30px; color: white; font: bold 15px var(--font-ui);
+  }
+  .sky-controls button:active { background: #774760; }
+}
+.parkour {
+  position: absolute; top: 50px; left: 8px; z-index: 4;
+  max-width: calc(100% - 16px); background: #101522ed; color: white;
+  border-radius: 10px; font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.parkour[hidden] { display: none; }
+.parkour:has(button:last-child[hidden]) {
+  left: 50%; top: auto; bottom: 22%; transform: translateX(-50%);
+  text-align: center; padding: 6px; width: max-content;
+}
+.parkour button:focus-visible { outline: 3px solid #62ffe0; outline-offset: 2px; }
+.parkour span:not(:empty) { display: block; padding: 5px 10px; }
+.parkour button {
+  min-height: 44px; min-width: 44px; padding: 0 12px; border: 0;
+  border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer;
+  color: #101522; background: #ffdc52;
+}
+.parkour button:last-child { background: transparent; color: white; }
 .lounge-view:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .lounge-view canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; } /* absolute: ขนาดจริงของ canvas จะได้ไม่ดันคอลัมน์ให้กว้างเกินจอ */
 .lounge-view canvas.is-orbiting { cursor: grabbing; } /* ลากหมุนกล้องอยู่ */
