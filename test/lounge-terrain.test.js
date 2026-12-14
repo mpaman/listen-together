@@ -85,7 +85,7 @@ test('ปีนถึงได้: ยอดเขาหิมะ · ที่�
   assert.ok(can(peak.x, peak.z), `ยอดเขา ${peak.x},${peak.z} (${peak.level} ขั้น)`);
   assert.equal(cellAt(22, -17).kind, 'mesa');
   assert.ok(can(22, -17), 'ที่ราบสูง');
-  assert.equal(cellAt(2, 12).level, 8);
+  assert.equal(cellAt(2, 12).level, 10);
   assert.ok(can(2, 12), 'หอชมวิว');
 });
 

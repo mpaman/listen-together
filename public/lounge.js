@@ -2,6 +2,9 @@
 // แต่ละเครื่องคุมตัวละครของตัวเอง → ส่งตำแหน่งให้ server กระจาย (ตัวคนอื่นค่อยๆ เลื่อนตามให้ลื่น)
 // ต่อย: เครื่องของ "คนที่โดน" เป็นคนเช็คว่าโดนไหม แล้วกระเด็นเอง (ไม่ต้องให้ server คำนวณ)
 // ของในลาน: server เป็นคนวาง/ตัดสินว่าใครเก็บได้ เครื่องเราแค่บอกว่า "เดินทับชิ้นนี้แล้ว"
+import { skyLand, ladderAt, climbStep } from './sky-land.js';
+import { buildIslands } from './sky-islands.js';
+import { createParkour } from './lounge-parkour.js';
 import * as THREE from 'three';
 import { gpuNameOf, isSoftwareGpu } from './gpu-check.js';
 import { HEAD_TOP, SEAT_HIP } from './lounge-avatar.js';
@@ -290,6 +293,10 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     dust: null, // null = ดูสีจากชนิดพื้น (dustColor)
   };
   let land = LOUNGE_LAND;
+  let skyMap;
+  let skyRunner;
+  let savedView;
+  const inSky = () => land === skyLand;
   let duel = null; // สร้างหลังฟังก์ชันคุมตัวละครพร้อมแล้ว (ด้านล่าง)
   let shakeT = 0; // กล้องสั่นตอนโดนตี (วินาทีที่เหลือ)
   let stopT = 0; // hit-stop: ท่าทาง/อนุภาคเกือบหยุดตอนตีเข้า (วินาทีที่เหลือ)
@@ -464,6 +471,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   }
 
   function sendPose(now, force = false) {
+    if (inSky()) return;
     const entry = me();
     if (!entry || (!force && now - lastSendAt < POSE_SEND_MS)) return;
     if (duel?.inArena()) return sendDuelPose(entry, now);
@@ -547,6 +555,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   }
 
   function toggleSit() {
+    if (inSky()) return;
     const entry = me();
     if (!entry) return;
     if (duel?.inArena() || duel?.watching()) return; // ในลานประลองไม่มีที่นั่ง (ปุ่มท่าสู้จัดการใน duel.key แล้ว)
@@ -676,6 +685,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   // ท่าของตัวเอง: เล่นทันทีที่เครื่องเรา แล้วบอกคนอื่น
   // กระโดดจริง: ต้องยืนบนพื้น (หรือเพิ่งตกขอบไม่เกิน COYOTE_MS) · ลอยอยู่ = กดซ้ำไม่ได้ (ไม่มีกระโดด 2 ชั้น)
   function jump(entry) {
+    if (inSky() && ladderAt(entry.pos.x,entry.pos.z)) return false;
     if (entry.sit !== null) standUp();
     clearRest(entry);
     stopFishing(entry);
@@ -684,7 +694,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       return false;
     }
     if (performance.now() - entry.groundedAt > COYOTE_MS) return toggleGlide(entry);
-    entry.vy = JUMP_SPEED;
+    entry.vy = inSky() ? parkour.jump(JUMP_SPEED) : JUMP_SPEED;
     entry.groundedAt = -Infinity;
     return true;
   }
@@ -699,6 +709,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   // ร่อนต้องถือปีกที่เก็บจากพื้นลาน (Man 11-29) · ลานประลองปิดไว้ ไม่งั้นร่อนหนีคู่ต่อสู้ได้
   // คืน false เสมอ → ไม่เล่นท่ากระโดดซ้ำกลางอากาศ
   function toggleGlide(entry) {
+    if (inSky()) return false;
     if (duel?.inArena()) return false;
     const now = performance.now();
     const ground = land.supportAt(entry.pos.x, entry.pos.z);
@@ -747,11 +758,12 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     if (type === 'jump' && !jump(entry)) return;
     entry.av.play(type);
     if (EMOTES[type]) entry.tag.emote(type);
-    onGesture(type);
+    if (!inSky()) onGesture(type);
   }
 
   // คนอื่นต่อย → เช็คว่าเราอยู่ข้างหน้าเขาในระยะไหม → โดนก็กระเด็น
   function checkPunched(attacker) {
+    if (inSky()) return;
     const entry = me();
     if (!entry || duel?.watching() || performance.now() < hitCooldownUntil) return;
     const dx = entry.pos.x - attacker.pos.x;
@@ -805,6 +817,11 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
 
   // ทิศที่อยากไป (จากคีย์บอร์ด หรือจุดที่แตะ) + ความเร็วสูงสุดที่อยากได้
   function desiredMove(entry) {
+    if (inSky() && guiding) {
+      const next = guiding;
+      const dx = next.x - entry.pos.x, dz = next.z - entry.pos.z;
+      return { dx, dz, want: Math.min(RUN_SPEED, Math.hypot(dx, dz) * 6) };
+    }
     const [kx, kz] = keyDirection();
     if (kx || kz) {
       walkTo = null;
@@ -843,10 +860,11 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   }
 
   function moveBy(entry, vx, vz, dt) {
-    let [nx, nz] = slideTerrain(entry, land.clampX(entry.pos.x + vx * dt), land.clampZ(entry.pos.z + vz * dt));
+    const [mx,mz] = inSky() ? climbStep(entry.pos,vx,vz,dt) : [vx*dt,vz*dt];
+    let [nx, nz] = slideTerrain(entry, land.clampX(entry.pos.x + mx), land.clampZ(entry.pos.z + mz));
     if (walkTo?.seat === undefined) [nx, nz] = land.push(nx, nz, entry.pos.y); // เดินไปนั่ง = ผ่านโซฟาได้
     for (const [id, other] of avatars) {
-      if (id === myId || other.sit !== null || duel?.hides(id)) continue;
+      if (inSky() || id === myId || other.sit !== null || duel?.hides(id)) continue;
       const ox = nx - other.pos.x;
       const oz = nz - other.pos.z;
       const od = Math.hypot(ox, oz);
@@ -888,7 +906,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     if (entry.fly) entry.vy = flyVy(entry.vy, dt, { up: flyHeld, down: running, y: entry.pos.y, idle: coarse.matches ? -0.8 : 0 });
     else entry.vy = entry.glide ? glideVy(entry.vy, dt, GRAVITY) : entry.vy - GRAVITY * dt;
     entry.pos.y += entry.vy * dt;
-    if (entry.pos.y > FLY.ceiling) { // เพดานบิน (server รับ y ได้ไม่เกิน MAX_Y)
+    if (!inSky() && entry.pos.y > FLY.ceiling) { // เพดานบิน (server รับ y ได้ไม่เกิน MAX_Y)
       entry.pos.y = FLY.ceiling;
       entry.vy = Math.min(entry.vy, 0);
     }
@@ -1000,11 +1018,12 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   const WATCH_CAM_SCALE = 1.25; // คนดูถอยกล้องอีกหน่อย ให้เห็นสองคนพร้อมกันตอนยืนห่าง
   function placeCamera() {
     // จอแคบ (มือถือ) → ถอยกล้องให้เห็นรอบตัวกว้างขึ้น
-    const dist = CAM_DIST * (camera.aspect < 1 ? 1.45 : 1) * zoom * (duel?.watching() ? WATCH_CAM_SCALE : 1);
+    const dist = inSky() ? (camera.aspect < 1 ? 7 : 6.4) * zoom : CAM_DIST * (camera.aspect < 1 ? 1.45 : 1) * zoom * (duel?.watching() ? WATCH_CAM_SCALE : 1);
     const fx = -Math.sin(camYaw); // ทิศที่กล้องหันไปบนพื้น (yaw 0 = มองไปทางเวที -z)
     const fz = -Math.cos(camYaw);
     // มองเลยตัวละครไปข้างหน้านิดนึง (ตัวละครอยู่ต่ำกว่ากลางจอ) → จอ MV ไม่หลุดขอบบนง่ายตอนยืนบนฟลอร์/ซูมเข้า
-    lookAt.set(focus.x + fx * LOOK_AHEAD, focus.y + 0.6, focus.z + fz * LOOK_AHEAD);
+    const ahead = inSky() ? 1.9 : LOOK_AHEAD;
+    lookAt.set(focus.x + fx * ahead, focus.y + (inSky() ? 1.12 : .6), focus.z + fz * ahead);
     const flat = Math.cos(camPitch) * dist;
     camera.position.set(lookAt.x - fx * flat, lookAt.y + Math.sin(camPitch) * dist, lookAt.z - fz * flat);
     // กล้องก้มต่ำแล้วมุดเข้าภูเขาข้างหลัง → ยกกล้องขึ้นเหนือพื้นตรงนั้น
@@ -1056,7 +1075,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   const headPoint = new THREE.Vector3();
   function placeTags(width, height) {
     for (const [id, entry] of avatars) {
-      if (duel?.hides(id)) {
+      if (inSky() || duel?.hides(id)) {
         entry.tag.node.style.visibility = 'hidden';
         continue;
       }
@@ -1120,6 +1139,10 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   }
   new ResizeObserver(sizeBloom).observe(container);
   function render() {
+    if (inSky()) {
+      skyMap.update(camera, skyRunner.position, parkour.trial, reducedMotion.matches ? 0 : performance.now() / 1000);
+      return renderer.render(skyMap.scene, camera);
+    }
     if (!wantsBloom()) return renderer.render(scene, camera);
     if (bloom === null) loadBloom();
     if (bloom?.composer) bloom.composer.render();
@@ -1333,7 +1356,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   // วิ่ง → มุมกล้องกว้างขึ้นนิดนึง (รู้สึกเร็ว) · หยุดแล้วค่อยๆ คืน
   function kickFov(dt) {
     const running = (me()?.speed ?? 0) > RUN_DUST_SPEED && me()?.grounded;
-    const want = BASE_FOV + (running && !reducedMotion.matches ? RUN_FOV_KICK : 0);
+    const want = (inSky() ? 57 : BASE_FOV) + (running && !reducedMotion.matches ? RUN_FOV_KICK : 0);
     if (Math.abs(camera.fov - want) < 0.01) return;
     camera.fov += (want - camera.fov) * (1 - Math.exp(-dt * 5));
     camera.updateProjectionMatrix();
@@ -1484,6 +1507,63 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   applyQuality(quality);
   followSettings(settings());
   let last = performance.now();
+  let guiding = false;
+  const controls = document.createElement('div');
+  controls.className = 'sky-controls';
+  controls.innerHTML = '<button type="button">วิ่ง</button><button type="button">กระโดด</button>';
+  container.append(controls);
+  const [runButton, jumpButton] = controls.children;
+  runButton.onpointerdown = e => {
+    runButton.setPointerCapture(e.pointerId);
+    guiding = parkour.next();
+  };
+  runButton.onlostpointercapture = () => { guiding = false; };
+  jumpButton.onpointerdown = () => { if (inSky() && me()) gesture('jump'); };
+
+  function leaveSky() {
+    if (!skyRunner) return;
+    if (skyRunner === me()?.av.root) scene.add(skyRunner);
+    else skyRunner.removeFromParent();
+    skyRunner = null;
+    guiding = false;
+    container.classList.remove('is-sky');
+    if (inSky()) land = LOUNGE_LAND;
+    [camYaw, camPitch, zoom] = savedView;
+  }
+
+  const parkour = createParkour(scene, container, (point, next, exiting) => {
+    const entry = me();
+    standUp();
+    clearRest(entry);
+    if (entry.fish) stopFishing(entry);
+    walkTo = null;
+    marker.visible = false;
+    keys.clear();
+    if (exiting) leaveSky();
+    else if (!inSky()) {
+      savedView = [camYaw, camPitch, zoom];
+      skyMap ??= buildIslands();
+      skyRunner = entry.av.root;
+      skyMap.scene.add(skyRunner, parkour.ring);
+      container.classList.add('is-sky');
+      land = skyLand;
+      camPitch = .235;
+      zoom = 1;
+    }
+    guiding = false;
+    entry.pos.copy(point);
+    entry.viewY = point.y;
+    entry.vel.x = entry.vel.z = entry.vy = 0;
+    entry.glide = entry.fly = false;
+    entry.grounded = true;
+    if (!exiting) {
+      camYaw = Math.atan2(point.x - next.x, point.z - next.z);
+      entry.ry = camYaw + Math.PI;
+    }
+    snapCamera();
+    sendPose(performance.now(), true);
+  });
+
   function frame(now) {
     requestAnimationFrame(frame);
     step(now);
@@ -1496,13 +1576,15 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     // เวลาของท่าทาง/อนุภาค: ช้าลงตอน hit-stop · การเดิน/ส่งตำแหน่ง/นับเวลาใช้ dt จริงเสมอ (ไม่ให้เพี้ยนกับเครื่องอื่น)
     const animDt = stopT > 0 ? dt * HIT_STOP_SPEED : dt;
     stopT = Math.max(0, stopT - dt);
+    parkour.tick(me(), duel.inArena() || duel.watching(), performance.now());
+    if (!parkour.inside()) leaveSky();
     tickFps(now);
     animateMusic(now);
     // กำลังดูคู่อื่น: พื้นเป็นของลานประลอง ถ้าอัปเดตตัวเราจะถูกดูดเข้าลาน
     if (!duel.watching()) {
       updateMe(dt);
       sendPose(now);
-      checkPickup(now);
+      if (!inSky()) checkPickup(now);
     }
     if (!visible) return;
     updateOthers(dt);
@@ -1538,10 +1620,11 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     frameNo += 1;
     if (!renderer.shadowMap.autoUpdate && frameNo % TIERS[quality].shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
     if (!document.hidden) auto?.frame(now);
-    sky.update(dt, now, { camera, focus, inArena: duel.inArena() || duel.watching(), groundAt: land.groundAt });
+    if (!inSky()) sky.update(dt, now, { camera, focus, inArena: duel.inArena() || duel.watching(), groundAt: land.groundAt });
     render();
     placeTags(container.clientWidth, container.clientHeight);
-    reportScreen();
+    if (inSky()) emitQuad(null);
+    else reportScreen();
   }
   requestAnimationFrame(frame);
 
@@ -1684,10 +1767,11 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     // ในลานประลองบนคอม: คลิกลาน = ล็อกเมาส์เข้าโหมดสู้ (ไม่ใช่คลิกเดิน)
     if (dragFight(e)) return; // ตีไปแล้วใน endPress
     if (duel.inArena() && e.pointerType === 'mouse') return combat.lock();
-    if (duel.watching()) return; // คนดูแตะพื้นไม่เดิน
+    if (inSky() || duel.watching()) return; // คนดูแตะพื้นไม่เดิน
     const rect = canvas.getBoundingClientRect();
     pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
+    if (!duel.inArena() && parkour.pick(raycaster)) return;
     const seatHit = !duel.inArena() && raycaster.intersectObjects(seatHits)[0];
     if (seatHit) {
       const index = seatHit.object.userData.seat;
@@ -1755,6 +1839,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     if (!canControl(e)) return;
     const action = actionOf(e.code);
     if (duel.watching()) return watchKey(e, action);
+    if (!duel.inArena() && !e.repeat && e.code === 'KeyF' && (!action || action === 'attack')
+      && parkour.enter()) return e.preventDefault();
     if (duel.inArena()) {
       // Tab บนปุ่ม/แผงที่โฟกัสอยู่ = เลื่อนโฟกัสตามปกติ (คนใช้คีย์บอร์ด) ไม่ใช่ล็อกเป้า
       if (action === 'lockon' && e.code === 'Tab' && isButton(e.target)) return;
