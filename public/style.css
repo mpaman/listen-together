@@ -2351,3 +2351,30 @@ body.is-empty .search { border-color: var(--edge); box-shadow: 3px 3px 0 var(--a
   .queue .song:not(.is-current) .seed-btn[aria-pressed='false'] { display: none; }
 }
 
+/* ---------- ขนาดจอ MV ในหน้าเพลง (Man 12-04 · mv-size.js) ----------
+   --mv-scale = ลากมุมจอ (0.35–1) · โรงหนัง = คอลัมน์เดียว
+   ไม่แตะตอนจอไปอยู่บนเวทีเกม (.is-on-stage) หรือเต็มจอ (.is-full) ซึ่งมีขนาดของตัวเอง */
+.player-card .screen:not(.is-on-stage):not(.is-full) { width: calc(var(--mv-scale, 1) * 100%); margin-inline: auto; transition: width 160ms var(--ease-out); }
+.player-card .screen.is-resizing { transition: none; user-select: none; }
+.mv-resize {
+  position: absolute; right: 0; bottom: 0; z-index: 3; /* เหนือ screen-shield / ปก */
+  width: 28px; height: 28px; cursor: nwse-resize; touch-action: none;
+  /* ขีดเฉียง 2 เส้นแบบมุมหน้าต่าง · โผล่ชัดตอนชี้จอ */
+  background: linear-gradient(135deg, transparent 0 55%, rgb(255 255 255 / 0.75) 55% 62%, transparent 62% 72%, rgb(255 255 255 / 0.75) 72% 79%, transparent 79%);
+  opacity: 0.35; transition: opacity 150ms;
+}
+.screen:hover .mv-resize, .mv-resize:focus-visible, .screen.is-resizing .mv-resize { opacity: 1; }
+.mv-resize:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
+.screen.is-on-stage .mv-resize, .screen.is-full .mv-resize { display: none; }
+@media (hover: none) { .mv-resize { opacity: 0.8; width: 36px; height: 36px; } } /* จอสัมผัส: ไม่มี hover ให้เห็นตลอด + ใหญ่ขึ้นให้นิ้วจับได้ */
+.mv-theater[aria-pressed='true'] { border-color: var(--amber); color: var(--text); }
+.mv-theater[aria-pressed='true'] .icon { color: var(--accent-text); }
+.mv-theater[hidden] { display: none; }
+@media (min-width: 901px) {
+  /* โรงหนัง: คอลัมน์เดียว จอกว้างขึ้น · แผงคิว/แชทลงไปข้างล่าง */
+  body[data-mv-theater] .layout { grid-template-columns: minmax(0, 1fr); max-width: 1480px; }
+  body[data-mv-theater] .panel { position: static; max-height: none; }
+  /* สูงไม่เกิน 72% ของจอ ไม่งั้นจอเตี้ย (โน้ตบุ๊ก) ปุ่มเล่นตกขอบล่าง */
+  body[data-mv-theater] .player-card .screen:not(.is-on-stage):not(.is-full) { width: calc(var(--mv-scale, 1) * min(100%, 72vh * 16 / 9)); }
+}
+@media (prefers-reduced-motion: reduce) { .player-card .screen:not(.is-on-stage):not(.is-full) { transition: none; } }
