@@ -4,6 +4,7 @@
 import { createClock } from './clock.js';
 import { createPlayer } from './player.js';
 import { isRoomId, normalizeRoomId, suggestRoomName } from './room-name.js';
+import { createMvSize } from './mv-size.js';
 import { createSyncer, currentItem, expectedPosition } from './sync.js';
 import { createQueueDrag } from './queue-drag.js';
 import { createNotifier } from './notify.js';
@@ -1151,6 +1152,7 @@ function bindSearch() {
   });
   $('results-close').addEventListener('click', () => ui.setPopover(false));
   $('chart-open').addEventListener('click', () => showChart());
+  createMvSize({ screen: document.querySelector('.player-card .screen'), handle: $('mv-resize'), theaterBtn: $('mv-theater') });
   document.addEventListener('keydown', (e) => e.key === 'Escape' && ui.setPopover(false));
   document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('.search-wrap')) ui.setPopover(false);
