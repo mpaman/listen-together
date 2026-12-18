@@ -1,3 +1,4 @@
+import { numbered, canJump, playable } from './tracks-rules.js';
 import * as THREE from 'three';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -69,6 +70,52 @@ function artwork(card, suit) {
   return sheet;
 }
 
+// ใช้หลังไพ่แบบเดียวกันทุกคน จึงไม่ต้องส่งข้อมูลไพ่ของคนอื่นมาทำภาพเคลื่อนไหว
+function drawMotion(group) {
+  const back = new THREE.Group();
+  const paper = new THREE.Mesh(new THREE.BoxGeometry(.55,.026,.79),new THREE.MeshBasicMaterial({color:0xffedba}));
+  back.add(paper);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(.51,.01,.75),new THREE.MeshBasicMaterial({color:0x211c2b}));
+  top.position.y = .019;
+  back.add(top);
+  const groove = new THREE.Mesh(new THREE.RingGeometry(.105,.145,32),new THREE.MeshBasicMaterial({color:0xffcd56}));
+  groove.rotation.x = -Math.PI/2;
+  groove.position.y = .026;
+  back.add(groove);
+  const pool = Array.from({length:12}, () => {
+    const card = back.clone();
+    card.visible = false;
+    group.add(card);
+    return {card, seat:null};
+  });
+  let offset = 0;
+  function deal(seat, count, delay) {
+    if (reduced.matches || !seat) return;
+    const start = performance.now() + delay;
+    for (let i=0;i<count;i++) {
+      const slot = pool[offset++ % pool.length];
+      slot.seat = seat;
+      slot.start = start+i*95;
+      slot.card.visible = false;
+    }
+  }
+  function step(now) {
+    for (const slot of pool) {
+      if (!slot.seat) continue;
+      const { card, seat, start } = slot;
+      const t = (now-start)/440;
+      card.visible = t >= 0 && t < 1 && !reduced.matches;
+      if (t >= 1 || reduced.matches) slot.seat = null;
+      if (!card.visible) continue;
+      const k = t*t*(3-2*t);
+      card.position.set(-.4+(seat.x-X+.4)*k,1.42+3.1*t*(1-t),(seat.z-Z)*k);
+      card.rotation.set(t*.7,(seat.angle-Math.PI)*k,.22*Math.sin(t*Math.PI),'YXZ');
+      card.scale.setScalar(1-.42*k);
+    }
+  }
+  return {deal,step};
+}
+
 function build(scene) {
   const group = new THREE.Group();
   group.position.set(X, 0, Z);
@@ -137,24 +184,29 @@ function build(scene) {
     ctx.drawImage(artwork(card,suit),6,6,180,252);
     map.needsUpdate = true;
   }
+  const motion = drawMotion(group);
   let flight;
   function toss(seat) {
     flight = seat && !reduced.matches ? { seat, start:performance.now() } : null;
     tick();
   }
   function tick() {
-    if (!flight) {
+    motion.step(performance.now());
+    if (!flight || reduced.matches) {
+      flight = null;
+      face.rotation.y = 0;
       face.position.set(.42,1.17,0);
       face.rotation.z = 0;
       return;
     }
-    const k = Math.min(1,(performance.now()-flight.start)/380);
+    const k = Math.min(1,(performance.now()-flight.start)/420);
     const r = (1-k)**2;
     face.position.set(.42+(flight.seat.x-X-.42)*r,1.17+.43*r+2.5*k*(1-k),(flight.seat.z-Z)*r);
-    face.rotation.z = r * .7;
+    face.rotation.z = r * .58;
+    face.rotation.y = -.45*Math.sin(Math.PI*k);
     if (k === 1) flight = null;
   }
-  return { chairs, paint, fan, toss, tick };
+  return { chairs, paint, fan, toss, tick, deal:motion.deal };
 }
 
 function element(tag, parent, text, cls = '') {
@@ -172,9 +224,176 @@ function button(parent, text, run) {
   return b;
 }
 
+function cardImage(parent, code, alt = '') {
+  const image = element('img',parent,'');
+  image.alt = alt;
+  image.draggable = false;
+  const sheet = artwork(code,code[0]);
+  sheet.dataset.src ??= sheet.toDataURL();
+  image.src = sheet.dataset.src;
+}
+
+function ruleRow(parent, badge, heading, description) {
+  const row = element('div',parent,'','rule-row');
+  if (badge.length === 2) cardImage(row,badge);
+  else element('b',row,badge);
+  const copy = element('div',row,'');
+  element('h3',copy,heading);
+  element('p',copy,description);
+}
+
+function basics(body) {
+  element('h3',body,'ใครไพ่หมดมือก่อน ชนะทันที','rule-lead');
+  element('p',body,'เล่น 2–10 คน แจกคนละ 7 ใบ ดูตัวเลือกของรอบนี้ที่ “กฎเสริม”');
+  const sample = element('div',body,'','rule-example');
+  for (const [code, caption, alt] of [['r5','ไพ่กลาง','แดง 5'],['r9','สีเดียวกัน','แดง 9'],['b5','เลขเดียวกัน','น้ำเงิน 5']]) {
+    const fig = element('figure',sample,'');
+    cardImage(fig,code,alt);
+    element('figcaption',fig,caption);
+  }
+  ruleRow(body,'1','เลือกไพ่ลง','จับคู่สี เลข 0–9 หรือสัญลักษณ์กับไพ่กลาง ในตัวอย่างนี้ลงแดง 9 หรือน้ำเงิน 5 ได้');
+  ruleRow(body,'2','ถ้าลงไม่ได้ ให้จั่ว 1 ใบ','ถ้าใบที่จั่วลงได้ จะลงใบนั้นเลยหรือกดผ่านก็ได้ ถ้าลงไม่ได้ เกมจะข้ามตาให้');
+}
+
+function specials(body) {
+  for (const row of [
+    ['rS','ข้ามตา','คนถัดไปเสียตา 1 ครั้ง'],
+    ['bR','ย้อนทิศ','สลับทิศการเล่น ถ้าเล่น 2 คน คุณได้ลงอีกครั้ง'],
+    ['g+','จั่ว 2 ใบ','เพิ่มโทษจั่ว 2 ใบให้คนถัดไป'],
+    ['*W','เลือกสี','ลงได้ทุกสี แล้วเลือกสีที่คนถัดไปต้องเล่น'],
+    ['*4','เลือกสีและจั่ว 4 ใบ','ใช้เมื่อไม่มีสีตรง หรือเมื่อต่อโทษได้ เลือกสีใหม่และเพิ่มโทษจั่ว 4 ใบ']
+  ]) ruleRow(body,...row);
+  element('p',body,'จั่วตามโทษแล้วเสียตา ต่อโทษได้เฉพาะคู่ที่เปิดใน “กฎเสริม”','rule-tip');
+}
+
+function lastCard(body) {
+  element('h3',body,'เหลือ 2 ใบ เตรียมประกาศ','rule-lead');
+  ruleRow(body,'1','กด “ประกาศ 1 ใบ”','กดก่อนลงใบรองสุดท้าย พอเหลือใบเดียว ป้ายชื่อจะเปลี่ยนเป็นสีเขียว');
+  ruleRow(body,'2','ลืมกด ยังแก้ตัวได้','รีบกด “ประกาศตอนนี้!” ก่อนเพื่อนจับ');
+  const demo = element('div',body,'','rule-demo');
+  element('strong',demo,'DJ6 ไม่ได้ประกาศ');
+  element('b',demo,'จับ DJ6 +2');
+  ruleRow(body,'3','เห็นป้ายแดง กดจับได้เลย','ทุกคนที่เล่นอยู่จับได้โดยไม่ต้องรอถึงตา คนที่ลืมต้องจั่วเพิ่ม 2 ใบ');
+  element('p',body,'หมดสิทธิ์จับเมื่อเจ้าตัวประกาศ หรือผู้เล่นถัดไปลงไพ่หรือจั่ว','rule-tip');
+}
+
+// แยกจาก HUD ที่วาดใหม่ทุกตา เพื่อให้เปิดอ่านหน้าเดิมได้ระหว่างคนอื่นลงไพ่
+function createGuide(container) {
+  const dialog = element('dialog',container,'','track-guide');
+  dialog.setAttribute('aria-label','กติกา Last Track');
+  dialog.addEventListener('keydown', e => e.stopPropagation());
+  const head = element('header',dialog,'');
+  element('h2',head,'กติกา LAST TRACK');
+  button(head,'ปิด',() => dialog.close());
+  const nav = element('div',dialog,'','rule-nav');
+  const body = element('div',dialog,'','rule-body');
+  body.tabIndex = 0;
+  function select(active,draw) {
+    for (const item of nav.children) item.setAttribute('aria-pressed',String(item === active));
+    body.replaceChildren();
+    draw(body);
+    body.scrollTop = 0;
+  }
+  for (const [title,draw] of [['วิธีเล่น',basics],['ไพ่พิเศษ',specials],['เหลือ 1 ใบ',lastCard]]) {
+    const item = button(nav,title,() => select(item,draw));
+  }
+  return {
+    show() {
+      select(nav.firstChild,basics);
+      dialog.showModal();
+    },
+    close() { if (dialog.open) dialog.close(); }
+  };
+}
+
+const optionsList = [
+  ['multi','เลขเดียวกันหลายใบ','เลือกใบแรกที่ลงได้ แล้วแตะเพิ่มทีละใบ สีใบสุดท้ายเป็นสีถัดไป'],
+  ['plusTwo','ต่อ +2 ด้วย +2','ส่งโทษต่อ เช่น +2 สองใบรวมเป็นจั่ว 4'],
+  ['plusFour','ต่อ +4 ด้วย +4','เลือกสีใหม่ทุกครั้งที่ต่อ +4'],
+  ['upgrade','ใช้ +4 ทับ +2','เปลี่ยนโทษจาก 2 เป็น 6 ห้ามใช้ +2 ทับ +4'],
+  ['jump','แทรกไพ่เลขที่เหมือนกัน','นอกตาก็ลงได้ 1 ใบเมื่อตรงทั้งสีและเลข ยกเว้นตอนรอรับโทษหรือเลือกไพ่ที่จั่ว']
+];
+
+function tableOptions(container,send) {
+  const dialog = element('dialog',container,'','track-guide track-options');
+  dialog.setAttribute('aria-label','กฎเสริม');
+  dialog.addEventListener('keydown',e => e.stopPropagation());
+  const head = element('header',dialog,'');
+  element('h2',head,'กฎเสริม');
+  button(head,'ปิด',() => dialog.close());
+  const body = element('div',dialog,'','rule-body');
+  const note = element('p',body,'','rule-tip');
+  const items = optionsList.map(([key,title,hint]) => {
+    const row = element('label',body,'','rule-row');
+    const copy = element('div',row,'');
+    element('strong',copy,title);
+    element('p',copy,hint);
+    const input = element('input',row,'');
+    input.type = 'checkbox';
+    input.name = key;
+    input.setAttribute('role','switch');
+    input.setAttribute('aria-label',title);
+    input.onchange = () => send('rule',{key,value:input.checked});
+    return input;
+  });
+  element('p',body,'เมื่อต่อโทษ ใช้ +4 ได้แม้มีสีตรง ผู้รับโทษเลือกจั่วทั้งหมดแล้วเสียตาได้เสมอ','rule-tip');
+  return {
+    show:() => dialog.showModal(),
+    sync(state,host,visible) {
+      if (!visible) return dialog.close();
+      const edit = host && !state.live;
+      note.textContent = state.live ? 'ล็อกกฎจนกว่าจะจบรอบ' : edit ? 'เปิดหรือปิดได้ก่อนเริ่มเกม ทุกคนเห็นทันที' : 'เจ้าของโต๊ะเป็นผู้เลือกกฎก่อนเริ่มเกม';
+      for (const input of items) {
+        input.checked = Boolean(state.rules?.[input.name]);
+        input.disabled = !edit;
+      }
+    }
+  };
+}
+
+function chooseGroup(hud,state,index,armed,send) {
+  const pick = element('div',hud,'','track-pick');
+  const panel = element('div',pick,'','track-palette track-group');
+  element('strong',panel,'เลือกไพ่เลข ' + state.hand[index][1] + ' เพิ่ม');
+  const list = element('section',panel,'','track-choices');
+  const order = [index];
+  const cards = new Map();
+  const status = element('p',panel,'');
+  const call = button(panel,'ประกาศ 1 ใบ',() => { armed = !armed; refresh(); });
+  const actions = element('footer',panel,'');
+  button(actions,'ยกเลิก',() => pick.remove());
+  const confirm = button(actions,'ลงไพ่',() => send('play',{index,extra:order.slice(1),call:armed}));
+  function refresh() {
+    for (const [i,b] of cards) {
+      b.setAttribute('aria-pressed',String(order.includes(i)));
+      b.dataset.order = order.includes(i) ? order.indexOf(i)+1 : '';
+    }
+    const last = state.hand[order.at(-1)];
+    status.textContent = 'สีถัดไป • ' + colors[last[0]];
+    call.hidden = state.hand.length-order.length !== 1;
+    call.setAttribute('aria-pressed',String(armed));
+    call.textContent = armed ? 'พร้อมประกาศ' : 'ประกาศ 1 ใบ';
+    confirm.textContent = 'ลง ' + order.length + ' ใบ';
+  }
+  state.hand.forEach((code,i) => {
+    if (!numbered(code) || code[1] !== state.hand[index][1]) return;
+    const b = button(list,'',() => {
+      if (order.includes(i)) order.splice(order.indexOf(i),1);
+      else order.push(i);
+      refresh();
+    });
+    b.disabled = i === index;
+    cardImage(b,code,colors[code[0]]+' '+code[1]);
+    cards.set(i,b);
+  });
+  refresh();
+  confirm.focus();
+}
+
 export function createTracks(container, scene, socket, ready, notify) {
-  const { chairs, paint, fan, toss, tick } = build(scene);
+  const { chairs, paint, fan, toss, tick, deal } = build(scene);
   const hud = element('section', container, '', 'track-hud');
+  const guide = createGuide(container);
   const seats = new Map();
   let state = { players: [], hand: [] };
   let watching = false;
@@ -182,6 +401,7 @@ export function createTracks(container, scene, socket, ready, notify) {
   const joined = () => seats.has(socket.id);
   const open = () => watching || joined();
   const send = (type, extra) => socket.emit('tracks', { type, version: state.version, ...extra });
+  const settings = tableOptions(container,send);
   function enter() {
     if (!ready()) return notify('กลับมาที่ลานหลักก่อน');
     if (open() || !socket.connected) return;
@@ -219,23 +439,39 @@ export function createTracks(container, scene, socket, ready, notify) {
     });
   }
   function play(index) {
+    const card = state.hand[index];
+    const duplicates = state.hand.some((c,i) => i !== index && numbered(c) && c[1] === card[1]);
+    if (state.rules?.multi && state.turn === socket.id && !state.drawn && numbered(card) && duplicates) {
+      return chooseGroup(hud,state,index,armed,send);
+    }
     const submit = suit => send('play', { index, suit, call:armed });
     if (state.hand[index][0] !== '*') return submit();
     const pick = element('div', hud, '', 'track-pick');
+    const panel = element('div',pick,'','track-palette');
+    element('strong',panel,'เลือกสีให้คนถัดไป');
+    const options = element('div',panel,'');
     for (const [s, name] of Object.entries(colors)) {
-      const b = button(pick, name, () => submit(s));
+      const b = button(options, name, () => submit(s));
       b.style.background = ink[s];
       if (s === 'y') b.style.color = '#171520';
     }
-    button(pick, 'ยกเลิก', () => pick.remove());
+    button(panel, 'ยกเลิก', () => {
+      pick.remove();
+      hud.querySelectorAll('.track-hand button')[index]?.focus();
+    });
+    options.firstChild.focus();
   }
   function hand(controls, mine) {
-    if (mine && state.hand.length === 2) {
+    const jump = !mine && state.hand.some(card => canJump(state,card));
+    if (jump) element('strong',controls,'แทรกได้','track-turn');
+    if ((mine || jump) && state.hand.length === 2) {
       const call = button(controls, 'ประกาศ 1 ใบ', () => {
         armed = !armed;
         call.textContent = armed ? 'พร้อมประกาศ' : 'ประกาศ 1 ใบ';
         call.setAttribute('aria-pressed', String(armed));
       });
+      call.className = 'track-call';
+      call.setAttribute('aria-pressed','false');
     }
     if (state.exposed) {
       const own = state.exposed === socket.id;
@@ -247,39 +483,41 @@ export function createTracks(container, scene, socket, ready, notify) {
       challenge.title = own ? 'Last Track!' : 'Challenge +2';
       challenge.className = own ? 'track-rescue' : 'track-challenge';
     }
-    if (mine) button(controls, state.drawn ? 'ผ่าน' : 'จั่ว', () => send(state.drawn ? 'pass' : 'draw'));
+    if (mine) {
+      const drawText = state.pending ? 'รับ +' + state.pending : 'จั่ว 1 ใบ';
+      const draw = button(controls, state.drawn ? 'ผ่าน' : drawText, () => send(state.drawn ? 'pass' : 'draw'));
+      draw.className = state.drawn ? 'track-pass' : 'track-draw';
+    }
     const row = element('div', hud, '', 'track-hand');
+    row.classList.toggle('my-turn',mine || jump);
     state.hand.forEach((c, i) => {
       const b = button(row, label(c), () => play(i));
       const suit = c[0];
       b.setAttribute('aria-label', label(c) + ' ' + (colors[suit] ?? 'เลือกสี'));
       b.textContent = '';
-      const image = element('img',b,'');
-      image.alt = '';
-      image.draggable = false;
-      const sheet = artwork(c,suit);
-      sheet.dataset.src ??= sheet.toDataURL();
-      image.src = sheet.dataset.src;
-      const match = suit === state.suit || (state.top[0] !== '*' && c[1] === state.top[1]);
-      const wild = c === '*W' || (c === '*4' && !state.hand.some(x => x[0] === state.suit));
-      b.disabled = !mine || (!match && !wild) || (state.drawn && i !== state.hand.length - 1);
+      cardImage(b,c);
+      const allowed = mine ? playable(state,state.hand,c) : canJump(state,c);
+      b.disabled = !allowed || (state.drawn && i !== state.hand.length - 1);
     });
-    if (state.drawn && mine) row.scrollLeft = row.scrollWidth;
+    if (mine && state.drawn) {
+      row.lastChild.classList.add('drawn-card');
+      row.scrollLeft = row.scrollWidth;
+    }
   }
   function render() {
     hud.replaceChildren();
     hud.hidden = !open();
+    if (hud.hidden) guide.close();
+    settings.sync(state,state.players[0]?.id === socket.id,open());
     container.classList.toggle('at-tracks', open());
     toolbar.classList.toggle('at-tracks', open());
     trigger.textContent = 'โต๊ะไพ่ ' + state.players.length + '/10';
     if (!open()) return;
     const bar = element('div', hud, '', 'track-bar');
     element('b', bar, 'LAST TRACK  ' + state.players.length + '/10');
-    button(bar, 'กติกา', () => {
-      const info = element('div', hud, '', 'track-pick');
-      element('p', info, 'ลงสี เลข 0–9 หรือสัญลักษณ์เดียวกัน • จั่วแล้วลงได้เฉพาะใบที่จั่ว • ⊘ ข้าม • ⇄ ย้อนทิศ • +2 และ +4 จั่วแล้วข้าม ห้ามซ้อน • WILD เลือกสี • +4 ใช้เมื่อไม่มีสีตรง • กด “ประกาศ 1 ใบ” ก่อนลงใบรองสุดท้าย • ถ้าลืม เพื่อนกดจับให้จั่ว 2 ได้จนกว่าจะประกาศแก้ตัว หรือคนถัดไปลงไพ่หรือจั่ว • ใครไพ่หมดมือก่อนชนะทันที');
-      button(info, 'ปิด', () => info.remove());
-    });
+    const count = Object.values(state.rules ?? {}).filter(Boolean).length;
+    button(bar, 'กฎเสริม '+count, settings.show).className = 'track-settings';
+    button(bar, 'กติกา', guide.show);
     button(bar, 'ออกโต๊ะ', exit);
     for (const p of state.players) {
       const tag = element('div', hud, p.name + (state.live ? ' · ' + p.count + ' ใบ' : ''), 'track-tag');
@@ -294,7 +532,9 @@ export function createTracks(container, scene, socket, ready, notify) {
     const mine = state.turn === socket.id;
     const player = state.players.find(p => p.id === state.turn);
     const msg = state.live ? (mine ? 'ตาคุณ' : 'ตา ' + player.name) + (state.direction === 1 ? ' ↶ ' : ' ↷ ') + colors[state.suit] + ' ' + label(state.top) : state.notice;
-    element('strong', controls, msg);
+    const status = element('strong', controls, state.pending ? msg + ' • รวม +' + state.pending : msg);
+    status.setAttribute('role','status');
+    if (mine) status.className = 'track-turn';
     if (state.live && joined()) hand(controls, mine);
     if (!state.live && joined() && state.players.length > 1 && state.players[0].id !== socket.id) element('small',controls,'รอเจ้าของโต๊ะเริ่ม');
     if (!state.live && !joined() && state.players.length < 10) button(controls, 'นั่งเล่น', () => send('join'));
@@ -334,7 +574,37 @@ export function createTracks(container, scene, socket, ready, notify) {
       announce(actor.name + ' • LAST TRACK!','declared');
     }
   }
+  function animateDraws(previous,event) {
+    if (!open() || !event || !['draw','play','catch','start'].includes(event.type)) return;
+    const starting = event.type === 'start';
+    for (const player of state.players) {
+      const before = previous.players.find(p => p.id === player.id)?.count ?? 0;
+      const count = starting ? 7 : player.count-before;
+      if (count <= 0) continue;
+      const seat = seats.get(player.id);
+      const delay = event.type === 'play' ? 290 : 0;
+      if (!starting) {
+        deal(seat,count,delay);
+        const badge = element('span',seat.tag,'+'+count,'track-count');
+        setTimeout(() => badge.remove(),1400);
+      }
+      if (player.id === socket.id) reveal(count,delay,starting);
+    }
+  }
+  function reveal(count,delay,starting) {
+    const row = hud.querySelector('.track-hand');
+    if (!row) return;
+    row.scrollLeft = row.scrollWidth;
+    if (reduced.matches) return;
+    const cards = Array.from(row.children).slice(-count);
+    cards.forEach((card,i) => {
+      card.style.animationDelay = (starting ? i*55 : delay+240+i*95)+'ms';
+      card.classList.add('track-reveal');
+    });
+  }
   function update(t,event) {
+    const previous = state;
+    const scroll = hud.querySelector('.track-hand')?.scrollLeft ?? 0;
     const was = joined();
     state = t;
     position();
@@ -342,7 +612,17 @@ export function createTracks(container, scene, socket, ready, notify) {
     armed = false;
     paint(t.top,t.suit);
     render();
+    const row = hud.querySelector('.track-hand');
+    if (row && !(state.drawn && state.turn === socket.id) && event?.type !== 'start') row.scrollLeft = scroll;
     effects(event);
+    if (event?.type === 'play' && t.live && !t.exposed) {
+      const before = previous.players.find(p => p.id === event.actor);
+      const actor = t.players.find(p => p.id === event.actor);
+      const size = before.count - actor.count;
+      if (actor.count > 1 && size > 1) announce(actor.name+' ลง '+size+' ใบ','declared');
+      else if (actor.count > 1 && previous.turn !== event.actor) announce(actor.name+' แทรกไพ่','declared');
+    }
+    animateDraws(previous,event);
   }
   socket.on('tracks', update);
   socket.on('tracks:error', notify);

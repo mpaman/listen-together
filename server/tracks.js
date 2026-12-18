@@ -1,3 +1,4 @@
+import { defaults, playable, canJump, canStack, numbered } from '../public/tracks-rules.js';
 import { randomInt } from 'node:crypto';
 
 function shuffle(cards) {
@@ -18,11 +19,12 @@ function pack() {
 }
 
 export function table() {
-  return { players: [], live: false, direction: 1, version: 0, notice: 'รอผู้เล่น', pile: [] };
+  return { rules:{...defaults}, pending:0, players: [], live: false, direction: 1, version: 0, notice: 'รอผู้เล่น', pile: [] };
 }
 
 export function view(t, id) {
   return {
+    rules:{...t.rules}, pending:t.pending,
     players: t.players.map(p => ({ id: p.id, name: p.name, count: p.hand.length })),
     hand: t.players.find(p => p.id === id)?.hand ?? [],
     turn: t.turn, live: t.live, direction: t.direction, notice: t.notice, version: t.version,
@@ -50,6 +52,7 @@ function advance(t, steps) {
 }
 
 function start(t) {
+  t.pending = 0;
   t.deck = pack();
   const first = t.deck.findIndex(c => c[0] !== '*' && /[0-9]/.test(c[1]));
   t.pile = t.deck.splice(first, 1);
@@ -72,32 +75,63 @@ function leave(t, p) {
   t.players.splice(t.players.indexOf(p), 1);
   if (t.live) t.deck.unshift(...p.hand);
   if (t.players.length < 2) {
-    Object.assign(t, table(), { players: t.players, version: t.version, turn: null, suit: null, exposed: null, drawn: false });
+    Object.assign(t, table(), { rules:t.players.length ? t.rules : {...defaults}, players: t.players, version: t.version, turn: null, suit: null, exposed: null, drawn: false });
     for (const left of t.players) left.hand = [];
   }
 }
 
-export function fits(t, hand, card) {
-  if (card === '*4') return !hand.some(c => c[0] === t.suit);
-  return card === '*W' || card[0] === t.suit || (t.pile.at(-1)[0] !== '*' && card[1] === t.pile.at(-1)[1]);
+function surface(t) {
+  return { rules:t.rules, pending:t.pending, drawn:t.drawn, top:t.pile.at(-1), suit:t.suit };
 }
 
-function effect(t, card) {
+export function fits(t, hand, card) {
+  return playable(surface(t),hand,card);
+}
+
+function effect(t, card, winning) {
   const beat = card[1];
   if (beat === 'R') t.direction *= -1;
-  if (beat === '+' || card === '*4') draw(t, next(t), beat === '+' ? 2 : 4);
-  return beat === 'S' || beat === '+' || card === '*4' || (beat === 'R' && t.players.length === 2) ? 2 : 1;
+  if (beat !== '+' && card !== '*4') {
+    return beat === 'S' || (beat === 'R' && t.players.length === 2) ? 2 : 1;
+  }
+  t.pending += beat === '+' ? 2 : 4;
+  // รอให้เลือกจั่วหรือต่อเสมอ เพื่อไม่ให้คนอื่นเดาไพ่ในมือจากเวลาที่ใช้
+  if (!winning && (canStack(t.rules,card,'r+') || canStack(t.rules,card,'*4'))) return 1;
+  draw(t,next(t),t.pending);
+  t.pending = 0;
+  return 2;
+}
+
+function validGroup(t,p,indices) {
+  if (!t.rules.multi || t.drawn || t.pending || p.id !== t.turn) return false;
+  const first = p.hand[indices[0]];
+  if (!numbered(first) || new Set(indices).size !== indices.length) return false;
+  return indices.every(i => Number.isInteger(i) && numbered(p.hand[i]) && p.hand[i][1] === first[1]);
+}
+
+function validFirst(t,p,a,card) {
+  if (!card) return false;
+  if (p.id !== t.turn) return canJump(surface(t),card);
+  if (t.drawn && a.index !== p.hand.length-1) return false;
+  if (card[0] === '*' && !['r','b','g','y'].includes(a.suit)) return false;
+  return fits(t,p.hand,card);
 }
 
 function play(t, p, a) {
-  const card = Number.isInteger(a.index) && p.hand[a.index];
-  if (!card || !fits(t, p.hand, card) || (t.drawn && a.index !== p.hand.length - 1)) return false;
-  if (card[0] === '*' && !['r','b','g','y'].includes(a.suit)) return false;
+  if (!Number.isInteger(a.index) || !validFirst(t,p,a,p.hand[a.index])) return false;
+  const extra = a.extra ?? [];
+  if (!Array.isArray(extra) || extra.length >= p.hand.length) return false;
+  const indices = [a.index,...extra];
+  if (extra.length && !validGroup(t,p,indices)) return false;
+  const cards = indices.map(i => p.hand[i]);
+  const card = cards.at(-1);
+  t.turn = p.id;
   t.suit = card[0] === '*' ? a.suit : card[0];
-  t.pile.push(...p.hand.splice(a.index, 1));
+  t.pile.push(...cards);
+  for (const i of indices.sort((x,y) => y-x)) p.hand.splice(i,1);
   t.exposed = p.hand.length === 1 && a.call !== true ? p.id : null;
   t.notice = p.name + ' ลงไพ่';
-  advance(t, effect(t, card));
+  advance(t, effect(t, card, !p.hand.length));
   if (!p.hand.length) {
     t.live = false;
     t.turn = null;
@@ -119,14 +153,21 @@ function move(t, p, a) {
     t.exposed = null;
     return true;
   }
-  if (t.turn !== p.id) return false;
   if (a.type === 'play') return play(t, p, a);
+  if (t.turn !== p.id) return false;
   if (a.type === 'pass' && t.drawn) {
     advance(t, 1);
     return true;
   }
   if (a.type !== 'draw' || t.drawn) return false;
   t.exposed = null;
+  if (t.pending) {
+    draw(t,p,t.pending);
+    t.notice = p.name + ' จั่ว ' + t.pending + ' ใบ';
+    t.pending = 0;
+    advance(t,1);
+    return true;
+  }
   const count = p.hand.length;
   draw(t, p, 1);
   t.drawn = count < p.hand.length && fits(t, p.hand, p.hand.at(-1));
@@ -141,6 +182,10 @@ export function act(t, id, name, a) {
     t.players.push({ id, name, hand: [] });
   } else if (a?.type === 'leave' && p) {
     leave(t, p);
+  } else if (a?.type === 'rule') {
+    if (t.live || !p || p !== t.players[0] || typeof a.key !== 'string') return false;
+    if (!Object.hasOwn(defaults,a.key) || typeof a.value !== 'boolean') return false;
+    t.rules[a.key] = a.value;
   } else if (a?.type === 'start' && !t.live && t.players.length >= 2 && p === t.players[0]) {
     start(t);
   } else if (!p || !t.live || a?.version !== t.version || !move(t, p, a)) return false;
