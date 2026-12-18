@@ -1,5 +1,6 @@
 // server ตัวเดียว: เสิร์ฟหน้าเว็บ (public/) + API ค้นเพลง + Socket.IO คุมสถานะห้อง
 import express from 'express';
+import { installAccounts } from './accounts.js';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
@@ -40,6 +41,7 @@ const RATE_LIMIT_PER_SEC = 10;
 const HTTP_LIMIT_PER_MIN = 30;
 const MAX_SOCKETS_PER_IP = 10;
 
+import { soloRoom, restoreSolo, soloAction } from './solo.js';
 const app = express();
 app.disable('x-powered-by');
 
@@ -74,17 +76,26 @@ app.get('/extension.zip', (_req, res) => {
 });
 
 // จำกัด /api/* ต่อ IP (กันยิงค้นจนโควต้า YouTube ทั้งวันหมด)
-const httpHits = new Map(); // ip → { windowStart, count }
+// แยกงานบัญชีจากโควตาเพลง เพื่อให้ยังดูโปรไฟล์และออกจากระบบได้เมื่อค้นเพลงครบโควตา
+const accountLimits = new Map([
+  ['/auth/me', 90], ['/auth/challenge', 30], ['/auth/google', 30],
+  ['/auth/logout', 30], ['/auth/profile', 90], ['/auth/library', 60],
+]);
+const httpHits = new Map();
 setInterval(() => httpHits.clear(), 10 * 60 * 1000).unref();
 app.use('/api', (req, res, next) => {
   const now = Date.now();
-  const hit = httpHits.get(req.ip);
+  const group = accountLimits.has(req.path) ? req.path : 'music';
+  const key = group + ':' + req.ip;
+  const hit = httpHits.get(key);
   if (!hit || now - hit.windowStart >= 60_000) {
-    httpHits.set(req.ip, { windowStart: now, count: 1 });
+    httpHits.set(key, { windowStart: now, count: 1 });
     return next();
   }
   hit.count += 1;
-  return hit.count > HTTP_LIMIT_PER_MIN ? res.status(429).json({ error: 'ค้นถี่เกินไป รอสักครู่' }) : next();
+  const limit = accountLimits.get(group) ?? HTTP_LIMIT_PER_MIN;
+  if (hit.count <= limit) return next();
+  return res.status(429).json({ error: group === 'music' ? 'ค้นถี่เกินไป รอสักครู่' : 'ใช้งานบัญชีถี่เกินไป รอสักครู่' });
 });
 
 app.get('/api/config', (_req, res) => res.json({ searchEnabled: Boolean(API_KEY) }));
@@ -185,6 +196,7 @@ app.get('/api/lyrics/th', async (req, res) => {
 
 const httpServer = createServer(app);
 const io = new Server(httpServer);
+const accountsOn = installAccounts(app, io);
 
 // rooms: roomId → { state, users: Map<socketId, {name, look, pose, held}>, items, cleanupTimer, event, fillingFor, chat, chatSeq }
 const rooms = new Map();
@@ -195,7 +207,7 @@ const LOBBY_LIMIT = 20;
 // ⚠️ ใครเปิดเว็บก็เห็นชื่อห้อง — เหมาะกับใช้ในกลุ่มเพื่อน ถ้าจะเปิดสาธารณะให้ลบ route นี้
 app.get('/api/rooms', (_req, res) => {
   const list = [...rooms.entries()]
-    .filter(([, room]) => room.users.size > 0)
+    .filter(([id, room]) => !soloRoom(id) && room.users.size > 0)
     .map(([id, room]) => ({
       id,
       listeners: room.users.size,
@@ -209,6 +221,8 @@ app.get('/api/rooms', (_req, res) => {
 // event = "ใครทำอะไรล่าสุด" ให้หน้าเว็บเด้งข้อความบอกคนอื่น (ไม่ใช่ส่วนของ reducer เพราะเป็นแค่การแจ้งเตือน)
 const snapshot = (room) => ({ ...room.state, event: room.event ?? null, serverTime: Date.now() });
 const userList = (room) => [...room.users.values()].map((user) => user.name);
+// รูปโปรไฟล์ส่งแยกจากรายชื่อ เพราะรูปที่อัปโหลดใหญ่กว่าชื่อมาก และเปลี่ยนไม่บ่อย
+const faceList = (room) => [...room.users.values()].filter((user) => user.face).map(({ name, face }) => ({ name, face }));
 const avatarOf = (id, user) => ({ id, name: user.name, look: user.look, pose: user.pose, held: user.held });
 const avatarList = (room) => [...room.users.entries()].map(([id, user]) => avatarOf(id, user));
 const POSE_LIMIT_PER_SEC = 20; // ปกติ ~13 + ส่งเพิ่มตอนกดตี (ให้ตำแหน่งล่าสุดถึงก่อนตัดสิน)
@@ -552,20 +566,36 @@ io.on('connection', (socket) => {
 
   socket.on('join', (payload, ack) => {
     if (typeof ack !== 'function' || roomId || !allow()) return;
-    const requested = normalizeRoomId(payload?.room);
-    if (!isRoomId(requested)) return ack({ error: 'ชื่อห้องไม่ถูกต้อง' });
+    // ป้องกันแท็บเก่านำโปรไฟล์อีกบัญชีมาใช้ตอนเชื่อมใหม่
+    if ((payload?.accountMarker ?? null) !== (socket.data.account?.marker ?? null)) {
+      return ack({ accountChanged: true });
+    }
+    const solo = payload?.solo === true;
+    if (solo && accountsOn && !socket.data.account) return ack({ error: 'ฟังคนเดียวต้องล็อกอินก่อน' });
+    const requested = solo ? ':solo:' + socket.id : normalizeRoomId(payload?.room);
+    if (!solo && !isRoomId(requested)) return ack({ error: 'ชื่อห้องไม่ถูกต้อง' });
     const room = getOrCreateRoom(requested);
     if (!room) return ack({ error: 'ห้องเต็มแล้ว ลองใหม่ภายหลัง' });
 
     roomId = requested;
+    if (solo) room.state = restoreSolo(payload.resume, Date.now());
     userName = cleanName(payload?.name);
-    const user = { name: userName, look: cleanLook(payload?.look), pose: spawnPose(), held: null };
+    const user = { name: userName, look: cleanLook(payload?.look), pose: spawnPose(), held: null, face: socket.data.account?.avatar ?? null };
     room.users.set(socket.id, user);
     socket.join(roomId);
+    socket.data.onProfile = (profile) => {
+      userName = profile.name;
+      Object.assign(user, { name: profile.name, face: profile.avatar });
+      io.to(roomId).emit('face', { name: user.name, face: user.face });
+      io.to(roomId).emit('avatar:name', { id: socket.id, name: user.name });
+      io.to(roomId).emit('users', userList(room));
+      socket.emit('profile', profile);
+    };
     // แมตช์ที่กำลังสู้อยู่ (ไว้ซ่อนตัวคนที่อยู่ในลาน) + จำนวนชนะของทุกคน (มงกุฎ)
     const duels = [...room.arena.matches.values()].map((m) => publicMatch(m, Date.now()));
-    ack({ state: snapshot(room), users: userList(room), chat: room.chat, avatars: avatarList(room), items: groundList(room.items), you: socket.id, duels, duelWins: allWins(room.arena), duelQueue: queueNames(room.arena), duelLobby: lobbyView(room.arena), champion: championInfo(room), weather: weather.view(Date.now()) });
+    ack({ state: snapshot(room), users: userList(room), faces: faceList(room), chat: room.chat, avatars: avatarList(room), items: groundList(room.items), you: socket.id, duels, duelWins: allWins(room.arena), duelQueue: queueNames(room.arena), duelLobby: lobbyView(room.arena), champion: championInfo(room), weather: weather.view(Date.now()) });
     checkWeather(); // คนแรกหลัง server ว่างมานาน: ดึงทันที ไม่ต้องรอรอบถัดไป
+    if (user.face) socket.to(roomId).emit('face', { name: userName, face: user.face });
     socket.to(roomId).emit('users', userList(room));
     socket.to(roomId).emit('avatar:join', avatarOf(socket.id, user));
   });
@@ -573,6 +603,15 @@ io.on('connection', (socket) => {
   socket.on('action', (raw) => {
     const room = roomId && rooms.get(roomId);
     if (!room || !allow()) return;
+    if (soloRoom(roomId) && ['replace', 'playNext'].includes(raw?.type)) {
+      const next = soloAction(room.state, raw, Date.now());
+      if (next === room.state) return;
+      room.state = next;
+      room.event = null;
+      socket.emit('state', snapshot(room));
+      maybeAutofill(roomId, room);
+      return;
+    }
     const clean = sanitizeAction(raw, userName);
     // "ไม่เอาแนวนี้": หาศิลปิน + เพลงที่ต้องเอาออกที่ server (client ส่งมาแค่ id)
     const action = clean?.type === 'dislike' ? planDislike(room.state, clean.id) : clean;
@@ -952,7 +991,8 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('avatar:leave', { id: socket.id });
     if (room.users.size === 0) {
       const id = roomId;
-      room.cleanupTimer = setTimeout(() => rooms.delete(id), EMPTY_ROOM_TTL_MS);
+      if (soloRoom(id)) rooms.delete(id);
+      else room.cleanupTimer = setTimeout(() => rooms.delete(id), EMPTY_ROOM_TTL_MS);
     }
   });
 });

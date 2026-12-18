@@ -68,4 +68,13 @@ export function createThemeToggle(button) {
   media.addEventListener('change', () => refresh());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   refresh();
+
+  return {
+    // ค่าจากบัญชีมาถึงหลังหน้าโหลดแล้ว → อ่านใหม่ทั้งธีมประจำและธีมเทศกาล
+    reload() {
+      base = readPreference(KEY);
+      seasonKey = undefined;
+      refresh();
+    },
+  };
 }

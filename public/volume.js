@@ -105,5 +105,11 @@ export function createVolume({ getPlayer, forcedMute, storage = globalThis.local
     apply();
   }
 
-  return { apply, bind, toggleMute, duck, get: () => ({ ...state }) };
+  // ค่าในที่เก็บถูกเปลี่ยนจากข้างนอก (ซิงก์จากบัญชี)
+  function reload() {
+    state = parseSaved(read());
+    apply();
+  }
+
+  return { apply, bind, toggleMute, duck, reload, get: () => ({ ...state }) };
 }

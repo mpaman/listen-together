@@ -1,4 +1,4 @@
-// มือถือ: แท็บล่าง (เพลง/คิว/แชท) + mini-player ที่โผล่ตอนเลื่อนการ์ดเพลงพ้นจอ
+// มือถือ: แท็บล่าง (เพลง/คิว/คลัง/แชท) + mini-player ที่โผล่ตอนเลื่อนการ์ดเพลงพ้นจอ
 // เหตุผล: บนจอแคบการ์ดเพลงกินทั้งจอ ช่องค้น/คิว/แชทถูกดันลงไปจนหาไม่เจอ (ref: Figma "Musium", Spotify Jam)
 // ไม่ได้ย้าย DOM ใดๆ แค่เลื่อนไปหาส่วนนั้น — ตัวเล่น YouTube ห้ามถูกย้าย/สร้างใหม่ ไม่งั้นเพลงสะดุด
 const $ = (id) => document.getElementById(id);
@@ -58,7 +58,7 @@ export function createMobileNav({ showTab }) {
     if (cardVisible) setCurrent('stage');
   }, { threshold: 0.15 }).observe(card);
   new IntersectionObserver(([entry]) => {
-    if (entry.isIntersecting) setCurrent($('tab-chat').getAttribute('aria-selected') === 'true' ? 'chat' : 'queue');
+    if (entry.isIntersecting) setCurrent(document.querySelector('.tabs [aria-selected="true"]').dataset.tab);
   }, { threshold: 0.4 }).observe(panel);
 
   mobile.addEventListener('change', renderMini);

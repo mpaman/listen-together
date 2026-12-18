@@ -194,7 +194,7 @@ test('sanitizeAction move: ต้องมี id และ to เป็นจำ
   assert.equal(sanitizeAction({ type: 'move', id: 5, to: 1 }), null);
 });
 
-// เพลงซ้ำ = videoId เดียวกับเพลงที่กำลังเล่นหรือยังรอเล่น · เพลงที่เล่นผ่านไปแล้วเพิ่มใหม่ได้ (อยากฟังอีกรอบ)
+// คิวมีเพลงละหนึ่งแถว · กำลังเล่นหรือรอเล่น = ไม่เพิ่ม · เล่นผ่านไปแล้ว = ย้ายมาต่อท้าย (อยากฟังอีกรอบ)
 const sameVideo = (id, videoOf) => ({ ...song(id), videoId: song(videoOf).videoId });
 
 test('add: เพลงที่อยู่ในคิวรอเล่นหรือกำลังเล่นอยู่ → ไม่เพิ่มซ้ำ (คืน state เดิม)', () => {
@@ -203,14 +203,18 @@ test('add: เพลงที่อยู่ในคิวรอเล่นห
   assert.equal(reduce(s, { type: 'add', item: sameVideo('b2', 'b') }, 1), s);
 });
 
-test('add: เพลงที่เล่นผ่านไปแล้ว หรือคิวจบแล้ว → เพิ่มซ้ำได้', () => {
+test('add: เพลงที่เล่นผ่านไปแล้ว หรือคิวจบแล้ว → ย้ายมาต่อท้าย ไม่เกิดแถวซ้ำ', () => {
   let s = roomWith(['a', 'b']);
   s = reduce(s, { type: 'next' }, 1);
-  assert.equal(reduce(s, { type: 'add', item: sameVideo('a2', 'a') }, 2).queue.length, 3);
+  const moved = reduce({ ...s, seedId: 'a' }, { type: 'add', item: sameVideo('a2', 'a') }, 2);
+  assert.deepEqual(moved.queue.map((q) => q.id), ['b', 'a2']);
+  assert.equal(moved.currentId, 'b');
+  assert.equal(moved.seedId, 'a2'); // ล็อกแนวตามเพลงไปด้วย
   s = reduce(s, { type: 'ended', id: 'b' }, 3);
   assert.equal(s.finished, true);
   const again = reduce(s, { type: 'add', item: sameVideo('b2', 'b') }, 4);
   assert.equal(again.currentId, 'b2');
+  assert.deepEqual(again.queue.map((q) => q.id), ['a', 'b2']);
 });
 
 test('addMany/autofill: ตัดเพลงที่ซ้ำกับคิวรอเล่น และซ้ำกันเองในชุด · ซ้ำหมด → state เดิม', () => {

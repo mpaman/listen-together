@@ -109,7 +109,10 @@ export function learnArtists(items) {
 export function songKeys(title, artists = new Set()) {
   const parts = lowerParts(title);
   const tracks = parts.filter((part) => !isArtistPart(part, artists));
-  return tracks.length ? tracks : parts;
+  // ชื่อผู้ร่วมร้องและเลขครบรอบทำให้คลิปทางการกับ Topic ของเพลงเดียวกันไม่ตรงกัน
+  const keys = tracks.length ? tracks : parts;
+  return keys.map(part => part.split(/\s+(?:ft|feat|featuring)\.?\s+/i, 1)[0]
+    .replace(/\s+\d{1,3}(?:st|nd|rd|th)(?: anniversary)?$/i, '').trim() || part);
 }
 export const songCore = (title, artists) => songKeys(title, artists)[0] ?? '';
 const sharesKey = (keys, set) => keys.some((key) => set.has(key));

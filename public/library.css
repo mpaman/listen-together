@@ -1,0 +1,70 @@
+/* คลังเพลงในแผงขวา (library-panel.js) เมนูจุดสามจุด และกล่องกรอกข้อมูล */
+#solo-start { width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-height:48px; }
+body.is-solo :is(#game-open,#copy-link,#people-btn,#tab-chat,#chat-sound,[data-go="chat"]) { display:none!important; }
+/* สุ่มกับวนเพลงเดียวเปลี่ยนคิวของทุกคน ในห้องเพื่อนจึงไม่มี */
+body:not(.is-solo) .ctrl-side { display:none; }
+
+.lib-head { display:flex; align-items:center; }
+.lib-head h2 { flex:1; margin:0 0 0 4px; font-family:var(--font-display); font-size:1.2rem; font-weight:600; }
+.lib-head .icon-btn, .lib-song > .icon-btn { width:44px; height:44px; flex:none; }
+.lib-head .icon-btn[aria-expanded='true'] { color:var(--accent-text); }
+.lib-filter { width:100%; min-height:44px; margin-top:4px; padding:0 14px; border:1px solid var(--line-strong); border-radius:12px; background:var(--surface-2); color:var(--text); font:inherit; }
+.lib-filter[hidden], .lib-go[hidden], .lib-shuffle[hidden], .lib-chips[hidden], .lib-head .icon-btn[hidden] { display:none; }
+
+/* แถวรายการเลื่อนข้างได้ ไม่ดันเพลงลงไปเมื่อมีเพลย์ลิสต์เยอะ */
+.lib-chips { display:flex; flex:none; gap:8px; margin:8px 0 12px; overflow-x:auto; scrollbar-width:none; }
+.lib-chips::-webkit-scrollbar { display:none; }
+.lib-chip { display:inline-flex; flex:none; align-items:center; gap:6px; max-width:180px; min-height:44px; padding:0 14px; border:1px solid var(--line-strong); border-radius:12px; color:var(--text); font-size:.9rem; }
+.lib-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lib-chip .icon { width:16px; height:16px; flex:none; }
+.lib-chip:hover { background:var(--surface-2); }
+.lib-chip[aria-pressed='true'] { border-color:var(--edge); background:var(--text); color:var(--bg); }
+
+.lib-go { display:flex; flex:none; gap:10px; margin:0 3px 10px 0; }
+.lib-go .btn-primary { display:flex; flex:1; align-items:center; justify-content:center; gap:8px; margin:0; }
+.lib-go .icon { width:20px; height:20px; }
+.lib-shuffle { display:grid; place-items:center; flex:none; width:52px; height:48px; border:2px solid var(--edge); border-radius:14px; background:var(--surface); box-shadow:3px 3px 0 var(--edge); }
+.lib-shuffle:hover { background:var(--surface-2); }
+
+.lib-songs { flex:1; min-height:0; overflow-y:auto; }
+.lib-song { display:flex; align-items:center; border-radius:var(--r-row); }
+.lib-song:hover { background:var(--surface-2); }
+.lib-song-main { display:flex; flex:1; align-items:center; gap:12px; min-width:0; min-height:60px; padding:6px 4px 6px 6px; text-align:left; }
+.lib-art { width:48px; height:48px; flex:none; border-radius:8px; object-fit:cover; background:var(--surface-3); }
+.lib-text { display:grid; flex:1; min-width:0; }
+.lib-text > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lib-name { font-size:.94rem; font-weight:500; }
+.lib-text small { color:var(--muted); font-size:.8rem; }
+.lib-text small .icon { width:14px; height:14px; margin-right:4px; vertical-align:-2px; color:var(--mint); }
+.lib-login { display:grid; gap:14px; justify-items:center; padding:28px 12px; text-align:center; }
+.lib-login p { max-width:26ch; margin:0; color:var(--muted); line-height:1.6; }
+.lib-login .btn-primary { margin:0; padding:0 22px; }
+.now-btn.is-kept { color:var(--mint); }
+.login-google { display:grid; justify-items:center; min-height:44px; color-scheme:light; }
+.lib-song.is-current .lib-name { color:var(--accent-text); font-weight:600; }
+.lib-sync { flex:none; margin:10px 4px 0; color:var(--muted); font-size:.78rem; }
+
+.lib-menu { position:fixed; inset:auto; width:max-content; min-width:200px; max-width:min(280px,calc(100vw - 16px)); max-height:60dvh; margin:0; padding:6px; overflow-y:auto; border:2px solid var(--edge); border-radius:14px; background:var(--surface); color:var(--text); box-shadow:4px 4px 0 var(--edge); }
+.lib-menu button { display:flex; align-items:center; gap:12px; width:100%; min-height:44px; padding:0 12px; border-radius:10px; text-align:left; font-size:.92rem; }
+.lib-menu button span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lib-menu button:is(:hover,:focus-visible) { background:var(--surface-2); }
+.lib-menu .icon { width:18px; height:18px; flex:none; color:var(--muted); }
+
+.sheet { width:min(420px,calc(100vw - 32px)); max-height:94dvh; padding:0; overflow:auto; border:2px solid var(--edge); border-radius:20px; background:var(--surface); color:var(--text); box-shadow:5px 5px 0 var(--edge); }
+.sheet::backdrop { background:rgb(0 0 0 / .6); }
+.sheet form { display:grid; gap:12px; padding:18px; }
+.sheet h2 { margin:0; font-family:var(--font-display); font-size:1.25rem; font-weight:600; }
+.sheet label { color:var(--muted); font-size:.86rem; }
+.sheet input:not([type='file']) { width:100%; min-width:0; min-height:46px; padding:0 14px; border:1px solid var(--line-strong); border-radius:12px; background:var(--surface-2); color:var(--text); font:inherit; }
+.sheet .btn-primary { margin:0; padding:0 22px; }
+.sheet .btn-primary:disabled { opacity:.6; }
+.sheet-head { display:flex; align-items:center; justify-content:space-between; }
+.sheet-head .icon-btn { width:44px; height:44px; }
+.sheet-note { margin:0; color:var(--muted); font-size:.86rem; }
+.sheet-note:empty { display:none; }
+.sheet-actions { display:flex; align-items:center; justify-content:flex-end; gap:10px; }
+@media (max-width:520px) {
+  /* มือถือ: โปรไฟล์เลื่อนขึ้นจากขอบล่าง นิ้วโป้งกดถึง */
+  .profile-sheet { width:100%; max-width:none; margin:auto 0 0; border-width:2px 0 0; border-radius:22px 22px 0 0; box-shadow:none; }
+  .profile-sheet form { padding-bottom:calc(18px + env(safe-area-inset-bottom)); }
+}

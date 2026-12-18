@@ -163,7 +163,8 @@ function createTag(layer, name, isMe, bot = false) {
   const crown = document.createElement('span'); // มงกุฎ + จำนวนชนะ (ซ่อนถ้ายังไม่เคยชนะ)
   crown.className = 'lounge-crown';
   crown.hidden = true;
-  label.append(crown, ...(bot ? [icon('robot', 'icon lounge-bot-ico')] : []), isMe ? `${name} (คุณ)` : name);
+  const nameText = document.createTextNode(isMe ? `${name} (คุณ)` : name);
+  label.append(crown, ...(bot ? [icon('robot', 'icon lounge-bot-ico')] : []), nameText);
   // ตอนสู้: ไอคอนอาชีพหน้าชื่อ + หลอดเลือดเล็ก + ไอคอนสถานะเหนือป้าย (ซ่อนในลานฟังเพลง)
   const face = document.createElement('span');
   face.className = 'lounge-face';
@@ -223,6 +224,7 @@ function createTag(layer, name, isMe, bot = false) {
         mini.classList.toggle('is-low', fight.pct <= 0.3);
       });
     },
+    rename: (next) => (nameText.data = isMe ? `${next} (คุณ)` : next),
     setWins: (n) => {
       crown.hidden = !(n > 0);
       crown.replaceChildren(...(n > 0 ? [icon('crown', 'icon lounge-crown-ico'), String(n)] : []));
@@ -2018,6 +2020,13 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     },
     look(id, look) {
       avatars.get(id)?.av.setLook(look);
+    },
+    rename(id, name) {
+      const entry = avatars.get(id);
+      if (!entry) return;
+      entry.name = name;
+      entry.tag.rename(name);
+      applyCrown(entry);
     },
     remoteGesture(id, type) {
       const entry = avatars.get(id);

@@ -1,6 +1,6 @@
 // วาด UI ทั้งหมด — รับข้อมูลเข้ามาแล้ววาด ไม่คุย socket เอง
 // กฎ: ข้อความจากผู้ใช้/YouTube ใส่ด้วย textContent เสมอ (กันชื่อเพลงแปลกๆ แทรก HTML)
-import { animalFor, animalSvg, colorFor, setRoomLooks } from './animal-avatar.js';
+import { AVATAR_BG, animalFor, animalSvgAt, colorFor, lookOf, photoOf, setRoomLooks } from './animal-avatar.js';
 import { icon } from './icons.js';
 import { formatDur } from './voice.js';
 import { currentItem, expectedPosition } from './sync.js';
@@ -51,6 +51,36 @@ function songRow(item, sub) {
   return { row, meta };
 }
 
+// ---------- ปุ่มเพิ่มเข้าคิว ----------
+// เพลงที่กำลังเล่นหรือรอเล่นอยู่แล้วขึ้นเครื่องหมายถูกทุกที่ (ผลค้นหา ชาร์ต เพลงแนะนำ) และกลับเป็นบวกเองเมื่อออกจากคิว
+let queued = new Set();
+
+function paintAdd(btn, done) {
+  btn.replaceChildren(icon(done ? 'check' : 'plus'));
+  btn.classList.toggle('is-done', done);
+  btn.disabled = done;
+  btn.title = done ? 'อยู่ในคิวแล้ว' : 'เพิ่มเข้าคิว';
+  btn.setAttribute('aria-label', done ? `${btn.dataset.title} อยู่ในคิวแล้ว` : `เพิ่ม ${btn.dataset.title} เข้าคิว`);
+}
+
+const markAdded = (btn) => paintAdd(btn, true);
+
+function addButton(item) {
+  const btn = iconButton('plus', '', 'icon-btn add');
+  btn.dataset.title = item.title;
+  if (item.videoId) btn.dataset.video = item.videoId; // เพลงจาก Last.fm ยังไม่มีคลิป
+  paintAdd(btn, queued.has(item.videoId));
+  return btn;
+}
+
+export function setQueued(ids) {
+  queued = ids;
+  for (const btn of document.querySelectorAll('.add[data-video]')) {
+    const done = ids.has(btn.dataset.video);
+    if (btn.classList.contains('is-done') !== done) paintAdd(btn, done);
+  }
+}
+
 // ---------- ผลค้นหา (popover) ----------
 // onAddAll (ถ้ามี) = ผลจาก playlist → มีปุ่ม "เพิ่มทั้งหมด" แถวบนสุด
 export function renderResults(items, label, onAdd, { onAddAll } = {}) {
@@ -68,11 +98,7 @@ export function renderResults(items, label, onAdd, { onAddAll } = {}) {
       all.replaceChildren(icon('check'), document.createTextNode(`เพิ่ม ${items.length} เพลงแล้ว`));
       all.disabled = true;
       // ปุ่มรายเพลงกดซ้ำไม่ได้แล้ว (กันเพิ่มซ้ำ)
-      for (const btn of list.querySelectorAll('.add')) {
-        btn.replaceChildren(icon('check'));
-        btn.classList.add('is-done');
-        btn.disabled = true;
-      }
+      for (const btn of list.querySelectorAll('.add')) markAdded(btn);
     });
     const li = el('li', 'add-all-row');
     li.append(all);
@@ -80,12 +106,10 @@ export function renderResults(items, label, onAdd, { onAddAll } = {}) {
   }
   for (const item of items) {
     const { row } = songRow(item, item.channel || 'YouTube');
-    const add = iconButton('plus', `เพิ่ม ${item.title} เข้าคิว`, 'icon-btn add');
+    const add = addButton(item);
     add.addEventListener('click', () => {
       onAdd(item);
-      add.replaceChildren(icon('check'));
-      add.classList.add('is-done');
-      add.disabled = true;
+      markAdded(add);
     });
     row.append(add);
     list.append(row);
@@ -101,12 +125,6 @@ export function setPopover(open) {
 // โชว์ 10 อันดับแรกก่อน ที่เหลือซ่อนไว้หลังปุ่ม "ดูอันดับ 11–N" (กล่องไม่ยาวเต็มจอ)
 const CHART_FIRST = 10;
 const SKELETON_ROWS = 5;
-
-function markAdded(btn) {
-  btn.replaceChildren(icon('check'));
-  btn.classList.add('is-done');
-  btn.disabled = true;
-}
 
 // getRows = ปุ่มรายเพลงที่ต้องติ๊กตาม (ส่งเป็นฟังก์ชัน เพราะปุ่มนี้สร้างก่อนแถวเพลง)
 function addManyButton(label, doneLabel, onClick, getRows) {
@@ -167,7 +185,7 @@ export function renderChart({ region, regions, items = [], loading = false, erro
     const { row } = songRow(item, item.channel || 'YouTube');
     row.classList.add('is-ranked');
     row.prepend(el('span', 'rank', String(i + 1)));
-    const add = iconButton('plus', `เพิ่ม ${item.title} เข้าคิว`, 'icon-btn add');
+    const add = addButton(item);
     add.addEventListener('click', () => {
       onAdd(item);
       markAdded(add);
@@ -254,7 +272,7 @@ function suggestBlock({ items, page, onAdd, onMore }) {
       blank.append(icon('note'));
       row.querySelector('.thumb').replaceWith(blank);
     }
-    const add = iconButton('plus', `เพิ่ม ${item.title} เข้าคิว`, 'icon-btn add');
+    const add = addButton(item);
     // onAdd คืน true/false (หรือ promise) · เพลงที่ต้องค้นหาคลิปก่อนใช้เวลา → ปิดปุ่มไว้ระหว่างรอ กันกดซ้ำ
     add.addEventListener('click', async () => {
       add.disabled = true;
@@ -355,7 +373,9 @@ export function renderMode(mode) {
 export function renderNowPlaying(room) {
   const item = currentItem(room);
   $('now-eyebrow').textContent = !item ? 'ยังไม่มีเพลง' : room.isPlaying ? 'กำลังเล่น' : 'หยุดไว้';
-  $('now-title').textContent = item ? displayTitle(item.title) : 'ห้องยังเงียบอยู่';
+  // เขียนเฉพาะตอนเพลงเปลี่ยน ไม่งั้นชื่อที่กดให้วิ่งอยู่จะหยุดกลางคันทุกครั้งที่ห้องส่งสถานะมา
+  const title = item ? displayTitle(item.title) : 'ห้องยังเงียบอยู่';
+  if ($('now-title').textContent !== title) $('now-title').textContent = title;
   $('now-title').title = item ? item.title : ''; // ชื่อเต็มยังดูได้ตอนชี้
   $('now-sub').textContent = item ? queueSub(item) : 'ค้นเพลงแล้วกด + เพื่อเริ่ม';
   $('screen-empty').hidden = Boolean(item);
@@ -396,12 +416,24 @@ function shortName(name) {
 // วงกลมโปรไฟล์ = หน้าสัตว์ (แทนตัวอักษรตัวแรก ซึ่งชื่อไทยหลายคนได้ตัวซ้ำกันจนแยกไม่ออก)
 // เก็บชื่อไว้ใน data-name เพื่อวาดใหม่ได้เมื่อการแจกสัตว์/สีในห้องเปลี่ยน
 function paintAvatar(node, name) {
-  node.innerHTML = animalSvg(name); // markup คงที่จาก animal-avatar.js ไม่มีข้อความผู้ใช้
-  node.title = `${name} · ${animalFor(name).name}`;
-  node.style.setProperty('--hue', colorFor(name));
+  const photo = photoOf(name);
+  paintFace(node, photo ? { photo } : lookOf(name));
+  node.title = photo ? name : `${name} · ${animalFor(name).name}`;
 }
 
-function avatar(name, tag = 'span') {
+export function paintFace(node, { photo, animal, color }) {
+  if (photo) {
+    const img = el('img');
+    img.src = photo;
+    img.alt = '';
+    node.replaceChildren(img);
+    return;
+  }
+  node.innerHTML = animalSvgAt(animal); // markup คงที่จาก animal-avatar.js ไม่มีข้อความผู้ใช้
+  node.style.setProperty('--hue', AVATAR_BG[color]);
+}
+
+export function avatar(name, tag = 'span') {
   const node = el(tag, 'avatar');
   node.dataset.name = name;
   paintAvatar(node, name);
@@ -653,6 +685,7 @@ export function renderHost(host, { isMe, ytmLive }) {
     $('host-banner-text').textContent = text;
   }
   $('host-banner').classList.toggle('is-me', Boolean(isMe));
+  if (!$('host-toggle')) return; // ปุ่มถูกซ่อนไว้ใน index.html
   $('host-toggle').setAttribute('aria-pressed', String(Boolean(isMe)));
   $('host-toggle-label').textContent = isMe ? 'หยุดเป็น host' : 'ฟังตามผม';
 }

@@ -259,6 +259,9 @@ function createClassPicker() {
   grid.addEventListener('pointerleave', () => renderDetail(picked));
   grid.addEventListener('focusout', (e) => !grid.contains(e.relatedTarget) && renderDetail(picked));
 
+  // อาชีพจากบัญชีมาถึงหลังสร้างแผงแล้ว · แผงวาดใหม่เองทุกครั้งที่เปิด
+  window.addEventListener('chok:prefs', () => { picked = loadSavedClass(); });
+
   return { render, get: () => picked };
 }
 

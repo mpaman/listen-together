@@ -125,6 +125,7 @@ function round(rules={}) {
   const t = make(3,rules);
   t.turn='0';
   t.pile=['r5'];
+  t.beat='5'; // ไพ่เปิดโต๊ะสุ่มเลขไว้ ไม่ตั้งให้ตรงใบบน เทสต์จะล้มเมื่อสุ่มได้เลข 7
   t.suit='r';
   t.players[0].hand=['r7','b7','g7','*4'];
   t.players[1].hand=['r5','b5','r+','*4'];

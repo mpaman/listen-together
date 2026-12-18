@@ -74,7 +74,7 @@ export function needsAutofill(state) {
 
 // ต่อท้ายคิวหลายเพลง (เติมอัตโนมัติ / เพิ่มทั้ง playlist) · คิวเต็มก็รับเท่าที่ใส่ได้
 // ยังไม่มีเพลงเล่น หรือคิวจบไปแล้ว → เริ่มเล่นเพลงแรกที่เพิ่งเพิ่ม
-// videoId ของเพลงที่กำลังเล่น + ที่ยังรอเล่น · เพลงที่เล่นผ่านไปแล้วไม่นับ เพราะคนอาจอยากฟังซ้ำจริงๆ
+// videoId ของเพลงที่กำลังเล่น + ที่ยังรอเล่น · เพลงที่เล่นผ่านไปแล้วไม่นับ เพิ่มใหม่ได้โดยย้ายมาต่อท้าย (requeue)
 // คิวจบแล้ว = ทุกเพลงเล่นผ่านหมด → ไม่มีอะไรนับว่าซ้ำ
 function upcomingVideoIds(state) {
   if (state.finished) return new Set();
@@ -92,12 +92,24 @@ function withoutUpcoming(state, items) {
   });
 }
 
+// เพิ่มต่อท้ายโดยเอาแถวเก่าที่เล่นผ่านไปแล้วของเพลงเดียวกันออก คิวจึงมีเพลงละหนึ่งแถวเสมอ
+function requeue(state, items) {
+  const newIds = new Map(items.map((item) => [item.videoId, item.id]));
+  const seed = state.queue.find((item) => item.id === state.seedId);
+  return {
+    ...state,
+    queue: [...state.queue.filter((item) => !newIds.has(item.videoId)), ...items],
+    seedId: newIds.get(seed?.videoId) ?? state.seedId ?? null, // ล็อกแนวตามเพลงไปด้วย
+  };
+}
+
 function appendItems(state, items, now) {
-  const room = MAX_QUEUE - state.queue.length;
-  if (room <= 0 || items.length === 0) return state;
-  const added = withoutUpcoming(state, items).slice(0, room);
+  const inQueue = new Set(state.queue.map((item) => item.videoId));
+  let room = MAX_QUEUE - state.queue.length;
+  // เพลงที่แค่ย้ายมาต่อท้ายไม่กินที่เพิ่ม
+  const added = withoutUpcoming(state, items).filter((item) => inQueue.has(item.videoId) || room-- > 0);
   if (added.length === 0) return state;
-  const next = { ...state, queue: [...state.queue, ...added] };
+  const next = requeue(state, added);
   return state.currentId === null || state.finished ? startItem(next, added[0].id, now) : next;
 }
 
@@ -107,14 +119,6 @@ function goPrev(state, now) {
   }
   const prev = findPlayable(state.queue, indexOfCurrent(state) - 1, -1);
   return prev ? startItem(state, prev.id, now) : { ...state, position: 0, refTime: now };
-}
-
-function addItem(state, item, now) {
-  if (state.queue.length >= MAX_QUEUE || upcomingVideoIds(state).has(item.videoId)) return state;
-  const queue = [...state.queue, item];
-  // ยังไม่เคยเล่น หรือเล่นจบคิวไปแล้ว → เพลงที่เพิ่งเพิ่มเล่นต่อเลย
-  if (state.currentId === null || state.finished) return startItem({ ...state, queue }, item.id, now);
-  return { ...state, queue };
 }
 
 function removeItem(state, id, now) {
@@ -216,7 +220,7 @@ function applyAction(state, action, now) {
   if (state.host && HOST_LOCKED.has(action.type)) return state;
   switch (action.type) {
     case 'add':
-      return addItem(state, action.item, now);
+      return appendItems(state, [action.item], now);
     case 'play':
       if (state.currentId === null || state.isPlaying) return state;
       return { ...state, isPlaying: true, refTime: now, finished: false };

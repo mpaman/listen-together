@@ -181,7 +181,7 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
   font-size: 0.9rem;
 }
 .person .avatar { margin-left: 0; width: 26px; height: 26px; flex: none; box-shadow: none; }
-.person-name { min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+.person-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .person-me { color: var(--muted); font-size: 0.78rem; flex: none; }
 
 .avatars { display: flex; flex: none; margin: 0; padding: 0 0 0 8px; }
@@ -198,6 +198,8 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
   font-weight: 600;
   box-shadow: 0 0 0 2px var(--bg);
 }
+.avatar { overflow: hidden; }
+.avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .avatar-more { background: var(--surface-3); color: var(--muted); font-size: 0.72rem; }
 
 .room-btn {
@@ -270,7 +272,18 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
 }
 .screen-empty[hidden] { display: none; }
 
-.now { margin: 18px 0 2px; min-height: 6.4rem; text-align: center; }
+.now { margin: 16px 0 2px; }
+.now-row { display: flex; align-items: center; gap: 4px; }
+.now-text { flex: 1; min-width: 0; }
+.now-btn { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 12px; color: var(--muted); }
+.now-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.now-btn .icon { width: 24px; height: 24px; }
+.like-btn .icon-on, .like-btn[aria-pressed='true'] .icon-off { display: none; }
+.like-btn[aria-pressed='true'] .icon-on { display: block; }
+.like-btn[aria-pressed='true'], .like-btn[aria-pressed='true']:hover:not(:disabled) { color: var(--accent-text); }
+/* ยังไม่มีเพลง: ไม่มีอะไรให้ถูกใจ ข้อความกลับไปอยู่กลางการ์ดคู่กับปุ่มค้น */
+body.is-empty .now { text-align: center; }
+body.is-empty .now-btn { display: none; }
 .eyebrow {
   margin: 0;
   font-size: 0.75rem;
@@ -284,14 +297,15 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
   font-weight: 600;
   font-size: clamp(1.35rem, 1rem + 1.2vw, 1.9rem);
   line-height: 1.25;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  /* บรรทัดเดียวเสมอ การ์ดไม่กระโดดตอนเปลี่ยนเพลง · กดที่ชื่อเพื่ออ่านเต็ม (marquee.js) */
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
-.now-sub { margin: 0; color: var(--muted); font-size: 0.92rem; text-wrap: pretty; }
+.now-sub { margin: 0; color: var(--muted); font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.is-running { text-overflow: clip; }
+.marquee-run { display: inline-block; white-space: nowrap; will-change: transform; }
+.now-title.is-full, .song-title.is-full { white-space: normal; overflow-wrap: anywhere; }
 
 .transport { margin-top: 8px; }
 .progress { display: grid; grid-template-columns: 3.2rem 1fr 3.2rem; gap: 10px; align-items: center; }
@@ -328,12 +342,11 @@ body.is-playing .brand-mark { animation: mark-bob 1.2s ease-in-out infinite; }
 #seek::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 10px; background: var(--text); }
 #seek:hover::-webkit-slider-thumb, #seek:active::-webkit-slider-thumb { transform: scale(1.2); }
 
-/* ลำโพง | ก่อนหน้า | เล่น | ถัดไป | เต็มจอ — ปุ่มข้างสุดเล็ก/จางกว่า ให้ปุ่มเล่นเป็นจุดเด่นเดียว */
-.controls { display: flex; justify-content: center; align-items: center; gap: clamp(10px, 2.4vw, 22px); margin-top: 12px; }
-.controls .volume { margin: 0; }
-.controls .screen-full-btn { width: 44px; height: 44px; color: var(--muted); border-radius: 999px; }
-.controls .screen-full-btn:hover { color: var(--text); }
-.controls .screen-full-btn .icon { width: 20px; height: 20px; }
+/* สุ่ม | ก่อนหน้า | เล่น | ถัดไป | วนเพลงเดียว — ปุ่มข้างสุดจางกว่า ให้ปุ่มเล่นเป็นจุดเด่นเดียว */
+.controls { display: flex; justify-content: center; align-items: center; gap: clamp(6px, 2.4vw, 22px); margin-top: 12px; }
+.ctrl-side { color: var(--muted); }
+.ctrl-side[aria-pressed='true'] { color: var(--accent-text); }
+.ctrl-side[aria-pressed='true']::after { content: ''; position: absolute; bottom: 5px; width: 5px; height: 5px; border-radius: 999px; background: currentColor; }
 .ctrl {
   position: relative;
   display: grid;
@@ -800,7 +813,6 @@ body.is-playing .ctrl-main .icon-pause { opacity: 1; transform: none; filter: no
   .layout { grid-template-columns: minmax(0, 1fr); }
   .panel { position: static; max-height: none; }
   .pane-chat { height: min(60vh, 480px); min-height: 0; }
-  .now { min-height: 0; }
 }
 @media (max-width: 520px) {
   .room-btn-hint { display: none; }
@@ -1946,7 +1958,11 @@ kbd {
 }
 .screen-exit:hover, .screen-exit:focus-visible { opacity: 1; background: rgba(0, 0, 0, 0.8); }
 .screen-exit[hidden] { display: none; }
-.screen-full-btn[aria-pressed='true'] { border-color: var(--amber); color: var(--text); }
+/* เว้นที่ให้มุมลากย่อจอ (.mv-resize) */
+.screen-full-btn { position: absolute; right: 38px; bottom: 8px; z-index: 3; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: rgb(0 0 0 / 0.6); color: #fff; }
+.screen-full-btn:hover { background: rgb(0 0 0 / 0.85); }
+.screen-full-btn .icon { width: 20px; height: 20px; }
+.screen.is-full .screen-full-btn, .screen.is-on-stage .screen-full-btn, body.is-empty .screen-full-btn { display: none; }
 
 /* ---------- ปุ่ม/แถบเสียงเพลง (volume.js · เฉพาะเครื่องนี้) ----------
    ปุ่มลำโพง 44px ตามขนาดนิ้ว · แถบใช้ --pct ทาสีส่วนที่ดังแล้ว (แบบเดียวกับ #seek) */
@@ -2021,6 +2037,8 @@ kbd {
   transform: translate(0, -50%) scaleX(1);
   transition-delay: 0s;
 }
+.volume-line { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+.volume-line .volume-slider { flex: 1; min-width: 0; }
 /* ในแถบเพลงหน้าเกม: ปุ่มชิดขวา → แคปซูลออกทางซ้ายทับชื่อเพลงแทน */
 .volume-mini { margin: 0 0 0 auto; flex: none; }
 .volume-mini .volume-btn { width: 36px; height: 36px; }
@@ -2033,17 +2051,6 @@ kbd {
 }
 .volume-mini:hover .volume-slider,
 .volume-mini:focus-within .volume-slider { transform: translate(0, -50%) scaleX(1); }
-/* ในการ์ดเพลง: ลำโพงอยู่ซ้ายสุดของแถวปุ่ม ถ้าเด้งออกด้านข้างจะทับปุ่มก่อนหน้า/เล่น
-   (มือถือแตะแล้ว focus ค้าง = กดเล่นไม่ได้จนกว่าจะแตะที่อื่น) → เด้งขึ้นด้านบนแทน ทับแค่แถบเวลาชั่วคราว */
-.controls .volume .volume-slider {
-  top: auto;
-  bottom: calc(100% + 6px);
-  left: -6px;
-  transform: translateY(6px) scale(0.94);
-  transform-origin: left bottom;
-}
-.controls .volume:hover .volume-slider,
-.controls .volume:focus-within .volume-slider { transform: none; }
 @media (prefers-reduced-motion: reduce) {
   .volume .volume-slider { transition: opacity var(--t-fast) linear 0.25s; }
 }
@@ -2203,7 +2210,8 @@ body.is-empty .search-go { background: var(--amber); color: var(--on-accent); }
 
   .tabbar {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-auto-flow: column; /* ฟังคนเดียวไม่มีแชท เหลือ 3 ปุ่ม */
+    grid-auto-columns: 1fr;
     border-radius: 18px 18px 0 0;
     background: var(--surface);
     box-shadow: 0 0 0 1px var(--line);

@@ -31,6 +31,14 @@ const IN_SYNC_SEC = 0.3;
 const DRIFT_SMOOTHING = 0.3; // ค่าที่โชว์บนป้ายเฉลี่ยแบบนุ่ม จะได้ไม่กระพริบทุก tick
 const $ = (id) => document.getElementById(id);
 
+import { createLibrary } from './library.js';
+import { bindMarquee } from './marquee.js';
+import { setFace } from './animal-avatar.js';
+import { PREFS_EVENT } from './prefs.js';
+import { askLogin, setupAccount } from './account.js';
+let member = null; // { marker, save, flush } เมื่อล็อกอินแล้ว
+let solo = false;
+let library;
 let roomId = roomFromUrl(); // null = เปิดเว็บเปล่าๆ → ให้ตั้งชื่อห้อง/เลือกห้องในหน้าเข้าห้อง
 const socket = window.io({ autoConnect: true });
 const clock = createClock(socket);
@@ -103,9 +111,23 @@ function enterRoom(id) {
 const send = (action) => joined && socket.emit('action', action);
 
 function join() {
-  socket.emit('join', { room: roomId, name: $('gate-name').value, look: myLook }, (res) => {
-    if (res?.error) return ui.toast(res.error);
+  socket.emit('join', { accountMarker: member?.marker, solo, resume: solo ? library.resume() : undefined, room: roomId, name: $('gate-name').value, look: myLook }, (res) => {
+    if (res?.accountChanged) {
+      ui.toast('บัญชีเปลี่ยนแล้ว กรุณาเข้าห้องอีกครั้ง');
+      location.reload();
+      return;
+    }
+    if (res?.error) {
+      if (solo) {
+        solo = false;
+        document.body.classList.remove('is-solo');
+        $('solo-start').disabled = false;
+      }
+      return ui.toast(res.error);
+    }
+    if (!joined) member?.save($('gate-name').value, myLook);
     joined = true;
+    if (solo) dismissGate();
     lounge?.reset(res.avatars ?? [], res.you, res.items ?? [], res.duels ?? [], res.duelWins ?? {}, res.champion ?? null);
     lounge?.setWeather(res.weather);
     duelQueued = false;
@@ -114,7 +136,9 @@ function join() {
     renderDuelButton(res.duelQueue ?? [], false);
     lastEventSeq = res.state.event?.seq ?? 0; // เหตุการณ์ก่อนเราเข้าห้อง ไม่ต้องเด้ง
     applyState(res.state, true);
+    for (const { name, face } of res.faces ?? []) setFace(name, face);
     renderUsers(res.users);
+    library.refresh(); // ข้อความบนปุ่มคลังต่างกันระหว่างฟังคนเดียวกับห้องเพื่อน
     ui.renderChatHistory(res.chat ?? [], isMine);
     if (wantHost) requestHost({ silent: true }); // หลุดแล้วต่อใหม่ระหว่างเป็น host → ขอคืน (server รอไว้ 30 วิ)
   });
@@ -123,6 +147,8 @@ function join() {
 function applyState(next, force = false) {
   if (!force && room && next.version <= room.version) return; // ข้อความเก่ามาช้า → ทิ้ง
   room = next;
+  ui.setQueued(upcomingVideoIds());
+  library.capture(room, expectedPosition(room, clock.serverNow()));
   const ev = room.event;
   if (ev && ev.seq > lastEventSeq) {
     lastEventSeq = ev.seq;
@@ -221,8 +247,18 @@ socket.on('connect', () => {
   if (joined) join();
 }); // หลุดแล้วต่อใหม่ → server ลืมเราแล้ว ต้อง join ซ้ำ
 socket.on('state', (state) => applyState(state));
-const renderUsers = (users) => ui.renderUsers(users, $('gate-name').value.trim());
+let roomUsers = [];
+function renderUsers(users = roomUsers) {
+  roomUsers = users;
+  ui.renderUsers(users, $('gate-name').value.trim());
+}
 socket.on('users', renderUsers);
+socket.on('face', ({ name, face }) => {
+  setFace(name, face);
+  renderUsers();
+});
+socket.on('avatar:name', ({ id, name }) => lounge?.rename(id, name));
+socket.on('profile', (profile) => member?.adopt(profile)); // บัญชีเดียวกันแก้โปรไฟล์จากอีกเครื่อง
 socket.on('chat', onChat);
 socket.on('avatar:join', (av) => {
   lounge?.add(av);
@@ -577,6 +613,7 @@ function onChat(msg) {
 function showTab(name) {
   activeTab = name;
   ui.setTab(name);
+  if (name === 'library') library.refresh();
   if (name === 'chat') {
     unread = 0;
     ui.setUnread(0);
@@ -594,7 +631,9 @@ function bindChat() {
   // ลูกศรซ้าย/ขวาสลับแท็บ (แบบ tablist มาตรฐาน)
   $('tab-queue').parentElement.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const next = activeTab === 'queue' ? 'chat' : 'queue';
+    const names = [...document.querySelectorAll('.tabs [data-tab]')].filter((tab) => tab.offsetParent).map((tab) => tab.dataset.tab);
+    const step = e.key === 'ArrowRight' ? 1 : -1;
+    const next = names[(names.indexOf(activeTab) + step + names.length) % names.length];
     showTab(next);
     $(`tab-${next}`).focus();
   });
@@ -760,10 +799,14 @@ async function initLounge() {
   // ส่งชุดใหม่ให้ห้องแบบหน่วงนิดนึง (กด ◀ ▶ รัวๆ ในหน้าแต่งตัวไม่ต้องส่งทุกครั้ง)
   let lookTimer = null;
   const applyLook = (look) => {
-    myLook = saveLook(look);
+    myLook = member ? look : saveLook(look);
     lounge.setMyLook(myLook);
+    member?.save($('gate-name').value, myLook);
     clearTimeout(lookTimer);
-    lookTimer = setTimeout(() => joined && socket.emit('look', myLook), 250);
+    lookTimer = setTimeout(() => {
+      if (!joined) return;
+      socket.emit('look', myLook);
+    }, 250);
   };
   panels = createPanels({ getLook: () => myLook, setLook: applyLook, randomLook });
   $('reroll').addEventListener('click', () => {
@@ -828,6 +871,7 @@ function reportEnd() {
   const key = item && `${item.id}:${room.refTime}`;
   if (!item || !room.isPlaying || reportedEndKey === key) return;
   reportedEndKey = key;
+  if (solo && library.repeat()) return send({ type: 'seek', position: 0 });
   send({ type: 'ended', id: item.id });
 }
 
@@ -902,7 +946,9 @@ function tick() {
   const duration = player.duration();
   if (room.isPlaying && duration > 0 && expectedPosition(room, now) > duration + 1) reportEnd();
   ui.renderProgress(room, duration, now, isDragging);
-  updateSyncBadge(now);
+  if (solo) library.checkpoint(expectedPosition(room, now));
+  if (solo && socket.connected) ui.renderSync('idle', 'ฟังคนเดียว');
+  else updateSyncBadge(now);
   // แท็บ YouTube Music เงียบไป (ปิดแท็บ) / กลับมาส่ง → เปลี่ยนข้อความบนป้าย host
   const live = isYtmLive();
   if (isHosting && live !== shownYtmLive) {
@@ -1091,6 +1137,7 @@ function setupRoomPicker() {
 
 // ผ่านหน้าเข้าห้อง: จำชื่อ → ปลดเสียง (ต้องมาจากการกดของผู้ใช้) → join
 function enterGate(pickedId = null) {
+  if (solo) return;
   if (!$('gate-name').value.trim()) return $('gate-name').focus();
   if (!roomId) {
     const id = normalizeRoomId(pickedId ?? $('gate-room-input').value);
@@ -1098,15 +1145,31 @@ function enterGate(pickedId = null) {
     enterRoom(id);
   }
   try {
-    localStorage.setItem(NAME_KEY, $('gate-name').value);
+    if (!member) localStorage.setItem(NAME_KEY, $('gate-name').value);
   } catch {
     // ไม่เป็นไร
   }
   volume.apply(); // เดิม unmute ตรงๆ → ทับค่าปิดเสียงที่ผู้ใช้ตั้งไว้
   wakeLock?.resume(); // ขอกันจอดับได้เฉพาะจังหวะที่ผู้ใช้เพิ่งกด
   notifier.unlock(); // จังหวะนี้มีการกดของผู้ใช้ → browser ยอมให้เสียงเตือนแชทดังได้
+  dismissGate();
+  join();
+}
+
+function dismissGate() {
   $('gate').classList.add('is-leaving');
   setTimeout(() => ($('gate').hidden = true), 200);
+}
+
+function startSolo(resume) {
+  if (solo || joined) return;
+  // โปรไฟล์ในบัญชีต้องมีชื่อก่อนถึงจะบันทึกชุดได้
+  if (member && !$('gate-name').value.trim()) return $('gate-name').focus();
+  solo = true;
+  document.body.classList.add('is-solo');
+  $('solo-start').disabled = true;
+  if (resume) library.resume().playing = true;
+  volume.apply();
   join();
 }
 
@@ -1183,13 +1246,63 @@ function bindRoomLink() {
 }
 
 async function main() {
+  library = createLibrary({ send, toast: message => ui.toast(message), start: startSolo, isSolo: () => solo, askLogin,
+    isQueued: (song) => upcomingVideoIds().has(song.videoId),
+    enqueue(items) {
+      if (!joined) return;
+      const upcoming = upcomingVideoIds();
+      if (items.length > 1) addAllToQueue(items);
+      else addToQueue(items[0]);
+      const added = items.filter((item) => !upcoming.has(item.videoId)).length;
+      if (added) ui.toast(added > 1 ? `เพิ่มเข้าคิว ${added} เพลง` : 'เพิ่มเข้าคิวแล้ว');
+    },
+  });
+  library.connect();
+  $('solo-start').hidden = Boolean(roomId);
+  // ปิดแท็บหรือสลับแอปทันทีหลังเปลี่ยนชุด ต้องไม่เสียชุดล่าสุด
+  const saveBeforeLeaving = () => {
+    member?.flush();
+    if (solo && room) library.checkpoint(expectedPosition(room, clock.serverNow()), true);
+    library.flush();
+  };
+  document.addEventListener('visibilitychange', () => document.hidden && saveBeforeLeaving());
+  window.addEventListener('pagehide', saveBeforeLeaving);
+  window.addEventListener(PREFS_EVENT, () => { volume.reload(); theme.reload(); });
   bindGate();
+  $('gate-form').inert = true;
+  setupAccount({
+    device: () => ({ name: $('gate-name').value, look: myLook }),
+    onMember(session, profile) {
+      member = session;
+      $('gate-name').value = profile.name;
+      myLook = profile.look;
+      lounge?.setMyLook(myLook);
+    },
+    onGuest: () => library.guest(),
+    onAccess: (access) => library.setAccess(access),
+    openLibrary: (key, request) => library.attach(key, request),
+    onName(name) {
+      $('gate-name').value = name;
+      if (joined) renderUsers();
+    },
+    backup: () => library.backup(),
+    closeLibrary: () => library.leave(),
+    reopenLibrary: () => library.stay(),
+    keepName(name) {
+      try { localStorage.setItem(NAME_KEY, name); } catch { /* โหมดส่วนตัว: กรอกใหม่หลังล็อกอิน */ }
+    },
+    toast: ui.toast,
+  }).finally(() => { $('gate-form').inert = false; });
+  socket.on('account:ended', () => {
+    if (member) location.reload();
+  });
+  bindMarquee();
   bindTransport();
   bindSearch();
   bindPeople();
   bindChat();
   createMobileNav({ showTab });
-  createThemeToggle($('theme-toggle'));
+  const theme = createThemeToggle($('theme-toggle'));
   // ห้องว่าง: ปุ่ม "ค้นเพลงแรก" พาไปช่องค้น (มือถือจะเลื่อนลงให้เอง เพราะ focus เลื่อนหาช่องให้)
   $('now-cta').addEventListener('click', () => $('search-input').focus());
   queueDrag = createQueueDrag($('queue'), {
@@ -1199,7 +1312,8 @@ async function main() {
   bindRoomLink();
   bindGame();
   initStage();
-  $('host-toggle').addEventListener('click', onHostClick);
+  // ฟังตามผม: ปิดไว้ก่อนตามที่ Man ขอ 2026-12-18 (คู่กับคอมเมนต์ใน index.html)
+  // $('host-toggle').addEventListener('click', onHostClick);
   initLounge();
   getJson('/api/config')
     .then((cfg) => {

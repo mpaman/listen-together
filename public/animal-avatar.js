@@ -133,10 +133,18 @@ function firstFree(start, size, used) {
 
 // แจกหน้าตาให้ทั้งห้องไม่ให้ซ้ำกัน: ไล่ตามลำดับรายชื่อ (คนเข้าก่อนได้ตัวที่ชอบก่อน) คนหลังที่ชนจะเลื่อนไปตัวถัดไป
 // ชื่อซ้ำกัน = คนเดียวกันในสายตาคนดู ใช้หน้าตาเดียวกัน · ได้ไม่ซ้ำสัตว์ถึง 12 คน และไม่ซ้ำสีถึง 8 คน
-export function assignLooks(names) {
+export function assignLooks(names, chosen = new Map()) {
   const looks = new Map();
   const usedAnimals = new Set();
   const usedColors = new Set();
+  // คนที่เลือกรูปเองได้ตามที่เลือกเสมอ คนที่เหลือค่อยเลี่ยงตัวที่ถูกจองไว้
+  for (const name of names) {
+    const own = chosen.get(name);
+    if (!own) continue;
+    usedAnimals.add(own.animal);
+    usedColors.add(own.color);
+    looks.set(name, own);
+  }
   for (const name of names) {
     if (looks.has(name)) continue;
     const pref = lookFromName(name);
@@ -154,13 +162,28 @@ export function assignLooks(names) {
 // หน้าตาที่ใช้จริง: ถ้าอยู่ในห้องใช้ค่าที่แจกแล้ว ไม่งั้นใช้ค่าจากชื่อ
 let roomLooks = new Map();
 export function setRoomLooks(names) {
-  roomLooks = assignLooks(names);
+  roomLooks = assignLooks(names, chosenLooks);
 }
-export const lookOf = (name) => roomLooks.get(name) ?? lookFromName(name);
+
+// รูปที่เจ้าของบัญชีตั้งเอง: "a:<สัตว์>:<สี>" หรือรูปที่อัปโหลด · เซิร์ฟเวอร์ตรวจรูปแบบแล้ว (server/face.js)
+const photos = new Map();
+const chosenLooks = new Map();
+export const isPhoto = (face) => typeof face === 'string' && face.startsWith('data:image/jpeg;base64,');
+export function setFace(name, face) {
+  photos.delete(name);
+  chosenLooks.delete(name);
+  if (isPhoto(face)) photos.set(name, face);
+  const [, animal, color] = /^a:(\d+):(\d+)$/.exec(face ?? '') ?? [];
+  if (ANIMALS[animal] && AVATAR_BG[color]) chosenLooks.set(name, { animal: Number(animal), color: Number(color) });
+}
+export const photoOf = (name) => photos.get(name) ?? null;
+
+export const lookOf = (name) => chosenLooks.get(name) ?? roomLooks.get(name) ?? lookFromName(name);
 export const animalFor = (name) => ANIMALS[lookOf(name).animal];
 export const colorFor = (name) => AVATAR_BG[lookOf(name).color];
 
 // คืน markup SVG — เป็นข้อความคงที่ในไฟล์นี้ทั้งหมด ไม่มีชื่อผู้ใช้ปนเข้าไป จึงใส่ innerHTML ได้ปลอดภัย
-export function animalSvg(name) {
-  return `<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">${animalFor(name).svg}</svg>`;
+export const animalSvg = (name) => animalSvgAt(lookOf(name).animal);
+export function animalSvgAt(animal) {
+  return `<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">${ANIMALS[animal].svg}</svg>`;
 }

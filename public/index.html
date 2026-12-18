@@ -46,6 +46,8 @@
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/duel-ink.css" />
   <link rel="stylesheet" href="/tracks.css" />
+  <link rel="stylesheet" href="/library.css">
+  <link rel="stylesheet" href="/account.css">
 </head>
 <body>
   <!-- ไอคอนทั้งหมดอยู่ที่นี่ที่เดียว แล้วอ้างด้วย <use href="#i-..."> -->
@@ -61,6 +63,7 @@
     <symbol id="i-keyboard" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></g></symbol>
     <symbol id="i-shirt" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M9 4h6l5 3-2 4-2-1v10H8V10l-2 1-2-4z"/></symbol>
     <symbol id="i-sword" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 4.5 20 4l-.5 4.5L10 18l-4-4 9.5-9.5z"/><path d="m4 15 5 5M6.5 17.5 4 20"/></g></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.7-4 3.5-6 7.2-6s6.5 2 7.2 6"/></g></symbol>
     <symbol id="i-users" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.4 1.6 6 5"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.4c1.6.7 2.6 2.2 3 4.6"/></g></symbol>
     <symbol id="i-crown" viewBox="0 0 24 24"><path fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M4 17.5 3 8l5 3.6L12 5l4 6.6L21 8l-1 9.5z"/></symbol>
     <symbol id="i-trophy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5"/><path d="M12 14v3.5M8.5 20.5h7M9.5 17.5h5"/></g></symbol>
@@ -106,6 +109,14 @@
     <symbol id="i-note" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17.5V6l9.5-2v11"/><circle cx="6.8" cy="17.5" r="2.3"/><circle cx="16.3" cy="15.5" r="2.3"/></g></symbol>
     <symbol id="i-laugh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M8 13.2h8a4 4 0 0 1-8 0z"/><path d="M8.8 9.3h.01M15.2 9.3h.01" stroke-width="2.6"/></g></symbol>
     <symbol id="i-heart" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 19.5s-7.2-4.4-7.2-9.9A4.1 4.1 0 0 1 12 7.2a4.1 4.1 0 0 1 7.2 2.4c0 5.5-7.2 9.9-7.2 9.9z"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3.5c5 0 6 10 11 10H20M3 17h3.5c1.7 0 2.9-1.1 3.9-2.6M13.600 9.600C14.600 8.100 15.800 7 17.500 7H20"/><path d="m17.500 4 3 3-3 3M17.500 14l3 3-3 3"/></g></symbol>
+    <symbol id="i-repeat1" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11V9a3 3 0 0 1 3-3h12"/><path d="m16 3 3 3-3 3"/><path d="M20 13v2a3 3 0 0 1-3 3H5"/><path d="m8 21-3-3 3-3"/><path d="m10.800 10.800 1.500-1v4.700" stroke-width="1.800"/></g></symbol>
+    <symbol id="i-heart-on" viewBox="0 0 24 24"><path fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 19.500s-7.200-4.400-7.200-9.900A4.100 4.100 0 0 1 12 7.200a4.100 4.100 0 0 1 7.200 2.400c0 5.500-7.200 9.900-7.200 9.900z"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5.500" cy="12" r="1.800"/><circle cx="12" cy="12" r="1.800"/><circle cx="18.500" cy="12" r="1.800"/></g></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v14M9.500 5v14"/><path d="m14 5.600 5.400 13"/></g></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m4.500 17 4.500-4.500 3.500 3.500 2.500-2.500 4.500 4"/><circle cx="15" cy="9.500" r="1.200"/></g></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M6 13l6 6 6-6"/></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="m12 3.6 2.6 5.3 5.8.85-4.2 4.1 1 5.8L12 17l-5.2 2.75 1-5.8-4.2-4.1 5.8-.85z"/></symbol>
     <symbol id="i-sad" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.6 16.2c1-1.3 2.3-1.9 3.4-1.9s2.4.6 3.4 1.9"/><path d="M8.8 9.6h.01M15.2 9.6h.01" stroke-width="2.6"/><path d="M15.2 12.2c.7 1 .9 1.7 0 2.3" stroke-width="1.6"/></g></symbol>
     <symbol id="i-angry" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="m7.6 8 3 1.6M16.4 8l-3 1.6"/><path d="M8.8 11.6h.01M15.2 11.6h.01" stroke-width="2.6"/><path d="M9 16.2h6"/></g></symbol>
@@ -140,11 +151,13 @@
         <svg class="icon" aria-hidden="true"><use href="#i-game"/></svg>
         <span>เล่นเกม</span>
       </button>
-      <!-- ฟังตามผม: เครื่องที่กดเป็น host ห้องเล่นตาม YouTube Music ของเครื่องนั้น (ต้องมี extension) -->
+      <!-- ฟังตามผม (host): ปิดไว้ก่อนตามที่ Man ขอ 2026-12-18 · จะเปิดกลับ: เอาคอมเมนต์ออกทั้งที่นี่และบรรทัด host-toggle ใน app.js
+           เครื่องที่กดเป็น host ห้องเล่นตาม YouTube Music ของเครื่องนั้น (ต้องมี extension)
       <button class="room-btn host-btn" id="host-toggle" type="button" aria-pressed="false">
         <svg class="icon" aria-hidden="true"><use href="#i-headphones"/></svg>
         <span id="host-toggle-label">ฟังตามผม</span>
       </button>
+      -->
       <a class="room-btn home-btn" href="/">
         <svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>
         <span>ห้องอื่น</span>
@@ -176,6 +189,9 @@
         <span class="invite-room">ห้อง <strong id="room-id"></strong></span>
         <span class="room-btn-hint" id="copy-hint">ชวนเพื่อน</span>
       </button>
+      <div class="people account-menu" id="account-menu" hidden>
+        <button class="account-btn" id="account-btn" type="button" aria-haspopup="dialog" aria-label="โปรไฟล์ของฉัน" title="โปรไฟล์ของฉัน"></button>
+      </div>
     </div>
   </header>
 
@@ -186,6 +202,7 @@
         <div id="player"></div>
         <!-- บังไม่ให้คลิกตัวเล่นตรงๆ: ทุกคำสั่งต้องผ่านปุ่มของห้อง จะได้ sync ทุกคน -->
         <div class="screen-shield" aria-hidden="true"></div>
+        <button type="button" class="screen-full-btn" id="screen-full" aria-label="ดูจอเต็มจอ" aria-pressed="false" title="ดูจอเต็มจอ (Esc ออก)"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg></button>
         <!-- บังวิดีโอด้วยปก/เนื้อเพลง (ตัวเล่นยังเล่นอยู่ข้างหลัง) · --cover ตั้งจาก stage-view.js -->
         <div class="screen-art" id="screen-art" hidden>
           <div class="art-bg" aria-hidden="true"></div>
@@ -265,8 +282,17 @@
           <span id="host-banner-text"></span>
         </p>
         <p class="eyebrow" id="now-eyebrow">ยังไม่มีเพลง</p>
-        <h1 id="now-title" class="now-title">ห้องยังเงียบอยู่</h1>
-        <p id="now-sub" class="now-sub">ค้นเพลงแล้วกด + เพื่อเริ่ม</p>
+        <div class="now-row">
+          <div class="now-text">
+            <h1 id="now-title" class="now-title">ห้องยังเงียบอยู่</h1>
+            <p id="now-sub" class="now-sub">ค้นเพลงแล้วกด + เพื่อเริ่ม</p>
+          </div>
+          <button type="button" class="now-btn like-btn" id="like-btn" aria-label="ถูกใจ" title="ถูกใจ" aria-pressed="false" disabled>
+            <svg class="icon icon-off" aria-hidden="true"><use href="#i-heart"/></svg>
+            <svg class="icon icon-on" aria-hidden="true"><use href="#i-heart-on"/></svg>
+          </button>
+          <button type="button" class="now-btn" id="keep-btn" aria-label="เพิ่มลงเพลย์ลิสต์" title="เพิ่มลงเพลย์ลิสต์" aria-haspopup="menu" disabled><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+        </div>
         <!-- โผล่เฉพาะตอนห้องว่าง: ทางลัดไปช่องค้น (ปุ่มเล่นยังไม่มีอะไรให้เล่น เลยไม่ควรเด่นกว่านี้) -->
         <button type="button" class="btn-primary now-cta" id="now-cta">
           <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>ค้นเพลงแรก
@@ -279,28 +305,21 @@
           <input id="seek" type="range" min="0" max="1000" value="0" aria-label="ตำแหน่งเพลง" />
           <span id="t-total" class="time time-end">0:00</span>
         </div>
-        <!-- แถวปุ่มในการ์ด (Man ขอ 11-29): ลำโพงซ้ายสุด · เล่น/ข้ามตรงกลาง · เต็มจอขวาสุด ให้สมมาตรรอบปุ่มเล่น -->
+        <!-- สุ่มกับวนเพลงเดียวมีเฉพาะฟังคนเดียว (กระทบคิวของทุกคน) · ในห้องเพื่อนเหลือสามปุ่มกลาง -->
         <div class="controls">
-          <!-- เสียงของเครื่องนี้เท่านั้น ไม่กระทบคนอื่นในห้อง (เลยไม่ล็อกตอนมี host เหมือนปุ่มคุมเพลงอื่น) -->
-          <div class="volume" role="group" aria-label="เสียงเพลง (เฉพาะเครื่องนี้)">
-            <button class="volume-btn" id="vol-btn" type="button" aria-label="ปิดเสียงเพลง" aria-pressed="false">
-              <svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg>
-            </button>
-            <input class="volume-slider" id="vol-slider" type="range" min="0" max="100" step="1" value="80" aria-label="ระดับเสียงเพลง" />
-          </div>
-          <button class="ctrl" id="btn-prev" type="button" aria-label="เพลงก่อนหน้า">
-            <svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg>
-          </button>
+          <button class="ctrl ctrl-side" id="btn-shuffle" type="button" aria-label="สุ่มลำดับคิว" title="สุ่มลำดับคิว"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg></button>
+          <button class="ctrl" id="btn-prev" type="button" aria-label="เพลงก่อนหน้า"><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></button>
           <button class="ctrl ctrl-main" id="btn-play" type="button" aria-label="เล่น">
             <svg class="icon icon-play" aria-hidden="true"><use href="#i-play"/></svg>
             <svg class="icon icon-pause" aria-hidden="true"><use href="#i-pause"/></svg>
           </button>
-          <button class="ctrl" id="btn-next" type="button" aria-label="เพลงถัดไป">
-            <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
-          </button>
-          <button type="button" class="ctrl screen-full-btn" aria-label="ดูจอเต็มจอ" id="screen-full" aria-pressed="false" title="ดูจอเต็มจอ (Esc ออก)">
-            <svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
-          </button>
+          <button class="ctrl" id="btn-next" type="button" aria-label="เพลงถัดไป"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
+          <button class="ctrl ctrl-side" id="btn-repeat" type="button" aria-label="วนเพลงเดียว" title="วนเพลงเดียว" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-repeat1"/></svg></button>
+        </div>
+        <!-- เสียงของเครื่องนี้เท่านั้น ไม่กระทบคนอื่นในห้อง (เลยไม่ล็อกตอนมี host เหมือนปุ่มคุมเพลงอื่น) -->
+        <div class="volume-line" role="group" aria-label="เสียงเพลง (เฉพาะเครื่องนี้)">
+          <button class="volume-btn" id="vol-btn" type="button" aria-label="ปิดเสียงเพลง" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg></button>
+          <input class="volume-slider" id="vol-slider" type="range" min="0" max="100" step="1" value="80" aria-label="ระดับเสียงเพลง" />
         </div>
       </div>
       </div><!-- /player-card -->
@@ -338,6 +357,7 @@
             <header class="panel-head"><h3 id="wardrobe-title">แต่งตัว</h3><button type="button" class="icon-btn panel-close" aria-label="ปิดหน้าแต่งตัว"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></header>
             <div class="wardrobe-rows" id="wardrobe-rows"></div>
             <button type="button" class="panel-cta" id="wardrobe-random"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg>สุ่มทั้งชุด</button>
+            <p class="profile-state" data-profile-state role="status">จำไว้ในเครื่องนี้</p>
           </section>
           <section class="lounge-panel" id="keys-panel" role="dialog" aria-labelledby="keys-title" hidden>
             <header class="panel-head"><h3 id="keys-title">ตั้งค่า</h3><button type="button" class="icon-btn panel-close" aria-label="ปิดตั้งค่า"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></header>
@@ -456,10 +476,11 @@
       </div>
 
       <div class="tabs-row">
-      <div class="tabs" role="tablist" aria-label="คิวหรือแชท">
+      <div class="tabs" role="tablist" aria-label="คิว คลังเพลง หรือแชท">
         <button type="button" role="tab" class="tab" id="tab-queue" data-tab="queue" aria-selected="true" aria-controls="pane-queue">
           คิวเพลง <span id="queue-count" class="count"></span>
         </button>
+        <button type="button" role="tab" class="tab" id="tab-library" data-tab="library" aria-selected="false" aria-controls="pane-library" tabindex="-1">คลัง</button>
         <button type="button" role="tab" class="tab" id="tab-chat" data-tab="chat" aria-selected="false" aria-controls="pane-chat" tabindex="-1">
           แชท <span class="badge" id="chat-badge" hidden></span>
         </button>
@@ -490,6 +511,24 @@
       </div>
 
       <ol class="list queue" id="queue"></ol>
+      </div>
+
+      <!-- คลังเพลง (library-panel.js) · แตะแถว = เล่น (ในห้องเพื่อน = เพิ่มเข้าคิว) · เรื่องอื่นอยู่ในปุ่มจุดสามจุด -->
+      <div class="pane pane-library" id="pane-library" role="tabpanel" aria-labelledby="tab-library" hidden>
+        <div class="lib-head">
+          <h2>คลังของฉัน</h2>
+          <button type="button" class="icon-btn" id="lib-find" aria-label="ค้นในคลัง" title="ค้นในคลัง" aria-expanded="false" aria-controls="lib-filter"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+          <button type="button" class="icon-btn" id="lib-more" aria-label="ตัวเลือกของคลัง" title="ตัวเลือกของคลัง" aria-haspopup="menu"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+        </div>
+        <input type="search" class="lib-filter" id="lib-filter" placeholder="ชื่อเพลงหรือศิลปิน" aria-label="ค้นในรายการนี้" hidden>
+        <div class="lib-chips" id="lib-chips" role="group" aria-label="รายการในคลัง"></div>
+        <div class="lib-go" id="lib-go">
+          <button type="button" class="btn-primary" id="lib-play"></button>
+          <button type="button" class="lib-shuffle" id="lib-shuffle" aria-label="สุ่มเล่น" title="สุ่มเล่น"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg></button>
+        </div>
+        <ol class="list lib-songs" id="lib-songs"></ol>
+        <p class="lib-sync" id="lib-sync" role="status">เก็บในเบราว์เซอร์นี้</p>
+        <input type="file" id="lib-import" accept=".json" hidden>
       </div>
 
       <div class="pane pane-chat" id="pane-chat" role="tabpanel" aria-labelledby="tab-chat" hidden>
@@ -533,11 +572,67 @@
     <nav class="tabbar" aria-label="ไปยังส่วนต่างๆ">
       <button type="button" data-go="stage" aria-current="true"><svg class="icon" aria-hidden="true"><use href="#i-disc"/></svg>เพลง</button>
       <button type="button" data-go="queue"><svg class="icon" aria-hidden="true"><use href="#i-note"/></svg>คิว</button>
+      <button type="button" data-go="library"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg>คลัง</button>
       <button type="button" data-go="chat"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>แชท<span class="tabbar-dot" id="tabbar-dot" hidden></span></button>
     </nav>
   </div>
 
   <ol class="toasts" id="toasts" aria-live="polite"></ol>
+
+  <div class="lib-menu" id="lib-menu" role="menu" popover></div>
+
+  <dialog class="sheet" id="list-dialog" aria-labelledby="list-title">
+    <form method="dialog" id="list-form">
+      <h2 id="list-title">สร้างเพลย์ลิสต์</h2>
+      <label for="list-name">ชื่อเพลย์ลิสต์</label>
+      <input id="list-name" maxlength="48" autocomplete="off" required>
+      <p class="sheet-note" id="list-note" role="status"></p>
+      <div class="sheet-actions">
+        <button type="button" class="btn-ghost" id="list-cancel">ยกเลิก</button>
+        <button type="submit" class="btn-primary" id="list-save">สร้าง</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ชวนล็อกอินตอนอยู่ในห้อง (account.js askLogin) · หน้าเข้าห้องมีปุ่ม Google อยู่แล้ว ไม่ใช้กล่องนี้ -->
+  <dialog class="sheet" id="login" aria-labelledby="login-title">
+    <form method="dialog">
+      <div class="sheet-head">
+        <h2 id="login-title">ล็อกอินก่อน</h2>
+        <button class="icon-btn" aria-label="ปิด"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
+      <p class="sheet-note">ล็อกอินแล้วจะพากลับมาห้องเดิม</p>
+      <div class="login-google" id="login-google"></div>
+      <p class="sheet-note" id="login-note" role="status"></p>
+    </form>
+  </dialog>
+
+  <!-- โปรไฟล์ของบัญชี (profile-sheet.js) เปิดจากรูปตัวเองมุมขวาบน หรือการ์ดบัญชีหน้าเข้าห้อง -->
+  <dialog class="sheet profile-sheet" id="profile" aria-labelledby="profile-title">
+    <form method="dialog" id="profile-form">
+      <div class="sheet-head">
+        <h2 id="profile-title">โปรไฟล์ของฉัน</h2>
+        <button type="button" class="icon-btn" id="profile-close" aria-label="ปิด"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="profile-top">
+        <span id="profile-preview"></span>
+        <div>
+          <label for="profile-name">ชื่อที่เพื่อนเห็น</label>
+          <input id="profile-name" maxlength="24" autocomplete="nickname" required>
+        </div>
+      </div>
+      <div class="profile-animals" id="profile-animals" role="group" aria-label="เลือกสัตว์"></div>
+      <div class="profile-colors" id="profile-colors" role="group" aria-label="เลือกสีพื้น"></div>
+      <button type="button" class="btn-ghost profile-upload" id="profile-upload"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg>อัปโหลดรูปเอง</button>
+      <input type="file" id="profile-file" accept="image/*" hidden>
+      <p class="sheet-note" id="profile-note" role="status"></p>
+      <button type="submit" class="btn-primary" id="profile-save">บันทึก</button>
+      <div class="profile-links">
+        <button type="button" class="account-link" id="profile-backup">สำรองคลังเพลง</button>
+        <button type="button" class="account-link" id="room-logout">ออกจากระบบ</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- กล่องถามเรื่อง host: ใช้ทั้ง "จะแย่ง host ไหม" และ "ต้องติดตั้ง extension ก่อน" (ui.askDialog เติมเนื้อหาให้) -->
   <dialog class="host-dialog" id="host-dialog" aria-labelledby="host-dialog-title">
@@ -555,7 +650,21 @@
     <form class="gate-card" id="gate-form">
       <img class="gate-logo" src="/img/logo.svg" alt="" width="80" height="80" />
       <h2 id="gate-title">ฟังเพลงกับ chok</h2>
-      <input id="gate-name" maxlength="24" placeholder="ชื่อของคุณ" aria-label="ชื่อที่เพื่อนจะเห็น" required autocomplete="nickname" />
+      <div class="gate-account" id="gate-account" hidden>
+        <div id="google-button" hidden></div>
+        <div class="member-card" id="member-card" hidden>
+          <span id="member-avatar"></span>
+          <strong id="member-name"></strong>
+          <button class="account-link" type="button" id="member-edit">แก้โปรไฟล์</button>
+          <button class="account-link" type="button" id="gate-logout">ออกจากระบบ</button>
+        </div>
+        <p id="account-note" role="status"></p>
+      </div>
+      <div class="gate-name-field" id="gate-name-field">
+        <label for="gate-name" id="gate-name-label">ชื่อที่เพื่อนจะเห็น</label>
+        <input id="gate-name" maxlength="24" placeholder="เช่น chok" required autocomplete="nickname" />
+      </div>
+      <button class="btn-ghost" type="button" id="solo-start" hidden>ฟังคนเดียว</button>
 
       <!-- โชว์เฉพาะหน้าหลัก (เปิดเว็บโดยไม่มีลิงก์ห้อง) -->
       <div class="gate-room" id="gate-room-field" hidden>
