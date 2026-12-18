@@ -88,18 +88,39 @@ function drawMotion(group) {
     group.add(card);
     return {card, seat:null};
   });
+  const shock = new THREE.Mesh(new THREE.RingGeometry(.82,1,40),
+    new THREE.MeshBasicMaterial({color:0xffda51,side:THREE.DoubleSide,transparent:true,depthWrite:false}));
+  group.add(shock);
+  shock.visible = false;
+  shock.rotation.x = -Math.PI/2;
+  let hitAt = -Infinity;
+  let strength = 0;
   let offset = 0;
   function deal(seat, count, delay) {
     if (reduced.matches || !seat) return;
     const start = performance.now() + delay;
-    for (let i=0;i<count;i++) {
+    const visibleCount = Math.min(pool.length,count);
+    if (count > 1) {
+      hitAt = start + 310;
+      strength = Math.min(1,count/8);
+      shock.position.set(seat.x-X,1.26,seat.z-Z);
+      shock.material.color.setHex(count >= 8 ? 0xff354d : 0xffce41);
+    }
+    for (let i=0;i<visibleCount;i++) {
       const slot = pool[offset++ % pool.length];
+      slot.spread = count === 1 ? 0 : (i%2 ? -1 : 1)*(.28+.16*(i%3));
       slot.seat = seat;
-      slot.start = start+i*95;
+      slot.start = start+i*Math.min(95,650/visibleCount);
       slot.card.visible = false;
     }
   }
   function step(now) {
+    const phase = (now-hitAt)/520;
+    shock.visible = !reduced.matches && phase >= 0 && phase < 1;
+    if (shock.visible) {
+      shock.scale.setScalar(.2+Math.sqrt(phase)*(1+strength));
+      shock.material.opacity = 1-phase;
+    }
     for (const slot of pool) {
       if (!slot.seat) continue;
       const { card, seat, start } = slot;
@@ -109,7 +130,10 @@ function drawMotion(group) {
       if (!card.visible) continue;
       const k = t*t*(3-2*t);
       card.position.set(-.4+(seat.x-X+.4)*k,1.42+3.1*t*(1-t),(seat.z-Z)*k);
-      card.rotation.set(t*.7,(seat.angle-Math.PI)*k,.22*Math.sin(t*Math.PI),'YXZ');
+      const lateral = slot.spread*Math.sin(Math.PI*t);
+      card.position.x += lateral*Math.cos(seat.angle);
+      card.position.z -= lateral*Math.sin(seat.angle);
+      card.rotation.set(t*.7,(seat.angle-Math.PI)*k,.22*Math.sin(t*Math.PI)+lateral,'YXZ');
       card.scale.setScalar(1-.42*k);
     }
   }
@@ -390,6 +414,30 @@ function chooseGroup(hud,state,index,armed,send) {
   confirm.focus();
 }
 
+function penaltyBurst(hud, seat, player, count, delay, local) {
+  const tier = count >= 8 ? 3 : count >= 4 ? 2 : 1;
+  const burst = element('div',hud,'','track-impact tier-'+tier);
+  burst.setAttribute('role','status');
+  burst.style.setProperty('--hit-delay',delay+'ms');
+  const badge = element('div',burst,'','track-hit-number');
+  element('strong',badge,'+'+count);
+  element('span',badge,(local ? 'คุณ' : player.name)+' โดนจั่ว!');
+  seat.tag.classList.add('hit-seat');
+  if (local) burst.classList.add('hit-me');
+  if (!reduced.matches) {
+    const total = 8 + tier*4;
+    for (let i=0;i<total;i++) {
+      const ray = element('i',burst,'');
+      ray.style.setProperty('--angle',i*360/total+'deg');
+      ray.style.setProperty('--reach',(48 + tier*12 + i%3*14)+'px');
+    }
+  }
+  setTimeout(() => {
+    burst.remove();
+    seat.tag?.classList.remove('hit-seat');
+  },delay+1550);
+}
+
 export function createTracks(container, scene, socket, ready, notify) {
   const { chairs, paint, fan, toss, tick, deal } = build(scene);
   const hud = element('section', container, '', 'track-hud');
@@ -567,6 +615,12 @@ export function createTracks(container, scene, socket, ready, notify) {
     if (event.type !== 'play') return;
     const actor = state.players.find(p => p.id === event.actor);
     toss(seats.get(actor.id));
+    if (state.pending) {
+      const stack = element('div',hud,'','track-stack');
+      element('b',stack,'+'+state.pending);
+      element('span',stack,'ส่งต่อ');
+      setTimeout(() => stack.remove(),1050);
+    }
     if (!state.live) {
       announce(state.notice,'won');
       celebrate();
@@ -585,8 +639,11 @@ export function createTracks(container, scene, socket, ready, notify) {
       const delay = event.type === 'play' ? 290 : 0;
       if (!starting) {
         deal(seat,count,delay);
-        const badge = element('span',seat.tag,'+'+count,'track-count');
-        setTimeout(() => badge.remove(),1400);
+        if (count > 1) penaltyBurst(hud,seat,player,count,delay+220,player.id === socket.id);
+        else {
+          const badge = element('span',seat.tag,'+1','track-count');
+          setTimeout(() => badge.remove(),1400);
+        }
       }
       if (player.id === socket.id) reveal(count,delay,starting);
     }
@@ -598,7 +655,7 @@ export function createTracks(container, scene, socket, ready, notify) {
     if (reduced.matches) return;
     const cards = Array.from(row.children).slice(-count);
     cards.forEach((card,i) => {
-      card.style.animationDelay = (starting ? i*55 : delay+240+i*95)+'ms';
+      card.style.animationDelay = (starting ? i*55 : delay+240+i*Math.min(95,650/count))+'ms';
       card.classList.add('track-reveal');
     });
   }

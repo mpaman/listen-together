@@ -191,3 +191,55 @@
 @media(prefers-reduced-motion:no-preference){
   .track-options input[role=switch]::before {transition:transform .15s}
 }
+
+/* เอฟเฟกต์แยกจากปุ่มเพื่อให้รับโทษหรือลงต่อได้ทันที */
+.track-impact,.track-stack {position:absolute;pointer-events:none;z-index:2}
+.track-impact {inset:0;--power:1;--hit:#ffb11b;overflow:hidden}
+.track-impact.tier-2 {--power:1.17;--hit:#ff6526}
+.track-impact.tier-3 {--power:1.35;--hit:#fa2044}
+.track-hit-number,.track-stack {
+  left:50%;top:47%;translate:-50% -50%;display:grid;justify-items:center;
+  font-weight:900;color:#fff4ce;text-align:center;rotate:-8deg;
+}
+.track-hit-number {position:absolute;isolation:isolate;width:clamp(130px,26cqh,230px);aspect-ratio:1.35;align-content:center;scale:var(--power)}
+.track-hit-number::before,.track-hit-number::after {
+  content:"";position:absolute;inset:0;background:#1c1020;z-index:-1;
+  clip-path:polygon(0 33%,20% 36%,9% 4%,36% 22%,44% 0,55% 18%,82% 1%,77% 28%,100% 23%,87% 50%,100% 79%,73% 71%,78% 100%,50% 81%,26% 100%,27% 73%,1% 86%,15% 55%);
+}
+.track-hit-number::after {background:var(--hit);inset:6px}
+.track-hit-number strong,.track-stack b {
+  font:italic 1000 clamp(46px,9cqh,83px)/1 Arial,sans-serif;letter-spacing:-.05em;
+  paint-order:stroke fill;-webkit-text-stroke:7px #211321;text-shadow:0 5px #211321;
+}
+.track-hit-number span,.track-stack span {
+  background:#201324;color:#fff1bd;padding:3px 12px;border-radius:5px;margin-top:5px;
+  font-size:clamp(13px,2cqh,18px);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.track-stack {top:42%;color:#ffda46}
+.track-stack b {font-size:clamp(38px,7cqh,58px)}
+.track-hud .hit-seat {background:#bc1235;border:2px solid #ffdc4e;color:white;z-index:3}
+.track-impact i {position:absolute;left:50%;top:47%;height:6px;width:19px;opacity:0;background:var(--hit);border:2px solid #241827;clip-path:polygon(0 50%,100% 0,100% 100%)}
+.track-impact i:nth-child(odd){background:#ffe34e;width:26px}
+.track-hud:has(.won) .track-hit-number {top:55%;scale:.8}
+.track-hud:has(.track-stack) .track-result.declared {top:15%}
+@media(prefers-reduced-motion:no-preference) {
+  .track-hit-number {animation:track-smash 1.45s var(--hit-delay) both}
+  .track-impact i {animation:track-rays .65s var(--hit-delay) ease-out both}
+  .track-impact.hit-me {animation:track-edges .65s var(--hit-delay) ease-out both}
+  .track-hud .hit-seat {animation:track-shake .09s .2s 6 alternate}
+  .track-stack {animation:track-launch 1s ease-out both}
+}
+@keyframes track-smash {
+  0% {opacity:0;transform:scale(2.2) rotate(14deg)}
+  12% {opacity:1;transform:scale(.84) rotate(-4deg)}
+  20% {transform:scale(1.12)}
+  29%,73% {opacity:1;transform:scale(1)}
+  100% {opacity:0;transform:translateY(-25%) scale(.8)}
+}
+@keyframes track-rays {
+  0% {opacity:0;transform:rotate(var(--angle)) translateX(20px) scale(.5)}
+  20% {opacity:1}
+  100% {opacity:0;transform:rotate(var(--angle)) translateX(calc(var(--reach)*1.8)) scale(1.6)}
+}
+@keyframes track-edges {0%,100% {box-shadow:none} 22% {box-shadow:inset 0 0 0 5px var(--hit),inset 0 0 50px #e4153c99}}
+@keyframes track-launch {0% {opacity:0;transform:scale(.3)} 28% {opacity:1;transform:scale(1.2)} 60% {opacity:1;transform:scale(1)} 100% {opacity:0;transform:translateY(-45%)}}
