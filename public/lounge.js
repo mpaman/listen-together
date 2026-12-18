@@ -5,6 +5,7 @@
 import { skyLand, ladderAt, climbStep } from './sky-land.js';
 import { buildIslands } from './sky-islands.js';
 import { createParkour } from './lounge-parkour.js';
+import { createTracks } from './tracks.js';
 import * as THREE from 'three';
 import { gpuNameOf, isSoftwareGpu } from './gpu-check.js';
 import { HEAD_TOP, SEAT_HIP } from './lounge-avatar.js';
@@ -244,7 +245,7 @@ function probeSoftwareGpu() {
   return soft;
 }
 
-export function createLounge(container, { onPose, onGesture, onNotice, onPick, onDrop, onScreenQuad, onDuelPose, onDuelAttack, onDuelSkill, onDuelCharge, onDuelAct, onDuelPracticeWeapon, onDuelWatch, onRest, serverNow = Date.now }) {
+export function createLounge(container, { socket, onPose, onGesture, onNotice, onPick, onDrop, onScreenQuad, onDuelPose, onDuelAttack, onDuelSkill, onDuelCharge, onDuelAct, onDuelPracticeWeapon, onDuelWatch, onRest, serverNow = Date.now }) {
   const canvas = container.querySelector('canvas');
   const layer = container.querySelector('.lounge-layer');
   // เบราว์เซอร์ใช้ CPU วาดแทนการ์ดจอ (ปิดการเร่งด้วยการ์ดจอไว้) → ปิดเงา (วาดฉากซ้ำอีกรอบ กินเครื่องสุด) + ลดความละเอียด + ไม่ลบรอยหยัก + บอกวิธีแก้
@@ -554,7 +555,9 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     return best;
   }
 
+  const tracks = createTracks(container, scene, socket, () => me() && !inSky() && !duel.inArena() && !duel.watching(), onNotice);
   function toggleSit() {
+    if (me() && !inSky() && tracks.near(me().pos)) return;
     if (inSky()) return;
     const entry = me();
     if (!entry) return;
@@ -961,6 +964,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     const sp = Math.hypot(vel.x, vel.z);
     if (sp < 0.05 && len === 0) vel.x = vel.z = 0;
     if (sp > 0.01) moveBy(entry, vel.x, vel.z, dt);
+    if (!duel.inArena() && !inSky()) tracks.keepOutside(entry.pos);
 
     // ชนจนขยับไม่ได้จริง → ความเร็วที่โชว์ลดลงตาม (ไม่ก้าวขาอยู่กับที่)
     const moved = Math.hypot(entry.pos.x - prevX, entry.pos.z - prevZ) / Math.max(dt, 0.001);
@@ -1075,7 +1079,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   const headPoint = new THREE.Vector3();
   function placeTags(width, height) {
     for (const [id, entry] of avatars) {
-      if (inSky() || duel?.hides(id)) {
+      if (tracks.seats.has(id) || inSky() || duel?.hides(id)) {
         entry.tag.node.style.visibility = 'hidden';
         continue;
       }
@@ -1582,9 +1586,12 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     animateMusic(now);
     // กำลังดูคู่อื่น: พื้นเป็นของลานประลอง ถ้าอัปเดตตัวเราจะถูกดูดเข้าลาน
     if (!duel.watching()) {
-      updateMe(dt);
+      if (tracks.open()) {
+        keys.clear();
+        walkTo = null;
+      } else updateMe(dt);
       sendPose(now);
-      if (!inSky()) checkPickup(now);
+      if (!inSky() && !tracks.open()) checkPickup(now);
     }
     if (!visible) return;
     updateOthers(dt);
@@ -1593,6 +1600,13 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       entry.av.root.visible = !duel.hides(id);
       if (!entry.av.root.visible) continue;
       // นั่งพื้น = ท่านั่งเดียวกับโซฟา แต่ลดตัวลงจนขาวางราบกับพื้น · ในลานประลองก็ทำท่าค้างได้
+      const chair = tracks.seats.get(id);
+      if (chair) {
+        entry.av.root.position.set(chair.x,.21,chair.z);
+        entry.av.root.rotation.y = chair.angle;
+        entry.av.update(animDt, { speed:0, seated:true, rest:null });
+        continue;
+      }
       const rest = entry.rest;
       const seated = entry.sit !== null || rest === 'sit';
       if (entry.sit !== null) entry.lastDrop = SEATS[entry.sit].h - SEAT_HIP; // จำไว้ให้ตอนลุก ตัวค่อยๆ ยืดขึ้น ไม่วูบ
@@ -1616,7 +1630,8 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
     noticeFlyer();
     animateGround(now);
     kickFov(dt);
-    followCamera(dt);
+    if (tracks.open()) tracks.focus(camera);
+    else followCamera(dt);
     frameNo += 1;
     if (!renderer.shadowMap.autoUpdate && frameNo % TIERS[quality].shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
     if (!document.hidden) auto?.frame(now);
@@ -1836,7 +1851,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
   }
   window.addEventListener('keydown', (e) => {
     running = shiftRuns(e);
-    if (!canControl(e)) return;
+    if (tracks.open() || !canControl(e)) return;
     const action = actionOf(e.code);
     if (duel.watching()) return watchKey(e, action);
     if (!duel.inArena() && !e.repeat && e.code === 'KeyF' && (!action || action === 'attack')
@@ -1933,6 +1948,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       entry.ry = Math.atan2(0, 1);
       sendPose(performance.now(), true);
     },
+    tracks,
     debugDuel: () => duel.debugState(),
     debugPlay: (...args) => duel.debugPlay(...args),
     debugItems: () => [...ground.entries()].map(([id, g]) => ({ id, kind: g.kind, x: g.x, z: g.z })),
@@ -1941,6 +1957,7 @@ export function createLounge(container, { onPose, onGesture, onNotice, onPick, o
       duel.close(); // ต่อใหม่ = socket ใหม่ → แมตช์เดิม (ถ้ามี) server ปรับแพ้ไปแล้ว
       for (const id of [...avatars.keys()]) remove(id);
       myId = you;
+      tracks.sync();
       lastSent = '';
       list.forEach(add);
       setItems(items);

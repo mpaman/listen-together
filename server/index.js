@@ -27,6 +27,7 @@ import { findLyrics } from './lyrics.js';
 import { translateLines } from './translate.js';
 import { createWeather } from './weather.js';
 
+import { bindTracks } from './tracks.js';
 const PORT = Number(process.env.PORT) || 3000;
 const API_KEY = process.env.YOUTUBE_API_KEY ?? '';
 // ไม่บังคับ: มี key = ต่อเพลงด้วยเพลงคล้ายจาก Last.fm (ขั้น 2) · ไม่มี = ค้นจากชื่อศิลปินอย่างเดียว (ขั้น 1)
@@ -546,6 +547,7 @@ io.on('connection', (socket) => {
   const me = () => roomId && rooms.get(roomId)?.users.get(socket.id);
 
   // ใช้ให้หน้าเว็บวัดว่านาฬิกาเครื่องตัวเองต่างจาก server เท่าไร
+  bindTracks(socket, () => roomId && rooms.get(roomId), room => isFighter(room.arena, socket.id));
   socket.on('time', (ack) => typeof ack === 'function' && allow() && ack(Date.now()));
 
   socket.on('join', (payload, ack) => {

@@ -686,6 +686,7 @@ function sendChat(input) {
 function setGameOpen(open) {
   const game = $('game');
   if (game.hidden === !open) return;
+  if (!open) lounge?.tracks.exit();
   game.hidden = !open;
   document.body.classList.toggle('is-gaming', open);
   if (open) screenFull?.exit(); // จอต้องกลับมาเป็นจอปกติ ไม่งั้นทับหน้าเกม/ยกขึ้นเวทีไม่ได้
@@ -710,6 +711,7 @@ async function initLounge() {
   try {
     const { createLounge } = await import('./lounge.js');
     lounge = createLounge($('lounge'), {
+      socket,
       onPose: (pose) => joined && socket.emit('pose', pose),
       onGesture: (type) => joined && socket.emit('gesture', type),
       onNotice: (text, iconName) => ui.toast(text, iconName),

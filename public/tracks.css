@@ -1,0 +1,68 @@
+.lounge-actions .track-trigger,.track-hud button {
+  border:2px solid #17131c; border-radius:10px; color:#fff5de; background:#292536;
+  font-size:14px; font-family:inherit; font-weight:700; padding:6px 12px;
+  min-height:44px; cursor:pointer; box-shadow:0 3px #17131c;
+}
+.lounge-actions .track-trigger,.track-hud button[aria-pressed=true],.track-hud .current {
+  background:#ffd355; color:#191421;
+}
+.at-tracks.lounge-actions,.at-tracks.lounge-view > :not(canvas,.track-hud) {display:none!important}
+.track-hud {position:absolute; inset:0; z-index:50; color:#fff6db; container-type:size; touch-action:pan-x}
+.track-bar,.track-controls,.track-hand,.track-pick {position:absolute; display:flex; align-items:center; gap:6px; left:0; right:0; padding:6px}
+.track-bar {top:0; background:linear-gradient(#161120ad,transparent)}
+.track-bar b {margin-right:auto; padding-left:6px; font:bold italic clamp(13px,2cqw,23px) Arial; text-shadow:1px 2px #17131c}
+.track-controls {bottom:23%; justify-content:center; z-index:2}
+.track-controls strong,.track-tag {background:#191622ed; border:1px solid #fce3ae; border-radius:8px; padding:5px 9px; font-size:clamp(12px,1.4cqw,17px)}
+.track-tag {position:absolute; transform:translate(-50%,-100%); max-width:16%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; font-size:clamp(11px,1.15cqw,15px); padding:3px 6px}
+.track-hand {bottom:0; justify-content:safe center; overflow-x:auto; padding:10px 6px; background:linear-gradient(transparent,#12101cc4)}
+.track-hand button {flex:none; width:clamp(47px,14cqh,100px); height:clamp(58px,20cqh,145px); padding:0; border:3px solid #fff2d4; font:bold clamp(18px,6cqh,40px) Arial; transition:transform .15s}
+.track-hand button {position:relative; border-radius:9px; box-shadow:inset 0 0 0 2px #191421, 0 4px #17131c; overflow:hidden; isolation:isolate}
+.track-hand img {display:block;width:100%;height:100%;pointer-events:none}
+.track-hand button:enabled {outline:2px solid #ffcd55;outline-offset:1px}
+.track-hand button:disabled {filter:brightness(.86);cursor:default}
+.track-hand button:enabled:hover,.track-hand button:focus-visible {transform:translateY(-7px)}
+
+.track-pick {inset:0; background:#14101bee; justify-content:center; flex-wrap:wrap; align-content:center; z-index:5; overflow:auto}
+.track-pick p {max-width:480px; line-height:1.65; padding:8px; margin:0}
+@media(max-width:650px){.lounge-view.at-tracks {aspect-ratio:4/5; min-height:360px}.track-hud button{padding-inline:5px;font-size:13px}.track-hand{gap:4px}.track-hand button{font-size:19px;flex-basis:max(44px,calc((100% - 24px)/7));height:clamp(66px,14cqh,94px);padding:0;border-width:2px}.track-controls{bottom:max(18%,82px)}.track-tag{max-width:20%;padding:2px}.track-controls{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.track-hand button{transition:none}}
+
+.track-warning,.track-result {
+  position:absolute; left:50%; transform:translateX(-50%); z-index:3;
+  border:2px solid #211424; border-radius:12px; box-shadow:0 4px #211424;
+  text-align:center; font-weight:800; color:#fff9ea; max-width:95%; width:max-content;
+  padding:6px 12px; font-size:clamp(14px,1.6cqw,20px); overflow-wrap:anywhere;
+}
+.track-warning {
+  display:flex; align-items:center; gap:10px; top:58px; background:#9f1632;
+  border-color:#ffe3a0; max-width:calc(100% - 16px); box-sizing:border-box;
+}
+.track-warning strong {line-height:1.3; max-width:40cqw}
+.track-warning button {background:#ffe05a; color:#281322; font-weight:900; max-width:44cqw; overflow-wrap:anywhere}
+.track-warning .track-rescue {background:#fff8df}
+.track-hud .track-tag.missed,.track-hud .track-tag.penalty {
+  color:white; background:#bb092b; border:2px solid #fff3b0; z-index:1; box-shadow:0 0 0 3px #a50924;
+}
+.track-hud .track-tag.last {background:#06614e;color:#fff;border-color:#8bffce}
+.track-result {top:17%; pointer-events:none; background:#075743; border-color:#ffecac}
+.track-result.caught {background:#a1102d}
+.track-result.won {
+  top:32%; color:#261522; background:#ffdb54; border:4px solid #241727;
+  font-size:clamp(22px,4cqw,50px); padding:10px 24px; transform:translateX(-50%) rotate(-3deg);
+}
+.track-confetti {position:absolute; inset:0; pointer-events:none; overflow:hidden}
+.track-confetti i {position:absolute; top:-18px; width:8px; height:16px}
+@media (prefers-reduced-motion:no-preference) {
+  .track-warning,.track-result {animation:track-pop .3s ease-out}
+  .track-hud .missed {animation:track-beat .65s ease-in-out infinite alternate}
+  .track-confetti i {animation:track-fall 1.95s ease-in forwards}
+  .track-hud .penalty {animation:track-shake .12s linear 5 alternate}
+}
+@keyframes track-pop {from {scale:.75;opacity:0} 75% {scale:1.05}}
+@keyframes track-beat {to {box-shadow:0 0 0 6px #ffca3d}}
+@keyframes track-shake {from {margin-left:-5px} to {margin-left:5px}}
+@keyframes track-fall {to {transform:translate(5cqw,110cqh) rotate(630deg) rotateY(450deg)}}
+@media(max-height:540px) {
+  .track-warning {top:6px;left:6px;transform:none;max-width:63%;font-size:12px;padding:2px}
+  .track-warning button {font-size:12px}
+}

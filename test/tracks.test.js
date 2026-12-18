@@ -1,0 +1,120 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { table, act, view, fits } from '../server/tracks.js';
+
+function make(n) {
+  const t = table();
+  for (let i=0; i<n; i++) assert.ok(act(t,String(i),'P'+i,{type:'join'}));
+  assert.equal(act(t,'1','',{type:'start'}),false);
+  assert.ok(act(t,'0','',{type:'start'}));
+  return t;
+}
+const doMove = (t,type,extra={}) => act(t,t.turn,'',{type,version:t.version,...extra});
+for (let n=2; n<=10; n++) test(n+' คน เล่นจนหมดมือ', () => {
+  const t = make(n);
+  assert.equal(view(t,'guest').hand.length,0);
+  assert.ok(view(t,'0').players.every(p => p.count === 7 && !p.hand));
+  assert.equal(act(t,'guest','',{type:'join'}),false);
+  for (let i=0; t.live && i<3000; i++) {
+    const h = view(t,t.turn).hand;
+    const index = h.findIndex((c,j) => fits(t,h,c) && (!t.drawn || j===h.length-1));
+    assert.ok(index < 0 ? doMove(t,'draw') : doMove(t,'play',{index,suit:'b',call:true}));
+    assert.equal(t.deck.length+t.pile.length+t.players.reduce((s,p)=>s+p.hand.length,0),112);
+  }
+  assert.ok(!t.live);
+  const winner = t.players.find(p => !p.hand.length);
+  assert.equal(t.notice,winner.name+' ชนะรอบนี้');
+  assert.equal(t.turn,null);
+});
+test('เลข 0 ถึง 9 ครบทุกสีและไม่มีแต้ม', () => {
+  const t = make(10);
+  const all = [...t.deck,...t.pile,...t.players.flatMap(p => p.hand)];
+  for (const suit of 'rbgy') {
+    for (let digit=0; digit<=9; digit++) assert.equal(all.filter(c => c === suit+digit).length,2);
+  }
+  assert.ok(view(t,'0').players.every(p => !('score' in p)));
+});
+test('ต่อเลขข้ามสีได้โดยไม่คิดแต้มและจบทันทีเมื่อลงใบสุดท้าย', () => {
+  const t = make(2);
+  t.turn = '0';
+  t.pile = ['r0'];
+  t.suit = 'r';
+  t.players[0].hand = ['b0','b9'];
+  assert.ok(doMove(t,'play',{index:0,call:true}));
+  assert.ok(!('score' in t.players[0]));
+  t.players[1].hand = ['b1','g7'];
+  assert.ok(doMove(t,'play',{index:0,call:true}));
+  assert.ok(doMove(t,'play',{index:0}));
+  assert.equal(t.live,false);
+  assert.equal(t.notice,'P0 ชนะรอบนี้');
+  assert.equal(doMove(t,'draw'),false);
+});
+test('ออกกลางตาและยุบโต๊ะ', () => {
+  const t=make(3);
+  doMove(t,'leave');
+  assert.ok(view(t,t.turn).hand.length);
+  doMove(t,'leave');
+  assert.equal(t.live,false);
+  assert.equal(t.players.length,1);
+});
+test('ห้ามลงซ้ำ ห้ามบวกสี่เมื่อมีสีตรง และจับลืมประกาศ', () => {
+  const t=make(3);
+  t.turn='0';
+  t.suit='r';
+  t.players[0].hand=['*4','r+'];
+  assert.equal(doMove(t,'play',{index:0,suit:'g'}),false);
+  assert.ok(doMove(t,'play',{index:1}));
+  assert.equal(t.players[1].hand.length,9);
+  assert.equal(t.turn,'2');
+  assert.equal(doMove(t,'draw',{version:0}),false);
+  assert.ok(doMove(t,'catch'));
+  assert.equal(t.players[0].hand.length,3);
+});
+test('ย้อนทิศสองคนและเลือกสี', () => {
+  const t=make(2);
+  t.turn='0';
+  t.players[0].hand=['rR','*W'];
+  t.suit='r';
+  assert.ok(doMove(t,'play',{index:0,call:true}));
+  assert.equal(t.turn,'0');
+  assert.equal(t.exposed,null);
+  assert.equal(doMove(t,'play',{index:0}),false);
+  assert.ok(doMove(t,'play',{index:0,suit:'b'}));
+  assert.equal(t.suit,'b');
+});
+
+function missedCall() {
+  const t = make(3);
+  t.turn='0';
+  t.players[0].hand=['r1','b2'];
+  t.players[1].hand=['r5','g2','y7'];
+  t.suit='r';
+  assert.ok(doMove(t,'play',{index:0}));
+  assert.equal(view(t,'2').exposed,'0');
+  return t;
+}
+test('จับคนลืมได้ครั้งเดียว ผู้จับไม่ต้องเป็นเจ้าของตา', () => {
+  const t=missedCall();
+  const a={type:'catch',version:t.version};
+  assert.equal(act(t,'guest','',a),false);
+  assert.equal(act(t,'0','',a),false);
+  assert.ok(act(t,'2','',a));
+  assert.equal(t.turn,'1');
+  assert.equal(t.players[0].hand.length,3);
+  assert.equal(t.exposed,null);
+  assert.equal(doMove(t,'catch'),false);
+  assert.equal(act(t,'0','',{...a,type:'call'}),false);
+});
+test('ประกาศทันหลังลงไพ่ ป้องกันการจับได้', () => {
+  const t=missedCall();
+  assert.ok(act(t,'0','',{type:'call',version:t.version}));
+  assert.equal(doMove(t,'catch'),false);
+  assert.equal(t.players[0].hand.length,1);
+});
+for (const type of ['play','draw']) test('หมดสิทธิ์จับหลังคนถัดไป '+type, () => {
+  const t=missedCall();
+  assert.ok(doMove(t,type,{index:0}));
+  assert.equal(t.exposed,null);
+  assert.equal(doMove(t,'catch'),false);
+  assert.equal(t.players[0].hand.length,1);
+});
