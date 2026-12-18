@@ -19,7 +19,7 @@ function pack() {
 }
 
 export function table() {
-  return { rules:{...defaults}, pending:0, players: [], live: false, direction: 1, version: 0, notice: 'รอผู้เล่น', pile: [] };
+  return { rules:{...defaults}, pending:0, beat:null, players: [], live: false, direction: 1, version: 0, notice: 'รอผู้เล่น', pile: [] };
 }
 
 export function view(t, id) {
@@ -28,7 +28,7 @@ export function view(t, id) {
     players: t.players.map(p => ({ id: p.id, name: p.name, count: p.hand.length })),
     hand: t.players.find(p => p.id === id)?.hand ?? [],
     turn: t.turn, live: t.live, direction: t.direction, notice: t.notice, version: t.version,
-    top: t.pile.at(-1), suit: t.suit, exposed: t.exposed, drawn: t.drawn
+    top: t.pile.at(-1), suit: t.suit, beat: t.beat, exposed: t.exposed, drawn: t.drawn
   };
 }
 
@@ -57,6 +57,7 @@ function start(t) {
   const first = t.deck.findIndex(c => c[0] !== '*' && /[0-9]/.test(c[1]));
   t.pile = t.deck.splice(first, 1);
   t.suit = t.pile[0][0];
+  t.beat = t.pile[0][1];
   t.direction = 1;
   t.live = true;
   t.exposed = null;
@@ -81,7 +82,7 @@ function leave(t, p) {
 }
 
 function surface(t) {
-  return { rules:t.rules, pending:t.pending, drawn:t.drawn, top:t.pile.at(-1), suit:t.suit };
+  return { rules:t.rules, pending:t.pending, drawn:t.drawn, top:t.pile.at(-1), suit:t.suit, beat:t.beat };
 }
 
 export function fits(t, hand, card) {
@@ -127,6 +128,8 @@ function play(t, p, a) {
   const card = cards.at(-1);
   t.turn = p.id;
   t.suit = card[0] === '*' ? a.suit : card[0];
+  // เก็บแยกจากกอง เพราะตอนสับกองกลับเข้าสำรับจะเหลือแค่ใบบนสุด
+  if (numbered(card)) t.beat = card[1];
   t.pile.push(...cards);
   for (const i of indices.sort((x,y) => y-x)) p.hand.splice(i,1);
   t.exposed = p.hand.length === 1 && a.call !== true ? p.id : null;

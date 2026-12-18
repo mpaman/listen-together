@@ -19,5 +19,7 @@ export function canStack(rules, top, card) {
 export function playable(s, hand, card) {
   if (s.pending) return canStack(s.rules,s.top,card);
   if (card === '*4') return !hand.some(c => c[0] === s.suit);
+  // ไพ่สัญลักษณ์ไม่มีเลข จึงยึดเลขของใบก่อนหน้าให้ลงต่อได้นอกจากสี
+  if (numbered(card) && card[1] === s.beat) return true;
   return card === '*W' || card[0] === s.suit || (s.top[0] !== '*' && card[1] === s.top[1]);
 }

@@ -227,3 +227,34 @@ test('แทรกได้เฉพาะเลขและสีเดีย�
   const other=round();
   assert.equal(act(other,'1','',{type:'play',index:0,version:other.version}),false);
 });
+
+for (const top of ['r+','rS','rR','*W','*4']) test('หลัง ' + top + ' ยังลงตามเลขใบก่อนหน้าได้', () => {
+  const t=make(3,{plusTwo:false,plusFour:false});
+  t.turn='0';
+  t.suit='r';
+  t.players[0].hand=['r5','g1','g2'];
+  assert.ok(doMove(t,'play',{index:0}));
+  t.players[1].hand=[top,'y1','y2'];
+  assert.ok(doMove(t,'play',{index:0,suit:'g'}));
+  // กองถูกสับกลับเข้าสำรับจนเหลือใบบน เลขก่อนหน้าต้องไม่หาย
+  t.pile=[top];
+  const p=t.players.find(x => x.id === t.turn);
+  p.hand=['b5','b6','y7'];
+  assert.equal(view(t,p.id).beat,'5');
+  assert.equal(doMove(t,'play',{index:1}),false);
+  assert.ok(doMove(t,'play',{index:0}));
+  assert.equal(t.suit,'b');
+});
+test('มีโทษค้างต้องรับหรือต่อก่อน แล้วคนถัดไปลงตามเลขก่อนหน้าได้', () => {
+  const t=round();
+  t.players[0].hand=['r5','r+','b1','b2'];
+  t.players[1].hand=['b5','y1','y2'];
+  t.players[2].hand=['g5','g9','y2'];
+  assert.ok(doMove(t,'play',{index:0}));
+  t.turn='0';
+  assert.ok(doMove(t,'play',{index:0}));
+  assert.equal(doMove(t,'play',{index:0}),false);
+  assert.ok(doMove(t,'draw'));
+  assert.equal(doMove(t,'play',{index:1}),false);
+  assert.ok(doMove(t,'play',{index:0}));
+});

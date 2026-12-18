@@ -103,7 +103,7 @@ function drawMotion(group) {
     if (count > 1) {
       hitAt = start + 310;
       strength = Math.min(1,count/8);
-      shock.position.set(seat.x-X,1.26,seat.z-Z);
+      shock.position.set(seat.lx,1.26,seat.lz);
       shock.material.color.setHex(count >= 8 ? 0xff354d : 0xffce41);
     }
     for (let i=0;i<visibleCount;i++) {
@@ -129,11 +129,11 @@ function drawMotion(group) {
       if (t >= 1 || reduced.matches) slot.seat = null;
       if (!card.visible) continue;
       const k = t*t*(3-2*t);
-      card.position.set(-.4+(seat.x-X+.4)*k,1.42+3.1*t*(1-t),(seat.z-Z)*k);
+      card.position.set(-.4+(seat.lx+.4)*k,1.42+3.1*t*(1-t),seat.lz*k);
       const lateral = slot.spread*Math.sin(Math.PI*t);
-      card.position.x += lateral*Math.cos(seat.angle);
-      card.position.z -= lateral*Math.sin(seat.angle);
-      card.rotation.set(t*.7,(seat.angle-Math.PI)*k,.22*Math.sin(t*Math.PI)+lateral,'YXZ');
+      card.position.x += lateral*Math.cos(seat.turn);
+      card.position.z -= lateral*Math.sin(seat.turn);
+      card.rotation.set(t*.7,(seat.turn-Math.PI)*k,.22*Math.sin(t*Math.PI)+lateral,'YXZ');
       card.scale.setScalar(1-.42*k);
     }
   }
@@ -225,12 +225,12 @@ function build(scene) {
     }
     const k = Math.min(1,(performance.now()-flight.start)/420);
     const r = (1-k)**2;
-    face.position.set(.42+(flight.seat.x-X-.42)*r,1.17+.43*r+2.5*k*(1-k),(flight.seat.z-Z)*r);
+    face.position.set(.42+(flight.seat.lx-.42)*r,1.17+.43*r+2.5*k*(1-k),flight.seat.lz*r);
     face.rotation.z = r * .58;
     face.rotation.y = -.45*Math.sin(Math.PI*k);
     if (k === 1) flight = null;
   }
-  return { chairs, paint, fan, toss, tick, deal:motion.deal };
+  return { group, chairs, paint, fan, toss, tick, deal:motion.deal };
 }
 
 function element(tag, parent, text, cls = '') {
@@ -287,7 +287,7 @@ function specials(body) {
     ['*W','เลือกสี','ลงได้ทุกสี แล้วเลือกสีที่คนถัดไปต้องเล่น'],
     ['*4','เลือกสีและจั่ว 4 ใบ','ใช้เมื่อไม่มีสีตรง หรือเมื่อต่อโทษได้ เลือกสีใหม่และเพิ่มโทษจั่ว 4 ใบ']
   ]) ruleRow(body,...row);
-  element('p',body,'จั่วตามโทษแล้วเสียตา ต่อโทษได้เฉพาะคู่ที่เปิดใน “กฎเสริม”','rule-tip');
+  element('p',body,'หลังไพ่พิเศษ ลงได้ทั้งสีปัจจุบันและเลขของใบก่อนหน้า เช่น แดง 5 แล้วแดง +2 คนถัดไปลง 5 สีไหนก็ได้ · จั่วตามโทษแล้วเสียตา ต่อโทษได้เฉพาะคู่ที่เปิดใน “กฎเสริม”','rule-tip');
 }
 
 function lastCard(body) {
@@ -439,13 +439,14 @@ function penaltyBurst(hud, seat, player, count, delay, local) {
 }
 
 export function createTracks(container, scene, socket, ready, notify) {
-  const { chairs, paint, fan, toss, tick, deal } = build(scene);
+  const { group, chairs, paint, fan, toss, tick, deal } = build(scene);
   const hud = element('section', container, '', 'track-hud');
   const guide = createGuide(container);
   const seats = new Map();
   let state = { players: [], hand: [] };
   let watching = false;
   let armed = false;
+  let facing = 0;
   const joined = () => seats.has(socket.id);
   const open = () => watching || joined();
   const send = (type, extra) => socket.emit('tracks', { type, version: state.version, ...extra });
@@ -472,6 +473,9 @@ export function createTracks(container, scene, socket, ready, notify) {
     seats.clear();
     const n = state.players.length;
     const local = Math.max(0, state.players.findIndex(p => p.id === socket.id));
+    // หมุนทั้งโต๊ะเข้าหาเรา เก้าอี้แต่ละตัวจึงอยู่จุดเดียวกันในโลกของทุกคน และไพ่กลางยังอ่านได้ไม่กลับหัว
+    facing = local * Math.PI * 2 / Math.max(n, 2);
+    group.rotation.y = facing;
     chairs.forEach(({ seat, pad, back }, i) => {
       const a = (i - local) * Math.PI * 2 / Math.max(n, 2);
       fan(i,a,state.live && i < n && state.players[i].id !== socket.id);
@@ -483,7 +487,10 @@ export function createTracks(container, scene, socket, ready, notify) {
         part.position.z = r * dz;
         part.rotation.y = a;
       }
-      if (i < n) seats.set(state.players[i].id, { x:X+dx*2.52, z:Z+dz*2.52, angle:a+Math.PI });
+      if (i < n) seats.set(state.players[i].id, {
+        x:X+Math.sin(a+facing)*2.52, z:Z+Math.cos(a+facing)*2.52, angle:a+facing+Math.PI,
+        lx:dx*2.52, lz:dz*2.52, turn:a+Math.PI
+      });
     });
   }
   function play(index) {
@@ -538,6 +545,10 @@ export function createTracks(container, scene, socket, ready, notify) {
     }
     const row = element('div', hud, '', 'track-hand');
     row.classList.toggle('my-turn',mine || jump);
+    const size = state.hand.length;
+    row.style.setProperty('--wide',Math.max(2,size));
+    row.style.setProperty('--narrow',Math.max(2,size > 8 ? Math.ceil(size/2) : size));
+    hud.classList.toggle('two-rows',size > 8);
     state.hand.forEach((c, i) => {
       const b = button(row, label(c), () => play(i));
       const suit = c[0];
@@ -547,13 +558,11 @@ export function createTracks(container, scene, socket, ready, notify) {
       const allowed = mine ? playable(state,state.hand,c) : canJump(state,c);
       b.disabled = !allowed || (state.drawn && i !== state.hand.length - 1);
     });
-    if (mine && state.drawn) {
-      row.lastChild.classList.add('drawn-card');
-      row.scrollLeft = row.scrollWidth;
-    }
+    if (mine && state.drawn) row.lastChild.classList.add('drawn-card');
   }
   function render() {
     hud.replaceChildren();
+    hud.classList.remove('two-rows');
     hud.hidden = !open();
     if (hud.hidden) guide.close();
     settings.sync(state,state.players[0]?.id === socket.id,open());
@@ -579,7 +588,8 @@ export function createTracks(container, scene, socket, ready, notify) {
     const controls = element('div', hud, '', 'track-controls');
     const mine = state.turn === socket.id;
     const player = state.players.find(p => p.id === state.turn);
-    const msg = state.live ? (mine ? 'ตาคุณ' : 'ตา ' + player.name) + (state.direction === 1 ? ' ↶ ' : ' ↷ ') + colors[state.suit] + ' ' + label(state.top) : state.notice;
+    const under = state.beat && !state.pending && !numbered(state.top) ? ' หรือเลข ' + state.beat : '';
+    const msg = state.live ? (mine ? 'ตาคุณ' : 'ตา ' + player.name) + (state.direction === 1 ? ' ↶ ' : ' ↷ ') + colors[state.suit] + ' ' + label(state.top) + under : state.notice;
     const status = element('strong', controls, state.pending ? msg + ' • รวม +' + state.pending : msg);
     status.setAttribute('role','status');
     if (mine) status.className = 'track-turn';
@@ -650,9 +660,7 @@ export function createTracks(container, scene, socket, ready, notify) {
   }
   function reveal(count,delay,starting) {
     const row = hud.querySelector('.track-hand');
-    if (!row) return;
-    row.scrollLeft = row.scrollWidth;
-    if (reduced.matches) return;
+    if (!row || reduced.matches) return;
     const cards = Array.from(row.children).slice(-count);
     cards.forEach((card,i) => {
       card.style.animationDelay = (starting ? i*55 : delay+240+i*Math.min(95,650/count))+'ms';
@@ -661,7 +669,6 @@ export function createTracks(container, scene, socket, ready, notify) {
   }
   function update(t,event) {
     const previous = state;
-    const scroll = hud.querySelector('.track-hand')?.scrollLeft ?? 0;
     const was = joined();
     state = t;
     position();
@@ -669,8 +676,6 @@ export function createTracks(container, scene, socket, ready, notify) {
     armed = false;
     paint(t.top,t.suit);
     render();
-    const row = hud.querySelector('.track-hand');
-    if (row && !(state.drawn && state.turn === socket.id) && event?.type !== 'start') row.scrollLeft = scroll;
     effects(event);
     if (event?.type === 'play' && t.live && !t.exposed) {
       const before = previous.players.find(p => p.id === event.actor);
@@ -689,7 +694,7 @@ export function createTracks(container, scene, socket, ready, notify) {
   function focus(camera) {
     tick();
     const d = Math.max(8.9, 9.3 / camera.aspect);
-    camera.position.set(X, 1 + d * .69, Z + d * .724);
+    camera.position.set(X + Math.sin(facing)*d*.724, 1 + d * .69, Z + Math.cos(facing)*d*.724);
     camera.lookAt(X,.62,Z);
     camera.updateMatrixWorld();
     for (const s of seats.values()) {
