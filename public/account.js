@@ -6,11 +6,6 @@ import { avatar } from './ui.js';
 const el = id => document.getElementById(id);
 const status = text => { el('account-note').textContent = text; };
 const SLOW_MS = 500;
-const STATE_TEXT = {
-  saving: 'กำลังบันทึกชื่อและชุด…',
-  saved: 'ชื่อและชุดบันทึกกับบัญชีแล้ว',
-  error: 'ยังบันทึกไม่ได้ เปลี่ยนชุดหรือเข้าห้องใหม่เพื่อลองอีกครั้ง',
-};
 
 const KEEPALIVE_LIMIT = 60_000;
 
@@ -141,7 +136,6 @@ function bindLogout(sync, { closeLibrary, reopenLibrary, toast }) {
 
 function profileSync(member, toast, onResult) {
   const showState = state => {
-    for (const node of document.querySelectorAll('[data-profile-state]')) node.textContent = STATE_TEXT[state];
   };
   showState('saved');
   return createProfileSync({
@@ -155,8 +149,31 @@ function profileSync(member, toast, onResult) {
   });
 }
 
+function bindProfile(sheet) {
+  el('account-menu').hidden = false;
+  el('account-btn').onclick = sheet.open;
+  el('game-profile').onclick = sheet.open;
+}
+
+// ไม่ได้ล็อกอิน: แต่งตัวละครได้อย่างเดียว จำไว้ในเครื่องนี้
+function openGuestProfile({ device, onLook, onProfileOpen }) {
+  const button = el('account-btn');
+  button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-shirt"/></svg>';
+  button.title = 'แต่งตัวละคร';
+  button.setAttribute('aria-label', 'แต่งตัวละคร');
+  bindProfile(createProfileSheet({
+    guest: true,
+    onToggle: onProfileOpen,
+    current: () => ({ name: '', face: null, look: device().look }),
+    async save({ look }) {
+      onLook(look);
+      return true;
+    },
+  }));
+}
+
 // ชื่อ ชุด และรูปต้องส่งไปด้วยกันเสมอ เพราะบัญชีเก็บเป็นชุดเดียว
-function openProfile(member, profile, { device, onName, backup, toast }) {
+function openProfile(member, profile, { device, onName, onLook, onProfileOpen, backup, toast }) {
   let face = member.avatar ?? null;
   let { name } = profile;
   let state = 'saved';
@@ -172,20 +189,21 @@ function openProfile(member, profile, { device, onName, backup, toast }) {
   }
   const sheet = createProfileSheet({
     backup,
-    current: () => ({ name: name || device().name.trim(), face }),
+    onToggle: onProfileOpen,
+    current: () => ({ name: name || device().name.trim(), face, look: device().look }),
     async save(next) {
-      sync.push({ name: next.name, look: device().look, avatar: next.face });
+      sync.push({ name: next.name, look: next.look, avatar: next.face });
       await sync.settle();
       if (state === 'error') return false;
       adopt({ name: next.name, avatar: next.face });
+      onLook(next.look);
       return true;
     },
   });
   if (name) setFace(name, face);
   showMember(name);
   showFace(name);
-  el('account-menu').hidden = false;
-  el('account-btn').onclick = sheet.open;
+  bindProfile(sheet);
   el('member-edit').onclick = sheet.open;
   const save = (typed, look) => {
     const next = typed.trim();
@@ -195,7 +213,12 @@ function openProfile(member, profile, { device, onName, backup, toast }) {
   return { sync, member: { marker: member.marker, save, flush: sync.flush, adopt(next) { sync.seen(next); adopt(next); } } };
 }
 
-export async function setupAccount({ device, onMember, onGuest, openLibrary, closeLibrary, reopenLibrary, keepName, onName, onAccess, backup, toast }) {
+export async function setupAccount(options) {
+  if (!await signIn(options)) openGuestProfile(options);
+}
+
+// คืน true เมื่อเป็นสมาชิกที่ล็อกอินอยู่
+async function signIn({ device, onMember, onGuest, openLibrary, closeLibrary, reopenLibrary, keepName, onName, onLook, onProfileOpen, onAccess, backup, toast }) {
   const section = el('gate-account');
   // ฐานข้อมูลที่หลับอยู่ใช้เวลาตื่นสักครู่ บอกไว้จะได้ไม่คิดว่าหน้าค้าง
   const slow = setTimeout(() => {
@@ -209,7 +232,7 @@ export async function setupAccount({ device, onMember, onGuest, openLibrary, clo
     section.hidden = false;
     status('โหลดบัญชีไม่ได้ ลองรีเฟรช หรือเข้าด้วยชื่อเล่นได้เลย');
     onAccess('guest');
-    return;
+    return false;
   } finally {
     clearTimeout(slow);
   }
@@ -217,7 +240,7 @@ export async function setupAccount({ device, onMember, onGuest, openLibrary, clo
   if (!data.enabled) {
     // เปิดเว็บผ่านที่อยู่อื่นที่ล็อกอินไม่ได้ (เช่น 127.0.0.1) ก็ยังต้องล็อกอินเหมือนกัน
     onAccess(data.required ? 'guest' : 'open');
-    return;
+    return false;
   }
   if (!data.member) {
     onGuest();
@@ -229,15 +252,16 @@ export async function setupAccount({ device, onMember, onGuest, openLibrary, clo
       busy: on => { el('gate-form').inert = on; },
       failText: 'ล็อกอิน Google ไม่ได้ตอนนี้ ลองรีเฟรช หรือเข้าด้วยชื่อเล่นได้เลย',
     });
-    return;
+    return false;
   }
   const { member } = data;
   const profile = startingProfile(member, device());
-  const { sync, member: session } = openProfile(member, profile, { device, onName, backup, toast });
+  const { sync, member: session } = openProfile(member, profile, { device, onName, onLook, onProfileOpen, backup, toast });
   onMember(session, profile);
   bindLogout(sync, { closeLibrary, reopenLibrary, toast });
   status('กำลังเปิดคลังเพลง…');
   await openLibrary(member.key, libraryRequest(member.marker));
   onAccess('member');
   status(profile.name ? '' : 'ตั้งชื่อครั้งเดียว ครั้งต่อไปไม่ต้องกรอก');
+  return true;
 }

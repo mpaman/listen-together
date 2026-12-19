@@ -1,33 +1,16 @@
-// แผงลอยบนลาน 3D: วิธีเล่น (ปุ่ม ?) · แต่งตัว · เมนูประลอง · ตั้งค่าปุ่ม
-// เปิดได้ทีละแผง · Esc/ปุ่ม X ปิดแล้วคืน focus ให้ปุ่มที่กดเปิด · ไม่ปิดเมื่อคลิกฉาก (แต่งตัวอยู่ก็หมุนกล้องดูตัวเองได้)
+// แผงลอยบนลาน 3D: วิธีเล่น (ปุ่ม ?) · เมนูประลอง · ตั้งค่าปุ่ม
+// เปิดได้ทีละแผง · Esc/ปุ่ม X ปิดแล้วคืน focus ให้ปุ่มที่กดเปิด · ไม่ปิดเมื่อคลิกฉาก
 import { AUTO, onSettings, SENS, setSettings, settings, TIERS } from './lounge-settings.js';
 import { attackSpec, CHARGES, CLASS_CHARGE, CLASS_HP, CLASS_KINDS, CLASS_NAMES, CLASS_SKILL, cleanClass, COMBOS, SHIELD, SKILLS, STATUSES, WEAPONS, WEAPON_KINDS } from './arena-rules.js';
 import { hitLabel, resetTips, classRows, skillChips } from './duel-text.js';
 import { statusIcon } from './duel-status.js';
 import { ICON_CREDIT, icon as gameIcon } from './game-icons.js';
 import { CLASS_COLORS } from './lounge-duel.js';
-import { BODY_COLORS, LOOK_PARTS } from './lounge-avatar.js';
-import { BACK_NAMES } from './lounge-outfit.js';
-import { CLASSES } from './lounge-model.js';
 import { KEY_ACTIONS, canBind, keyLabel, keyOf, labelOf, mouseSwapped, onKeysChange, resetKeys, setKey, setMouseSwap } from './keybinds.js';
 
 // คอม = มีเมาส์และ hover ได้ (แล็ปท็อปจอสัมผัสก็นับเป็นคอมเพราะ pointer หลักยังเป็นเมาส์/ทัชแพด)
 export const desktopQuery = matchMedia('(hover: hover) and (pointer: fine)');
 export const isDesktop = () => desktopQuery.matches;
-
-// ส่วนที่เลือกได้ในหน้าแต่งตัว (ลำดับ = ลำดับแถว)
-// ตัวละครเป็นโมเดล 3D (Man 11-28: เลือกคลาส 5 แบบ แล้วแต่งต่อได้แบบตัวกล่องเดิม) · ความหมายของตัวเลขดู lounge-model.js § แต่งตัว
-// หน้า/สีผิวไม่มีแล้ว: หน้าโมเดลวาดอยู่ใน texture เดียวกับผม ย้อมสีผิวจะย้อมผมกับตาไปด้วย
-const COLOR_NAMES = ['สีเดิม', 'แดง', 'ฟ้า', 'เขียว', 'เหลืองทอง', 'ม่วงชมพู', 'ฟ้าอ่อน', 'ส้ม', 'เทา', 'เขียวเข้ม', 'ม่วงเข้ม'];
-const HAT_NAMES = ['ของตัวละคร', 'หมวกไหมพรม', 'หมวกแก๊ป', 'หมวกปาร์ตี้', 'หูแมว', 'หูฟัง', 'มงกุฎ', 'ไม่ใส่'];
-const colorSwatch = (i) => (i > 0 ? `#${BODY_COLORS[i - 1].toString(16).padStart(6, '0')}` : null);
-const PARTS = [
-  { key: 'cls', label: 'ตัวละคร', names: CLASSES.map((c) => c.name) },
-  { key: 'body', label: 'สีเสื้อ', names: COLOR_NAMES, swatch: colorSwatch },
-  { key: 'outfit', label: 'สีผ้าคลุม', names: COLOR_NAMES, swatch: colorSwatch },
-  { key: 'hat', label: 'หมวก', names: HAT_NAMES },
-  { key: 'back', label: 'ของบนหลัง', names: BACK_NAMES },
-];
 
 // ---------- วิธีเล่น ----------
 // แถว = [ไอคอน, ปุ่มที่กด (keycap), คำอธิบาย] · ปุ่มที่ตั้งเองได้ดึงจาก keybinds.js ทุกครั้งที่เปิด
@@ -266,10 +249,9 @@ function createClassPicker() {
 }
 
 // ---------- แผงทั้งหมด ----------
-export function createPanels({ getLook, setLook, randomLook }) {
+export function createPanels() {
   const panels = {
     guide: { el: document.getElementById('guide-panel'), trigger: document.getElementById('guide-btn') },
-    wardrobe: { el: document.getElementById('wardrobe-panel'), trigger: document.getElementById('wardrobe-btn') },
     duel: { el: document.getElementById('duel-panel'), trigger: document.querySelector('.lounge-actions [data-act="duel"]') },
     keys: { el: document.getElementById('keys-panel'), trigger: document.getElementById('keys-btn') },
   };
@@ -293,7 +275,6 @@ export function createPanels({ getLook, setLook, randomLook }) {
     close(false);
     const p = panels[name];
     if (name === 'guide') document.getElementById('guide-body').innerHTML = guideHtml();
-    if (name === 'wardrobe') renderWardrobe();
     if (name === 'duel') classPicker.render();
     if (name === 'keys') renderKeys();
     p.el.hidden = false;
@@ -304,7 +285,6 @@ export function createPanels({ getLook, setLook, randomLook }) {
 
   for (const p of Object.values(panels)) p.el.querySelector('.panel-close').addEventListener('click', () => close());
   panels.guide.trigger.addEventListener('click', () => open('guide'));
-  panels.wardrobe.trigger.addEventListener('click', () => open('wardrobe'));
   panels.keys.trigger.addEventListener('click', () => open('keys'));
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && openName) {
@@ -413,42 +393,10 @@ export function createPanels({ getLook, setLook, randomLook }) {
     if (openName === 'keys' && !capturing) renderKeys();
   });
 
-  // ---------- แต่งตัว ----------
-  const rows = document.getElementById('wardrobe-rows');
-  function renderWardrobe() {
-    const look = getLook();
-    rows.innerHTML = PARTS.map((part) => {
-      const i = look[part.key] ?? 0;
-      const color = part.swatch?.(i);
-      const swatch = color ? `<i class="swatch" style="background:${color}"></i>` : '';
-      return `<div class="wardrobe-row" data-part="${part.key}">
-        <span class="wardrobe-label" id="wl-${part.key}">${part.label}</span>
-        <button type="button" class="icon-btn" data-step="-1" aria-label="${part.label}ก่อนหน้า">${icon('i-chevron-left')}</button>
-        <span class="wardrobe-value" aria-live="polite" aria-labelledby="wl-${part.key}">${swatch}<span>${esc(part.names[i] ?? i + 1)}</span><small>${i + 1}/${LOOK_PARTS[part.key]}</small></span>
-        <button type="button" class="icon-btn" data-step="1" aria-label="${part.label}ถัดไป">${icon('i-chevron-right')}</button>
-      </div>`;
-    }).join('');
-  }
-  rows.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-step]');
-    if (!btn) return;
-    const key = btn.closest('[data-part]').dataset.part;
-    const n = LOOK_PARTS[key];
-    const look = getLook();
-    setLook({ ...look, [key]: (((look[key] ?? 0) + Number(btn.dataset.step)) % n + n) % n });
-    renderWardrobe();
-    rows.querySelector(`[data-part="${key}"] [data-step="${btn.dataset.step}"]`)?.focus();
-  });
-  document.getElementById('wardrobe-random').addEventListener('click', () => {
-    setLook(randomLook());
-    renderWardrobe();
-  });
-
   return {
     open,
     close: () => close(false),
     isOpen: (name) => openName === name,
-    refreshWardrobe: () => openName === 'wardrobe' && renderWardrobe(),
     duelClass: () => classPicker.get(),
     npcWeapon: () => npcWeaponPicker.get(),
   };

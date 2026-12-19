@@ -1,8 +1,11 @@
-// หน้าโปรไฟล์ของบัญชี: ชื่อ และรูป (สัตว์ในเว็บ + สีพื้น หรือรูปที่อัปโหลดเอง)
+// หน้าโปรไฟล์: แท็บตัวละคร (character-editor.js) และแท็บชื่อกับรูป (สัตว์ในเว็บ + สีพื้น หรือรูปที่อัปโหลดเอง)
+// ทุกอย่างเป็นแบบร่างจนกว่าจะกดบันทึก ปิดไปเฉยๆ = เหมือนเดิม
 import { ANIMALS, AVATAR_BG, animalSvgAt, isPhoto, lookOf } from './animal-avatar.js';
+import { createCharacterEditor } from './character-editor.js';
 import { avatar, paintFace } from './ui.js';
 
 const $ = id => document.getElementById(id);
+const GUEST_NOTE = 'จำชุดไว้ในเครื่องนี้ ล็อกอินแล้วใช้ได้ทุกเครื่อง';
 const PHOTO_SIZE = 160; // รูปใหญ่สุดบนจอ 92px เผื่อจอคมชัดสูง
 const PHOTO_LIMIT = 24_000; // ต้องไม่เกิน MAX_PHOTO ใน server/face.js
 
@@ -24,9 +27,12 @@ async function shrink(file) {
   throw new Error('ย่อรูปแล้วยังใหญ่เกินไป');
 }
 
-// current() คืน { name, face } · save({ name, face }) คืน true เมื่อบันทึกกับบัญชีสำเร็จ
-export function createProfileSheet({ current, save, backup }) {
+// current() คืน { name, face, look } · save(ค่าเดียวกัน) คืน true เมื่อบันทึกสำเร็จ
+// guest = ไม่ได้ล็อกอิน เหลือแค่แต่งตัวละคร
+export function createProfileSheet({ current, save, backup, guest = false, onToggle = () => {} }) {
   const dialog = $('profile');
+  const character = createCharacterEditor();
+  const tabs = [...$('profile-tabs').children];
   let face = null;
   let pick = { animal: 0, color: 0 };
 
@@ -66,17 +72,39 @@ export function createProfileSheet({ current, save, backup }) {
     colors.forEach((button, index) => button.setAttribute('aria-pressed', String(!photo && index === pick.color)));
   }
 
+  function showPane(pane) {
+    for (const button of tabs) {
+      const on = button.dataset.pane === pane;
+      button.setAttribute('aria-pressed', String(on));
+      $(`pane-${button.dataset.pane}`).hidden = !on;
+    }
+    if (pane === 'character') character.show();
+    else character.hide();
+  }
+
   function open() {
     const now = current();
     const look = lookOf(now.name);
     face = now.face;
     pick = { animal: look.animal, color: look.color };
     $('profile-name').value = now.name;
-    $('profile-note').textContent = '';
+    $('profile-note').textContent = guest ? GUEST_NOTE : '';
     paint();
+    character.open(now.look);
     dialog.showModal();
+    showPane('character');
+    onToggle(true);
   }
 
+  if (guest) {
+    $('profile-title').textContent = 'ตัวละครของฉัน';
+    $('profile-tabs').hidden = true;
+  }
+  for (const button of tabs) button.onclick = () => showPane(button.dataset.pane);
+  dialog.onclose = () => {
+    character.hide();
+    onToggle(false);
+  };
   $('profile-close').onclick = () => dialog.close();
   $('profile-backup').onclick = backup;
   $('profile-upload').onclick = () => $('profile-file').click();
@@ -95,10 +123,15 @@ export function createProfileSheet({ current, save, backup }) {
   $('profile-form').onsubmit = async event => {
     event.preventDefault();
     const name = $('profile-name').value.trim();
-    if (!name) return;
+    if (!name && !guest) {
+      showPane('identity');
+      $('profile-note').textContent = 'ตั้งชื่อก่อนบันทึก';
+      $('profile-name').focus();
+      return;
+    }
     $('profile-save').disabled = true;
     $('profile-note').textContent = 'กำลังบันทึก…';
-    const saved = await save({ name, face });
+    const saved = await save({ name, face, look: character.look() });
     $('profile-save').disabled = false;
     $('profile-note').textContent = saved ? '' : 'บันทึกไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง';
     if (saved) dialog.close();

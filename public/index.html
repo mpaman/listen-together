@@ -341,6 +341,7 @@
             <input class="volume-slider" id="game-vol-slider" type="range" min="0" max="100" step="1" value="80" aria-label="ระดับเสียงเพลง" />
           </div>
         </div>
+        <button class="icon-btn" id="game-profile" type="button" aria-haspopup="dialog" aria-label="แต่งตัวละคร" title="แต่งตัวละคร"><svg class="icon" aria-hidden="true"><use href="#i-shirt"/></svg></button>
         <button class="icon-btn game-close" id="game-close" type="button" aria-label="ปิดเกม (เพลงยังเล่นต่อ)">
           <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
         </button>
@@ -352,12 +353,6 @@
           <section class="lounge-panel" id="guide-panel" role="dialog" aria-labelledby="guide-title" hidden>
             <header class="panel-head"><h3 id="guide-title">วิธีเล่น</h3><button type="button" class="icon-btn panel-close" aria-label="ปิดวิธีเล่น"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></header>
             <div class="guide-body" id="guide-body"></div>
-          </section>
-          <section class="lounge-panel" id="wardrobe-panel" role="dialog" aria-labelledby="wardrobe-title" hidden>
-            <header class="panel-head"><h3 id="wardrobe-title">แต่งตัว</h3><button type="button" class="icon-btn panel-close" aria-label="ปิดหน้าแต่งตัว"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></header>
-            <div class="wardrobe-rows" id="wardrobe-rows"></div>
-            <button type="button" class="panel-cta" id="wardrobe-random"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg>สุ่มทั้งชุด</button>
-            <p class="profile-state" data-profile-state role="status">จำไว้ในเครื่องนี้</p>
           </section>
           <section class="lounge-panel" id="keys-panel" role="dialog" aria-labelledby="keys-title" hidden>
             <header class="panel-head"><h3 id="keys-title">ตั้งค่า</h3><button type="button" class="icon-btn panel-close" aria-label="ปิดตั้งค่า"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></header>
@@ -431,10 +426,6 @@
               <button type="button" class="icon-btn" data-zoom="out" aria-label="ถอยกล้องออก" title="ถอยกล้องออก (−)"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
               <button type="button" class="icon-btn" data-zoom="in" aria-label="ซูมเข้าใกล้" title="ซูมเข้าใกล้ (+)"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
             </span>
-            <button type="button" class="icon-btn reroll" id="reroll" aria-label="สุ่มตัวละครใหม่" title="สุ่มตัวละครใหม่">
-              <svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg>
-            </button>
-            <button type="button" class="icon-btn" id="wardrobe-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="แต่งตัว" title="แต่งตัว (เลือกเองทีละส่วน)"><svg class="icon" aria-hidden="true"><use href="#i-shirt"/></svg></button>
             <button type="button" class="icon-btn" id="keys-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="ตั้งค่า" title="ตั้งค่า: ความไวเมาส์ / คุณภาพภาพ / ปุ่ม"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
             <button type="button" class="icon-btn" id="fullscreen-btn" aria-pressed="false" aria-label="เต็มจอ" title="เต็มจอ (Enter ในลานประลอง) · Esc ออก"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg></button>
             <button type="button" class="icon-btn" id="guide-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="วิธีเล่น" title="วิธีเล่น: แต่ละปุ่มทำอะไร (?)"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg></button>
@@ -607,30 +598,53 @@
     </form>
   </dialog>
 
-  <!-- โปรไฟล์ของบัญชี (profile-sheet.js) เปิดจากรูปตัวเองมุมขวาบน หรือการ์ดบัญชีหน้าเข้าห้อง -->
+  <!-- โปรไฟล์ (profile-sheet.js): แท็บตัวละคร + แท็บชื่อและรูป · คนไม่ล็อกอินเห็นเฉพาะตัวละคร
+       เปิดจากรูปตัวเองมุมขวาบน ปุ่มในหน้าลานเล่น หรือการ์ดบัญชีหน้าเข้าห้อง -->
   <dialog class="sheet profile-sheet" id="profile" aria-labelledby="profile-title">
-    <form method="dialog" id="profile-form">
+    <form method="dialog" id="profile-form" novalidate>
       <div class="sheet-head">
         <h2 id="profile-title">โปรไฟล์ของฉัน</h2>
         <button type="button" class="icon-btn" id="profile-close" aria-label="ปิด"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
-      <div class="profile-top">
-        <span id="profile-preview"></span>
-        <div>
-          <label for="profile-name">ชื่อที่เพื่อนเห็น</label>
-          <input id="profile-name" maxlength="24" autocomplete="nickname" required>
+      <div class="pick-tabs" id="profile-tabs" role="group" aria-label="ส่วนของโปรไฟล์">
+        <button type="button" data-pane="character">ตัวละคร</button>
+        <button type="button" data-pane="identity">ชื่อและรูป</button>
+      </div>
+      <div class="profile-pane" id="pane-character">
+        <div class="char-stage">
+          <canvas id="char-canvas" tabindex="0" role="img" aria-label="ตัวละครของฉัน ลากหรือกดลูกศรซ้ายขวาเพื่อหมุน"></canvas>
+          <span class="char-hint" id="char-hint">ลากเพื่อหมุน</span>
+          <button type="button" class="icon-btn" id="char-random" aria-label="สุ่มทั้งชุด" title="สุ่มทั้งชุด"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg></button>
+        </div>
+        <div class="char-options">
+          <div class="pick-tabs" id="char-tabs" role="group" aria-label="ส่วนที่จะแต่ง"></div>
+          <div class="char-choices" id="char-choices" role="group"></div>
+          <p class="sheet-note" id="char-note" role="status"></p>
         </div>
       </div>
-      <div class="profile-animals" id="profile-animals" role="group" aria-label="เลือกสัตว์"></div>
-      <div class="profile-colors" id="profile-colors" role="group" aria-label="เลือกสีพื้น"></div>
-      <button type="button" class="btn-ghost profile-upload" id="profile-upload"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg>อัปโหลดรูปเอง</button>
-      <input type="file" id="profile-file" accept="image/*" hidden>
+      <div class="profile-pane" id="pane-identity" hidden>
+        <div class="profile-side">
+          <div class="profile-top">
+            <span id="profile-preview"></span>
+            <div>
+              <label for="profile-name">ชื่อที่เพื่อนเห็น</label>
+              <input id="profile-name" maxlength="24" autocomplete="nickname" required>
+            </div>
+          </div>
+          <button type="button" class="btn-ghost profile-upload" id="profile-upload"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg>อัปโหลดรูปเอง</button>
+          <input type="file" id="profile-file" accept="image/*" hidden>
+        </div>
+        <div class="profile-side">
+          <div class="profile-animals" id="profile-animals" role="group" aria-label="เลือกสัตว์"></div>
+          <div class="profile-colors" id="profile-colors" role="group" aria-label="เลือกสีพื้น"></div>
+          <div class="profile-links">
+            <button type="button" class="account-link" id="profile-backup">สำรองคลังเพลง</button>
+            <button type="button" class="account-link" id="room-logout">ออกจากระบบ</button>
+          </div>
+        </div>
+      </div>
       <p class="sheet-note" id="profile-note" role="status"></p>
       <button type="submit" class="btn-primary" id="profile-save">บันทึก</button>
-      <div class="profile-links">
-        <button type="button" class="account-link" id="profile-backup">สำรองคลังเพลง</button>
-        <button type="button" class="account-link" id="room-logout">ออกจากระบบ</button>
-      </div>
     </form>
   </dialog>
 

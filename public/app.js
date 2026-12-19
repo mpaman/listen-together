@@ -63,7 +63,7 @@ const notifier = createNotifier();
 let lounge = null; // ห้อง 3D (null = เครื่องนี้เปิด WebGL ไม่ได้ → ใช้แบบไม่มีห้อง 3D)
 let myLook = loadLook();
 let lyrics = null;
-let panels = null; // แผงวิธีเล่น / แต่งตัว / เมนูประลอง
+let panels = null; // แผงวิธีเล่น / เมนูประลอง
 let stageView = null;
 let screenFull = null; // ดูจอเต็มจอ (screen-full.js)
 // เสียงเพลงเครื่องนี้ · host ฟังจาก YouTube Music อยู่แล้ว → บังคับปิดเสียงเว็บ (ไม่ทับค่าที่ผู้ใช้ตั้ง)
@@ -82,6 +82,13 @@ function loadLook() {
     // ไม่มี/อ่านไม่ได้ → สุ่มใหม่
   }
   return saveLook(randomLook());
+}
+
+// กดบันทึกในหน้าโปรไฟล์แล้ว: เปลี่ยนชุดตัวเองและบอกคนในห้อง · บัญชีเก็บชุดเอง คนไม่ล็อกอินจำไว้ในเครื่อง
+function wearLook(look) {
+  myLook = member ? look : saveLook(look);
+  lounge?.setMyLook(myLook);
+  if (joined) socket.emit('look', myLook);
 }
 
 function saveLook(look) {
@@ -740,7 +747,8 @@ function bindGame() {
   $('game-play').addEventListener('click', () => $('btn-play').click());
   document.addEventListener('keydown', (e) => {
     // ดูคนอื่นประลองอยู่: Esc = เลิกดูอย่างเดียว (lounge.js จัดการ) ยังไม่ปิดหน้าเกม
-    if (e.key === 'Escape' && !$('game').hidden && !lounge?.duel.watching()) setGameOpen(false);
+    // หน้าโปรไฟล์เปิดทับอยู่: Esc ปิดแค่โปรไฟล์
+    if (e.key === 'Escape' && !$('game').hidden && !$('profile').open && !lounge?.duel.watching()) setGameOpen(false);
   });
 }
 
@@ -796,23 +804,7 @@ async function initLounge() {
   for (const btn of document.querySelectorAll('.lounge-zoom [data-zoom]')) {
     btn.addEventListener('click', () => lounge.zoomBy(btn.dataset.zoom === 'in' ? 1 / 1.15 : 1.15));
   }
-  // ส่งชุดใหม่ให้ห้องแบบหน่วงนิดนึง (กด ◀ ▶ รัวๆ ในหน้าแต่งตัวไม่ต้องส่งทุกครั้ง)
-  let lookTimer = null;
-  const applyLook = (look) => {
-    myLook = member ? look : saveLook(look);
-    lounge.setMyLook(myLook);
-    member?.save($('gate-name').value, myLook);
-    clearTimeout(lookTimer);
-    lookTimer = setTimeout(() => {
-      if (!joined) return;
-      socket.emit('look', myLook);
-    }, 250);
-  };
-  panels = createPanels({ getLook: () => myLook, setLook: applyLook, randomLook });
-  $('reroll').addEventListener('click', () => {
-    applyLook(randomLook());
-    panels.refreshWardrobe();
-  });
+  panels = createPanels();
   $('say-form').addEventListener('submit', (e) => {
     e.preventDefault();
     sendChat($('say-input'));
@@ -1285,6 +1277,8 @@ async function main() {
       $('gate-name').value = name;
       if (joined) renderUsers();
     },
+    onLook: wearLook,
+    onProfileOpen: (open) => lounge?.setPaused(open), // วาดสองฉากพร้อมกันหนักเกินมือถือ
     backup: () => library.backup(),
     closeLibrary: () => library.leave(),
     reopenLibrary: () => library.stay(),

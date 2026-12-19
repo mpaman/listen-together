@@ -989,7 +989,6 @@ a.room-btn { text-decoration: none; }
 .lounge-bar { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .lounge-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .lounge-zoom { display: inline-flex; gap: 2px; margin-left: auto; }
-.lounge-actions .lounge-zoom + .reroll { margin-left: 0; }
 .act, .emo {
   display: inline-flex;
   align-items: center;
@@ -1023,7 +1022,6 @@ a.room-btn { text-decoration: none; }
 /* ท่าค้าง (นั่งพื้น/นอน/ไหว้): ค้างอยู่ = ขอบส้ม + ไอคอนสว่าง (ไม่ใช้สีอย่างเดียว · aria-pressed บอกโปรแกรมอ่านจอ) */
 .emo[aria-pressed="true"] { color: var(--text); background: var(--surface-2); border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
 .emo-sep { width: 1px; align-self: stretch; margin: 6px 2px; background: var(--line-strong); } /* อีโมตเป็นกลุ่มเดียว: ไม่พอที่ก็ขึ้นบรรทัดใหม่ทั้งกลุ่ม */
-.reroll { margin-left: auto; }
 .say-form {
   display: flex;
   align-items: center;
@@ -1531,7 +1529,6 @@ body.is-mv-stage .screen.is-on-stage > :not(iframe) { visibility: hidden; }
   .lounge-actions .act[data-gesture], .lounge-actions .act[data-act="sit"], .lounge-actions .act[data-act="drop"], .lounge-zoom { display: none; }
   .lounge-actions .emotes { order: -1; } /* อีโมตชิดซ้าย · ประลอง/สุ่ม/แต่งตัว/วิธีเล่น ชิดขวา */
   .lounge-actions .act[data-act="duel"] { margin-left: auto; }
-  .lounge-actions .reroll { margin-left: 0; }
 }
 @media (hover: none), (pointer: coarse) {
   .lounge-actions .act[data-act="duel"] { display: none; }
@@ -1548,7 +1545,7 @@ body.is-mv-stage .screen.is-on-stage > :not(iframe) { visibility: hidden; }
   animation: panel-in var(--t-med) var(--ease-out);
 }
 .lounge-panel[hidden] { display: none; }
-.lounge-panel.duel-menu, #wardrobe-panel { bottom: auto; max-height: calc(100% - 20px); }
+.lounge-panel.duel-menu { bottom: auto; max-height: calc(100% - 20px); }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .panel-head h3 { margin: 0; font: 700 1rem/1.2 var(--font-display); }
 .panel-close { width: 36px; height: 36px; }
@@ -1589,15 +1586,6 @@ kbd {
 .guide-tabs button:hover { color: var(--text); }
 .guide-tabs button[aria-selected="true"] { background: var(--amber); color: #fff; }
 
-.wardrobe-rows { display: grid; gap: 6px; overflow-y: auto; overscroll-behavior: contain; }
-.wardrobe-row { display: grid; grid-template-columns: 76px 40px 1fr 40px; align-items: center; gap: 4px; }
-.wardrobe-label { color: var(--muted); font-size: 0.78rem; }
-.wardrobe-row .icon-btn { color: var(--text); background: var(--surface-2); }
-.wardrobe-row .icon-btn:hover { background: var(--surface-3); }
-.wardrobe-row .icon-btn:active { transform: scale(0.92); }
-.wardrobe-value { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; font-size: 0.84rem; text-align: center; }
-.wardrobe-value > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wardrobe-value small { color: var(--faint); font-size: 0.68rem; font-variant-numeric: tabular-nums; }
 .swatch { flex: none; width: 14px; height: 14px; border-radius: 4px; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25); }
 .panel-cta {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px;

@@ -1229,6 +1229,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   };
 
   let visible = true;
+  let paused = false; // มีหน้าอื่นเปิดทับอยู่ (โปรไฟล์): ยังเดินเวลา/ส่งตำแหน่งตามปกติ แค่ไม่วาดและไม่รับปุ่ม
   let onScreen = true; // เห็นลานเกินครึ่งเมื่อไหร่ ปุ่มลูกศร/Space ถึงเป็นของตัวละคร (ไม่งั้นปล่อยให้เลื่อนหน้าได้ตามปกติ)
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
@@ -1595,7 +1596,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       sendPose(now);
       if (!inSky() && !tracks.open()) checkPickup(now);
     }
-    if (!visible) return;
+    if (!visible || paused) return;
     updateOthers(dt);
     duel.tick(dt, now);
     for (const [id, entry] of avatars) {
@@ -1827,7 +1828,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   const isTyping = (t) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
   const ownsArrows = (t) => t instanceof HTMLElement && Boolean(t.closest('[role="tablist"], [role="radiogroup"]'));
   const isButton = (t) => t instanceof HTMLElement && /^(BUTTON|A|SUMMARY)$/.test(t.tagName);
-  const canControl = (e) => me() && onScreen && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e.target);
+  const canControl = (e) => me() && onScreen && !paused && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e.target);
   // แตะปุ่มสั้นมาก (กด-ปล่อยจบก่อนเฟรมถัดไป) ต้องยังเดินได้ ≥ 1 ก้าว → ค้างปุ่มไว้อย่างน้อย MIN_HOLD_MS
   const MIN_HOLD_MS = 110;
   const pressedAt = new Map();
@@ -2044,6 +2045,10 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     gesture,
     toggleSit,
     toggleRest: setRest,
+    setPaused(on) {
+      paused = on;
+      keys.clear();
+    },
     setMyLook(look) {
       me()?.av.setLook(look);
     },
