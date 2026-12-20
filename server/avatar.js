@@ -1,3 +1,4 @@
+import { HALF_X, HALF_Z, PLAZA } from '../public/lounge-terrain.js';
 // ตัวละครในห้อง 3D: server ไม่คำนวณฟิสิกส์ — แต่ละเครื่องคุมตัวเอง แล้วส่งท่าทาง/ตำแหน่งมา
 // หน้าที่ของไฟล์นี้ = กรองข้อมูลที่ client ส่งมาให้อยู่ในกรอบ (กันส่งค่าแปลกๆ ไปพังเครื่องคนอื่น)
 
@@ -7,11 +8,12 @@
 // skin / face ใช้แค่ตัวกล่องที่โชว์ระหว่างโหลด
 export const LOOK_PARTS = { body: 11, skin: 6, hat: 8, face: 4, back: 9, outfit: 11, cls: 5 };
 // ลานทั้งหมด (เวทีฟังเพลงอยู่ตรงกลาง) — ต้องตรงกับ HALF_X/HALF_Z ใน public/lounge-terrain.js
-export const ROOM_HALF_X = 30;
-export const ROOM_HALF_Z = 23;
+export const ROOM_HALF_X = HALF_X;
+export const ROOM_HALF_Z = HALF_Z;
 export const SEAT_COUNT = 19; // = SEATS ใน public/lounge-world.js (เวที 8 + มุมนั่งเล่น 11)
-// สูงสุดที่ลอยได้: ยอดเขา 5 m + บิน (แชมป์) ได้ถึง FLY.ceiling 12 m ใน public/lounge-glide.js → เผื่อไว้นิดหน่อย
-export const MAX_Y = 13;
+// สูงสุดที่ลอยได้ = FLY.ceiling ใน public/lounge-glide.js เผื่อไว้นิดหน่อย (ยอดเขาสูงราว 12 m)
+export const MAX_Y = 24;
+export const MIN_Y = -2; // ลุยน้ำได้ เท้าจึงต่ำกว่าพื้นลาน
 export const GESTURES = ['jump', 'punch', 'wave', 'dance', 'laugh', 'love', 'party', 'cry', 'clap', 'angry', 'hit'];
 
 const isIndex = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
@@ -37,7 +39,7 @@ export function cleanPose(raw) {
   return {
     x: round(clamp(x, -ROOM_HALF_X, ROOM_HALF_X)),
     // y = ความสูงเท้า (ยืนบนภูเขา/กำลังกระโดด) · client รุ่นเก่าไม่ส่งมา → 0 (ยืนพื้น)
-    y: Number.isFinite(raw.y) ? round(clamp(raw.y, 0, MAX_Y)) : 0,
+    y: Number.isFinite(raw.y) ? round(clamp(raw.y, MIN_Y, MAX_Y)) : 0,
     z: round(clamp(z, -ROOM_HALF_Z, ROOM_HALF_Z)),
     ry: round(((ry % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)),
     sit: isIndex(raw.sit, SEAT_COUNT) ? raw.sit : null,
@@ -60,7 +62,7 @@ export const cleanGesture = (raw) => (GESTURES.includes(raw) ? raw : null);
 export function spawnPose(rand = Math.random) {
   const angle = rand() * 2 * Math.PI;
   const r = 1 + rand() * 1.5;
-  return cleanPose({ x: Math.cos(angle) * r, z: 1 + Math.sin(angle) * r * 0.6, ry: 0 });
+  return cleanPose({ x: PLAZA.x + Math.cos(angle) * r, z: PLAZA.z + Math.sin(angle) * r * 0.6, ry: Math.PI });
 }
 
 // จำกัดความถี่แบบหน้าต่างเลื่อนตายตัว 1 วินาที (ตำแหน่งส่งถี่ได้กว่า action ปกติ)

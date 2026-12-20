@@ -4,7 +4,7 @@
 // โคมทุกดวงใช้วัสดุเดียวกัน (bulb) → lounge-sky.js ปรับให้สว่างตามเวลาจริงพร้อมเสาไฟเวที
 import * as THREE from 'three';
 import { withSurface } from './lounge-surface.js';
-import { CAMP, GROVE, HAMMOCK, hash2, LOGS, PLAZA, POND_SHAPE } from './lounge-terrain.js';
+import { CAMP, GROVE, HAMMOCK, hash2, LOGS, PLAZA, WATER_Y, POND_SHAPE } from './lounge-terrain.js';
 
 const lam = (color, surface) => {
   const m = new THREE.MeshLambertMaterial({ color });
@@ -115,42 +115,10 @@ function buildStringLights(scene, { blocks, instanced, bulb }) {
 }
 
 // ---------- ต้นซากุระ + ผ้าปู + เครื่องเล่นแผ่นเสียง + เปล ----------
-const PINK = [0xf4a6c6, 0xf7bfd6, 0xe88bb3, 0xf9d3e2];
 function buildGrove(scene, { blocks, instanced, bulb }) {
   const { x, z } = GROVE.tree;
-  // ลำต้นโค้งนิดๆ แล้วแตกกิ่งใหญ่ 4 กิ่ง
-  const bark = lam(0x6b4a3f, 'bark');
-  const limb = (pts, r0) => {
-    const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
-    const geo = new THREE.TubeGeometry(curve, 14, r0, 9);
-    // ปลายเรียว: ดึงจุดเข้าหาแกนตามระยะ
-    const pos = geo.attributes.position;
-    const v = new THREE.Vector3();
-    const rings = 15;
-    for (let i = 0; i < pos.count; i += 1) {
-      const t = Math.floor(i / 10) / (rings - 1);
-      const c = curve.getPointAt(Math.min(1, t));
-      v.fromBufferAttribute(pos, i).sub(c).multiplyScalar(1 - t * 0.6).add(c);
-      pos.setXYZ(i, v.x, v.y, v.z);
-    }
-    geo.computeVertexNormals();
-    put(scene, geo, bark, x, 0, z);
-  };
-  limb([[0, -0.1, 0], [0.12, 1, 0.05], [0, 2.1, 0.1], [0.1, 3.1, 0]], 0.46);
-  limb([[0.02, 1.7, 0.08], [0.8, 2.5, 0.5], [1.7, 3.2, 0.7]], 0.22);
-  limb([[0, 1.9, 0.08], [-0.8, 2.7, 0.4], [-1.6, 3.3, 0.3]], 0.22);
-  limb([[0.02, 2.1, 0.1], [0.2, 2.9, -0.8], [0.2, 3.4, -1.6]], 0.2);
-  limb([[0, 2.0, 0.1], [-0.1, 2.7, 0.9], [-0.2, 3.3, 1.6]], 0.2);
-  const blobs = [];
-  for (let i = 0; i < 26; i += 1) {
-    const a = i * 2.39996;
-    const k = Math.sqrt((i + 0.5) / 26);
-    const d = k * 2.7;
-    const s = 1.15 - k * 0.35 + hash2(i, 9) * 0.25;
-    blobs.push({ x: x + Math.cos(a) * d, y: 4.2 - k * k * 0.95 + (hash2(i, 3) - 0.5) * 0.5, z: z + Math.sin(a) * d, sx: s, sy: s * 0.72, sz: s, ry: i, color: PINK[i % PINK.length] });
-  }
-  instanced(scene, new THREE.IcosahedronGeometry(1, 2), blobs, { surface: 'leaf' });
-  blocks.push({ box: false, x, z, r: 0.5 });
+  // ตัวต้นวาดรวมกับป่าใน lounge-detail.js จะได้ใบ เปลือก หิมะ และระดับความละเอียดชุดเดียวกัน
+  blocks.push({ box: false, x, z, r: 0.5, h: 7 });
 
   // โคมกระดาษห้อยใต้กิ่ง
   const paper = new THREE.SphereGeometry(0.17, 14, 10);
@@ -350,20 +318,6 @@ function buildPlaza(scene, { instanced }) {
 }
 
 // ---------- โคมริมทาง + โคมลอยน้ำ ----------
-const PATH_LAMPS = [
-  [-1.9, 5.9], [1.9, 5.9], [-1.9, 13.4], [-1.9, 19], [1.9, 20], [-8, 7.4], [-15, 10.6], [-23, 7.4], [9, 7.3], [23.5, 10.6], [-11, -5.7], [11, -5.7],
-];
-function buildPathLamps(scene, { blocks, instanced, bulb }) {
-  instanced(scene, new THREE.CylinderGeometry(0.06, 0.09, 0.75, 8), PATH_LAMPS.map(([x, z]) => ({ x, y: 0.375, z, color: 0x5e3a30 })), { surface: 'wood' });
-  instanced(scene, new THREE.ConeGeometry(0.23, 0.14, 8), PATH_LAMPS.map(([x, z]) => ({ x, y: 1.03, z, color: 0x3a2d2a })));
-  const glass = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.11, 0.2, 10), bulb, PATH_LAMPS.length);
-  const m = new THREE.Matrix4();
-  PATH_LAMPS.forEach(([x, z], i) => {
-    glass.setMatrixAt(i, m.makeTranslation(x, 0.86, z));
-    blocks.push({ box: false, x, z, r: 0.12 });
-  });
-  scene.add(glass);
-}
 function buildWaterLanterns(scene, { bulb }) {
   const spots = [[1.6, -1.2], [2.3, 0.6], [0.4, 1.7], [1.2, 1.4], [-0.4, -1.7]].map(([dx, dz]) => [POND_SHAPE.x + dx, POND_SHAPE.z + dz]);
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.24, 0.2), bulb, spots.length);
@@ -372,7 +326,7 @@ function buildWaterLanterns(scene, { bulb }) {
   const m = new THREE.Matrix4();
   return (t) => {
     spots.forEach(([x, z], i) => {
-      const y = -0.2 + Math.sin(t * 1.3 + i * 1.7) * 0.02;
+      const y = WATER_Y + 0.05 + Math.sin(t * 1.3 + i * 1.7) * 0.02;
       const px = x + Math.sin(t * 0.17 + i) * 0.18;
       const pz = z + Math.cos(t * 0.13 + i * 2) * 0.18;
       base.setMatrixAt(i, m.makeTranslation(px, y, pz));
@@ -392,7 +346,7 @@ export function buildChill(scene, { blocks, instanced }) {
   const petals = buildPetals(scene);
   const notes = buildNotes(scene);
   const plaza = buildPlaza(scene, env);
-  buildPathLamps(scene, env);
+
   const float = buildWaterLanterns(scene, env);
   let t = 0;
   function update(dt, music, calm) {

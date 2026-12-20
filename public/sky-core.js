@@ -100,6 +100,9 @@ export function skyState(now, weather) {
   const night = sun.alt < -3; // คีย์สี key ไล่ถึง 0 ที่ -4 พอดี สลับแดด→จันทร์ตรงจุดที่แสงดับ จึงไม่เห็นกระโดด
   return {
     alt: sun.alt,
+    east: sun.east,
+    // อ้างจันทร์ดับ 6 ม.ค. 2000 แล้ววนตามคาบเฉลี่ยของเดือนจันทรคติ
+    phase: ((now - Date.UTC(2000, 0, 6, 18, 14)) / 86400000 / 29.530588853 % 1) * Math.PI * 2,
     top: mixC(base.top, gray(base.top, dim * 0.9), gloom * 0.85),
     low,
     amb: mixC(base.amb, gray(base.amb, 1), gloom * 0.6),
@@ -117,8 +120,8 @@ export function skyState(now, weather) {
     rain: w.rain,
     storm: w.storm,
     wind: w.wind,
-    fogNear: mix(mix(30, 23, w.rain), 8, w.fog),
-    fogFar: mix(mix(54, 46, w.rain), 28, w.fog),
+    fogNear: mix(mix(40, 30, w.rain), 10, w.fog),
+    fogFar: mix(mix(190, 110, w.rain), 50, w.fog),
     kind: w.kind,
   };
 }

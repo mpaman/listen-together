@@ -444,7 +444,7 @@ socket.on('duel:hit', (ev) => lounge?.duel.hit(ev));
 socket.on('duel:end', (ev) => {
   lounge?.duel.end(ev);
   if (ev.allWins) lounge?.setWins(ev.allWins); // มงกุฎผู้ชนะ
-  if ('champion' in ev) lounge?.setChampion(ev.champion); // รูปปั้นบนแท่นแชมป์ + สิทธิ์บิน
+  if ('champion' in ev) lounge?.setChampion(ev.champion); // แชมป์ได้สิทธิ์บิน
   renderDuelButton(); // คู่ที่จบแล้วออกจากรายการดู
 });
 socket.on('duel:act', (ev) => lounge?.duel.act(ev));

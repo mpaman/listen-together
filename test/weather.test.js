@@ -124,3 +124,12 @@ test('ป้ายและไอคอน', () => {
   assert.equal(weatherIcon('storm', 40), 'w-storm');
   assert.equal(hexOf(rgb(0x123456)), 0x123456);
 });
+
+test('หมอกลานตรงตามอากาศและข้างขึ้นข้างแรมเดินตามวันจริง', () => {
+  for (const [code, near, far] of [[0, 40, 190], [65, 30, 110], [45, 10, 50]]) {
+    const state = skyState(thai(12), { code, cloud: 0, wind: 0 });
+    assert.deepEqual([state.fogNear, state.fogFar], [near, far]);
+  }
+  const phase = day => skyState(thai(0) + day * 86400000, null).phase;
+  assert.ok(Math.cos(phase(15) - phase(0)) < -0.99);
+});

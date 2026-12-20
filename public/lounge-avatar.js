@@ -35,7 +35,7 @@ const mat = (color) => withSurface(new THREE.MeshLambertMaterial({ color, flatSh
 function block(parent, w, h, d, material, x, y, z) {
   const m = new THREE.Mesh(box(w, h, d), material);
   m.position.set(x, y, z);
-  m.castShadow = true;
+  m.castShadow = m.receiveShadow = true;
   parent.add(m);
   return m;
 }
@@ -224,7 +224,7 @@ export function createAvatar(look) {
     parts.faceMat = new THREE.MeshLambertMaterial({ map: faceTexture(l.face, skinHex, false) });
     parts.head = new THREE.Mesh(box(0.56, 0.56, 0.56), [skin, skin, skin, skin, parts.faceMat, skin]);
     parts.head.position.set(0, 1.33, 0);
-    parts.head.castShadow = true;
+    parts.head.castShadow = parts.head.receiveShadow = true;
     body.add(parts.head);
     const hair = mat(HAIR_COLORS[(l.body + l.skin) % HAIR_COLORS.length]);
     block(parts.head, 0.6, 0.1, 0.6, hair, 0, 0.3, 0); // ผมด้านบน

@@ -3,68 +3,11 @@
 // + โมเดลปลา/รองเท้าบูท ไว้ชูโชว์ตอนตกได้
 import * as THREE from 'three';
 import { FISH } from './lounge-fishing.js';
-import { PIER, pondRho, POND_SHAPE } from './lounge-terrain.js';
-import { withSurface } from './lounge-surface.js';
-
-const WATER_Y = -0.25;
-const DECK_Y = 0.02; // ผิวสะพาน (เท้ายืนที่ 0 จมนิดเดียวไม่เห็น)
-const WOOD = [0x8f563b, 0x7a4a2f, 0x9c6544];
+import { WATER_Y, pondRho, POND_SHAPE } from './lounge-terrain.js';
 const CAST_DIST = 2.8; // เหวี่ยงทุ่นไปไกลจากตัวเท่านี้
 
 const lam = (color) => new THREE.MeshLambertMaterial({ color });
 
-// ---------- สะพานไม้ ----------
-function buildPier(scene) {
-  const g = new THREE.Group();
-  const len = PIER.x1 - PIER.x0;
-  const width = PIER.z1 - PIER.z0;
-  // แผ่นไม้ตามขวาง เว้นร่องนิดๆ สีสลับ ให้ดูเป็นไม้ทีละแผ่น
-  const plankW = 0.32;
-  const count = Math.round(len / plankW);
-  for (let i = 0; i < count; i += 1) {
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(plankW - 0.03, 0.07, width + (i % 3 === 0 ? 0.06 : 0)), withSurface(lam(WOOD[i % WOOD.length]), 'deck'));
-    plank.position.set(PIER.x0 + (i + 0.5) * (len / count), DECK_Y - 0.035, (PIER.z0 + PIER.z1) / 2);
-    plank.rotation.y = ((i * 37) % 7 - 3) * 0.006; // เบี้ยวนิดๆ ไม่ให้เป๊ะเหมือนพลาสติก
-    plank.castShadow = true;
-    plank.receiveShadow = true;
-    g.add(plank);
-  }
-  // เสาปักลงน้ำ + คานข้าง
-  const postMat = withSurface(lam(0x5d3a1f), 'wood');
-  for (let x = PIER.x0 + 0.9; x <= PIER.x1 + 0.01; x += 1.1) {
-    for (const z of [PIER.z0 + 0.05, PIER.z1 - 0.05]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.0, 8), postMat);
-      post.position.set(Math.min(x, PIER.x1 - 0.06), -0.4, z);
-      post.castShadow = true;
-      g.add(post);
-    }
-  }
-  for (const z of [PIER.z0 + 0.04, PIER.z1 - 0.04]) {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.08), postMat);
-    beam.position.set((PIER.x0 + PIER.x1) / 2, DECK_Y - 0.1, z);
-    g.add(beam);
-  }
-  // เสาตะเกียงที่มุมปลายสะพาน (เรืองแสง → bloom ฟุ้ง ดูดีตอนกลางคืนของลาน)
-  const lampPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.3, 8), postMat);
-  lampPost.position.set(PIER.x1 - 0.12, DECK_Y + 0.65, PIER.z1 - 0.1);
-  lampPost.castShadow = true;
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd27a }));
-  lamp.position.set(PIER.x1 - 0.12, DECK_Y + 1.36, PIER.z1 - 0.1);
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.12, 8), lam(0x3e2731));
-  cap.position.set(PIER.x1 - 0.12, DECK_Y + 1.5, PIER.z1 - 0.1);
-  g.add(lampPost, lamp, cap);
-  // ถังไม้ใส่ปลาวางต้นสะพาน
-  const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.3, 12, 1, true), new THREE.MeshLambertMaterial({ color: 0x8f563b, side: THREE.DoubleSide }));
-  bucket.position.set(PIER.x0 + 0.5, DECK_Y + 0.15, PIER.z0 + 0.22);
-  const water = new THREE.Mesh(new THREE.CircleGeometry(0.16, 12), lam(0x2a8fb8));
-  water.rotation.x = -Math.PI / 2;
-  water.position.set(PIER.x0 + 0.5, DECK_Y + 0.24, PIER.z0 + 0.22);
-  bucket.castShadow = true;
-  g.add(bucket, water);
-  scene.add(g);
-}
-
-// ---------- ปลา ----------
 function fishShape() { // ตัวปลามองจากด้านบน: ลำตัวรี + หางสามเหลี่ยม (หัวชี้ +x)
   const s = new THREE.Shape();
   s.moveTo(0.3, 0);
@@ -127,7 +70,7 @@ export function bobberSpot(x, z) {
 }
 
 export function buildPond(scene, fx) {
-  buildPier(scene);
+
 
   // เงาปลาว่ายใต้ผิวน้ำ: เส้นทางวนแบบลิซซาจู (ไม่ซ้ำรอยเป๊ะ) อยู่ในน้ำลึก
   const shadowMat = new THREE.MeshBasicMaterial({ color: 0x062a3d, transparent: true, opacity: 0.55, depthWrite: false });

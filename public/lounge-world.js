@@ -1,15 +1,10 @@
-// ลานฟังเพลง: พื้นต่างระดับ (ภูเขา/ที่ราบสูง/เสากระโดด) ต้นไม้ สระ รั้ว ทางเดิน + เวทีฟังเพลงตรงกลาง
-// ความสูงพื้นมาจาก lounge-terrain.js (ชนเป็นขั้นๆ) · หน้าตาพื้น/ภูเขาฉากหลังอยู่ใน lounge-ground.js
-// ของประดับเป็นทรงโค้งมน (ทรงกระบอก/ทรงกลม/กล่องลบมุม) แทนกล่องเหลี่ยม · สุ่มด้วย seed คงที่ → ทุกเครื่องเห็นเหมือนกันและชนตรงกัน
+import { createLandscape } from './lounge-detail.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildBackdrop, buildTerrainMesh, buildWater, coverGroundWithSnow } from './lounge-ground.js';
-import { buildDecor } from './lounge-decor.js';
 import { withSurface } from './lounge-surface.js';
-import { MONUMENT } from './lounge-monument.js';
 import { buildChill } from './lounge-chill.js';
-import { BODY_RADIUS, CAMP, cellAt, CHILL_SEATS, GROVE, PLAZA, groundAt, HALF_X, HALF_Z, hash2, inRect, onPath, PARKOUR, PIER, POND, pondEdge, pushOutOfPond, STAGE } from './lounge-terrain.js';
+import { createContacts } from './lounge-contact.js';
+import { BODY_RADIUS, CHILL_SEATS, groundAt, rng } from './lounge-terrain.js';
 
 export { HALF_X, HALF_Z } from './lounge-terrain.js';
 
@@ -25,36 +20,15 @@ export const SEATS = [
 
 // จานสี ENDESGA 32 (ชุดเดียวกับหน้าเว็บ)
 const C = {
-  grass: [0x4fa83f, 0x6dc455, 0x3e8948, 0x2f6b39],
-  trunk: [0x733e39, 0x5e3a30, 0x8f563b],
-  leaves: [0x3e8948, 0x2f7a3e, 0x4fa83f, 0x5fb84a],
-  blossom: [0xf4a6c6, 0xe88bb3, 0xf7bfd6, 0xf9d3e2],
-  pine: [0x265c42, 0x1f4e3a, 0x2f6b45],
-  stone: [0x8b9bb4, 0x7a8aa6, 0x5a6988, 0x9aa8bf],
-  sofa: 0xb55088,
-  sofaDark: 0x68386c,
-  cushion: 0xc66a9c,
+  linen: 0xd8c8a4,
+  moss: 0x66774a,
+  clay: 0xa8583c,
   dark: 0x262b44,
-  fence: [0xc28569, 0xb07258, 0xd09a7a],
-  flower: [0xe43b44, 0xfee761, 0xffffff, 0xb55088, 0x2ce8f5, 0xf77622],
 };
 
-// RNG ที่ให้ลำดับเดิมทุกครั้ง (mulberry32)
-function seeded(seed) {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// ฟลอร์ = พรมแดงกลางเวที (วงกลมรัศมี 3) · ไฟพื้นกะพริบตามเพลง (เลิกให้ตัวละครโยกเองตั้งแต่ 12-04)
 export const DANCE_FLOOR = { x: 0, z: 0.6, r: 3 };
 export const onDanceFloor = (x, z) => Math.hypot(x - DANCE_FLOOR.x, z - DANCE_FLOOR.z) <= DANCE_FLOOR.r;
 
-const pick = (list, rand) => list[Math.floor(rand() * list.length)];
 
 // ผิวเรียบ (ไม่ flatShading) → ทรงโค้งดูนุ่ม · หินใช้ flat ให้เห็นเหลี่ยมหินตามธรรมชาติ
 const soft = (color) => new THREE.MeshLambertMaterial({ color });
@@ -105,204 +79,6 @@ function instanced(scene, geometry, items, { shadow = true, receive = true, flat
 }
 
 // ---------- พื้น ----------
-function buildGround(scene, rand) {
-  const terrain = buildTerrainMesh();
-  const backdrop = buildBackdrop();
-  scene.add(terrain, backdrop, buildWater());
-
-  // ขอบสระเป็นก้อนหินกลมๆ ไม่เท่ากันวางเรียงรอบ (แทนแผ่นหินเหลี่ยม)
-  const rim = [];
-  const addRim = (x, z) => {
-    for (let k = 0; k < 2; k += 1) {
-      const s = 0.32 + rand() * 0.22;
-      rim.push({ x: x + (rand() - 0.5) * 0.6, y: 0.02, z: z + (rand() - 0.5) * 0.6, sx: s * 1.3, sy: s * 0.55, sz: s, rx: rand() * 3, ry: rand() * 6, color: pick(C.stone, rand) });
-    }
-  };
-  // วางเรียงตามขอบโค้งของสระ (เว้นช่องตรงสะพานไม้ ให้เดินขึ้นสะพานได้)
-  for (let th = 0; th < Math.PI * 2; th += 0.3) {
-    const { x, z } = pondEdge(th, 1.08);
-    if (x < PIER.x1 && z > PIER.z0 - 0.5 && z < PIER.z1 + 0.5) continue;
-    addRim(x, z);
-  }
-  instanced(scene, new THREE.DodecahedronGeometry(0.5, 0), rim, { flat: true, surface: 'stone' });
-
-  // ทุ่งหญ้านอกรั้ว (เดินไม่ได้) ให้ลานไม่ดูลอยอยู่กลางความมืด — จางหายไปในหมอก
-  const meadow = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), withSurface(new THREE.MeshLambertMaterial({ color: 0x3e8948 }), 'grass'));
-  meadow.rotation.x = -Math.PI / 2;
-  meadow.position.y = -0.45; // ต่ำกว่าผิวน้ำในสระ (-0.25) ไม่งั้นทับสระจนมองไม่เห็นน้ำ
-  meadow.receiveShadow = true;
-  scene.add(meadow);
-
-  // พื้นล่องหนสำรองไว้ให้คลิกเดิน (raycast) — เผื่อคลิกโดนช่องว่าง
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(HALF_X * 2 + 2, HALF_Z * 2 + 2), new THREE.MeshBasicMaterial({ visible: false }));
-  plane.rotation.x = -Math.PI / 2;
-  scene.add(plane);
-  const snow = coverGroundWithSnow(terrain.children[0]);
-  const meadowColor = meadow.material.color.clone();
-  return {
-    floor: [terrain, backdrop, plane],
-    coverWithSnow(enabled) {
-      snow(enabled);
-      if (enabled) meadow.material.color.setHex(0xd5e9f3);
-      else meadow.material.color.copy(meadowColor);
-    },
-  };
-}
-
-// รั้วไม้: เสากลมกลึง + ราวกลม (ราว = ทรงกระบอกยาว 1 หน่วยวางนอน แล้วยืดตามแนว)
-// แนวสายตาจากกลางลานไปแท่นแชมป์ (นอกรั้วหลังเวที) ต้องโล่ง ไม่งั้นต้นสนริมรั้วบังรูปปั้น
-const SIGHT = { x0: MONUMENT.x, z0: MONUMENT.z, x1: 9, z1: -6, clear: 2.4 };
-function blocksMonument(x, z) {
-  const dx = SIGHT.x1 - SIGHT.x0;
-  const dz = SIGHT.z1 - SIGHT.z0;
-  const t = Math.max(0, Math.min(1, ((x - SIGHT.x0) * dx + (z - SIGHT.z0) * dz) / (dx * dx + dz * dz)));
-  return Math.hypot(x - (SIGHT.x0 + dx * t), z - (SIGHT.z0 + dz * t)) < SIGHT.clear;
-}
-
-function buildFence(scene) {
-  const posts = [];
-  const rails = [];
-  const X = HALF_X + 0.6;
-  const Z = HALF_Z + 0.6;
-  const post = (x, z) => posts.push({ x, y: 0.45, z, sy: 0.9, ry: hash2(x * 10, z * 10) * 6, color: C.fence[Math.floor(hash2(x, z) * 3)] });
-  for (let x = -X; x <= X + 0.01; x += 2) for (const z of [-Z, Z]) post(x, z);
-  for (let z = -Z + 2; z < Z; z += 2) for (const x of [-X, X]) post(x, z);
-  instanced(scene, new THREE.CylinderGeometry(0.08, 0.1, 1, 8), posts, { surface: 'wood' });
-  for (const y of [0.35, 0.7]) {
-    rails.push({ x: 0, y, z: -Z, sx: X * 2, color: C.fence[0] }, { x: 0, y, z: Z, sx: X * 2, color: C.fence[0] });
-    rails.push({ x: -X, y, z: 0, sz: Z * 2, color: C.fence[0] }, { x: X, y, z: 0, sz: Z * 2, color: C.fence[0] });
-  }
-  instanced(scene, new THREE.CylinderGeometry(0.035, 0.035, 1, 6).rotateZ(Math.PI / 2), rails.filter((r) => r.sx));
-  instanced(scene, new THREE.CylinderGeometry(0.035, 0.035, 1, 6).rotateX(Math.PI / 2), rails.filter((r) => r.sz));
-}
-
-// ---------- ธรรมชาติ ----------
-// กอหญ้า: ใบเรียว 5 ใบเอนออกรอบโคน (รวมเป็น geometry เดียวแล้ว instance ทั้งลาน)
-function tuftGeometry() {
-  const blades = [];
-  for (let k = 0; k < 5; k += 1) {
-    const g = new THREE.ConeGeometry(0.03, 0.3 + (k % 2) * 0.08, 3);
-    g.translate(0, 0.15, 0);
-    g.rotateZ(0.28 + (k % 3) * 0.12);
-    g.rotateY((k / 5) * Math.PI * 2);
-    blades.push(g);
-  }
-  return mergeGeometries(blades);
-}
-
-// ดอกไม้: กลีบรีๆ 5 กลีบรอบเกสร (ทั้งดอกสีเดียวกันตาม instance)
-function flowerGeometry() {
-  const parts = [new THREE.SphereGeometry(0.03, 6, 4)];
-  for (let k = 0; k < 5; k += 1) {
-    const a = (k / 5) * Math.PI * 2;
-    const petal = new THREE.SphereGeometry(0.045, 6, 4);
-    petal.scale(1, 0.35, 0.6);
-    petal.translate(Math.cos(a) * 0.05, 0, Math.sin(a) * 0.05);
-    parts.push(petal);
-  }
-  return mergeGeometries(parts);
-}
-
-// ช่องนี้เป็นหญ้าไหม (ไว้โรยกอหญ้า/ดอกไม้)
-function grassy(x, z) {
-  const { level, kind } = cellAt(Math.floor(x), Math.floor(z));
-  return level < 5 && kind !== 'mesa' && kind !== 'pillar';
-}
-
-// ต้นไม้ (ใบไม้พุ่มกลม/สนทรงกรวย) + ดอกไม้ + กอหญ้า + หิน (ไม่อยู่บนเวที/สระ/ทางเดิน/จุดเกิด)
-function buildNature(scene, rand, blocks) {
-  const inSpot = (x, z, pad) => [CAMP, GROVE, PLAZA].some((c) => Math.hypot(x - c.x, z - c.z) < c.r + pad + 1.2); // +1.2 = พุ่มไม้ไม่บังมุมมองตอนนั่ง
-  // ไม่ปลูกบนเวที/สระ/ทางเดิน/มุมนั่งเล่น/ลานเสากระโดด/ที่ราบสูง (ไว้ให้ยืนชมวิวโล่งๆ)
-  const free = (x, z, pad) => !inRect(x, z, STAGE, pad + 1) && !inRect(x, z, POND, pad) && !inRect(x, z, PARKOUR, pad)
-    && !onPath(x, z) && !inSpot(x, z, pad) && Math.abs(x) < HALF_X - 1 && Math.abs(z) < HALF_Z - 1
-    && cellAt(Math.floor(x), Math.floor(z)).kind !== 'mesa';
-  const trunks = [];
-  const blobs = [];
-  const cones = [];
-  const trees = [];
-  for (let tries = 0; trees.length < 50 && tries < 900; tries += 1) {
-    const x = Math.round((rand() * 2 - 1) * (HALF_X - 2)) + 0.5;
-    const z = Math.round((rand() * 2 - 1) * (HALF_Z - 2)) + 0.5;
-    if (!free(x, z, 1.5) || blocksMonument(x, z) || trees.some((t) => Math.hypot(t.x - x, t.z - z) < 3.2)) continue;
-    const base = groundAt(x, z);
-    if (base >= 4) continue; // ยอดเขาหิมะ ไม่มีต้นไม้
-    const h = 1.4 + rand() * 0.8;
-    const lean = (rand() - 0.5) * 0.08; // เอียงนิดๆ ไม่ตั้งตรงเป๊ะเหมือนเสา
-    trees.push({ x, z });
-    const pine = base >= 1.5 || rand() < 0.25; // บนเนินเป็นสน · ที่ราบส่วนใหญ่เป็นไม้พุ่ม
-    if (pine) {
-      trunks.push({ x, y: base + h * 0.3, z, sx: 0.8, sy: h * 0.6, sz: 0.8, rz: lean, color: pick(C.trunk, rand) });
-      const color = pick(C.pine, rand);
-      for (let i = 0; i < 3; i += 1) {
-        const r = 1.1 - i * 0.28;
-        cones.push({ x, y: base + h * 0.55 + 0.45 + i * 0.62, z, sx: r, sy: 1.15 - i * 0.1, sz: r, ry: rand() * 6, color });
-      }
-    } else {
-      trunks.push({ x, y: base + h / 2, z, sy: h, rz: lean, color: pick(C.trunk, rand) });
-      // ซากุระขึ้นแถวต้นใหญ่ฝั่งตะวันออก ที่อื่นแซมประปราย
-      const pink = hash2(x * 3, z * 7) < (Math.hypot(x - GROVE.x, z - GROVE.z) < 13 ? 0.65 : 0.1);
-      const leaves = pink ? C.blossom : C.leaves;
-      const color = pick(leaves, rand);
-      const top = base + h + 0.45;
-      blobs.push({ x, y: top, z, sx: 1.1, sy: 0.9, sz: 1.1, ry: rand() * 6, color });
-      for (let k = 0; k < 3; k += 1) {
-        const a = rand() * Math.PI * 2;
-        const r = 0.6 + rand() * 0.2;
-        blobs.push({ x: x + Math.cos(a) * 0.6, y: top - 0.15 + rand() * 0.5, z: z + Math.sin(a) * 0.6, sx: r, sy: r * 0.85, sz: r, ry: rand() * 6, color: pick(leaves, rand) });
-      }
-      blobs.push({ x, y: top + 0.75, z, sx: 0.65, sy: 0.6, sz: 0.65, ry: rand() * 6, color: leaves[3] });
-    }
-    blocks.push({ box: false, x, z, r: 0.45, y0: base, y1: base + h + 2.3 });
-  }
-  instanced(scene, new THREE.CylinderGeometry(0.11, 0.2, 1, 7), trunks, { surface: 'bark' });
-  instanced(scene, new THREE.IcosahedronGeometry(1, 1), blobs, { surface: 'leaf' });
-  instanced(scene, new THREE.ConeGeometry(1, 1, 9), cones, { surface: 'leaf' });
-
-  const stems = [];
-  const heads = [];
-  for (let i = 0; i < 230; i += 1) {
-    const x = (rand() * 2 - 1) * (HALF_X - 1);
-    const z = (rand() * 2 - 1) * (HALF_Z - 1);
-    if (!free(x, z, 0) || !grassy(x, z) || trees.some((t) => Math.hypot(t.x - x, t.z - z) < 1.3)) continue;
-    const base = groundAt(x, z);
-    const tall = 0.2 + rand() * 0.12;
-    stems.push({ x, y: base + tall / 2, z, sy: tall, color: C.grass[3] });
-    heads.push({ x, y: base + tall, z, rx: (rand() - 0.5) * 0.6, ry: rand() * 6, color: pick(C.flower, rand) });
-  }
-  instanced(scene, new THREE.CylinderGeometry(0.01, 0.014, 1, 4), stems, { shadow: false, decor: true });
-  instanced(scene, flowerGeometry(), heads, { shadow: false, decor: true });
-
-  // กอหญ้าโรยทั่วลาน: ทำให้พื้นไม่เรียบเป็นแผ่นสี (ไม่ทำเงา เล็กเกินจะเห็นเงาอยู่แล้ว)
-  const tufts = [];
-  for (let i = 0; tufts.length < 800 && i < 2200; i += 1) {
-    const x = (rand() * 2 - 1) * (HALF_X - 0.6);
-    const z = (rand() * 2 - 1) * (HALF_Z - 0.6);
-    if (!free(x, z, 0) || !grassy(x, z)) continue;
-    const s = 0.7 + rand() * 0.6;
-    tufts.push({ x, y: groundAt(x, z), z, sx: s, sy: s, sz: s, ry: rand() * 6, color: pick(C.grass, rand) });
-  }
-  instanced(scene, tuftGeometry(), tufts, { shadow: false, decor: true });
-
-  // หินก้อนใหญ่ (ชนได้ กระโดดข้ามได้) + กรวดเล็กโรยข้างๆ (แค่ภาพ)
-  const rocks = [];
-  for (let tries = 0; rocks.length < 48 && tries < 260; tries += 1) {
-    const x = (rand() * 2 - 1) * (HALF_X - 2);
-    const z = (rand() * 2 - 1) * (HALF_Z - 2);
-    if (!free(x, z, 1) || trees.some((t) => Math.hypot(t.x - x, t.z - z) < 2)) continue;
-    const s = 0.6 + rand() * 0.5;
-    const base = groundAt(x, z);
-    rocks.push({ x, y: base + s * 0.28, z, sx: s * 1.2, sy: s * 0.8, sz: s, rx: rand() * 0.4, ry: rand() * 6, color: pick(C.stone, rand) });
-    for (let k = 0; k < 3; k += 1) {
-      const a = rand() * Math.PI * 2;
-      const p = 0.15 + rand() * 0.12;
-      rocks.push({ x: x + Math.cos(a) * s * 0.9, y: base + p * 0.25, z: z + Math.sin(a) * s * 0.9, sx: p * 1.3, sy: p * 0.7, sz: p, rx: rand() * 3, ry: rand() * 6, color: pick(C.stone, rand) });
-    }
-    blocks.push({ box: false, x, z, r: s * 0.5, y0: base, y1: base + s * 0.7 });
-  }
-  instanced(scene, new THREE.DodecahedronGeometry(0.5, 0), rocks, { flat: true, surface: 'stone' });
-  return { trees };
-}
-
 // ---------- เวที ----------
 // ไฟประดับ: หลอดกลมห้อยตามสายโค้ง (สายเป็นท่อบางผ่านจุดเดียวกับหลอด)
 function buildBulbs(scene) {
@@ -326,7 +102,8 @@ function buildBulbs(scene) {
 // cone = group ที่ lounge.js ขยาย x/y ตามจังหวะเพลง → ต้องเป็น group ที่ไม่ได้หมุน ไม่งั้นแกนที่ขยายจะเพี้ยน
 function buildSpeaker(side) {
   const g = new THREE.Group();
-  block(g, 1, 1.8, 0.8, 0x181425, 0, 0.9, 0, { round: 0.1 });
+  block(g, 1, 1.8, 0.8, timber(0x8a5a2b), 0, 0.9, 0, { round: 0.05 });
+  block(g, 0.86, 1.64, 0.06, cloth(0x2b2723), 0, 0.9, 0.385, { round: 0.02 }); // ผ้าคลุมหน้าตู้
   const coneMat = new THREE.MeshLambertMaterial({ color: 0x5a6988, side: THREE.DoubleSide });
   const driver = (r, y) => {
     const d = new THREE.Group();
@@ -343,37 +120,48 @@ function buildSpeaker(side) {
   return { cone, box: g };
 }
 
+// โซฟาไม้: โครงไม้กระดาน ขาสั้นเห็นช่องใต้ เบาะผ้าลินิน สีเดียวกับทุ่งและดินในแมพ
 function buildSofa(side) {
   const sofa = new THREE.Group();
-  const base = cloth(C.sofa);
-  const dark = cloth(C.sofaDark);
-  const pad = cloth(C.cushion);
-  block(sofa, 1.0, 0.45, 3.8, base, 0, 0.225, 0.2, { round: 0.12 });
-  block(sofa, 0.3, 1.0, 3.8, dark, side * 0.5, 0.5, 0.2, { round: 0.14 });
-  for (const z of [-1.75, 2.15]) block(sofa, 1.1, 0.7, 0.3, dark, 0, 0.35, z, { round: 0.14 }); // ที่วางแขน
-  for (const z of [-1, 0.2, 1.4]) {
-    block(sofa, 0.8, 0.14, 1.1, pad, -side * 0.05, 0.5, z, { round: 0.07 }); // เบาะนั่ง (ขอบมนมาก ดูนุ่ม)
-    const back = block(sofa, 0.18, 0.5, 1.05, pad, side * 0.28, 0.8, z, { round: 0.08 }); // หมอนพิง
-    back.rotation.z = side * 0.12;
+  const wood = timber(0x8a5a2b), linen = cloth(C.linen), moss = cloth(C.moss), clay = cloth(C.clay);
+  for (const z of [-1.7, 0.2, 2.1]) for (const x of [-0.42, 0.42]) block(sofa, 0.12, 0.3, 0.12, wood, x, 0.15, z, { round: 0.02 });
+  for (const x of [-0.46, 0.46]) block(sofa, 0.1, 0.16, 4, wood, x, 0.33, 0.2, { round: 0.03 });
+  block(sofa, 0.86, 0.06, 3.9, wood, 0, 0.37, 0.2, { round: 0.02 });
+  for (const z of [-1.78, 2.18]) {
+    for (const x of [-0.42, 0.42]) block(sofa, 0.1, 0.5, 0.1, wood, x, 0.6, z, { round: 0.03 });
+    block(sofa, 1.08, 0.07, 0.2, wood, 0, 0.86, z, { round: 0.03 });
   }
+  for (const y of [0.62, 0.82, 1.02]) block(sofa, 0.06, 0.13, 3.9, wood, side * 0.5, y, 0.2, { round: 0.025 });
+  [-1, 0.2, 1.4].forEach((z, i) => {
+    block(sofa, 0.84, 0.17, 1.14, linen, -side * 0.04, 0.485, z, { round: 0.08 });
+    const back = block(sofa, 0.2, 0.52, 1.06, i === 1 ? clay : moss, side * 0.31, 0.82, z, { round: 0.1 });
+    back.rotation.z = -side * 0.14;
+  });
   sofa.position.x = side * 6.6;
   return sofa;
 }
 
 function buildWinterFigures(decor) {
+  const contacts = createContacts(decor);
+  for (const side of [-1, 1]) contacts.still(side * 6.4, 0.019, -4.3, 1.7, 1.5, true);
   const white = 0xf9f8ef;
   const coal = 0x242b35;
-  const red = 0xc52d42;
+  const red = 0xa82f35;
+  const paints = new Map();
+  const paint = (color) => {
+    if (!paints.has(color)) paints.set(color, color === red ? cloth(color) : soft(color));
+    return paints.get(color);
+  };
   const sphere = new THREE.SphereGeometry(1, 16, 10);
   const ball = (group, color, x, y, z, sx, sy = sx, sz = sx) => {
-    mesh(group, sphere, color, x, y, z, { shadow: false }).scale.set(sx, sy, sz);
+    mesh(group, sphere, paint(color), x, y, z).scale.set(sx, sy, sz);
   };
 
   const santa = new THREE.Group();
   santa.position.set(-6.4, 0, -4.3);
   ball(santa, red, 0, 0.63, 0, 0.49, 0.55, 0.37);
   ball(santa, coal, 0, 0.55, 0, 0.49, 0.095, 0.38);
-  block(santa, 0.2, 0.16, 0.06, 0xffca67, 0, 0.55, 0.37, { shadow: false });
+  block(santa, 0.2, 0.16, 0.06, 0xffca67, 0, 0.55, 0.37);
   for (const side of [-1, 1]) {
     ball(santa, coal, side * 0.23, 0.13, 0.16, 0.19, 0.13, 0.27);
     ball(santa, red, side * 0.48, 0.76, 0.11, 0.17, 0.28, 0.17);
@@ -384,7 +172,7 @@ function buildWinterFigures(decor) {
   ball(santa, 0xf0b78f, 0, 1.24, 0.36, 0.077);
   ball(santa, white, 0, 1.06, 0.24, 0.29, 0.25, 0.18);
   ball(santa, white, 0, 1.49, 0, 0.34, 0.08, 0.33);
-  const hat = mesh(santa, new THREE.ConeGeometry(0.32, 0.5, 14), red, 0.08, 1.69, 0, { shadow: false });
+  const hat = mesh(santa, new THREE.ConeGeometry(0.32, 0.5, 14), red, 0.08, 1.69, 0);
   hat.rotation.z = -0.36;
   ball(santa, white, 0.17, 1.93, 0, 0.095);
 
@@ -394,17 +182,17 @@ function buildWinterFigures(decor) {
   ball(snowman, white, 0, 0.98, 0, 0.36);
   ball(snowman, white, 0, 1.44, 0, 0.29);
   ball(snowman, red, 0, 1.22, 0, 0.33, 0.085, 0.33);
-  block(snowman, 0.13, 0.32, 0.07, red, 0.18, 1.06, 0.3, { shadow: false });
+  block(snowman, 0.13, 0.32, 0.07, red, 0.18, 1.06, 0.3);
   for (const x of [-0.11, 0.11]) ball(snowman, coal, x, 1.5, 0.26, 0.04);
   for (const y of [0.73, 0.9, 1.04]) ball(snowman, coal, 0, y, 0.345, 0.047);
-  mesh(snowman, new THREE.ConeGeometry(0.065, 0.27, 10), 0xed873e, 0, 1.4, 0.39, { shadow: false }).rotation.x = Math.PI / 2;
-  mesh(snowman, new THREE.CylinderGeometry(0.34, 0.34, 0.06, 16), coal, 0, 1.67, 0, { shadow: false });
-  mesh(snowman, new THREE.CylinderGeometry(0.2, 0.23, 0.29, 16), coal, 0, 1.83, 0, { shadow: false });
+  mesh(snowman, new THREE.ConeGeometry(0.065, 0.27, 10), 0xed873e, 0, 1.4, 0.39).rotation.x = Math.PI / 2;
+  mesh(snowman, new THREE.CylinderGeometry(0.34, 0.34, 0.06, 16), coal, 0, 1.67, 0);
+  mesh(snowman, new THREE.CylinderGeometry(0.2, 0.23, 0.29, 16), coal, 0, 1.83, 0);
   decor.add(santa, snowman);
 }
 
 function buildSnowfall(decor) {
-  const rand = seeded(20261208);
+  const rand = rng(20261208);
   const positions = new THREE.BufferAttribute(new Float32Array(150 * 3), 3);
   positions.setUsage(THREE.DynamicDrawUsage);
   for (let i = 0; i < positions.count; i += 1) {
@@ -428,27 +216,38 @@ function buildSnowfall(decor) {
   };
 }
 
-function buildChristmasStage(scene, coverWithSnow) {
+function buildChristmasStage(scene, { coverWithSnow, fir }, blocks) {
   const decor = new THREE.Group();
   const gold = new THREE.MeshBasicMaterial({ color: 0xffcf6b });
   const red = new THREE.MeshBasicMaterial({ color: 0xe84d55 });
   const bulb = new THREE.SphereGeometry(0.075, 8, 6);
+  const trunks = [];
 
-  // วางหลังลำโพงและเหนือกรอบจอ เพื่อให้เห็นของประดับโดยไม่บัง MV
-  for (const x of [-4.1, 4.1]) {
-    const z = -7.25;
-    block(decor, 0.24, 0.68, 0.24, 0x744735, x, 0.34, z, { shadow: false });
-    for (const [y, radius, color] of [[1, 0.86, 0x18523b], [1.62, 0.67, 0x23684b], [2.19, 0.48, 0x34815f]]) {
-      mesh(decor, new THREE.ConeGeometry(radius, 1.16, 8), color, x, y, z, { shadow: false });
-      for (let i = 0; i < 5; i += 1) {
-        const angle = i * Math.PI * 2 / 5;
-        mesh(decor, bulb, i % 2 ? red : gold, x + Math.cos(angle) * radius * 0.75, y - 0.36,
-          z + Math.sin(angle) * radius * 0.75, { shadow: false });
+  // วางหลังลำโพงและข้างกรอบจอ เพื่อให้เห็นของประดับโดยไม่บัง MV
+  for (const x of [-4.6, 4.6]) {
+    const z = -8.4, tree = fir(decor, x, z, 0.78);
+    const balls = Array.from({ length: 34 }, (_, i) => {
+      const k = 0.03 + i / 34 * 0.88, { y, r } = tree.at(k), a = i * 2.4;
+      return { x: x + Math.cos(a) * r, y, z: z + Math.sin(a) * r, color: [0xb3282d, 0xd9a441, 0xe9e3d2][i % 3], sx: 1.15, sy: 1.15, sz: 1.15 };
+    });
+    instanced(decor, new THREE.SphereGeometry(0.075, 12, 8), balls);
+    for (const [mat, shift] of [[gold, 0], [red, 1]]) {
+      const lights = new THREE.InstancedMesh(bulb, mat, 22), m = new THREE.Matrix4();
+      for (let i = 0; i < 22; i += 1) {
+        const k = 0.02 + (i + shift * 0.5) / 22 * 0.92, { y, r } = tree.at(k), a = k * 30;
+        lights.setMatrixAt(i, m.makeScale(0.5, 0.5, 0.5).setPosition(x + Math.cos(a) * r * 1.02, y - 0.08, z + Math.sin(a) * r * 1.02));
       }
+      decor.add(lights);
     }
-    mesh(decor, new THREE.OctahedronGeometry(0.19), gold, x, 2.88, z, { shadow: false });
-    block(decor, 0.44, 0.38, 0.4, 0xb72c42, x + 0.52, 0.24, z + 0.46, { shadow: false });
-    block(decor, 0.09, 0.39, 0.41, gold, x + 0.52, 0.24, z + 0.46, { shadow: false });
+    mesh(decor, new THREE.OctahedronGeometry(0.2).scale(1, 1.25, 0.5), gold, x, tree.top + 0.12, z, { shadow: false });
+    [[0.75, 1.0, 0.44, C.clay], [-0.55, 1.1, 0.34, C.moss], [0.2, 1.3, 0.28, C.linen]].forEach(([dx, dz, size, color]) => {
+      const y = groundAt(x + dx, z + dz);
+      block(decor, size, size * 0.8, size, cloth(color), x + dx, y + size * 0.4, z + dz, { round: 0.03 });
+      block(decor, size * 0.18, size * 0.83, size * 1.03, soft(0xd9a441), x + dx, y + size * 0.4, z + dz, { round: 0.01 });
+    });
+    const trunk = { x, z, r: 0.35, y0: 0, y1: 0 };
+    trunks.push(trunk);
+    blocks.push(trunk);
   }
   for (let i = 0; i < 15; i += 1) {
     const x = (i - 7) * 0.4;
@@ -462,6 +261,7 @@ function buildChristmasStage(scene, coverWithSnow) {
     if (snow !== enabled) {
       enabled = snow;
       decor.visible = snow;
+      for (const t of trunks) t.y1 = snow ? 5 : -10; // ไม่มีต้นให้เห็นก็ต้องไม่ชน
       coverWithSnow(snow);
     }
     if (snow) snowfall(dt, calm);
@@ -473,7 +273,7 @@ function buildStage(scene, blocks) {
   // ผนังกว้างแค่เผื่อขอบกรอบนิดหน่อย (เดิม 9 ม. เหลือผนังว่างสองข้างเยอะ) · ลำโพง x ±5.4 ยืนขนาบด้านนอก
   block(scene, 6.2, 3.6, 0.5, timber(C.dark), 0, 1.8, -6.6, { round: 0.12 });
   block(scene, 4.84, 2.9, 0.1, 0x181425, 0, 1.7, -6.32, { round: 0.04 });
-  blocks.push({ box: true, x: 0, z: -6.6, hx: 3.1, hz: 0.3 });
+  blocks.push({ box: true, x: 0, z: -6.6, hx: 3.1, hz: 0.3, h: 3.7 });
   buildBulbs(scene);
 
   // ลำโพง 2 ข้าง (ดอกลำโพงเต้นตามเพลง)
@@ -491,7 +291,7 @@ function buildStage(scene, blocks) {
   }
   // บีนแบ็ก: ถุงกลมยุบตัว + ส่วนบนที่โป่งขึ้นมา
   for (const side of [-1, 1]) {
-    const color = cloth(side < 0 ? 0x0099db : 0xb55088);
+    const color = cloth(side < 0 ? C.moss : C.clay);
     const g = new THREE.Group();
     mesh(g, new THREE.SphereGeometry(0.58, 20, 14).scale(1, 0.55, 1), color, 0, 0.3, 0);
     mesh(g, new THREE.SphereGeometry(0.34, 16, 10).scale(1, 0.5, 1), color, 0, 0.5, 0.12);
@@ -501,13 +301,20 @@ function buildStage(scene, blocks) {
   }
   // ไฟเสาสว่างตามเวลาจริง (lounge-sky.js ปรับ intensity กับสีหลอด)
   const lamps = [];
-  // เสาไฟมุมเวที: ฐานกลม เสากลม โคมกลมเรืองแสง
+  // เสาไฟมุมเวที: เสาไม้กับโคมเหล็กทรงเดียวกับโคมริมทาง
+  const iron = new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.4, metalness: 0.8 });
   for (const [x, z] of [[-7.6, 4.6], [7.6, 4.6]]) {
-    mesh(scene, new THREE.CylinderGeometry(0.2, 0.26, 0.14, 14), C.dark, x, 0.07, z);
-    mesh(scene, new THREE.CylinderGeometry(0.05, 0.07, 2.6, 10), C.dark, x, 1.3, z);
-    mesh(scene, new THREE.CylinderGeometry(0.16, 0.1, 0.12, 14), C.dark, x, 2.62, z);
+    const post = timber(0x8a5a2b);
+    mesh(scene, new THREE.CylinderGeometry(0.17, 0.21, 0.22, 12), withSurface(soft(0x8b9bb4), 'stone'), x, 0.1, z);
+    mesh(scene, new THREE.CylinderGeometry(0.065, 0.085, 2.5, 12), post, x, 1.3, z);
+    mesh(scene, new THREE.CylinderGeometry(0.19, 0.16, 0.05, 8), iron, x, 2.57, z);
+    mesh(scene, new THREE.ConeGeometry(0.27, 0.2, 8), iron, x, 3.07, z);
+    for (let i = 0; i < 4; i += 1) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      mesh(scene, new THREE.CylinderGeometry(0.012, 0.012, 0.4, 5), iron, x + Math.cos(a) * 0.15, 2.78, z + Math.sin(a) * 0.15);
+    }
     const bulb = new THREE.MeshBasicMaterial({ color: 0xfee761 });
-    mesh(scene, new THREE.SphereGeometry(0.22, 16, 12), bulb, x, 2.85, z, { shadow: false });
+    mesh(scene, new THREE.CylinderGeometry(0.115, 0.1, 0.32, 12), bulb, x, 2.77, z, { shadow: false });
     const lamp = new THREE.PointLight(0xffc56b, 6, 9, 1.6);
     lamp.position.set(x, 2.6, z);
     scene.add(lamp);
@@ -563,20 +370,30 @@ function buildFloorLights(scene) {
   return update;
 }
 
-export function buildWorld(scene) {
-  const rand = seeded(20261105);
-  // สระ: ชนตามรูปโค้งจริง (pushOutOfPond) · ลอยสูงกว่า y1 (กระโดด/บิน) ข้ามได้
-  const blocks = [{ pond: true, y0: -1, y1: 0.6 }];
-  const { floor, coverWithSnow } = buildGround(scene, rand);
-  buildFence(scene);
+// เงาสัมผัสของเฟอร์นิเจอร์บนเวที (พื้นเวทีไม่ได้อ่านแผนที่เงาของพื้นดิน)
+function addContacts(scene) {
+  const y = 0.018, c = createContacts(scene);
+  for (const side of [-1, 1]) {
+    c.still(side * 6.6, y, 0.2, 1.9, 5.1);
+    c.still(side * 5.4, y, -6, 1.7, 1.5);
+    c.still(side * 1.6, y, 3.3, 1.9, 1.9, true);
+    c.still(side * 7.6, y, 4.6, 0.9, 0.9, true);
+  }
+  c.still(0, y, -6.45, 7.2, 1.4);
+}
+
+export function buildWorld(scene, options) {
+  const blocks = [];
+  const landscape = createLandscape(scene, { ...options, blocks });
+  const { floor } = landscape;
   const { speakers, seatHits, lamps } = buildStage(scene, blocks);
   const chill = buildChill(scene, { blocks, instanced });
+  const updateSeason = buildChristmasStage(scene, landscape, blocks);
   const floorLights = buildFloorLights(scene);
-  const { trees } = buildNature(scene, rand, blocks);
-  // ชั้นประดับใช้ RNG ของตัวเอง → เพิ่ม/ลดของประดับแล้วต้นไม้/หิน (ที่ชนได้) ไม่ขยับที่ · ทุกเครื่องยังเห็นตรงกัน
-  buildDecor(scene, { rand: seeded(20261129), instanced, trees });
-  const updateSeason = buildChristmasStage(scene, coverWithSnow);
-  return { updateSeason, floor, speakers, seatHits, blocks, floorLights, lamps: [...lamps, ...chill.lamps], chill };
+  addContacts(scene);
+  // ทุกชิ้นมียอด คนบินหรือร่อนอยู่สูงกว่าจึงผ่านได้ · ค่าเริ่มต้นสูงเกินกระโดด
+  for (const b of blocks) b.y1 ??= groundAt(b.x, b.z) + (b.h ?? 2.8);
+  return { landscape, updateSeason, floor, speakers, seatHits, blocks, floorLights, lamps: [...lamps, ...chill.lamps], chill };
 }
 
 // ผลักวงกลมของตัวละคร (x, z) ออกจากสิ่งกีดขวาง · คืนตำแหน่งใหม่
@@ -587,10 +404,6 @@ export function pushOutOfBlocks(blocks, x, z, y = 0) {
   let nz = z;
   for (const b of blocks) {
     if (b.y1 !== undefined && (y >= b.y1 || y + BODY_HEIGHT <= b.y0)) continue;
-    if (b.pond) {
-      [nx, nz] = pushOutOfPond(nx, nz, BODY_RADIUS);
-      continue;
-    }
     if (b.box) {
       const cx = Math.max(b.x - b.hx, Math.min(b.x + b.hx, nx));
       const cz = Math.max(b.z - b.hz, Math.min(b.z + b.hz, nz));

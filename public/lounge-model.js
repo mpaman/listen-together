@@ -159,7 +159,7 @@ function prepareClass(gltf) {
   scene.traverse((o) => {
     if (!o.isMesh) return;
     o.material = new THREE.MeshLambertMaterial({ map: o.material.map });
-    o.castShadow = true;
+    o.castShadow = o.receiveShadow = true; // รับเงาต้นไม้ด้วย ไม่งั้นตัวสว่างโดดจากพื้นรอบตัว
     o.frustumCulled = false; // กล่องขอบของ skinned mesh ไม่ขยับตามท่า → ถ้าไม่ปิด ตัวจะหายตอนอยู่ขอบจอ
   });
   // ท่อนบน = กระดูก spine และทุกอย่างที่อยู่ใต้มัน (อก/หัว/แขน/มือ)
@@ -190,7 +190,7 @@ function loadItemModel(file) {
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
         o.material = withSurface(new THREE.MeshLambertMaterial({ map: o.material.map }), 'outfit', { local: true }); // อาวุธ KayKit แยกเหล็ก/หนังจากสีเหมือนชุด
-        o.castShadow = true;
+        o.castShadow = o.receiveShadow = true; // รับเงาต้นไม้ด้วย ไม่งั้นตัวสว่างโดดจากพื้นรอบตัว
       });
       return g.scene;
     }));
@@ -285,6 +285,7 @@ export function createAvatar(look) {
   let guardOn = false;
   let gesture = null; // { type, t, dur, hold, hit, def, acts }
   let sitK = 0;
+  let atTable = false;
   let lieK = 0;
   let airK = 0;
   let guardK = 0;
@@ -676,6 +677,7 @@ export function createAvatar(look) {
     // ท่าที่ไม่มีคลิป: หมุนกระดูกแขนทับท่าเดิม
     overlayGesture();
     overlayHello();
+    if (opts.table) overlayTable(opts.table);
     if (glideK > 0.01 && !gesture) hands(_tL.set(0.72, 1.02, -0.12), _tR.set(-0.72, 1.02, -0.12), glideK); // กางแขนออกข้างตามปีก
     if (dancing) overlayGroove(groove);
 
@@ -687,6 +689,9 @@ export function createAvatar(look) {
     const swinging = guardOn || (gesture !== null && WEAPON_GESTURES.has(gesture.type));
     carryK = approach(carryK, swinging ? 0 : 1, dt, swinging ? 30 : 8); // เข้าท่าตีเร็ว (ไม่ให้ตีผิดมุม) · เก็บอาวุธกลับช้ากว่า
     m.model.getWorldQuaternion(_qBody);
+    // มือต้องว่างไว้ถือไพ่ · คืนของเฉพาะตอนลุกจากโต๊ะ ไม่ยุ่งกับของที่คันเบ็ดซ่อนไว้
+    if (opts.table || atTable) for (const o of held) o.visible = !opts.table;
+    atTable = Boolean(opts.table);
     for (const o of held) {
       o.rotation.z = o.userData.tilt * carryK;
       if (o.userData.tilt) {
@@ -732,6 +737,13 @@ export function createAvatar(look) {
     const b = m.bones;
     if (left) reachHand(m.model, b.armL, b.foreL, b.handL, left, POLE_L, k);
     if (right) reachHand(m.model, b.armR, b.foreR, b.handR, right, POLE_R, k);
+  }
+
+  // โต๊ะไพ่: ก้มดูไพ่ในมือและจับขอบพัดไพ่ (จุดจับเป็นพิกัดโลก มาจาก tracks.js)
+  function overlayTable({ hold, left, right }) {
+    turnBone(m.model, m.bones.head, 0.22 * hold, 0, 0, 1);
+    if (gesture || hold < 0.01) return;
+    hands(m.model.worldToLocal(_tL.copy(left)), m.model.worldToLocal(_tR.copy(right)), hold);
   }
 
   function overlayGesture() {

@@ -123,7 +123,7 @@ test('คุยกับนกฮูก ตกกลับจุดเซฟ จ
   tick();
   assert.ok(panel.hidden);
   assert.equal(game.enter(), false);
-  player.pos.set(4, 0, 9);
+  player.pos.set(7, 0, 24.5);
   tick(true);
   assert.equal(game.enter(), false);
   tick();
@@ -132,7 +132,7 @@ test('คุยกับนกฮูก ตกกลับจุดเซฟ จ
   player.pos.set(0, 0, 0);
   tick();
   assert.ok(panel.hidden);
-  player.pos.set(4, 0, 9);
+  player.pos.set(7, 0, 24.5);
   tick();
   assert.ok(game.enter());
   assert.deepEqual(player.pos, point(0));
@@ -189,6 +189,6 @@ test('คุยกับนกฮูก ตกกลับจุดเซฟ จ
   assert.equal(game.active(), false);
   assert.match(panel.children[0].textContent, /26\/26/);
   panel.children[2].onclick();
-  assert.equal(player.pos.x, 4);
-  assert.equal(player.pos.z, 10.3);
+  assert.equal(player.pos.x, 7);
+  assert.equal(player.pos.z, 25.8);
 });

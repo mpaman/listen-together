@@ -3,7 +3,7 @@
 // - ฝน: เม็ดฝนขยับใน vertex shader ล้วน (CPU แค่ส่งเวลา) · วงน้ำกระเซ็นใช้ instanced ก้อนเดียว
 import * as THREE from 'three';
 import { icon } from './icons.js';
-import { pondRho } from './lounge-terrain.js';
+import { WATER_Y } from './lounge-terrain.js';
 import { ARENA_MIN, hexOf, PLACE, skyState, weatherIcon, weatherLabel } from './sky-core.js';
 
 const RAIN_MAX = 1500;
@@ -147,7 +147,7 @@ function buildSplash(scene) {
           const a = Math.random() * Math.PI * 2;
           d.x = focus.x + Math.cos(a) * r;
           d.z = focus.z + Math.sin(a) * r;
-          d.y = (pondRho(d.x, d.z) < 0.97 ? -0.23 : groundAt(d.x, d.z)) + 0.03;
+          d.y = Math.max(WATER_Y, groundAt(d.x, d.z)) + 0.03;
         }
         const s = i < count ? 0.03 + 0.12 * (d.age / SPLASH_LIFE) : 0;
         mesh.setMatrixAt(i, m.makeScale(s, 1, s).setPosition(d.x, d.y, d.z));
@@ -183,7 +183,7 @@ function buildChip(container) {
 }
 
 // ค่าที่ไล่ให้นุ่ม (ฝนเริ่ม/หยุดไม่โผล่พรวด) · ที่เหลือเอาตามเป้าเลย
-const SMOOTH = ['top', 'low', 'amb', 'key', 'ambI', 'keyI', 'star', 'lamp', 'light', 'disc', 'discI', 'cloud', 'rain', 'wind', 'fogNear', 'fogFar'];
+const SMOOTH = ['alt', 'east', 'top', 'low', 'amb', 'key', 'ambI', 'keyI', 'star', 'lamp', 'light', 'disc', 'discI', 'cloud', 'rain', 'wind', 'fogNear', 'fogFar'];
 const ease = (a, b, k) => (Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * k) : a + (b - a) * k);
 
 export function createSky({ scene, container, sun, hemi, lamps, softwareGpu, reducedMotion, serverNow }) {
@@ -254,6 +254,7 @@ export function createSky({ scene, container, sun, hemi, lamps, softwareGpu, red
   }
 
   return {
+    current: () => cur,
     light, // ทิศแสงหลัก (lounge.js บวกกับจุดที่กล้องตาม)
     setWeather(next) {
       weather = next ?? null;
@@ -285,6 +286,9 @@ export function createSky({ scene, container, sun, hemi, lamps, softwareGpu, red
       if (flip) Object.assign(cur, { light: target.light, disc: target.disc, moon: target.moon });
       tickFlash(dt, inArena);
       paint(inArena);
+      dome.mesh.visible = inArena || softwareGpu;
+      cur.phase = target.phase;
+      cur.flash = flash;
       dome.mesh.position.copy(camera.position);
 
       const wet = inArena || document.documentElement.dataset.sceneTheme === 'snow' ? 0 : cur.rain;

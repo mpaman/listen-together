@@ -1,13 +1,14 @@
 import { actionOf } from './keybinds.js';
 import * as THREE from 'three';
+import { withSurface } from './lounge-surface.js';
 import { islands, islandAt, skyLand, climbs, ladderAt } from './sky-land.js';
 import { jumpSpeed, landingLocked, obstacleHint, trapHit } from './sky-trials.js';
-import { groundAt } from './lounge-terrain.js';
+import { groundAt, RUINS } from './lounge-terrain.js';
 
 const route = islands.map(({ x, y, z }) => new THREE.Vector3(x, y, z));
 const checkpoints = [0,4,9,15];
 const lastSave = i => checkpoints.findLast(point => point <= i);
-const gate = new THREE.Vector3(4, groundAt(4, 9), 9);
+const gate = new THREE.Vector3(RUINS.x, groundAt(RUINS.x, RUINS.z), RUINS.z);
 
 function addGuide(scene) {
   const owl = new THREE.Group();
@@ -18,7 +19,7 @@ function addGuide(scene) {
   const cone = new THREE.ConeGeometry(1, 1, 8);
   const mats = new Map();
   function part(shape, color, x, y, z, w, h, d, tilt = 0) {
-    if (!mats.has(color)) mats.set(color, new THREE.MeshStandardMaterial({color}));
+    if (!mats.has(color)) mats.set(color, withSurface(new THREE.MeshLambertMaterial({ color }), 'feather', { local: true }));
     const mesh = new THREE.Mesh(shape, mats.get(color));
     mesh.position.set(x, y, z);
     mesh.scale.set(w, h, d);
@@ -27,7 +28,7 @@ function addGuide(scene) {
     owl.add(mesh);
     return mesh;
   }
-  const blue = 0x28445f, cream = 0xffedc9, amber = 0xffb437;
+  const blue = 0x5b4632, cream = 0xe2d0ab, amber = 0xd99a3a; // นกฮูกสีน้ำตาลแบบนกป่าจริง
   part(sphere, blue, 0,.72,0,.53,.65,.43);
   part(sphere, cream, 0,.67,.23,.4,.48,.26);
   part(sphere, blue, 0,1.46,0,.68,.58,.52);
@@ -49,18 +50,34 @@ function addGuide(scene) {
   canvas.width = 512;
   canvas.height = 112;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#101522';
+  ctx.fillStyle = '#7a5433';
   ctx.fillRect(0,0,512,112);
-  ctx.fillStyle = '#ffdc85';
+  for (let i = 0; i < 26; i += 1) { // เสี้ยนไม้บนแผ่นป้าย
+    ctx.fillStyle = i % 2 ? 'rgba(50,28,12,.28)' : 'rgba(210,160,105,.16)';
+    ctx.fillRect(0,i*4.4,512,1.6);
+  }
+  ctx.fillStyle = '#f6e3bb';
   ctx.font = 'bold 64px sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('SKY ISLANDS',256,79);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  const sign = new THREE.Sprite(new THREE.SpriteMaterial({map}));
-  sign.position.y = 2.62;
-  sign.scale.set(2.72,.595,1);
-  owl.add(sign);
+  // ป้ายไม้ปักดินหลังนกฮูก แทนป้ายลอยที่หันตามกล้อง
+  const wood = () => withSurface(new THREE.MeshLambertMaterial({ color: 0x8a5a2b }), 'wood');
+  for (const x of [-1.15,1.15]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(.07,.09,3.2,10), wood());
+    post.position.set(x,1.4,-.75);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(.1,10,8), wood());
+    cap.position.set(x,3.02,-.75);
+    post.castShadow = cap.castShadow = true;
+    owl.add(post,cap);
+  }
+  const board = new THREE.Mesh(new THREE.BoxGeometry(2.5,.62,.09), wood());
+  board.position.set(0,2.55,-.72);
+  board.castShadow = true;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(2.36,.516), new THREE.MeshLambertMaterial({map}));
+  face.position.set(0,2.55,-.67);
+  owl.add(board,face);
   scene.add(owl);
   return owl;
 }
@@ -149,7 +166,7 @@ export function createParkour(scene, container, move) {
     if (!exit.hidden || nearGate()) begin();
   };
   exit.onclick = () => {
-    if (player && !exit.hidden) move(new THREE.Vector3(4,groundAt(4,10.3),10.3), gate, true);
+    if (player && !exit.hidden) move(new THREE.Vector3(gate.x, groundAt(gate.x, gate.z + 1.3), gate.z + 1.3), gate, true);
     close();
     container.focus({ preventScroll: true });
   };

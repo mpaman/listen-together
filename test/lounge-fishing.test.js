@@ -56,13 +56,13 @@ test('สระโค้ง: ขอบอยู่ในกรอบ POND · ด
     assert.ok(x >= POND.x0 && x <= POND.x1 && z >= POND.z0 && z <= POND.z1, `ขอบหลุดกรอบ ${x},${z}`);
     assert.ok(Math.abs(pondRho(x, z) - 1) < 1e-9);
   }
-  const [nx, nz] = pushOutOfPond(15.5, 7);
+  const [nx, nz] = pushOutOfPond(34.5, 22);
   assert.ok(!inPond(nx, nz) && pondRho(nx, nz) > 1);
   // บนสะพาน: เดินได้ ไม่โดนดันลงน้ำ · เลยปลายสะพาน = หยุดที่ปลาย
-  assert.deepEqual(pushOutOfPond(12.5, 9), [12.5, 9]);
-  const [ex] = pushOutOfPond(PIER.x1 + 0.1, 9);
+  assert.deepEqual(pushOutOfPond(32.5, PIER.z), [32.5, PIER.z]);
+  const [ex] = pushOutOfPond(PIER.x1 + 0.1, PIER.z);
   assert.ok(ex <= PIER.x1);
-  assert.equal(fishingSpot(PIER.x1 - 0.3, 9), true);
-  assert.equal(fishingSpot(PIER.x0 + 0.2, 9), false); // ต้นสะพานยังไกลน้ำ
+  assert.equal(fishingSpot(PIER.x1 - 0.3, PIER.z), true);
+  assert.equal(fishingSpot(PIER.x0 + 0.2, PIER.z), false); // ต้นสะพานยังไกลน้ำ
   assert.equal(fishingSpot(15, 15), false);
 });

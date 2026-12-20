@@ -218,6 +218,7 @@ const EXTRA = { terrain: ['vec3', 'aSurf', 'vSurfW'], blocks: ['float', 'aKind',
  * @param {{local?: boolean}} [opts] local = ของที่ขยับ (ลายติดชิ้น ไม่ยึดพื้นที่ในโลก)
  */
 export function withSurface(mat, kind, { local = false } = {}) {
+  mat.userData.surfaceKind = kind;
   if (!enabled) return mat;
   const body = KINDS[kind];
   if (!body) throw new Error(`ไม่รู้จักผิว ${kind}`);

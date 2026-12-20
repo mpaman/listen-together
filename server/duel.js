@@ -884,8 +884,8 @@ function finishOnTime(match, events, now) {
   finish(match, hpRatio(a) === hpRatio(b) ? null : (hpRatio(a) > hpRatio(b) ? a : b).id, 'time', events, now);
 }
 
-// นับชนะติดกัน (มงกุฎ + แท่นแชมป์): ชนะคนจริง +1 · **แพ้ = กลับเป็น 0 มงกุฎหายหมด** (Man ขอ 11-28) · เสมอไม่เปลี่ยน
-// นับเฉพาะคนจริงสู้คนจริง (Man 11-29: แชมป์บนแท่นต้องมาจากสู้กับคน) → แมตช์ NPC / โหมดลองอาวุธ (หุ่น) ไม่นับทั้งชนะและแพ้
+// นับชนะติดกัน (มงกุฎ + สิทธิ์แชมป์): ชนะคนจริง +1 · **แพ้ = กลับเป็น 0 มงกุฎหายหมด** (Man ขอ 11-28) · เสมอไม่เปลี่ยน
+// นับเฉพาะคนจริงสู้คนจริง (Man 11-29: แชมป์ต้องมาจากสู้กับคน) → แมตช์ NPC / โหมดลองอาวุธ (หุ่น) ไม่นับทั้งชนะและแพ้
 function recordWin(arena, match) {
   if (!match.winner || match.practice || match.botId) return;
   const fighters = match.order.map((id) => match.fighters[id]);

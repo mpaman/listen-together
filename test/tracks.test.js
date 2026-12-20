@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { table, act, view, fits } from '../server/tracks.js';
+import { table, act, view, fits, look } from '../server/tracks.js';
 
 function make(n,rules={}) {
   const t = table();
@@ -258,4 +258,16 @@ test('มีโทษค้างต้องรับหรือต่อก�
   assert.ok(doMove(t,'draw'));
   assert.equal(doMove(t,'play',{index:1}),false);
   assert.ok(doMove(t,'play',{index:0}));
+});
+
+test('ท่าหุบและเปิดไพ่ส่งต่อได้โดยไม่เผยไพ่และไม่ขัดตาที่กำลังเล่น', () => {
+  const t = make(3), version = t.version;
+  assert.ok(view(t,'0').players.every(p => p.open === false));
+  assert.deepEqual(look(t,'0',{ open:true, hand:['x'] }),{ id:'0', open:true });
+  assert.equal(t.version,version);
+  const seen = view(t,'1').players[0];
+  assert.deepEqual(Object.keys(seen).sort(),['count','id','name','open']);
+  for (const bad of [null,{},{ open:'yes' }]) assert.equal(look(t,'0',bad),null);
+  assert.equal(look(t,'guest',{ open:true }),null);
+  assert.equal(look(table(),'0',{ open:true }),null);
 });

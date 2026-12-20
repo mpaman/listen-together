@@ -1,33 +1,142 @@
-// ความสูงพื้นของลาน 2 ชั้น:
-//   1) ผิวดินลาดต่อเนื่อง (ภูเขา/เนิน/ลอน) เก็บเป็นตารางทุก GRID_RES เมตร · ความสูงระหว่างจุดคิดจากสามเหลี่ยมเดียวกับที่วาด
-//      → เท้าแนบพื้นพอดี ไม่จม/ไม่ลอย (เดิมเป็นขั้นบันได voxel ทั้งแมพ ดูเรียบเป็นแผ่นสีเดียว · เปลี่ยน 11-29)
-//   2) หน้าผา (ที่ราบสูงทรายแดง/บันได/เสากระโดด) ยังเป็นขั้นละ LEVEL ขอบตั้งฉาก เพราะออกแบบให้ต้องกระโดดขึ้น
-// คิดจากสูตรคงที่ (hash ของพิกัด ไม่ใช่สุ่มตามลำดับ) → ทุกเครื่องได้ภูเขาหน้าตาเดียวกันและชนตรงกัน
-// แยกจาก lounge-world.js เพราะไม่ต้องใช้ three → เทสใน Node ได้ (test/lounge-terrain.test.js)
-// ขนาดลานต้องตรงกับ server/avatar.js (ROOM_HALF_*) · เวที/สระต้องตรงกับ server/items.js (NO_SPAWN)
+export function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+export function hash(ix, iz) { let h = Math.imul(ix | 0, 374761393) ^ Math.imul(iz | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+export function noise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), s = (t) => t * t * (3 - 2 * t), fx = s(x - ix), fy = s(y - iy);
+  const a = hash(ix, iy) * (1 - fx) + hash(ix + 1, iy) * fx, b = hash(ix, iy + 1) * (1 - fx) + hash(ix + 1, iy + 1) * fx;
+  return a * (1 - fy) + b * fy;
+}
+export const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 7, y * 2.1) * 0.3 + noise(x * 4.3, y * 4.3 + 3) * 0.15;
+export const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const lerp = (a, b, t) => a + (b - a) * t;
+export function polyDist(pts, x, z) {
+  let best = 1e9;
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2);
+  }
+  return Math.sqrt(best);
+}
 
-export const HALF_X = 30;
-export const HALF_Z = 23; // ขยายจาก 24×18 (Man 11-30: ลานใหญ่ขึ้นอีกนิด)
-export const STAGE = { x0: -8, x1: 8, z0: -7, z1: 5 };
-export const POND = { x0: 11, x1: 19, z0: 6, z1: 12 };
+// ใช้ Catmull-Rom แบบ centripetal เหมือนเส้นในฉาก โดยไม่โหลดตัววาดบน server
+function curve2(points) {
+  const n = points.length * 10;
+  const gap = (a, b) => Math.sqrt(Math.hypot(a[0] - b[0], a[1] - b[1]));
+  const extend = (a, b) => a.map((x, j) => 2 * x - b[j]);
+  return Array.from({ length: n + 1 }, (_, k) => {
+    const t = k / n * (points.length - 1), i = Math.min(Math.floor(t), points.length - 2), u = t - i;
+    const a = points[i], b = points[i + 1], prev = points[i - 1] ?? extend(a, b), next = points[i + 2] ?? extend(b, a);
+    const l = gap(prev, a), m = gap(a, b), r = gap(b, next);
+    return a.map((x, j) => {
+      const d = b[j] - x;
+      const v = m * ((x - prev[j]) / l - (b[j] - prev[j]) / (l + m)) + d;
+      const w = m * ((next[j] - b[j]) / r - (next[j] - x) / (m + r)) + d;
+      return x + u * (v + u * (3 * d - 2 * v - w + u * (v + w - 2 * d)));
+    });
+  });
+}
+export const TABLE = { x: -7.5, z: 15.5, r: 4.5 };
+// 84 × 66 ม. = พื้นที่ 2 เท่าของแมพเดิม 60 × 46 ม.
+export const HALF_X = 42, HALF_Z = 33;
+export const SWIM = 0.5; // น้ำลึกกว่านี้ตัวลอย เหลือหัวกับไหล่พ้นน้ำ
+export const WATER_Y = -0.45; // ผิวน้ำระดับเดียวทั้งแมพ: ลำธาร อ่าว ทะเล
+export const STAGE = { x0: -8, x1: 8, z0: -7, z1: 5 }; // เวทีอยู่ที่เดิม
+export const CAMP = { x: -16.5, z: -2.5, r: 4.6, dirt: 3.3 }, GIANT = { x: -25, z: 8 }, MILL = { x: -19, z: 27 }, RUINS = { x: 7, z: 24.5 }, GROVE = { // ใต้ต้นซากุระ ทิศตะวันออก
+  x: 29, z: -4, r: 5.2,
+  tree: { x: 29.4, z: -5.9 },
+  rug: { x: 27.6, z: -2.7, r: 2.1 },
+  cushions: [0.4, 1.9, 3.5, 5.0].map((a) => ({ x: 27.6 + Math.cos(a) * 1.35, z: -2.7 + Math.sin(a) * 1.35 })),
+}, VIEW = { x: 7, z: -27.5 }, PEAK = { x: -31, z: -25.5 }, POOL = { x: -20.5, z: -16.5 }, PLAZA = { x: 0, z: 10, r: 2.4 };
+export const PIER = { x0: 24.6, x1: 35, z: 18.6, w: 2, z0: 17.6, z1: 19.6 };
+export const SPOTS = {
+  plaza: { name: "ลานแผ่นเสียง", ...PLAZA },
+  table: { name: "โต๊ะไพ่", x: TABLE.x, z: TABLE.z - 3 },
+  stage: { name: 'เวที', x: 0, z: 4 },
+  camp: { name: 'กองไฟ', x: -14.5, z: -2.5 },
+  giant: { name: 'ต้นไม้ยักษ์', x: -25, z: 10.5 },
+  mill: { name: 'กังหันลม', x: -19, z: 24 },
+  ruins: { name: 'ซากหิน', ...RUINS },
+  bay: { name: 'อ่าวและสะพานปลา', x: 34.5, z: PIER.z },
+  grove: { name: 'ป่าซากุระ', ...GROVE },
+  view: { name: 'เนินชมวิว', x: 7, z: -26 },
+  falls: { name: 'น้ำตก', x: -18, z: -11 },
+  peak: { name: 'ยอดเขาหิมะ', ...PEAK },
+};
+export const STREAM = curve2([[-20.5, -16.5], [-15, -14.2], [-6, -13.6], [4, -14], [12, -11], [17, -4], [18, 4], [19.5, 10], [25, 16], [31, 22]]);
+export const PATHS = [
+  [[0, 5], [0, 10], [1, 15], [4, 20], [7, 24]],
+  [[0, 10], [-9, 10.4], [-17, 11.6], [-24, 11]],
+  [[-24, 11], [-26, 17], [-23, 22], [-19, 24]],
+  [[-19, 24], [-10, 23.5], [0, 20.5], [2, 17.4]],
+  [[0, 10], [8, 9], [14, 5.5], [21, 3], [27.5, -1.5]],
+  [[8, 9], [13, 13.5], [18, 16.8], [23, 18.4]],
+  [[-8, -2], [-12, -1.6], [-14.7, -2.5], [-15, -5.8], [-22, -7], [-27, -11], [-31, -17], [-31, -24]],
+  [[-24, 11], [-21, 4.5], [-14, 1.8], [-14.7, -2.5]],
+  [[8, -3], [11.2, -5.5], [10.2, -12.2], [8.4, -19], [7, -26]],
+].map((p) => curve2(p));
+export const BRIDGES = [{ x: 18.1, z: 3.9, ry: -0.36, len: 8, w: 2.4 }, { x: 10.2, z: -12.2, ry: Math.PI / 2 - 0.2, len: 8, w: 2.4 }];
+export const FLATS = [[TABLE.x, TABLE.z, TABLE.r + 0.8], [CAMP.x, CAMP.z, 5.4], [PLAZA.x, PLAZA.z, 4.4], [GROVE.x, GROVE.z, 6], [RUINS.x, RUINS.z, 5.4]];
+export const FOREST = [[-23, -10.5, 8, 4.5, 0.9], [-36, -5, 7, 9, 0.9], [-7, -23, 10, 7, 1], [21, -23, 9, 8, 1], [GROVE.x, GROVE.z - 1, 9, 8, 0.8], [-36, 22, 6, 10, 0.8], [-5, 30, 10, 4, 0.8], [38, -15, 5, 13, 0.9], [15, 30, 6, 4, 0.6]];
+
+export const oceanK = (x, z) => Math.max((1 - Math.hypot((x - 35) / 14, (z - 25.5) / 10)) * 11, x * 0.75 + z * 0.66 - 46) + (fbm(x * 0.11 + 5, z * 0.11) - 0.5) * 4;
+export const stageDist = (x, z) => Math.hypot(Math.max(STAGE.x0 - x, 0, x - STAGE.x1), Math.max(STAGE.z0 - z, 0, z - STAGE.z1));
+function heightFn(x, z) {
+  let h = 0.35 + Math.max(0, fbm(x * 0.045 + 3, z * 0.045) - 0.36) * 5.4 + noise(x * 0.16, z * 0.16) * 0.3 + noise(x * 0.7, z * 0.7) * 0.06;
+  const dome = (c, r, p) => p * ss(0, 1, 1 - Math.hypot(x - c.x, z - c.z) / r);
+  h += dome(GIANT, 12, 2.2) + dome(MILL, 11, 3) + dome(VIEW, 13, 5);
+  const mt = 1 - Math.hypot((x - PEAK.x) / 18.5, (z - PEAK.z) / 16.5);
+  const ridge = 1 - Math.abs(noise(x * 0.2 + 9, z * 0.2) * 2 - 1);
+  if (mt > 0) h = Math.max(h, 13 * ss(0, 1, mt * 1.05) + (ridge - 0.5) * 3.2 * Math.min(1, mt * 2.6) * (1 - ss(0.72, 0.9, mt)) + (fbm(x * 0.5, z * 0.5) - 0.5) * 1.6 * Math.min(1, mt * 3));
+  // หน้าผาหลังน้ำตก
+  const s = (x + 22.6) * -0.78 + (z + 18.9) * -0.62, lat = Math.abs((x + 22.6) * 0.62 - (z + 18.9) * 0.78);
+  h = Math.max(h, (6.4 + noise(x * 0.5, z * 0.5) * 0.8) * ss(0, 1.5, s + (noise(x * 1.1, z * 1.1) - 0.5) * 0.7) * (1 - ss(4, 8, lat)) * (1 - ss(7, 13, s)));
+  // ร่องน้ำเหนือน้ำตก ให้น้ำไหลมาในร่องก่อนพ้นปากผา
+  h -= 0.75 * (1 - ss(0.5, 1.7, lat)) * ss(0.3, 1.3, s) * (1 - ss(5.5, 8, s));
+  // ขอบแมพเป็นเนินแทนรั้ว ตะวันออกเฉียงใต้เปิดสู่ทะเล
+  const w = oceanK(x, z);
+  const e = Math.max(Math.abs(x) - HALF_X + 3, Math.abs(z) - HALF_Z + 3);
+  if (e > 0) h += ss(0, 22, e) * (6 + fbm(x * 0.06, z * 0.06 + 9) * 11) * (1 - ss(-20, -6, w));
+  const flat = (d, r) => { h = lerp(0, h, ss(r, r + 5, d)); };
+  flat(Math.hypot(Math.max(8 - x, 0, x - 13), Math.max(21 - z, 0, z - 32)), 0.8);
+  flat(stageDist(x, z), 1.4);
+  for (const [cx, cz, r] of FLATS) flat(Math.hypot(x - cx, z - cz), r);
+  h = lerp(h, 0.12 - Math.min(16, Math.max(-9, w)) * 0.25, ss(-8, 0, w));
+  const ds = Math.min(polyDist(STREAM, x, z), Math.hypot(x - POOL.x, z - POOL.z) - 2.2);
+  h = lerp(Math.min(h, -1.05), h, ss(1, 3.6, ds + (noise(x * 0.5, z * 0.5) - 0.5) * 0.9));
+  // ไล่ดินเข้าหาปลายสะพาน ป้องกันขอบสูงเกินก้าวและดินทะลุไม้
+  for (const b of BRIDGES) {
+    const dx = x - b.x, dz = z - b.z;
+    const along = Math.abs(dx * Math.cos(b.ry) + dz * Math.sin(b.ry));
+    const across = Math.abs(dz * Math.cos(b.ry) - dx * Math.sin(b.ry));
+    const bank = ss(2.3, 3.9, along) * (1 - ss(4.2, 7, along)) * (1 - ss(1.2, 2.6, across));
+    h = lerp(h, 0.43, bank);
+  }
+  return h;
+}
+export const pathK = (x, z) => 1 - ss(0.65, 1.55, Math.min(...PATHS.map((p) => polyDist(p, x, z)), stageDist(x, z) - 0.6, Math.hypot(x - CAMP.x, z - CAMP.z) - 2.3, Math.hypot(x - PLAZA.x, z - PLAZA.z) - 1.9) + (fbm(x * 0.9, z * 0.9) - 0.5) * 1.3);
+
+// ---------- ตารางความสูง (0.5 ม.) ชนิดพื้น และเงาโคนของ ----------
+export const EX = 72, EZ = 62, HR = 2;
+export const NX = EX * 2 * HR + 1, NZ = EZ * 2 * HR + 1;
+export const H = new Float32Array(NX * NZ);
+for (let j = 0; j < NZ; j += 1) for (let i = 0; i < NX; i += 1) H[j * NX + i] = heightFn(i / HR - EX, j / HR - EZ);
+export function terrainY(x, z) {
+  const gx = Math.min(NX - 1.001, Math.max(0, (x + EX) * HR)), gz = Math.min(NZ - 1.001, Math.max(0, (z + EZ) * HR)), i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j;
+  const a = H[j * NX + i], b = H[j * NX + i + 1], c = H[(j + 1) * NX + i], d = H[(j + 1) * NX + i + 1];
+  return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+}
+export const slope = (x, z) => Math.hypot(terrainY(x + 0.7, z) - terrainY(x - 0.7, z), terrainY(x, z + 0.7) - terrainY(x, z - 0.7)) / 1.4;
 export const LEVEL = 0.5; // สูง 1 ขั้นของหน้าผา (เมตร)
 export const STEP_UP = 0.55; // เดินขึ้นหน้าผาได้เองแค่ 1 ขั้น · สูงกว่านี้ต้องกระโดด
-export const MAX_LEVEL = 10;
+export const MAX_LEVEL = 32;
 export const BODY_RADIUS = 0.28;
 
 export const inRect = (x, z, r, pad = 0) => x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad;
 
-// ---------- มุมนั่งเล่น (Man 11-30: ธีมฟังเพลงสบายๆ) ----------
-// วาดใน lounge-chill.js · อยู่ตรงนี้เพราะต้องแบน + server/เทสใช้ตำแหน่งเดียวกัน (server/items.js NO_SPAWN, avatar.js SEAT_COUNT)
-export const CAMP = { x: -18, z: -3, r: 4.6, dirt: 3.3 }; // มุมกองไฟ ทิศตะวันตก
-export const PLAZA = { x: 0, z: 9, r: 2.4 }; // ลานแผ่นเสียงตรงทางแยก
-export const GROVE = { // ใต้ต้นซากุระ ทิศตะวันออก
-  x: 18, z: -3.5, r: 5.2,
-  tree: { x: 18.4, z: -5.4 },
-  rug: { x: 16.6, z: -2.2, r: 2.1 },
-  cushions: [0.4, 1.9, 3.5, 5.0].map((a) => ({ x: 16.6 + Math.cos(a) * 1.35, z: -2.2 + Math.sin(a) * 1.35 })),
-};
-export const HAMMOCK = { post: { x: 22.2, z: -3.4 } };
+export const HAMMOCK = { post: { x: 33.2, z: -3.9 } };
 const face = (x, z, to) => Math.atan2(to.x - x, to.z - z);
 // ม้านั่งซุง 3 ตัวล้อมกองไฟ (เว้นฝั่งตะวันออกเป็นทางเข้า) · ry = หันหน้าเข้าหาไฟ
 export const LOGS = [Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => {
@@ -42,21 +151,7 @@ export const CHILL_SEATS = [
   { x: (GROVE.tree.x + HAMMOCK.post.x) / 2, z: (GROVE.tree.z + HAMMOCK.post.z) / 2, ry: face(0, 0, { x: -2, z: 3.8 }), h: 0.5 },
 ];
 
-// ระยะถึงขอบทางเดิน (ติดลบ = อยู่บนทาง): ทางหลักเหนือ-ใต้ · ทางขวาง · ทางข้างเวทีไปกองไฟ/ต้นซากุระ · ลานดินรอบกองไฟ
-export function pathDist(x, z) {
-  const main = Math.max(Math.abs(x) - 1.2, STAGE.z1 - z);
-  const cross = Math.abs(x) < HALF_X ? Math.abs(z - 9) - 1.2 : Infinity;
-  const side = Math.max(Math.abs(z + 3.2) - 0.9, STAGE.x1 - Math.abs(x), Math.abs(x) - 15);
-  const camp = Math.hypot(x - CAMP.x, z - CAMP.z) - CAMP.dirt;
-  return Math.min(main, cross, side, camp);
-}
-export const onPath = (x, z) => pathDist(x, z) <= 0;
-
-// ---------- สระตกปลา (Man 11-29 รอบ 29: สระเหลี่ยมดูไม่สวย → ขอบโค้งธรรมชาติ + สะพานไม้ยื่นลงน้ำ) ----------
-// รูปสระ = วงรีกึ่งเหลี่ยม (superellipse) + ขอบหยักเบาๆ ตามมุม · ทั้งหมดอยู่ในกรอบ POND (ของเกิด/ทางเรียบใช้กรอบเดิม)
-export const POND_SHAPE = { x: 15, z: 9, a: 3.6, b: 2.65, n: 2.4 };
-// สะพานไม้ต่อจากทางเดินเส้นขวาง (z = 9) ยื่นลงสระจากฝั่งตะวันตก · ยืนปลายสะพาน = จุดตกปลาหลัก
-export const PIER = { x0: 10.2, x1: 13.4, z0: 8.4, z1: 9.6 };
+export const POND_SHAPE = { x: 34, z: 24, a: 3.6, b: 2.65, n: 2.4 };
 const wobble = (th) => 1 + 0.07 * Math.sin(3 * th + 0.8) + 0.04 * Math.sin(5 * th + 2.1);
 
 // "ระยะ" จากกลางสระแบบเทียบขอบ: < 1 = ในสระ · 1 = ขอบ · > 1 = นอก
@@ -81,7 +176,7 @@ export function pondEdge(th, scale = 1) {
 
 // ดันตัวละครออกจากน้ำ: บนสะพาน = ห้ามตกข้าง/เลยปลาย · นอกนั้นดันออกตามแนวรัศมีจนพ้นขอบ + รัศมีตัว
 export function pushOutOfPond(x, z, r = BODY_RADIUS) {
-  if (inRect(x, z, PIER)) return [Math.min(x, PIER.x1 - r), Math.min(PIER.z1 - r, Math.max(PIER.z0 + r, z))];
+  if (inRect(x, z, PIER, r)) return [Math.min(x, PIER.x1 - r), Math.min(PIER.z1 - r, Math.max(PIER.z0 + r, z))];
   const rho = pondRho(x, z);
   const edge = 1 + r / POND_SHAPE.b;
   if (rho >= edge) return [x, z];
@@ -89,168 +184,44 @@ export function pushOutOfPond(x, z, r = BODY_RADIUS) {
   return [POND_SHAPE.x + (x - POND_SHAPE.x) * k, POND_SHAPE.z + (z - POND_SHAPE.z) * k];
 }
 
-// ยืนตรงนี้ตกปลาได้ไหม: ปลายสะพาน หรือริมน้ำ (ห่างขอบไม่เกินราวครึ่งเมตร)
-export function fishingSpot(x, z) {
-  if (inRect(x, z, PIER)) return x >= PIER.x1 - 1.2;
-  const rho = pondRho(x, z);
-  return rho >= 1 && rho <= 1.32;
-}
-
-// ---------- noise แบบคงที่ ----------
-export function hash2(ix, iz) {
-  let h = Math.imul(ix | 0, 374761393) ^ Math.imul(iz | 0, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-const smooth = (t) => t * t * (3 - 2 * t);
-// value noise 0..1 ที่ค่อยๆ เปลี่ยน (scale = ขนาดเนิน เป็นจำนวนช่อง)
-export function noise2(x, z, scale, salt = 0) {
-  const gx = x / scale;
-  const gz = z / scale;
-  const x0 = Math.floor(gx);
-  const z0 = Math.floor(gz);
-  const fx = smooth(gx - x0);
-  const fz = smooth(gz - z0);
-  const v = (i, j) => hash2(x0 + i + salt * 131, z0 + j - salt * 71);
-  const top = v(0, 0) + (v(1, 0) - v(0, 0)) * fx;
-  const bottom = v(0, 1) + (v(1, 1) - v(0, 1)) * fx;
-  return top + (bottom - top) * fz;
-}
-
-// ---------- จุดเด่นของแมพ ----------
-// ภูเขา/เนินเป็นโดมลาดวงรี (ตีนเนินแผ่กว้างกว่ารัศมี 30%) + ผิวขรุขระด้วย noise · เดินขึ้นได้ ไม่ต้องกระโดด
-const HILLS = [
-  { x: -22, z: -16, rx: 8, rz: 6.5, peak: 9, kind: 'mountain' }, // ภูเขาหิมะ มุมซ้ายบน
-  { x: -21, z: 16.5, rx: 6.5, rz: 5, peak: 4, kind: 'hill' }, // เนินซ้ายล่าง (ทางเดินผ่ากลางเป็นหุบ)
-  { x: -10, z: 18.5, rx: 4.5, rz: 3.5, peak: 3, kind: 'hill' },
-  { x: 26.5, z: 4, rx: 3.5, rz: 5, peak: 3, kind: 'hill' }, // เนินขวาข้างสระ
-];
-// ที่ราบสูงทรายแดง (mesa) มุมขวาบน + บันไดขึ้นทางซ้าย
-const MESA = { x0: 17, x1: 27, z0: -21, z1: -13, level: 6 };
-const MESA_STAIRS = { x0: 11, x1: 17, z0: -17, z1: -15 }; // ขึ้นทีละขั้นตามแกน x
-// เสากระโดด (parkour) มุมล่าง: ต้องกระโดดข้ามช่องว่างไล่ขึ้นไปจนถึงหอชมวิว
-// [ช่อง x, ช่อง z, ขั้น]
 export const SKY_ROUTE = [
   [3, 16, 1], [5, 16, 2], [7, 16, 3], [9, 17, 4], [11, 15, 5],
   [9, 13, 6], [7, 14, 7], [5, 12, 8], [4, 14, 9], [2, 12, 10],
-];
+].map(([x, z, level]) => [24 - z, 20 + x, level]);
 export const PILLARS = [
-  ...SKY_ROUTE, [1, 12, 10], [2, 13, 10], [1, 13, 10],
+  ...SKY_ROUTE, [12, 21, 10], [11, 22, 10], [11, 21, 10],
 ];
 const PILLAR_MAP = new Map(PILLARS.map(([x, z, l]) => [`${x},${z}`, l]));
-export const PARKOUR = { x0: -0.5, x1: 12.5, z0: 8, z1: 18.5 };
+export const PARKOUR = { x0: 7, x1: 13, z0: 21, z1: 32 };
 
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
-const rectDist = (x, z, r, pad) => Math.hypot(Math.max(r.x0 - pad - x, 0, x - r.x1 - pad), Math.max(r.z0 - pad - z, 0, z - r.z1 - pad));
 
-// ---------- ชั้นหน้าผา (ขั้นละ LEVEL) ----------
-function mesaLevel(cx, cz) {
-  if (inRect(cx, cz, MESA)) {
-    // ขอบกร่อนนิดๆ ไม่ให้เป็นกล่องเหลี่ยมเป๊ะ
-    const edge = Math.min(cx - MESA.x0, MESA.x1 - cx, cz - MESA.z0, MESA.z1 - cz);
-    return edge < 1 && noise2(cx, cz, 1.5, 9) < 0.35 ? MESA.level - 1 : MESA.level;
+export const POND = { x0: 30, x1: 38, z0: 21, z1: 27 };
+export const hash2 = hash;
+export const noise2 = (x, z, scale, salt = 0) => noise(x / scale + salt * 131, z / scale - salt * 71);
+export const pathDist = (x, z) => Math.min(...PATHS.map(path => polyDist(path, x, z))) - 1.1;
+export const onPath = (x, z) => pathDist(x, z) <= 0;
+export const GRID_RES = 1 / HR;
+export const GRID = { x0: -EX, z0: -EZ, nx: NX, nz: NZ };
+export const gridHeight = (i, j) => H[j * NX + i];
+export const slopeAt = terrainY;
+export const cliffAt = (i, j) => ({ level: PILLAR_MAP.get(i + ',' + j) ?? 0, kind: 'pillar' });
+const cliffHeight = (x, z) => (PILLAR_MAP.get(Math.floor(x) + "," + Math.floor(z)) ?? -Infinity) * LEVEL;
+export function cellAt(i, j) {
+  const pillar = cliffAt(i, j);
+  if (pillar.level) return pillar;
+  const level = Math.round(terrainY(i + 0.5, j + 0.5) / LEVEL);
+  return { level, kind: level > 15 ? 'mountain' : level > 0 ? 'hill' : 'ground' };
+}
+export function deckAt(x, z) {
+  if (inRect(x, z, PIER)) return 0.27;
+  for (const b of BRIDGES) {
+    const dx = x - b.x, dz = z - b.z, c = Math.cos(b.ry), s = Math.sin(b.ry);
+    const u = (dx * c + dz * s) / b.len;
+    if (Math.abs(u) <= 0.5 && Math.abs(dz * c - dx * s) <= b.w / 2) return 0.5 + 0.6 * Math.cos(Math.PI * u);
   }
-  if (inRect(cx, cz, MESA_STAIRS)) return Math.max(1, Math.min(MESA.level, Math.floor(cx - MESA_STAIRS.x0) + 1));
-  return 0;
+  return -Infinity;
 }
-
-// หน้าผาของช่อง (ix, iz): { level, kind } · level 0 = ไม่มีหน้าผา ใช้ผิวดินลาด
-export function cliffAt(ix, iz) {
-  const pillar = PILLAR_MAP.get(`${ix},${iz}`);
-  if (pillar !== undefined) return { level: pillar, kind: 'pillar' };
-  const mesa = mesaLevel(ix + 0.5, iz + 0.5);
-  return mesa ? { level: mesa, kind: 'mesa' } : { level: 0, kind: null };
-}
-const cliffHeight = (x, z) => cliffAt(Math.floor(x), Math.floor(z)).level * LEVEL;
-
-// ---------- ชั้นผิวดินลาด ----------
-// โซนที่ต้องแบน: เวที (ที่นั่ง/ฟลอร์/จอ) · สระ+ขอบหิน · ทางเดิน · ลานเสากระโดด (ช่องว่างระหว่างเสา) · ขอบรั้ว
-// คืน 1 = แบนสนิท · ห่างออกมาค่อยๆ ลดเป็น 0 ภายใน FLAT_FADE เมตร → เนินลาดลงไปหาโซนแบนเอง ไม่เป็นขั้น
-const FLAT_FADE = 2.5;
-const circleDist = (x, z, c) => Math.max(0, Math.hypot(x - c.x, z - c.z) - c.r - 0.4);
-function flatMask(x, z) {
-  const pathMain = Math.hypot(Math.max(0, Math.abs(x) - 1.2), Math.max(0, STAGE.z1 - z));
-  const pathCross = Math.max(0, Math.abs(z - 9) - 1.2);
-  const fence = Math.min(Math.max(0, HALF_X - 1.5 - Math.abs(x)), Math.max(0, HALF_Z - 1.5 - Math.abs(z)));
-  const d = Math.min(
-    rectDist(x, z, STAGE, 1.5), rectDist(x, z, POND, 1.2), rectDist(x, z, PARKOUR, 0.5), pathMain, pathCross, fence,
-    Math.max(0, pathDist(x, z)), circleDist(x, z, CAMP), circleDist(x, z, GROVE), circleDist(x, z, PLAZA),
-  );
-  return 1 - smooth(clamp01(d / FLAT_FADE));
-}
-
-// ความสูงแต่ละส่วน (เมตร) ก่อนรวม → ใช้ทั้งคิดความสูงและบอกชนิดพื้น (ภูเขา/เนิน/ลาดหลังเวที)
-function parts(x, z) {
-  let hill = 0;
-  let hillKind = 'hill';
-  for (const h of HILLS) {
-    const d = Math.hypot((x - h.x) / h.rx, (z - h.z) / h.rz) / 1.3;
-    if (d >= 1) continue;
-    const t = 1 - d;
-    const dome = h.peak * LEVEL * smooth(Math.min(1, t * 1.25));
-    const rough = ((noise2(x, z, 3, 3) - 0.5) * 0.9 + (noise2(x, z, 1.2, 4) - 0.5) * 0.3) * t;
-    if (dome + rough > hill) {
-      hill = dome + rough;
-      hillKind = h.kind;
-    }
-  }
-  // ลาดหลังเวทีไล่สูงขึ้นไปทางเหนือ (ไม่บังจอ เพราะอยู่หลังกำแพงเวที)
-  const rz = clamp01((-11 - z) / 10);
-  const rx = clamp01((11.5 - Math.abs(x)) / 3);
-  const ridge = 3 * smooth(rz) * smooth(rx) + (noise2(x, z, 2.5, 6) - 0.5) * 0.5 * rz * rx;
-  // ลอนเตี้ยทั่วลาน: หย่อมนูน (noise ใหญ่) + ผิวขรุขระละเอียด → พื้นไม่เป็นโต๊ะเรียบ
-  const base = Math.max(0, noise2(x, z, 6, 1) - 0.4) * 1.5 + noise2(x, z, 2, 7) * 0.14;
-  return { hill, hillKind, ridge, base };
-}
-
-function rawHeight(x, z) {
-  const { hill, ridge, base } = parts(x, z);
-  const h = (Math.max(hill, ridge) + base) * (1 - flatMask(x, z));
-  return Math.min(MAX_LEVEL * LEVEL, Math.max(0, h));
-}
-
-// ---------- ตาราง (คิดครั้งเดียวตอนโหลด) ----------
-// เลยรั้วออกไป 3 ม. ให้พื้นที่วาดลาดลงไปหาทุ่งหญ้านอกรั้วได้ (lounge-ground.js)
-export const GRID_RES = 0.5;
-export const GRID = { x0: -HALF_X - 3, z0: -HALF_Z - 3, nx: (HALF_X + 3) * 4 + 1, nz: (HALF_Z + 3) * 4 + 1 };
-const heights = new Float32Array(GRID.nx * GRID.nz);
-for (let i = 0; i < GRID.nx; i += 1) {
-  for (let j = 0; j < GRID.nz; j += 1) heights[i * GRID.nz + j] = rawHeight(GRID.x0 + i * GRID_RES, GRID.z0 + j * GRID_RES);
-}
-// ความสูงจุดตาราง (i, j) · นอกตาราง = 0
-export function gridHeight(i, j) {
-  if (i < 0 || j < 0 || i >= GRID.nx || j >= GRID.nz) return 0;
-  return heights[i * GRID.nz + j];
-}
-
-// ผิวดินลาด ณ (x, z): สามเหลี่ยมเดียวกับ mesh (แบ่งสี่เหลี่ยมตามแนวทแยง a→d) → ตรงกับที่วาดเป๊ะ
-export function slopeAt(x, z) {
-  const gx = (x - GRID.x0) / GRID_RES;
-  const gz = (z - GRID.z0) / GRID_RES;
-  const i = Math.floor(gx);
-  const j = Math.floor(gz);
-  const fx = gx - i;
-  const fz = gz - j;
-  const a = gridHeight(i, j);
-  const b = gridHeight(i + 1, j);
-  const c = gridHeight(i, j + 1);
-  const d = gridHeight(i + 1, j + 1);
-  return fx >= fz ? a + (b - a) * fx + (d - b) * fz : a + (c - a) * fz + (d - c) * fx;
-}
-
-// ข้อมูลช่อง (ix, iz) แบบเดิม (ไว้เลือกสี/ฝุ่น/ปลูกต้นไม้): level = ความสูงกลางช่องปัดเป็นขั้น
-export function cellAt(ix, iz) {
-  const cliff = cliffAt(ix, iz);
-  const cx = ix + 0.5;
-  const cz = iz + 0.5;
-  const h = slopeAt(cx, cz);
-  if (cliff.level) return { level: Math.max(cliff.level, Math.round(h / LEVEL)), kind: cliff.kind };
-  const level = Math.round(h / LEVEL);
-  if (level === 0) return { level, kind: 'ground' };
-  const { hill, hillKind, ridge } = parts(cx, cz);
-  return { level, kind: hill >= ridge ? hillKind : 'ridge' };
-}
-
+export const fishingSpot = (x, z) => inRect(x, z, PIER) && x >= PIER.x1 - 1.2;
 export const eachCell = (fn) => {
   for (let ix = -HALF_X - 1; ix < HALF_X + 1; ix += 1) {
     for (let iz = -HALF_Z - 1; iz < HALF_Z + 1; iz += 1) {
@@ -261,13 +232,13 @@ export const eachCell = (fn) => {
 };
 
 // ความสูงผิวพื้น (เมตร) ตรงจุด (x, z) = ผิวดินลาด หรือหน้าผาถ้าสูงกว่า
-export const groundAt = (x, z) => Math.max(slopeAt(x, z), cliffHeight(x, z));
+export const groundAt = (x, z) => Math.max(terrainY(x, z), deckAt(x, z), cliffHeight(x, z));
 
 // พื้นที่รองรับตัวละคร: ผิวดินลาดใต้กลางตัว · หน้าผาใช้ช่องที่สูงที่สุดใต้รอยเท้า → ยืนริมหน้าผาได้ไม่ร่วง
 // (ผิวลาดไม่ใช้มุมรอยเท้า ไม่งั้นยืนบนเนินแล้วตัวลอยเหนือพื้นฝั่งลาดลง)
 export function supportAt(x, z, r = BODY_RADIUS) {
   return Math.max(
-    slopeAt(x, z),
+    terrainY(x, z), WATER_Y - SWIM, deckAt(x, z),
     cliffHeight(x - r, z - r), cliffHeight(x + r, z - r), cliffHeight(x - r, z + r), cliffHeight(x + r, z + r),
   );
 }
@@ -275,4 +246,17 @@ export function supportAt(x, z, r = BODY_RADIUS) {
 // ตำแหน่งนี้มีผนังสูงเกินกว่าจะก้าวขึ้นจากความสูง y ไหม
 // step = ก้าวขึ้นได้เองเท่าไหร่ · ลอยกลางอากาศใช้ AIR_STEP (ต้องลอยพ้นขอบจริงๆ ถึงจะขึ้นไปยืนได้)
 export const AIR_STEP = 0.05;
-export const blockedAt = (x, z, y, step = STEP_UP) => supportAt(x, z) > y + step;
+
+export function blockedAt(x, z, y, step = STEP_UP) {
+  if (deckAt(x, z) === -Infinity && slope(x, z) > 1.75 && terrainY(x, z) > Math.max(y, WATER_Y)) return true;
+  return supportAt(x, z) > y + step;
+}
+// ใต้ผิวน้ำและไม่ได้อยู่บนสะพาน
+export const inWater = (x, z, y) => y < WATER_Y - 0.06 && terrainY(x, z) < WATER_Y - 0.06;
+export const nearTable = (x, z, pad = 0) => Math.hypot(x - TABLE.x, z - TABLE.z) <= TABLE.r + pad;
+export function spawnAllowed(x, z) {
+  return !inRect(x, z, STAGE, 1) && !inRect(x, z, PARKOUR, 1) && !nearTable(x, z, 1)
+    && [CAMP, GROVE, MILL, GIANT, RUINS].every(p => Math.hypot(x - p.x, z - p.z) > (p.r ?? 3) + 1)
+    && terrainY(x, z) >= 0 && slope(x, z) < 0.75 && deckAt(x, z) === -Infinity
+    && pathDist(x, z) < -0.45;
+}

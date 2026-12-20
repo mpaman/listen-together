@@ -1,8 +1,13 @@
 import { numbered, canJump, playable } from './tracks-rules.js';
 import * as THREE from 'three';
+import { withSurface } from './lounge-surface.js';
 
+const HOLD_MS = 350; // กดนานกว่านี้ = ดูชั่วคราว ปล่อยแล้วหุบ
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const X = -5, Z = 8.4;
+import { groundAt, TABLE } from './lounge-terrain.js';
+import { createTableView } from './tracks-view.js';
+import { createHands } from './tracks-hands.js';
+const { x: X, z: Z } = TABLE;
 const colors = { r: 'แดง', b: 'น้ำเงิน', g: 'เขียว', y: 'เหลือง' };
 const ink = { r: '#bd263e', b: '#165ac7', g: '#087559', y: '#ffca42', '*': '#201e2b' };
 const marks = { S: '⊘', R: '⇄', '+': '+2', '*4': '+4', '*W': 'WILD' };
@@ -144,19 +149,20 @@ function build(scene) {
   const group = new THREE.Group();
   group.position.set(X, 0, Z);
   scene.add(group);
-  function mesh(shape, color, x, y, z) {
-    const m = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color }));
+  function mesh(shape, color, x, y, z, kind) {
+    const m = new THREE.Mesh(shape, kind ? withSurface(new THREE.MeshLambertMaterial({ color }), kind) : new THREE.MeshStandardMaterial({ color }));
+    m.castShadow = true;
     group.add(m);
     m.position.set(x, y, z);
     m.receiveShadow = true;
     return m;
   }
-  const disc = (r, h, y, color) => mesh(new THREE.CylinderGeometry(r, r, h, 64), color, 0, y, 0);
-  disc(0.58, 1, 0.5, 0x553124);
-  disc(2.14, 0.18, 1, 0x87472d);
-  disc(2.03, 0.03, 1.1, 0xffbf53);
-  disc(2, 0.03, 1.12, 0x08665f);
-  disc(1.1, 0.015, 1.14, 0x103639);
+  const disc = (r, h, y, color, kind) => mesh(new THREE.CylinderGeometry(r, r, h, 64), color, 0, y, 0, kind);
+  disc(0.58, 1, 0.5, 0x553124, 'wood');
+  disc(2.14, 0.18, 1, 0x87472d, 'wood');
+  disc(2.03, 0.03, 1.1, 0xb98a48);
+  disc(2, 0.03, 1.12, 0x3f5f42, 'fabric');
+  disc(1.1, 0.015, 1.14, 0x2c4632, 'fabric');
   mesh(new THREE.BoxGeometry(.57,.19,.82), 0xffe6ad, -.4,1.25,0);
   mesh(new THREE.BoxGeometry(.56,.02,.81), 0x211c2b, -.4,1.36,0);
   const gold = new THREE.MeshBasicMaterial({ color:0xffce61 });
@@ -172,20 +178,6 @@ function build(scene) {
   ring(1.16,.012,0,1.147);
   ring(1.22,.012,0,1.147);
   ring(1.91,.018,0,1.146);
-  const cards = new THREE.InstancedMesh(new THREE.BoxGeometry(.24,.34,.022), new THREE.MeshStandardMaterial({color:0x221b37}),30);
-  group.add(cards);
-  cards.frustumCulled = false;
-  const temp = new THREE.Object3D();
-  function fan(index, angle, visible) {
-    for (let j=-1;j<=1;j++) {
-      temp.position.set(2.01*Math.sin(angle)+j*.13*Math.cos(angle),1.35-Math.abs(j)*.035,2.01*Math.cos(angle)-j*.13*Math.sin(angle));
-      temp.rotation.set(-.25,angle,-j*.27,'YXZ');
-      temp.scale.setScalar(visible ? 1 : 0);
-      temp.updateMatrix();
-      cards.setMatrixAt(index*3+j+1,temp.matrix);
-    }
-    cards.instanceMatrix.needsUpdate = true;
-  }
   const canvas = document.createElement('canvas');
   canvas.width = 192;
   canvas.height = 264;
@@ -197,9 +189,9 @@ function build(scene) {
   face.position.set(.42,1.17,0);
   group.add(face);
   const chairs = Array.from({length:10}, () => {
-    const seat = mesh(new THREE.BoxGeometry(.94,.58,.84), 0x653628, 0,.26,0);
-    const pad = mesh(new THREE.BoxGeometry(.96,.12,.86), 0xa83435, 0,.6,0);
-    const back = mesh(new THREE.BoxGeometry(.95,.75,.12), 0x854732, 0,1,0);
+    const seat = mesh(new THREE.BoxGeometry(.94,.58,.84), 0x653628, 0,.26,0,'wood');
+    const pad = mesh(new THREE.BoxGeometry(.96,.12,.86), 0xa8583c, 0,.6,0,'fabric');
+    const back = mesh(new THREE.BoxGeometry(.95,.75,.12), 0x854732, 0,1,0,'wood');
     return { seat, pad, back };
   });
   function paint(card, suit) {
@@ -230,7 +222,7 @@ function build(scene) {
     face.rotation.y = -.45*Math.sin(Math.PI*k);
     if (k === 1) flight = null;
   }
-  return { group, chairs, paint, fan, toss, tick, deal:motion.deal };
+  return { group, chairs, paint, toss, tick, deal:motion.deal };
 }
 
 function element(tag, parent, text, cls = '') {
@@ -277,6 +269,8 @@ function basics(body) {
   }
   ruleRow(body,'1','เลือกไพ่ลง','จับคู่สี เลข 0–9 หรือสัญลักษณ์กับไพ่กลาง ในตัวอย่างนี้ลงแดง 9 หรือน้ำเงิน 5 ได้');
   ruleRow(body,'2','ถ้าลงไม่ได้ ให้จั่ว 1 ใบ','ถ้าใบที่จั่วลงได้ จะลงใบนั้นเลยหรือกดผ่านก็ได้ ถ้าลงไม่ได้ เกมจะข้ามตาให้');
+  ruleRow(body,'3','หุบไพ่และดูไพ่','แตะกองไพ่เพื่อเปิดค้างไว้ หรือกดค้างเพื่อดูแล้วปล่อยให้หุบเอง บนคอมใช้ Space ได้');
+  ruleRow(body,'4','หมุนดูรอบโต๊ะ','ลากเพื่อหมุน เลื่อนล้อเมาส์หรือถ่างสองนิ้วเพื่อซูม ไพ่ในมือเพื่อนเห็นแค่หลังไพ่ทุกมุม');
 }
 
 function specials(body) {
@@ -439,8 +433,15 @@ function penaltyBurst(hud, seat, player, count, delay, local) {
 }
 
 export function createTracks(container, scene, socket, ready, notify) {
-  const { group, chairs, paint, fan, toss, tick, deal } = build(scene);
+  const { group, chairs, paint, toss, tick, deal } = build(scene);
   const hud = element('section', container, '', 'track-hud');
+  const hands = createHands(group);
+  const view = createTableView(hud, () => { if (home) home.hidden = !view.moved(); });
+  let home = null; // ปุ่มกลับมุมเดิม โผล่เฉพาะตอนหมุนไปแล้ว
+  let folded = true;
+  let openedAt = 0;
+  let holding = null;
+  let sent = { open:false, time:0 };
   const guide = createGuide(container);
   const seats = new Map();
   let state = { players: [], hand: [] };
@@ -478,7 +479,6 @@ export function createTracks(container, scene, socket, ready, notify) {
     group.rotation.y = facing;
     chairs.forEach(({ seat, pad, back }, i) => {
       const a = (i - local) * Math.PI * 2 / Math.max(n, 2);
-      fan(i,a,state.live && i < n && state.players[i].id !== socket.id);
       const dx = Math.sin(a), dz = Math.cos(a);
       for (const part of [seat,pad,back]) {
         part.visible = i < Math.max(2,n);
@@ -493,7 +493,81 @@ export function createTracks(container, scene, socket, ready, notify) {
       });
     });
   }
+  // ---------- หุบ/เปิดไพ่ ----------
+  const canLook = () => state.live && joined();
+  function setFolded(next) {
+    if (folded === next || !canLook()) return;
+    folded = next;
+    openedAt = performance.now();
+    render();
+    if (!folded) flip();
+  }
+  function flip() {
+    if (reduced.matches) return;
+    hud.querySelectorAll('.track-hand button').forEach((card,i) => {
+      card.style.animationDelay = i*18+'ms';
+      card.classList.add('track-flip');
+    });
+  }
+  // แตะ = เปิดค้าง · กดค้าง = ดู ปล่อยแล้วหุบเอง
+  function press(by) {
+    if (!folded || !canLook()) return;
+    holding = { by, at:performance.now() };
+    setFolded(false);
+  }
+  function release(by) {
+    if (holding?.by !== by) return;
+    const peeked = performance.now()-holding.at > HOLD_MS;
+    holding = null;
+    if (peeked) setFolded(true);
+  }
+  addEventListener('pointerup', () => release('pointer'));
+  addEventListener('pointercancel', () => release('pointer'));
+  addEventListener('blur', () => { if (holding) { holding = null; setFolded(true); } });
+  addEventListener('keydown', e => {
+    if (!open() || e.target.closest?.('button,input,textarea,select,dialog,[contenteditable]')) return;
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+      view.turn(e.code === 'ArrowLeft' ? -.16 : .16);
+      return e.preventDefault();
+    }
+    if (e.code !== 'Space' || !canLook()) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (folded) press('key');
+    else setFolded(true);
+  });
+  addEventListener('keyup', e => { if (e.code === 'Space') release('key'); });
+  function pile(mine) {
+    const b = button(hud,'',() => setFolded(false));
+    b.className = 'track-fold';
+    b.classList.toggle('my-turn',mine);
+    b.setAttribute('aria-label','ดูไพ่ในมือ '+state.hand.length+' ใบ');
+    b.onpointerdown = e => { if (e.button === 0) press('pointer'); };
+    const stack = element('span',b,'','track-backs');
+    for (let i=0;i<Math.min(5,state.hand.length);i++) element('i',stack,'');
+    const copy = element('span',b,'','track-fold-text');
+    element('b',copy,'แตะเพื่อดูไพ่ · '+state.hand.length+' ใบ');
+    element('small',copy,'กดค้าง = ดูแล้วหุบเอง');
+  }
+
+  // ---------- บอกคนอื่นว่าเราถือไพ่เปิดหรือหุบอยู่ ----------
+  function syncLook(now) {
+    if (!canLook() || sent.open === !folded || now-sent.time < 220) return;
+    sent = { open:!folded, time:now };
+    socket.emit('tracks:look',{ open:sent.open });
+  }
+  function onLook({ id, open:shown }) {
+    const p = state.players.find(x => x.id === id);
+    if (p) p.open = shown;
+  }
+  function step(dt) {
+    const now = performance.now();
+    if (open()) syncLook(now);
+    hands.step(dt,state,seats,{ me:socket.id, open:!folded },reduced.matches);
+  }
+
   function play(index) {
+    if (performance.now()-openedAt < 450) return; // แตะเปิดไพ่แล้วนิ้วยังอยู่ที่เดิม อย่าให้ลงไพ่ใบนั้นไปด้วย
     const card = state.hand[index];
     const duplicates = state.hand.some((c,i) => i !== index && numbered(c) && c[1] === card[1]);
     if (state.rules?.multi && state.turn === socket.id && !state.drawn && numbered(card) && duplicates) {
@@ -543,6 +617,8 @@ export function createTracks(container, scene, socket, ready, notify) {
       const draw = button(controls, state.drawn ? 'ผ่าน' : drawText, () => send(state.drawn ? 'pass' : 'draw'));
       draw.className = state.drawn ? 'track-pass' : 'track-draw';
     }
+    if (folded) return pile(mine || jump);
+    button(controls,'หุบไพ่',() => setFolded(true)).className = 'track-close';
     const row = element('div', hud, '', 'track-hand');
     row.classList.toggle('my-turn',mine || jump);
     const size = state.hand.length;
@@ -576,6 +652,12 @@ export function createTracks(container, scene, socket, ready, notify) {
     button(bar, 'กฎเสริม '+count, settings.show).className = 'track-settings';
     button(bar, 'กติกา', guide.show);
     button(bar, 'ออกโต๊ะ', exit);
+    home = button(bar,'',() => view.reset());
+    home.className = 'track-home';
+    home.title = 'กลับมุมเดิม';
+    home.setAttribute('aria-label','กลับมุมเดิม');
+    home.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4.6 10a8 8 0 1 1-.5 4"/></svg>';
+    home.hidden = !view.moved();
     for (const p of state.players) {
       const tag = element('div', hud, p.name + (state.live ? ' · ' + p.count + ' ใบ' : ''), 'track-tag');
       if (p.id === state.turn) tag.classList.add('current');
@@ -596,6 +678,7 @@ export function createTracks(container, scene, socket, ready, notify) {
     if (state.live && joined()) hand(controls, mine);
     if (!state.live && joined() && state.players.length > 1 && state.players[0].id !== socket.id) element('small',controls,'รอเจ้าของโต๊ะเริ่ม');
     if (!state.live && !joined() && state.players.length < 10) button(controls, 'นั่งเล่น', () => send('join'));
+    if (!state.live) element('small',controls,'ลากเพื่อหมุนดูรอบโต๊ะ','track-hint');
     if (!state.live && state.players[0]?.id === socket.id && state.players.length >= 2) button(controls, 'เริ่มเกม', () => send('start'));
   }
   function celebrate() {
@@ -671,7 +754,13 @@ export function createTracks(container, scene, socket, ready, notify) {
     const previous = state;
     const was = joined();
     state = t;
+    if (!t.live || event?.type === 'start') {
+      folded = true;
+      holding = null;
+      sent = { open:false, time:0 };
+    }
     position();
+    if (!open()) view.reset(true);
     if (was && !joined()) watching = false;
     armed = false;
     paint(t.top,t.suit);
@@ -687,18 +776,22 @@ export function createTracks(container, scene, socket, ready, notify) {
     animateDraws(previous,event);
   }
   socket.on('tracks', update);
+  socket.on('tracks:look', onLook);
   socket.on('tracks:error', notify);
   socket.on('disconnect', () => { watching = false; update({ players:[], hand:[] }); });
   update(state);
   const v = new THREE.Vector3();
-  function focus(camera) {
+  function focus(camera, dt = .016) {
     tick();
     const d = Math.max(8.9, 9.3 / camera.aspect);
-    camera.position.set(X + Math.sin(facing)*d*.724, 1 + d * .69, Z + Math.cos(facing)*d*.724);
-    camera.lookAt(X,.62,Z);
+    const c = view.step(dt,d,reduced.matches);
+    const x = X+Math.sin(facing+c.yaw)*c.flat, z = Z+Math.cos(facing+c.yaw)*c.flat;
+    camera.position.set(x,Math.max(1+c.up,groundAt(x,z)+.7),z);
+    camera.lookAt(X,c.aim,Z);
     camera.updateMatrixWorld();
     for (const s of seats.values()) {
       v.set(s.x,2.24,s.z).project(camera);
+      s.tag.style.visibility = v.z < 1 ? '' : 'hidden';
       s.tag.style.left = (v.x + 1) * 50 + '%';
       s.tag.style.top = (1 - v.y) * 50 + '%';
     }
@@ -710,7 +803,7 @@ export function createTracks(container, scene, socket, ready, notify) {
     pos.x = X + (d ? dx/d : 1)*2.45;
     pos.z = Z + (d ? dz/d : 0)*2.45;
   }
-  return { open, exit, seats, focus, keepOutside, sync: () => send('sync'), near(pos) {
+  return { open, exit, seats, focus, step, pose: id => hands.pose(id), keepOutside, sync: () => send('sync'), near(pos) {
     if (Math.hypot(pos.x-X,pos.z-Z) > 3.6) return false;
     enter();
     return true;

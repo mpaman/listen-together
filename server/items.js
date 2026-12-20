@@ -1,3 +1,4 @@
+import { PATHS, spawnAllowed } from '../public/lounge-terrain.js';
 // ปีกวางในลาน 3D — เก็บมาใส่หลังแล้วถึงร่อนได้ (Man 11-29: เอาอาวุธบนพื้นลานออก เหลือต่อยมือเปล่า)
 // server เป็นคนตัดสินว่าใครเก็บได้ (กันสองคนเก็บชิ้นเดียวกันพร้อมกัน)
 // ฟังก์ชันในไฟล์นี้ไม่แตะ socket — รับสถานะห้อง คืนผลลัพธ์ ให้ index.js เป็นคนกระจาย
@@ -6,22 +7,14 @@ import { ROOM_HALF_X, ROOM_HALF_Z } from './avatar.js';
 
 // รายชื่อเดียวกับ client (ดึงจาก lounge-glide.js ทั้งคู่ จะได้ไม่หลุดกัน)
 export const ITEM_KINDS = WING_KINDS;
-export const MAX_GROUND_ITEMS = 6;
+export const MAX_GROUND_ITEMS = 9;
 export const SPAWN_EVERY_MS = 15_000;
 // ตำแหน่งที่ server รู้มาช้ากว่าจริง ~100–200 ms → เผื่อระยะไว้ (client เก็บตอนห่าง ≤ 1 หน่วย)
 export const PICK_RANGE = 2;
 
-// พื้นที่ที่ไม่ให้ของเกิด: เวทีกลาง (จอ/โซฟา) + สระน้ำ — ต้องตรงกับ BLOCKS ใน public/lounge-world.js
-const NO_SPAWN = [
-  { x0: -8, x1: 8, z0: -7, z1: 5 }, // เวที
-  { x0: 11, x1: 19, z0: 6, z1: 12 }, // สระ
-  { x0: -21, x1: -15, z0: -6, z1: 0 }, // กองไฟ
-  { x0: 14.5, x1: 22.5, z0: -6.5, z1: 0 }, // ต้นซากุระ/ผ้าปู
-];
-const SPAWN_MARGIN = 2;
+
 
 export const isItemKind = (kind) => ITEM_KINDS.includes(kind);
-const inside = (x, z, a) => x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1;
 const round = (v) => Math.round(v * 100) / 100;
 
 export function createItemState() {
@@ -46,9 +39,11 @@ function placeOnGround(state, kind, x, z) {
 // จุดเกิดสุ่ม: ห่างขอบ ไม่อยู่บนเวที/ในสระ (สุ่มใหม่ได้ไม่เกิน 20 ครั้ง ไม่เจอก็ไม่วาง)
 function randomSpot(rand) {
   for (let i = 0; i < 20; i += 1) {
-    const x = (rand() * 2 - 1) * (ROOM_HALF_X - SPAWN_MARGIN);
-    const z = (rand() * 2 - 1) * (ROOM_HALF_Z - SPAWN_MARGIN);
-    if (!NO_SPAWN.some((area) => inside(x, z, area))) return { x, z };
+    // สุ่มตามทางที่เดินถึงได้จริง เลี่ยงจุดอับระหว่างผากับน้ำ
+    const path = PATHS[Math.floor(rand() * PATHS.length)];
+    const [px, pz] = path[Math.floor(rand() * path.length)];
+    const x = round(px), z = round(pz);
+    if (spawnAllowed(x, z)) return { x, z };
   }
   return null;
 }

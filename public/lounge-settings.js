@@ -6,10 +6,10 @@
 // shadowEvery = วาดเงาใหม่ทุกกี่เฟรม · surface = ลายผิว · decor = หญ้า/ดอกไม้/กรวดเหลือกี่ส่วน · fx = จำนวนอนุภาคกี่ส่วน
 // glowFx = โดม/กำแพงแสงของสกิล · lamps = ไฟจริงตามเสา/กองไฟ (ปิดแล้วหลอดยังสว่าง)
 export const TIERS = [
-  { label: 'ประหยัดสุด', height: 300, dpr: 1, shadow: 0, shadowEvery: 1, surface: false, decor: 0, fx: 0.25, glowFx: false, bloom: false, lamps: false, rain: 0.25 },
-  { label: 'ต่ำ', height: 480, dpr: 1, shadow: 0, shadowEvery: 1, surface: false, decor: 0.3, fx: 0.4, glowFx: false, bloom: false, lamps: false, rain: 0.4 },
-  { label: 'กลาง', height: 720, dpr: 1, shadow: 1024, shadowEvery: 2, surface: true, decor: 0.7, fx: 0.7, glowFx: true, bloom: false, lamps: true, rain: 0.7 },
-  { label: 'คมสุด', height: Infinity, dpr: 2, shadow: 2048, shadowEvery: 1, surface: true, decor: 1, fx: 1, glowFx: true, bloom: true, lamps: true, rain: 1 },
+  { grass: 0, steps: 1, lod: 0, bump: 0, label: 'ประหยัดสุด', height: 300, dpr: 1, shadow: 0, shadowEvery: 1, surface: false, decor: 0, fx: 0.25, glowFx: false, bloom: false, lamps: false, rain: 0.25 },
+  { grass: 4000, steps: 1, lod: 12, bump: 0, label: 'ต่ำ', height: 480, dpr: 1, shadow: 0, shadowEvery: 1, surface: false, decor: 0.3, fx: 0.4, glowFx: false, bloom: false, lamps: false, rain: 0.4 },
+  { grass: 14000, steps: 8, lod: 22, bump: 1, label: 'กลาง', height: 720, dpr: 1, shadow: 1024, shadowEvery: 2, surface: true, decor: 0.7, fx: 0.7, glowFx: true, bloom: false, lamps: true, rain: 0.7 },
+  { grass: 44000, steps: 18, lod: 42, bump: 1, label: 'คมสุด', height: Infinity, dpr: 2, shadow: 4096, shadowEvery: 1, surface: true, decor: 1, fx: 1, glowFx: true, bloom: true, lamps: true, rain: 1 },
 ];
 export const AUTO = 'auto';
 export const SENS = { min: 20, max: 300, def: 100, step: 5 }; // เปอร์เซ็นต์ของความไวเดิม

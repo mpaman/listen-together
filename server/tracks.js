@@ -25,7 +25,7 @@ export function table() {
 export function view(t, id) {
   return {
     rules:{...t.rules}, pending:t.pending,
-    players: t.players.map(p => ({ id: p.id, name: p.name, count: p.hand.length })),
+    players: t.players.map(p => ({ id: p.id, name: p.name, count: p.hand.length, open: Boolean(p.open) })),
     hand: t.players.find(p => p.id === id)?.hand ?? [],
     turn: t.turn, live: t.live, direction: t.direction, notice: t.notice, version: t.version,
     top: t.pile.at(-1), suit: t.suit, beat: t.beat, exposed: t.exposed, drawn: t.drawn
@@ -65,7 +65,7 @@ function start(t) {
   t.turn = t.players[randomInt(t.players.length)].id;
   t.notice = 'เริ่มรอบใหม่';
   for (const p of t.players) {
-    p.hand = [];
+    Object.assign(p, { hand: [], open: false }); // เริ่มรอบใหม่ทุกคนคว่ำไพ่
     draw(t, p, 7);
   }
 }
@@ -196,17 +196,36 @@ export function act(t, id, name, a) {
   return true;
 }
 
+// ท่าทางอย่างเดียว: ถือไพ่เปิดอยู่หรือหุบไว้ · ไม่แตะ version จึงไม่ขัดการลงไพ่ที่กำลังส่งมา
+export function look(t, id, a) {
+  const p = t.players.find(x => x.id === id);
+  if (!p || !t.live || typeof a?.open !== 'boolean') return null;
+  p.open = a.open;
+  return { id, open: p.open };
+}
+
 export function bindTracks(socket, getRoom, blocked) {
   const send = (room, t, event) => {
     for (const id of room.users.keys()) socket.nsp.sockets.get(id)?.emit('tracks', view(t, id), event);
   };
-  let since = 0;
-  let burst = 0;
+  const limiter = () => {
+    let since = 0, burst = 0;
+    return () => {
+      if (Date.now() - since > 1000) { since = Date.now(); burst = 0; }
+      return ++burst <= 12;
+    };
+  };
+  const mayAct = limiter(), mayLook = limiter();
+  socket.on('tracks:look', a => {
+    const room = getRoom();
+    if (!room?.tracks || !mayLook()) return;
+    const pose = look(room.tracks, socket.id, a);
+    if (!pose) return;
+    for (const id of room.users.keys()) socket.nsp.sockets.get(id)?.emit('tracks:look', pose);
+  });
   socket.on('tracks', a => {
     const room = getRoom();
-    if (!room) return;
-    if (Date.now() - since > 1000) { since = Date.now(); burst = 0; }
-    if (++burst > 12) return;
+    if (!room || !mayAct()) return;
     const t = room.tracks ??= table();
     if (a?.type === 'join' && blocked(room)) return socket.emit('tracks:error', 'ออกจากการประลองก่อน');
     const target = t.exposed;

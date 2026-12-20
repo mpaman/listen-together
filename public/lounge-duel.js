@@ -181,6 +181,7 @@ function buildArena(scene, floor, map) {
   const hit = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ visible: false }));
   hit.rotation.x = -Math.PI / 2;
   root.add(hit);
+  hit.userData.arenaFloor = true;
   floor.push(hit);
 
   // กำแพงเตี้ยรอบลาน: ก่ออิฐ 2 ชั้น ก้อนยาวไม่เท่ากัน ชั้นบนเหลื่อมรอยต่อ + แผ่นทับหลังขอบมน
@@ -2351,6 +2352,7 @@ export function createDuel(ctx) {
       else playSwing(e, key, attackSpec(key, step).windup, e.ry, step);
     },
     tick,
+    showArena(visible) { if (arena) arena.root.visible = visible; },
     inArena: () => inArena,
     watch,
     unwatch: () => watching && clearView(),
