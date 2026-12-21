@@ -4,6 +4,8 @@
 // - ท่าทางมาจากคลิปในไฟล์ (76 ท่า) · ท่าที่ไม่มีคลิป (โบกมือ/ปรบมือ/ร้องไห้/โกรธ) หมุนกระดูกแขนเองทับท่าเดิน
 // - ท่าตี/ดื่ม/ยกการ์ด ใช้แค่ "ตัวท่อนบน" (ตั้งแต่ spine ขึ้นไป) ขายังเดิน/ยืนตามจริง ไม่ไถลไปทั้งตัว
 import * as THREE from 'three';
+import { loadCharacter, motionLayer } from './lounge-chibi.js';
+import { chibiFiles } from './chibi-files.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { BODY_COLORS, buildBottle, buildCrown, crownTier, createAvatar as createBoxAvatar, HAT_COLORS, SEAT_HIP } from './lounge-avatar.js';
@@ -148,7 +150,7 @@ const itemCache = new Map(); // ชื่อไฟล์ → Promise<Object3D>
 function loadClass(index) {
   const c = CLASSES[index] ?? CLASSES[0];
   if (!classCache.has(c.file)) {
-    classCache.set(c.file, loader.loadAsync(`${BASE}/characters/${c.file}.glb`).then(prepareClass));
+    classCache.set(c.file, loadCharacter(loader, c.file, BASE, chibiFiles[c.file]).then(prepareClass));
   }
   return classCache.get(c.file);
 }
@@ -296,6 +298,7 @@ export function createAvatar(look) {
   let helloK = 0;
   let glideK = 0; // 0 = หุบ · 1 = กางเต็ม (ค่อยๆ กาง/หุบ)
   let flyK = 0; // 0 = ไม่บิน · 1 = บินเต็มที่ (ปีกกระพือ ตัวตั้งตรงกว่าร่อน)
+  let motionK = 0;
   let rod = null; // คันเบ็ดในมือขวาตอนตกปลา (แยกจากของที่ถือ · ปีกอยู่หลัง มือว่างอยู่แล้ว)
   let wingRig = null; // ปีกบนหลัง: ปีกที่เก็บจากพื้น (หุบโชว์ไว้ตลอด) หรือปีกแชมป์ (โผล่ตอนร่อน/บิน) · สร้างเมื่อต้องใช้
   let clean = null; // ท่าสะอาดจาก mixer (ดู saveClean)
@@ -665,6 +668,9 @@ export function createAvatar(look) {
     holder.rotation.set(0, 0, -lean * 0.18 * Math.min(1, move) * (1 - sitK));
     holder.rotation.x = 0.35 * glideK * (1 - 0.6 * flyK); // ร่อน = โน้มตัวไปข้างหน้าแบบนก · บิน = ตั้งตรงกว่า
     const dancing = groove !== null && !gesture && W.idle > 0.5;
+    const occupied = gesture || dancing || opts.table || rest || spread || seated;
+    motionK = approach(motionK, occupied ? 0 : 1 - guardK, dt, occupied ? 22 : 7);
+    motionLayer(turnBone, m, cls, clock, W, lean, motionK);
     if (dancing) {
       const bounce = Math.abs(Math.sin(groove * Math.PI));
       const side = Math.sin(groove * Math.PI);

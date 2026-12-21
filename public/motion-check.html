@@ -1,0 +1,76 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><title>ทดสอบท่าตัวละครทั้งห้า</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;background:#131826}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three-addons/"}}</script>
+<body><script type="module">
+import * as T from 'three';
+import {CLASSES,createAvatar} from './lounge-model.js';
+import {setSurfaceDetail} from './lounge-surface.js';
+setSurfaceDetail(false);
+const scene=new T.Scene();
+scene.background=new T.Color(0x161e2d);
+const camera=new T.OrthographicCamera(-6,6,3,-3,.1,100);
+const renderer=new T.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
+document.body.appendChild(renderer.domElement);
+function resize(){
+  const aspect=innerWidth/innerHeight;
+  const half=Math.max(1.95,6/aspect);
+  Object.assign(camera,{top:half,bottom:-half,left:-half*aspect,right:half*aspect});
+  camera.position.set(0,3.8,12);
+  camera.lookAt(0,.88,0);
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+}
+window.addEventListener('resize',resize);
+resize();
+scene.add(new T.HemisphereLight(0xfffafa,0x94b1da,1.65));
+const sun=new T.DirectionalLight(0xffe4b9,2.05);
+sun.position.set(-4,8,5);
+scene.add(sun);
+const rim=new T.DirectionalLight(0x9acfff,2.1);
+rim.position.set(1,3,-6);
+scene.add(rim);
+const gear=['sword','hammer','staff','bow','dagger'];
+const attacks=['slash','slam','cast','shoot','stab'];
+const actors=CLASSES.map((entry,i)=>{
+  const a=createAvatar({cls:i});
+  a.root.position.x=(i-2)*2.36;
+  scene.add(a.root);
+  const disk=new T.Mesh(new T.CylinderGeometry(.98,1.01,.1,48),
+    new T.MeshStandardMaterial({color:0x35435a}));
+  disk.position.set(a.root.position.x,-.05,0);
+  scene.add(disk);
+  return a;
+});
+const names=['ยืน','เดิน','วิ่ง','กระโดด','นั่ง','ยกการ์ด','โจมตี','โบกมือ','เต้น'];
+let elapsed=0,last=0,previous=-1;
+function draw(now) {
+  const dt=Math.min(.05,(now-last)/1000);
+  last=now;
+  if(actors.every(a=>a.debugModel())) elapsed+=dt;
+  const phase=Math.floor(elapsed/2)%names.length;
+  const t=elapsed%2;
+  actors.forEach((a,i)=>{
+    if(phase!==previous){
+      a.setGuard(phase===5);
+      if(phase===0 || phase===7) a.setHeld(null);
+      if(phase===1) a.setHeld(gear[i]);
+      if(phase===6) a.play(attacks[i]);
+      if(phase===7) a.play('wave');
+      if(phase===8) a.play('dance',{sec:1.8});
+    }
+    const jump=phase===3 && t<1;
+    if(phase===3 && t>=1 && t-dt<1) a.land(1);
+    a.root.position.y=jump?2.8*t*(1-t):0;
+    a.root.rotation.y=.32*Math.sin(elapsed*.9+i*.16);
+    a.update(dt,{speed:phase===1?.75:phase===2?1.7:0,lean:Math.sin(elapsed)*.35,
+      seated:phase===4,rest:phase===4?'sit':null,air:jump?1-2*t:null});
+  });
+  if(phase!==previous) document.title=names[phase]+' • '+actors.filter(a=>a.debugModel()).length+'/5';
+  previous=phase;
+  renderer.render(scene,camera);
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script></body></html>
