@@ -73,6 +73,8 @@ const PITCH_MIN = 0.22;
 const PITCH_MAX = 1.4;
 const CAM_DIST = Math.hypot(12, 8.5);
 const CAM_CLEARANCE = 0.8; // กล้องอยู่สูงกว่าพื้นใต้มันอย่างน้อยเท่านี้ (ไม่มุดเข้าภูเขา)
+const LOCAL_SHADOW_RADIUS = 27;
+const LOUNGE_SHADOW_RADIUS = 62;
 // จอ MV บนเวที = เต็มบอร์ดทั้งผืน (16:9 เท่ากับ PlaneGeometry ของ buildScreen) · เดิมบอร์ด 4:1 MV อยู่กลาง เหลือที่ว่างสองข้าง Man ว่าไม่สมดุล (11-29)
 // กรอบ/ผนัง/ไฟประดับใน lounge-world.js buildStage อิงขนาดนี้ ถ้าแก้ต้องแก้คู่กัน
 // ขอบบนต้องไม่เกิน ~2.95: ยืนกลางฟลอร์เต้น (z 0.6) กล้องเห็นผนังได้แค่ y ≈ 3.0 · ล้นขอบ = MV ถูกถอดจากจอ (quadInside) → ขยายลงล่าง/ออกข้างแทน
@@ -278,7 +280,8 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   sun.shadow.mapSize.set(2048, 2048); // 1024 กว้าง 32 m = เงาหยาบ ขอบเป็นขั้น
   // พื้นผืนเดียวเป็น DoubleSide → หน้าที่หันหาแดดก็ลงเงาด้วย เกิดลายเส้นเงาเฉียงทั่วพื้น (shadow acne) · ดันเงาออกตาม normal นิดเดียวแก้ได้
   sun.shadow.normalBias = 0.03;
-  Object.assign(sun.shadow.camera, { left: -27, right: 27, top: 27, bottom: -27, near: 1, far: 140 });
+  const shadowCamera = sun.shadow.camera;
+  Object.assign(shadowCamera, { left: -LOCAL_SHADOW_RADIUS, right: LOCAL_SHADOW_RADIUS, top: LOCAL_SHADOW_RADIUS, bottom: -LOCAL_SHADOW_RADIUS, near: 1, far: 140 });
   scene.add(sun, sun.target);
 
   setSurfaceDetail(!softwareGpu); // ลายผิวคิดต่อพิกเซล · CPU วาดไม่ไหว → ต้องตั้งก่อนสร้างฉาก
@@ -1028,6 +1031,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   // ---------- กล้องตามตัวเรา (หมุนรอบตัวได้ด้วยคลิกขวาลาก) ----------
   const focus = new THREE.Vector3(0, 0, 1);
   const lookAt = new THREE.Vector3();
+  let groundCameraLift = 0;
   function cameraGoal() {
     const cine = duel?.cinematic();
     if (cine) return [cine.x, cine.y, cine.z]; // ท่าปิดเกม: กล้องมองกึ่งกลางระหว่างสองคน
@@ -1037,7 +1041,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     return entry ? [entry.pos.x, entry.viewY, entry.pos.z] : [0, 0, 1];
   }
   const WATCH_CAM_SCALE = 1.25; // คนดูถอยกล้องอีกหน่อย ให้เห็นสองคนพร้อมกันตอนยืนห่าง
-  function placeCamera() {
+  function placeCamera(dt = 0) {
     // จอแคบ (มือถือ) → ถอยกล้องให้เห็นรอบตัวกว้างขึ้น
     const dist = inSky() ? (camera.aspect < 1 ? 7 : 6.4) * zoom : CAM_DIST * (camera.aspect < 1 ? 1.45 : 1) * zoom * (duel?.watching() ? WATCH_CAM_SCALE : 1);
     const fx = -Math.sin(camYaw); // ทิศที่กล้องหันไปบนพื้น (yaw 0 = มองไปทางเวที -z)
@@ -1049,7 +1053,10 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     camera.position.set(lookAt.x - fx * flat, lookAt.y + Math.sin(camPitch) * dist, lookAt.z - fz * flat);
     // กล้องก้มต่ำแล้วมุดเข้าภูเขาข้างหลัง → ยกกล้องขึ้นเหนือพื้นตรงนั้น
     const under = land.supportAt(camera.position.x, camera.position.z, 0.5) + CAM_CLEARANCE;
-    if (camera.position.y < under) camera.position.y = under;
+    const requiredLift = Math.max(0, under - camera.position.y);
+    // ข้ามขอบสะพานหรือแท่นแล้วค่อยลดกล้องลง เพื่อไม่ให้ทั้งฉากกระโดดลงหนึ่งเฟรม
+    groundCameraLift = land === LOUNGE_LAND ? Math.max(requiredLift, groundCameraLift * Math.exp(-dt * 9)) : requiredLift;
+    camera.position.y += groundCameraLift;
     if (shakeT > 0) { // โดนตี/ค้อนทุบ: สั่นสั้นๆ (ปิดเองถ้าเครื่องตั้งลดการเคลื่อนไหว — เช็คก่อนเรียก)
       const a = shakeT * 0.6;
       camera.position.x += (Math.random() - 0.5) * a;
@@ -1062,6 +1069,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   function snapCamera() {
     const [x, y, z] = cameraGoal();
     focus.set(x, y, z);
+    groundCameraLift = 0;
     placeCamera();
   }
   function followCamera(dt) {
@@ -1079,7 +1087,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       camYaw += (Math.abs(a) < Math.abs(b) ? a : b) * (1 - Math.exp(-dt * 3));
     }
     shakeT = Math.max(0, shakeT - dt);
-    placeCamera();
+    placeCamera(dt);
   }
   // หมุนกล้องตามที่ลาก (rad) · ก้ม/เงยไม่เกินขอบ
   function turnCamera(yaw, pitch) {
@@ -1671,11 +1679,17 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     chart.update(now, me(), avatars, arenaView || inSky() || tracks.open());
     mapRoot.visible = !arenaView;
     duel.showArena(arenaView);
-    if (!arenaView && !inSky()) {
-      const pixel = 54 / sun.shadow.mapSize.x;
-      const snap = v => Math.round(v / pixel) * pixel;
-      sun.target.position.set(snap(focus.x), snap(focus.y), snap(focus.z));
-      sun.position.copy(sky.light).setLength(70).add(sun.target.position);
+    const loungeView = !arenaView && !inSky();
+    const shadowRadius = loungeView ? LOUNGE_SHADOW_RADIUS : LOCAL_SHADOW_RADIUS;
+    if (shadowCamera.right !== shadowRadius) {
+      Object.assign(shadowCamera, { left: -shadowRadius, right: shadowRadius, top: shadowRadius, bottom: -shadowRadius });
+      shadowCamera.updateProjectionMatrix();
+      renderer.shadowMap.needsUpdate = true;
+    }
+    if (loungeView) {
+      // ตรึงขอบแผนที่เงาไว้กับฉาก เพื่อให้เงาไม่เลื่อนตามผู้เดิน
+      sun.target.position.set(0, 0, 0);
+      sun.position.copy(sky.light).setLength(70);
       landscape.tick(now, focus, scene.fog, sky.current());
     }
     render();

@@ -547,7 +547,15 @@ REDW.color.setRGB(2.3, 0.42, 0.26); REDX.color.setRGB(2.3, 0.42, 0.26);
 const METAL = new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.38, metalness: 0.85 });
 createFalls({ scene, uniforms: waterU, rock: ROCKM });
 // ดอกไม้กับกกที่ชิดกล้องหายไป ไม่บังจอตอนเงยดูฟ้า
-const nearHide = (m) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (length(vViewPosition) < 2.2) discard;'); }; return m; };
+const nearHide = (m) => {
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      float keep = smoothstep(1.0, 2.6, length(vViewPosition));
+      float grain = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+      if (keep <= grain) discard;`);
+  };
+  return m;
+};
 function put(geo, mat, x, y, z, { ry = 0, rx = 0, rz = 0, cast = true, parent = scene } = {}) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = cast; m.receiveShadow = true;
@@ -664,15 +672,18 @@ const LEAF = {
 function foliage(puffs, r, center, lod) {
   const quad = [[-1, -1], [1, -1], [1, 1], [-1, 1]], cards = [];
   const q = new THREE.Quaternion(), roll = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1), dir = new THREE.Vector3(), face = new THREE.Vector3(), v = new THREE.Vector3(), nn = new THREE.Vector3();
+  const reducedDensity = softwareGpu ? 0.3 : 0.48;
+  const density = lod ? reducedDensity : 1;
+  const cardScale = 1 / Math.sqrt(density);
   for (const p of puffs) {
-    const tone = (r() - 0.5) * 0.14, n = Math.max(5, Math.round(p.n * (lod ? 0.3 : 1)));
+    const tone = (r() - 0.5) * 0.14, n = Math.max(5, Math.round(p.n * density));
     for (let i = 0; i < n; i += 1) {
       const y = 1 - ((i + 0.5) / n) * (p.flat ? 1.55 : 1.8), a = i * 2.39996 + r() * 0.5, s = Math.sqrt(Math.max(0, 1 - y * y));
       dir.set(Math.cos(a) * s, y, Math.sin(a) * s);
       const deep = 0.72 + r() * 0.3, cx = p.x + dir.x * p.rx * deep, cy = p.y + dir.y * p.ry * deep, cz = p.z + dir.z * p.rz * deep;
       face.copy(dir).add(v.set(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(p.flat ? 1.5 : 1)).normalize();
       q.setFromUnitVectors(Z, face).multiply(roll.setFromAxisAngle(Z, r() * 6.283));
-      const size = p.size * (0.8 + r() * 0.45) * (lod ? 1.6 : 1);
+      const size = p.size * (0.8 + r() * 0.45) * cardScale;
       cards.push(quad.map(([qx, qy]) => {
         v.set(qx * size, qy * size * 0.92, 0).applyQuaternion(q);
         const X = cx + v.x, Y = cy + v.y, W = cz + v.z;
@@ -775,42 +786,32 @@ const trees = [];
   trees.forEach((t) => { t.y = terrainY(t.x, t.z) - 0.05; });
 }
 const barkMat = surf(TX.bark, { size: 1.5, axis: 1, bump: 0.07, moss: 0.25, fade: 5, vertexColors: true });
-// รุ่นละ 2 ระดับความละเอียด: ใกล้ = เต็ม · ไกล = ใบน้อยแผ่นใหญ่ · จัดกลุ่มใหม่ทุก 0.25 วิ ตามระยะและมุมกล้อง
-const groups = [];
-for (const key of new Set(trees.map((t) => `${t.k}|${t.v}|${t.pink ? 1 : 0}`))) {
-  const [k, v, pink] = key.split('|');
-  const list = trees.filter((t) => `${t.k}|${t.v}|${t.pink ? 1 : 0}` === key);
-  const seed = 100 + v * 17 + k.length;
-  const o = new THREE.Object3D();
-  list.forEach((t) => { o.position.set(t.x, t.y, t.z); o.rotation.y = t.ry; o.scale.setScalar(t.s); o.updateMatrix(); t.m = o.matrix.clone(); });
-  const lods = [false, true].map((lod) => {
-    const t = MAKE[k](seed, lod);
-    const mat = leafMaterial(TEX[t.tex]);
-    mat.userData.kind = pink === '1' ? 'sakura' : k === 'pine' ? 'pine' : null;
-    mat.userData.v = Number(v);
-    const make = (g, m, cast) => { if (!g) return null; const i = new THREE.InstancedMesh(g, m, list.length); i.castShadow = cast; i.frustumCulled = false; scene.add(i); return i; };
-    return [make(t.leaf, mat, !lod), make(t.wood, barkMat, !lod)].filter(Boolean);
-  });
-  groups.push({ list, lods });
+// ให้ต้นไม้คงทรงเดิมขณะเดิน และให้กล้องกับแสงคัดกลุ่มที่ต้องวาดแยกกัน
+const TREE_CHUNK_SIZE = 28;
+const treeVariants = new Map();
+for (const t of trees) {
+  const key = `${t.k}|${t.v}|${Boolean(t.pink)}`;
+  if (!treeVariants.has(key)) treeVariants.set(key, { sample: t, chunks: new Map() });
+  const { chunks } = treeVariants.get(key);
+  const cell = `${Math.floor(t.x / TREE_CHUNK_SIZE)}|${Math.floor(t.z / TREE_CHUNK_SIZE)}`;
+  if (!chunks.has(cell)) chunks.set(cell, []);
+  chunks.get(cell).push(t);
+  stampAO(t.x, t.z, (t.k === 'bush' ? 1.1 : 2.2) * t.s, t.k === 'bush' ? 0.5 : 0.55);
 }
-const leafMats = groups.flatMap((g) => g.lods.map((l) => l[0].material));
-for (const t of trees) stampAO(t.x, t.z, (t.k === 'bush' ? 1.1 : 2.2) * t.s, t.k === 'bush' ? 0.5 : 0.55);
-let LOD_NEAR = 38;
-const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), ball = new THREE.Sphere();
-function sortTrees() {
-  frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  for (const { list, lods } of groups) {
-    const count = [0, 0];
-    for (const t of list) {
-      const d = Math.hypot(t.x - camera.position.x, t.z - camera.position.z);
-      ball.center.set(t.x, t.y + 3 * t.s, t.z);
-      ball.radius = 5 * t.s + (d < 30 ? 14 : 4); // เผื่อเงาของต้นที่อยู่นอกจอ และเผื่อหมุนกล้องเร็ว
-      if (!frustum.intersectsSphere(ball)) continue;
-      const l = d < LOD_NEAR * Math.max(1, t.s / 1.4) ? 0 : 1;
-      for (const m of lods[l]) m.setMatrixAt(count[l], t.m);
-      count[l] += 1;
-    }
-    lods.forEach((ms, l) => ms.forEach((m) => { m.count = count[l]; m.visible = count[l] > 0; m.instanceMatrix.needsUpdate = true; }));
+const leafMats = [];
+for (const { sample: { k, v, pink }, chunks } of treeVariants.values()) {
+  const simplified = softwareGpu || (k !== 'giant' && !pink);
+  const model = MAKE[k](100 + v * 17 + k.length, simplified);
+  const leaf = leafMaterial(TEX[model.tex]);
+  leaf.userData.kind = pink ? 'sakura' : k === 'pine' ? 'pine' : null;
+  leaf.userData.v = v;
+  leafMats.push(leaf);
+  for (const list of chunks.values()) {
+    const canopy = inst(model.leaf, leaf, list, k !== 'bush');
+    canopy.receiveShadow = false;
+    canopy.computeBoundingSphere();
+    canopy.boundingSphere.radius += 1; // ใบเปลี่ยนตำแหน่งใน shader ตามลม
+    if (model.wood) inst(model.wood, barkMat, list);
   }
 }
 
@@ -864,7 +865,6 @@ const flowers = new THREE.Group();
   inst(new THREE.SphereGeometry(0.075, 12, 7, 0, 6.283, 0, 1.6).scale(1, 0.8, 1).translate(0, 0.1, 0), lam(0x8d3a20, { roughness: 0.45 }), caps); inst(new THREE.CylinderGeometry(0.02, 0.028, 0.12, 8).translate(0, 0.06, 0), lam(0xd9cbb0), caps);
 }
 
-let sorted = -Infinity;
 function palette(season) {
   for (const m of leafMats) {
     const p = LEAF[m.userData.kind ?? season][m.userData.v];
@@ -1077,19 +1077,12 @@ return {
     skyU.uSteps.value = softwareGpu ? 1 : q.steps;
     grass.geometry.instanceCount = softwareGpu ? 0 : q.grass;
     grass.visible = grass.geometry.instanceCount > 0;
-    LOD_NEAR = softwareGpu ? 0 : q.lod;
-    sorted = -Infinity;
     scene.traverse(m => {
       if (m.userData.tiny) m.count = Math.ceil(m.instanceMatrix.count * q.decor);
     });
   },
   tick(now, focus, fog, state) {
     if (renderer.getContext().isContextLost()) return;
-    if (now - sorted >= 250) {
-      camera.updateMatrixWorld();
-      sortTrees();
-      sorted = now;
-    }
     bakeOne();
     U.uT.value = now / 1000;
     U.uPlayer.value.copy(focus);
