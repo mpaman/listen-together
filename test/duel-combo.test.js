@@ -92,8 +92,10 @@ test('ทุกอาชีพมีท่าชาร์จ · ชาร์จ�
   assert.equal(match.pending.length, 0);
 });
 
+// ยังทดสอบเครื่องยนต์คอมโบตามข้อมูลแมตช์เดิมได้ แม้จะปิดการเลือกหอก
 test('ชาร์จเต็ม = ดาเมจเต็ม · ชาร์จขั้นต่ำ = ดาเมจลดตาม minMult', () => {
   const full = duel('spear', 'sword', 3.5);
+  full.match.fighters.a.cls = full.match.fighters.a.weapon = 'spear';
   charge(full.match, 'a', true, 0, full.t);
   const res = charge(full.match, 'a', false, 0, full.t + CHARGE.full);
   assert.equal(res.power, 1);
@@ -102,6 +104,7 @@ test('ชาร์จเต็ม = ดาเมจเต็ม · ชาร์�
   assert.ok(ev.heavy);
 
   const weak = duel('spear', 'sword', 3.5);
+  weak.match.fighters.a.cls = weak.match.fighters.a.weapon = 'spear';
   charge(weak.match, 'a', true, 0, weak.t);
   const r2 = charge(weak.match, 'a', false, 0, weak.t + CHARGE.min);
   const ev2 = hitsOn(advance(weak.arena, weak.t + CHARGE.min, r2.windup + 50), 'b')[0];
@@ -110,6 +113,7 @@ test('ชาร์จเต็ม = ดาเมจเต็ม · ชาร์�
 
 test('แทงทะลวง (หอก) ทะลุการบล็อก: ยกการ์ดก็โดนเต็ม', () => {
   const { arena, match, t } = duel('spear', 'sword', 3.5);
+  match.fighters.a.cls = match.fighters.a.weapon = 'spear';
   act(match, 'b', 'block', t, true);
   charge(match, 'a', true, 0, t);
   const res = charge(match, 'a', false, 0, t + CHARGE.full);

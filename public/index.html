@@ -347,7 +347,7 @@
         </button>
       </header>
       <section class="lounge" id="lounge-section" aria-label="ห้องนั่งเล่น 3D">
-        <div class="lounge-view" id="lounge" tabindex="0" aria-label="ห้อง 3D — คลิกพื้นเพื่อเดิน คลิกโซฟาเพื่อนั่ง ลูกศรหรือ WASD เดิน กด Shift ค้างเพื่อวิ่ง Space กระโดด (ขึ้นที่สูงได้ · เก็บปีกบนพื้นแล้วกดอีกครั้งกลางอากาศ = กางปีกร่อน · แชมป์บนแท่นหรืออยู่คนเดียว = บินได้ Space ค้างขึ้น Shift ลง) F ต่อย E นั่ง (ยืนริมสระ/ปลายสะพาน E = ตกปลา กด E อีกทีตอนทุ่นจม) G วางปีก ลากเพื่อหมุนกล้อง R กลับมุมเดิม P แสดง FPS">
+        <div class="lounge-view" id="lounge" tabindex="0" aria-label="ห้อง 3D — คลิกพื้นเพื่อเดิน คลิกโซฟาเพื่อนั่ง ลูกศรหรือ WASD เดิน กด Shift ค้างเพื่อวิ่ง Space กระโดด · เมื่อสวมปีกในล็อบบี้ Space ค้างบินขึ้น Shift ลง F ต่อย E นั่ง (ยืนริมสระ/ปลายสะพาน E = ตกปลา กด E อีกทีตอนทุ่นจม) ลากเพื่อหมุนกล้อง R กลับมุมเดิม P แสดง FPS">
           <canvas></canvas>
           <div class="lounge-layer" aria-hidden="true"></div>
           <section class="lounge-panel" id="guide-panel" role="dialog" aria-labelledby="guide-title" hidden>
@@ -403,7 +403,6 @@
             <button type="button" class="act" data-gesture="jump" title="กระโดด (Space)"><svg class="icon" aria-hidden="true"><use href="#i-jump"/></svg><span>กระโดด</span></button>
             <button type="button" class="act" data-gesture="punch" title="ต่อย (F)"><svg class="icon" aria-hidden="true"><use href="#i-punch"/></svg><span>ต่อย</span></button>
             <button type="button" class="act" data-act="sit" title="นั่ง/ลุก (E)"><svg class="icon" aria-hidden="true"><use href="#i-sit"/></svg><span>นั่ง</span></button>
-            <button type="button" class="act" data-act="drop" title="วางของที่ถือ (G)"><svg class="icon" aria-hidden="true"><use href="#i-drop"/></svg><span>วางของ</span></button>
             <button type="button" class="act" data-act="duel" aria-haspopup="dialog" aria-expanded="false" title="ประลอง (คอมเท่านั้น): หาคู่ · สู้กับ NPC · ลองอาชีพ"><svg class="icon" aria-hidden="true"><use href="#i-sword"/></svg><span>ประลอง</span></button>
             <span class="emotes" role="group" aria-label="อีโมต">
               <button type="button" class="emo" data-rest="sit" aria-pressed="false" aria-label="นั่งพื้น (C) กดอีกทีลุก" title="นั่งพื้นตรงนี้ (C) · กดอีกทีลุก"><svg class="icon" aria-hidden="true"><use href="#i-floor-sit"/></svg></button>
@@ -619,7 +618,11 @@
         <div class="char-options">
           <div class="pick-tabs" id="char-tabs" role="group" aria-label="ส่วนที่จะแต่ง"></div>
           <div class="char-choices" id="char-choices" role="group"></div>
-          <p class="sheet-note" id="char-note" role="status"></p>
+          <p id="char-gear-note" class="char-color-label" hidden>สวมปีกแล้วกด Space ค้างเพื่อบินในล็อบบี้ กด Shift เพื่อลดระดับ</p>
+          <div id="char-palette" class="char-palette" hidden>
+            <p id="char-color-label" class="char-color-label" aria-live="polite"></p>
+            <div id="char-colors" class="char-choices is-colors" role="group" aria-labelledby="char-color-label"></div>
+          </div>
         </div>
       </div>
       <div class="profile-pane" id="pane-identity" hidden>

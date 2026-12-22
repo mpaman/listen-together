@@ -444,7 +444,7 @@ socket.on('duel:hit', (ev) => lounge?.duel.hit(ev));
 socket.on('duel:end', (ev) => {
   lounge?.duel.end(ev);
   if (ev.allWins) lounge?.setWins(ev.allWins); // มงกุฎผู้ชนะ
-  if ('champion' in ev) lounge?.setChampion(ev.champion); // แชมป์ได้สิทธิ์บิน
+  if ('champion' in ev) lounge?.setChampion(ev.champion);
   renderDuelButton(); // คู่ที่จบแล้วออกจากรายการดู
 });
 socket.on('duel:act', (ev) => lounge?.duel.act(ev));
@@ -792,7 +792,6 @@ async function initLounge() {
   for (const btn of document.querySelectorAll('.lounge-actions [data-rest]')) {
     btn.addEventListener('click', () => lounge.toggleRest(btn.dataset.rest));
   }
-  document.querySelector('.lounge-actions [data-act="drop"]').addEventListener('click', () => lounge.dropHeld());
   document.querySelector('.lounge-actions [data-act="duel"]').addEventListener('click', onDuelButton);
   // ปุ่มเต็มจอ (คอม): ทั้งหน้าลานเล่นเต็มจอ · อยู่ในลานประลองด้วย = ล็อกเมาส์ให้เลย
   $('fullscreen-btn').addEventListener('click', () => lounge?.toggleFullscreen());

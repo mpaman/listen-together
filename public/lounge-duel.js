@@ -16,7 +16,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { buildItem, animateItem } from './lounge-items.js';
 import {
   ARENA_HALF, attackSpec, BLOCK_MOVE, BODY_RADIUS, canPlunge, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, CLASS_SKILL, COMBO_WINDOW, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, leapLanding, linePoints, obstaclesOf, PLUNGE, plungeBusy, PLUNGES, plungeWindup, POTION, RESULT_MS, RIPOSTE,
-  ROLL_DIST, ROLL_MS, SKILL_RECOVER_MS, SKILLS, SLOW_MOVE, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS, REVIVE, STATUSES, TEAMS,
+  ROLL_MS, slideSpeed, SKILL_RECOVER_MS, SKILLS, SLOW_MOVE, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS, REVIVE, STATUSES, TEAMS,
 } from './arena-rules.js';
 import { actionOf, labelOf, mouseSwapped } from './keybinds.js';
 import { setSettings, settings } from './lounge-settings.js';
@@ -478,14 +478,16 @@ export function createDuel(ctx) {
     ui.banner.replaceChildren(...[line('span', 'duel-stamp', why), line('strong', 'duel-verdict', text), line('small', 'duel-wins', wins && `WINS ${wins}`)].filter(Boolean));
   }
 
-  // ของในมือของคนสู้ตามที่ server บอก (หมัด = มือเปล่า)
-  function syncHeld() {
+  // ผูกชุดกับอาชีพของแมตช์ แยกจากอาวุธชั่วคราวและชุดส่วนตัวในลานเพลง
+  function syncFighters() {
     for (const f of present()) {
       const entry = ctx.avatars.get(f.id);
+      if (!entry) continue;
+      entry.av.setArenaClass(f.cls ?? f.weapon);
       const kind = f.weapon === 'fists' ? null : f.weapon;
-      if (entry && entry.av.held() !== kind) entry.av.setHeld(kind);
+      if (entry.av.held() !== kind) entry.av.setHeld(kind);
       // การ์ดของคนอื่นมากับ state · ของเราใช้ค่าในเครื่อง (ตอบสนองทันที)
-      if (entry && f.id !== ctx.myId()) entry.av.setGuard(Boolean(f.blocking));
+      if (f.id !== ctx.myId()) entry.av.setGuard(Boolean(f.blocking));
     }
   }
 
@@ -588,7 +590,7 @@ export function createDuel(ctx) {
     skillReadyAt = 0;
     resetCombat();
     ui.kit.hidden = false;
-    syncHeld();
+    syncFighters();
     ctx.snapCamera(entry.ry);
   }
 
@@ -690,12 +692,14 @@ export function createDuel(ctx) {
       entry.ry = saved.ry;
       entry.vel.x = entry.vel.z = 0;
       entry.vy = 0;
+      entry.av.setArenaClass(null);
       entry.av.setHeld(saved.held);
     }
     // คนอื่นในแมตช์: ตำแหน่งในลานฟังเพลงจะมากับ pose ถัดไป · ระหว่างนี้ซ่อนไว้ไม่ให้โผล่กลางอากาศ
     for (const id of fighterIds()) {
       const other = id !== ctx.myId() && ctx.avatars.get(id);
       if (!other) continue;
+      other.av.setArenaClass(null);
       other.av.setHeld(other.loungeHeld ?? null);
       other.av.setGuard(false);
     }
@@ -728,7 +732,7 @@ export function createDuel(ctx) {
     placeFighters();
     ctx.setLand(ARENA_LAND);
     container.classList.add('is-dueling');
-    syncHeld();
+    syncFighters();
     field.sync(next.field, performance.now());
     ui.hud.hidden = false;
     renderWatchBar();
@@ -756,6 +760,7 @@ export function createDuel(ctx) {
   function restoreAvatar(id) {
     const e = ctx.avatars.get(id);
     if (!e) return;
+    e.av.setArenaClass(null);
     e.av.setHeld(e.loungeHeld ?? null);
     e.av.setGuard(false);
     const at = parked.get(id);
@@ -829,7 +834,7 @@ export function createDuel(ctx) {
   function controlsHint() {
     const mouse = mouseSwapped() ? 'คลิกซ้าย' : 'คลิกขวา';
     const guard = settings().drag ? labelOf('block') : mouse; // ไม่ล็อกเมาส์ = คลิกขวาใช้หมุนกล้อง
-    return `${guard} บล็อก · ${labelOf('roll')} กลิ้ง · ${labelOf('heal')} ยา`;
+    return `${guard} บล็อก · ${labelOf('roll')} สไลด์ · ${labelOf('heal')} ยา`;
   }
 
   // แมตช์ใหม่ในห้อง: ของเรา = เข้าลาน · ของคนอื่น = แค่จำไว้ซ่อนตัวเขา + แจ้งในแชท (หลายคู่สู้พร้อมกันได้)
@@ -870,7 +875,7 @@ export function createDuel(ctx) {
     if (!match || next.id !== match.id) return;
     const wasFight = match?.phase === 'fight';
     setMatch(next);
-    if (viewing()) syncHeld();
+    if (viewing()) syncFighters();
     if (next.phase === 'fight' && !wasFight && viewing()) showBanner('FIGHT!', 900, 'is-go');
   }
 
@@ -1760,9 +1765,9 @@ export function createDuel(ctx) {
     const cost = STAMINA[type];
     if (myStamina() < cost) return flashStatus('สตามินาไม่พอ');
     const ms = type === 'roll' ? ROLL_MS : DASH_MS;
-    const speed = (type === 'roll' ? ROLL_DIST : DASH_DIST) / (ms / 1000);
+    const speed = type === 'roll' ? slideSpeed(0) : DASH_DIST / (ms / 1000);
     const dir = ctx.moveDir() ?? { x: Math.sin(entry.ry), z: Math.cos(entry.ry) };
-    motion = { vx: dir.x * speed, vz: dir.z * speed, until: now + ms };
+    motion = { vx: dir.x * speed, vz: dir.z * speed, until: now + ms, slide: type === 'roll' ? dir : null };
     busyUntil = now + ms;
     if (blocking) setBlocking(false); // server ลดการ์ดให้เองตอนกลิ้ง/แดช
     breakFlow();
@@ -1866,7 +1871,7 @@ export function createDuel(ctx) {
       readyAt = now + SWAP_MS;
     }
     if (blocking) setBlocking(false);
-    syncHeld();
+    syncFighters();
     renderHud();
     weaponTip(kind);
     ctx.send.practiceWeapon(kind);
@@ -1988,6 +1993,11 @@ export function createDuel(ctx) {
       motion = null;
       const entry = ctx.me();
       if (next && entry) dashTo(entry, next.at, next.ms, now);
+    }
+    if (motion?.slide) {
+      const velocity = slideSpeed(now - (motion.until - ROLL_MS));
+      motion.vx = motion.slide.x * velocity;
+      motion.vz = motion.slide.z * velocity;
     }
     return motion;
   }

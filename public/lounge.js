@@ -24,7 +24,7 @@ import { createFx } from './lounge-fx.js';
 import { ARENA_SPEED, createDuel } from './lounge-duel.js';
 import { createCombatInput } from './lounge-lock.js';
 import { actionOf, keyOf, mouseSwapped } from './keybinds.js';
-import { canFly, canGlide, canOpenGlide, FLY, flyVy, glideMove, glideVy } from './lounge-glide.js';
+import { canFly, FLY, flyVy, glideMove, glideVy } from './lounge-glide.js';
 import { createContacts } from './lounge-contact.js';
 import { createSky } from './lounge-sky.js';
 import { setSurfaceDetail, showSurface } from './lounge-surface.js';
@@ -360,7 +360,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       grounded: true,
       stuckSince: null,
       glide: pose.glide === true, // กางปีกร่อนอยู่ (ตัวเรา: คิดเอง · คนอื่น: มากับ pose)
-      fly: pose.fly === true, // กำลังบิน (แชมป์/อยู่คนเดียว)
+      fly: pose.fly === true, // กำลังบินด้วยปีกในล็อบบี้
       fish: pose.fish === true, // กำลังตกปลา (ถือคันเบ็ด ทุ่นลอยในสระ)
       fishAt: performance.now() - CAST_MS, // เริ่มเหวี่ยงเบ็ดเมื่อไหร่ (ทำท่าทุ่นลอยไปตกน้ำ) · เข้าห้องมาเจอคนตกอยู่ = ทุ่นอยู่ในน้ำแล้ว
     };
@@ -707,51 +707,44 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     return true;
   }
 
-  // บินได้ไหม (ตัวเรา): อยู่คนเดียวในห้อง หรือเป็นแชมป์ของห้อง · ลานประลองไม่ได้
-  const isFlyer = () => !duel?.inArena() && canFly({ alone: avatars.size <= 1, name: me()?.name, champion });
-  let flyHeld = false; // กด Space ค้าง = บินขึ้น (Shift ค้าง = ลง ใช้ตัวแปร running ร่วมกับวิ่ง)
+  // จำกัดการบินไว้ที่ล็อบบี้ เพื่อให้ด่าน Parkour และลานประลองยังใช้การเคลื่อนที่เดิม
+  const isFlyer = () => canFly({
+    wing: me()?.av.wing(),
+    inLobby: inLounge() && !inSky() && !duel?.inArena() && !duel?.watching(),
+  });
+  let flyHeld = false;
   const coarse = matchMedia('(pointer: coarse)');
   let wingHintAt = -Infinity;
 
-  // กด Space ตอนลอยอยู่ = กาง/หุบปีกร่อน · คนบินได้ = เริ่มบิน (กระโดด 2 ชั้นไม่มี)
-  // ร่อนต้องถือปีกที่เก็บจากพื้นลาน (Man 11-29) · ลานประลองปิดไว้ ไม่งั้นร่อนหนีคู่ต่อสู้ได้
-  // คืน false เสมอ → ไม่เล่นท่ากระโดดซ้ำกลางอากาศ
+  function startFlight(entry, ground, now) {
+    entry.glide = false;
+    entry.fly = true;
+    entry.vy = Math.max(entry.vy, 2.5);
+    fx.ring(entry.pos.x, ground + 0.05, entry.pos.z, { hex: trailColor(entry), radius: 1.4, life: 0.45 });
+    fx.spark(entry.pos.x, entry.pos.y + 0.9, entry.pos.z, { n: 14, speed: 5, hex: trailColor(entry) });
+    sendPose(now, true);
+  }
+
+  // แตะซ้ำกลางอากาศยังใช้กางปีกได้เหมือนเดิม โดยเฉพาะจอสัมผัส
   function toggleGlide(entry) {
-    if (inSky()) return false;
-    if (duel?.inArena()) return false;
+    if (!inLounge() || inSky() || duel?.inArena() || duel?.watching()) return false;
     const now = performance.now();
     const ground = land.supportAt(entry.pos.x, entry.pos.z);
-    const height = entry.pos.y - ground;
-    const flyer = isFlyer();
-    if (entry.glide) entry.glide = false;
-    else if (flyer && height >= 0.3) {
-      entry.fly = true;
-      entry.vy = Math.max(entry.vy, 2.5);
-      fx.ring(entry.pos.x, ground + 0.05, entry.pos.z, { hex: trailColor(entry), radius: 1.4, life: 0.45 });
-      fx.spark(entry.pos.x, entry.pos.y + 0.9, entry.pos.z, { n: 14, speed: 5, hex: trailColor(entry) });
-    } else if (!canGlide({ held: entry.av.held(), flyer })) {
-      if (now - wingHintAt > 4000) onNotice('ร่อนได้ต้องมีปีก: เดินไปเก็บปีกที่วางอยู่บนพื้นลานก่อน');
+    if (isFlyer()) {
+      if (!entry.fly && entry.pos.y - ground >= .3) startFlight(entry, ground, now);
+    } else if (now - wingHintAt > 4000) {
       wingHintAt = now;
-      return false;
-    } else if (canOpenGlide(height, entry.vy)) entry.glide = true;
-    else return false;
-    sendPose(now, true);
+      onNotice('เลือกและสวมปีกในเมนูแต่งตัวเพื่อบินในล็อบบี้');
+    }
     return false;
   }
 
-  // สีประกายตอนบิน/ร่อน ตามปีกที่ใส่
-  const TRAIL = { 'wing-feather': 0xead4aa, 'wing-dragon': 0xf77622, 'wing-crystal': 0x2ce8f5 };
-  const trailColor = (entry) => TRAIL[entry.av.held()] ?? 0xfee761;
-
-  // บอกครั้งเดียวตอนได้สิทธิ์บิน (เพิ่งเป็นแชมป์ / คนอื่นออกจนเหลือคนเดียว)
+  const trailColor = entry => entry.av.wing()?.trail ?? 0xfee761;
   let flyerBefore = false;
   function noticeFlyer() {
     if (!me()) return;
     const now = isFlyer();
-    if (now && !flyerBefore) {
-      const why = champion?.name === me().name ? 'คุณคือแชมป์ของห้อง!' : 'อยู่คนเดียวในห้อง';
-      onNotice(`${why} บินได้: กระโดดแล้วกด Space กลางอากาศ · Space ค้าง = ขึ้น · Shift = ลง`);
-    }
+    if (now && !flyerBefore) onNotice('สวมปีกแล้ว · Space ค้างบินขึ้น · Shift ลง');
     flyerBefore = now;
   }
 
@@ -911,8 +904,12 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       entry.grounded = true;
       return;
     }
-    if (entry.fly && !isFlyer()) entry.fly = false; // หมดสิทธิ์บินกลางอากาศ (มีแชมป์ใหม่/เข้าลาน) → ร่วงตามปกติ
+    const canTakeOff = isFlyer();
+    if (!canTakeOff) entry.fly = entry.glide = false;
     const floorY = land.supportAt(entry.pos.x, entry.pos.z);
+    if (canTakeOff && flyHeld && !entry.fly && entry.vy > 0 && entry.pos.y - floorY >= .3) {
+      startFlight(entry, floorY, now);
+    }
     const wasGrounded = entry.grounded;
     if (entry.hangUntil) {
       // กระโดดฟัน: ค้างอยู่ = ไม่ตก · หมดค้าง = ตั้งความเร็วให้ถึงพื้นพอดีใน diveSec (คิดแรงโน้มถ่วงที่ยังดึงอยู่ด้วย)
@@ -971,7 +968,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     const { dx, dz, want } = move;
     const len = Math.hypot(dx, dz);
     const vel = entry.vel;
-    const forced = duel?.motion(); // กลิ้ง/แดชในลาน: พุ่งด้วยความเร็วคงที่ ไม่สนปุ่มเดินระหว่างท่า
+    const forced = duel?.motion(); // ระหว่างสไลด์หรือพุ่ง ใช้ความเร็วของท่าแทนปุ่มเดิน
     if (forced) {
       vel.x = forced.vx;
       vel.z = forced.vz;
@@ -1858,7 +1855,6 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     KeyC: () => setRest('sit'),
     KeyZ: () => setRest('lie'),
     KeyH: () => setRest('hello'),
-    KeyG: dropHeld,
     Equal: zoomIn, // ปุ่ม = / + ข้าง backspace
     NumpadAdd: zoomIn,
     Minus: zoomOut,
@@ -2098,6 +2094,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     },
     setMyLook(look) {
       me()?.av.setLook(look);
+      noticeFlyer();
     },
     setScreen(title, isPlaying) {
       music = isPlaying;

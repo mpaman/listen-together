@@ -46,9 +46,9 @@ export const FLY = {
   ceiling: 22, // สูงสุดที่บินได้ (เท้า) — ต้องไม่เกิน MAX_Y ใน server/avatar.js
 };
 
-// บินได้ไหม: อยู่คนเดียวในห้อง (ไม่มีใครให้แข่ง) หรือเป็นแชมป์ของห้อง (ชนะคนจริงติดกันมากสุด)
-export function canFly({ alone, name, champion }) {
-  return alone || (Boolean(champion?.name) && champion.name === name);
+// แยกสิทธิ์การสวมจากฟิสิกส์ เพื่อให้ล็อบบี้ผูกกับรางวัลของโปรเจกต์ได้ภายหลัง
+export function canFly({ wing, inLobby }) {
+  return Boolean(wing && inLobby);
 }
 
 // ร่อนได้ไหม: ถือปีกอยู่ หรือบินได้อยู่แล้ว (แชมป์ไม่ต้องเก็บปีก)

@@ -38,13 +38,11 @@ test('ร่อนได้ต้องถือปีก · แชมป์/ค
   assert.equal(canGlide({ held: null, flyer: true }), true);
 });
 
-test('canFly: อยู่คนเดียว หรือเป็นแชมป์ของห้อง', () => {
-  assert.equal(canFly({ alone: true, name: 'A', champion: null }), true);
-  assert.equal(canFly({ alone: false, name: 'A', champion: null }), false);
-  assert.equal(canFly({ alone: false, name: 'A', champion: { name: 'A' } }), true);
-  assert.equal(canFly({ alone: false, name: 'A', champion: { name: 'B' } }), false);
+test('บินได้เฉพาะในล็อบบี้เมื่อสวมปีก ไม่ได้สิทธิ์จากการอยู่คนเดียว', () => {
+  assert.equal(canFly({ wing: { id: 'solar' }, inLobby: true }), true);
+  assert.equal(canFly({ wing: { id: 'solar' }, inLobby: false }), false);
+  assert.equal(canFly({ wing: null, inLobby: true, alone: true }), false);
 });
-
 test('flyVy: กดขึ้น = ค่อยๆ เร่งถึง rise · ปล่อย = ลอยนิ่ง · ติดเพดานไม่ขึ้นต่อ', () => {
   let vy = 0;
   for (let i = 0; i < 120; i += 1) vy = flyVy(vy, 0.016, { up: true, down: false, y: 3 });

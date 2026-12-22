@@ -18,14 +18,18 @@ function rewrite(source,path) {
   return source.replace(/^(\s*(?:import|export)\s+[^;'"]*?\sfrom\s*)['"]([^'"]+)['"]/gm,
     (_,prefix,id)=>prefix+JSON.stringify(add(id,path)));
 }
-const template=read('public/motion-check.html');
-const main=rewrite(template.split('<script type="module">')[1].split('</script>')[0],'public/motion-check.html');
-const three=add('three','public/motion-check.html');
+const wardrobe=process.argv.includes('--wardrobe');
+const source=wardrobe?'public/wardrobe.html':'public/motion-check.html';
+const template=read(source);
+const main=rewrite(template.split('<script type="module">')[1].split('</script>')[0],source);
+const three=add('three',source);
 const imports=Object.fromEntries([...modules].map(([name,source])=>['kit/'+name,'data:text/javascript;base64,'+Buffer.from(source).toString('base64')]));
-const urls={};
+const mika='/models/Mika-Motion.glb';
+const urls=wardrobe?{}:{[mika]:'data:model/gltf-binary;base64,'+readFileSync(resolve(root,'public'+mika)).toString('base64')};
 for(const folder of ['characters','weapons']) {
   const directory='/models/kaykit/'+folder+'/';
   for(const name of readdirSync(resolve(root,'public'+directory))) {
+    if(wardrobe && name!=='Knight.glb' && !name.endsWith('.png')) continue;
     const mime=name.endsWith('.png')?'image/png':name.endsWith('.gltf')?'model/gltf+json':'application/octet-stream';
     urls[directory+name]='data:'+mime+';base64,'+readFileSync(resolve(root,'public'+directory+name)).toString('base64');
   }
@@ -35,5 +39,5 @@ const html=template.split('<script type="importmap">')[0]+
   '<script type="importmap">'+JSON.stringify({imports})+'</script><body><script type="module">\n'+
   'import {DefaultLoadingManager} from "'+three+'";\nconst assets='+JSON.stringify(urls)+';\n'+
   'DefaultLoadingManager.setURLModifier(url=>assets[url] || url);\n'+main+'</script></body></html>';
-writeFileSync(resolve(root,'characters-offline.html'),html);
+writeFileSync(resolve(root,wardrobe?'wardrobe-offline.html':'characters-offline.html'),html);
 console.log(modules.size,Object.keys(urls).length,html.length);

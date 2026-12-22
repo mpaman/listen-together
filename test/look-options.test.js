@@ -1,27 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LOOK_PARTS } from '../public/lounge-avatar.js';
-import { capeHidden, LOOK_OPTIONS } from '../public/look-options.js';
-import { LOOK_PARTS as SERVER_PARTS } from '../server/avatar.js';
+import { COLOR_NAMES, EDITOR_OPTIONS, colorSwatch } from '../public/look-options.js';
+import { chosenColor, GEAR_COLOR_STEPS, pickGear } from '../public/gear-slots.js';
+import { cleanLook, LOOK_PARTS } from '../server/avatar.js';
 
-test('ตัวเลือกแต่งตัวมีครบตามที่เซิร์ฟเวอร์รับ', () => {
-  for (const { key, names } of LOOK_OPTIONS) {
-    assert.equal(names.length, LOOK_PARTS[key], key);
-    assert.equal(names.length, SERVER_PARTS[key], key);
+test('ตัวเลือกมีหมวก ผ้าคลุม และปีกแยกกัน แต่ละชิ้นส่งสีได้', () => {
+  assert.deepEqual(EDITOR_OPTIONS.map(option => option.key), ['cls', 'helm', 'armor', 'arms', 'legs', 'mantle', 'wing']);
+  assert.equal(EDITOR_OPTIONS[0].names.length, LOOK_PARTS.cls);
+  assert.equal(new Set(EDITOR_OPTIONS.slice(1).map(option => option.color)).size, 6);
+  assert.equal(EDITOR_OPTIONS.at(-1).names.length, 6);
+  for (const option of EDITOR_OPTIONS.slice(1)) {
+    assert.equal(cleanLook({ [option.color]: 3 }, () => 0)[option.color], 3);
+    assert.notEqual(cleanLook({ [option.color]: -1 }, () => 0)[option.color], -1);
+    assert.notEqual(cleanLook({ [option.color]: GEAR_COLOR_STEPS }, () => 0)[option.color], GEAR_COLOR_STEPS);
   }
 });
 
-test('ตัวเลือกสีมีสีทุกช่อง ยกเว้นช่องแรกที่เป็นสีเดิม', () => {
-  for (const { names, swatch } of LOOK_OPTIONS.filter(option => option.swatch)) {
-    assert.equal(swatch(0), null);
-    for (let i = 1; i < names.length; i += 1) assert.match(swatch(i), /^#[0-9a-f]{6}$/);
-  }
+test('สีทั้งชุดรวมหมวกกับผ้าคลุม และรักษาสีปีกเมื่อสลับชุด', () => {
+  const look = pickGear({ cls: 1, wing: 5, wingColor: 9, mantle: 3 }, 'setColor', 4);
+  assert.deepEqual([look.helmColor, look.body, look.armsColor, look.legsColor, look.outfit], [4, 4, 4, 4, 4]);
+  assert.equal(look.wingColor, 9);
+  assert.equal(chosenColor(look, 'setColor'), 4);
+  const mixed = pickGear(look, 'helmColor', 1);
+  assert.equal(chosenColor(mixed, 'setColor'), null);
+  const nextClass = pickGear(mixed, 'cls', 2);
+  assert.equal(nextClass.wing, 5);
+  assert.equal(nextClass.wingColor, 9);
+  assert.equal(nextClass.mantle, undefined);
+  assert.equal(chosenColor(nextClass, 'setColor'), 0);
 });
 
-test('บอกว่ามองไม่เห็นผ้าคลุมเฉพาะตอนมีของบนหลัง', () => {
-  assert.equal(capeHidden({ back: 0 }), false);
-  assert.equal(capeHidden({ back: 3 }), true);
+test('ตัวเลือกสีมีชื่อและค่าสีทุกช่อง ยกเว้นช่องแรกที่เป็นสีเดิม', () => {
+  assert.equal(COLOR_NAMES.length, GEAR_COLOR_STEPS);
+  assert.equal(colorSwatch(0), null);
+  for (let i = 1; i < COLOR_NAMES.length; i++) assert.match(colorSwatch(i), /^#[0-9a-f]{6}$/);
 });
 
 test('ทุกปุ่มที่โค้ดหน้าโปรไฟล์อ้างถึงมีอยู่ในหน้าเว็บ', () => {

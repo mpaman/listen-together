@@ -1,3 +1,4 @@
+import { equippedWing } from '../public/wing-options.js';
 // server ตัวเดียว: เสิร์ฟหน้าเว็บ (public/) + API ค้นเพลง + Socket.IO คุมสถานะห้อง
 import express from 'express';
 import { installAccounts } from './accounts.js';
@@ -6,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import { cleanGesture, cleanLook, cleanPose, createPerSecondLimiter, randomLook, spawnPose } from './avatar.js';
 import { startBotMatch, tickBot } from './duel-bot.js';
-import { createItemState, drop, groundList, pickUp, spawnTick } from './items.js';
+import { createItemState, drop, groundList, pickUp } from './items.js';
 import {
   act as duelAct, allWins, attack as duelAttack, charge as duelCharge, createArena, forfeit, isFighter, joinQueue, leaveQueue, matchOf, setPracticeWeapon, useSkill,
   championOf, publicMatch, queueNames, setPose as setDuelPose, stepDuel, winsOf, audienceOf, watchRoom, watchTarget,
@@ -226,7 +227,6 @@ const faceList = (room) => [...room.users.values()].filter((user) => user.face).
 const avatarOf = (id, user) => ({ id, name: user.name, look: user.look, pose: user.pose, held: user.held });
 const avatarList = (room) => [...room.users.entries()].map(([id, user]) => avatarOf(id, user));
 const POSE_LIMIT_PER_SEC = 20; // ปกติ ~13 + ส่งเพิ่มตอนกดตี (ให้ตำแหน่งล่าสุดถึงก่อนตัดสิน)
-const ITEM_TICK_MS = 1000;
 
 // ของในลาน: ทุกวินาทีเช็คว่าห้องไหนถึงเวลาวางของใหม่ (เฉพาะห้องที่มีคนอยู่)
 // แชมป์ของห้อง (บินได้): ชื่อ + จำนวนชนะ + หน้าตา
@@ -240,12 +240,7 @@ function championInfo(room) {
 }
 
 const emitItems = (roomId, room) => io.to(roomId).emit('items', groundList(room.items));
-setInterval(() => {
-  const now = Date.now();
-  for (const [roomId, room] of rooms) {
-    if (room.users.size > 0 && spawnTick(room.items, now)) emitItems(roomId, room);
-  }
-}, ITEM_TICK_MS).unref();
+// ปีกอยู่ในตู้แต่งตัว จึงไม่สร้างไอเทมปีกบนแมปลานแล้ว
 const GESTURE_LIMIT_PER_SEC = 4;
 
 // ---------- ลานประลอง 1v1 / 2v2 ----------
@@ -736,6 +731,7 @@ io.on('connection', (socket) => {
     const user = me();
     const pose = user && allowPose(Date.now()) && cleanPose(raw);
     if (!pose) return;
+    if (!equippedWing(user.look)) pose.glide = pose.fly = false;
     user.pose = pose;
     socket.to(roomId).volatile.emit('pose', { id: socket.id, ...pose });
   });

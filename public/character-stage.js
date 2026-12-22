@@ -35,6 +35,7 @@ export function createCharacterStage(canvas, { onTurn = () => {} } = {}) {
   let goal = 0; // มุมที่ตัวละครกำลังหันไป
   let facing = null; // มุมเทียบกับกล้องที่ต้องหันให้ดู · null = ผู้ใช้หมุนเองอยู่
   let last = 0;
+  let wingView = false;
 
   // เทียบกับกล้องทุกเฟรม เพราะปัดแรงๆ แล้วกล้องยังไหลต่ออีกพัก · เลือกรอบที่ใกล้สุด ไม่หมุนอ้อม
   function aim(now) {
@@ -83,7 +84,8 @@ export function createCharacterStage(canvas, { onTurn = () => {} } = {}) {
         avatar = createAvatar(look);
         scene.add(avatar.root);
       }
-      camera.position.set(0, HOME.y, HOME.z);
+      wingView = Boolean(avatar.wing());
+      camera.position.set(0, HOME.y, wingView ? 6.4 : HOME.z);
       controls.target.set(0, CENTER_Y, 0);
       controls.update();
       facing = null;
@@ -93,7 +95,15 @@ export function createCharacterStage(canvas, { onTurn = () => {} } = {}) {
       renderer.setAnimationLoop(frame);
     },
     stop: () => renderer.setAnimationLoop(null),
-    setLook: look => avatar.setLook(look),
+    setLook(look) {
+      avatar.setLook(look);
+      const hasWing = Boolean(avatar.wing());
+      if (hasWing === wingView) return;
+      wingView = hasWing;
+      const away = camera.position.clone().sub(controls.target);
+      camera.position.copy(controls.target).add(away.setLength(wingView ? 6.4 : HOME.z));
+      controls.update();
+    },
     // หันด้านหน้าหรือด้านหลังเข้าหากล้อง ไม่ว่าจะหมุนกล้องไปมุมไหนอยู่
     show(back) { facing = SHOW_ANGLE + (back ? Math.PI : 0); },
   };

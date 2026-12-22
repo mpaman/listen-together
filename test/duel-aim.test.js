@@ -47,6 +47,8 @@ test('withGrace: เผื่อระยะท่าประชิด/รอ�
 
 function duel(a, b, x) {
   const m = createMatch(createArena({ map: 'stone' }), [{ id: a, name: 'A', cls: 'spear' }, { id: b, name: 'B', cls: 'sword' }], 0);
+  // คงกรณีระยะหอกเดิมเพื่อทดสอบการชดเชยเวลา แม้จะซ่อนอาชีพจากเกมแล้ว
+  m.fighters[a].weapon = 'spear';
   const arena = { matches: new Map([[m.id, m]]), queue: [], lobby: [], challenges: new Map(), wins: new Map() };
   stepDuel(arena, COUNTDOWN_MS, 0.05);
   m.obstacles = [];

@@ -3,14 +3,14 @@
 // ไม่แตะ socket: คืนเหตุการณ์ให้ index.js กระจาย เหมือน duel.js
 import { act, attack, charge, createMatch, MAX_MATCHES, matchOf, specOf, useSkill } from './duel.js';
 import { disabled, held, immune } from './duel-status.js';
-import { BODY_RADIUS, CHARGE, CHARGES, CLASS_CHARGE, CLASS_SKILL, clampArena, cleanClass, hpMaxOf, inPillar, PERFECT_BLOCK, PLUNGES, POTION, ROLL_DIST, ROLL_MS, SKILLS, SLAM_DODGE_Y, SLOW_MOVE, STAMINA, WEAPON_KINDS, WEAPONS } from '../public/arena-rules.js';
+import { BODY_RADIUS, CHARGE, CHARGES, CLASS_CHARGE, CLASS_SKILL, clampArena, cleanClass, hpMaxOf, inPillar, PERFECT_BLOCK, PLUNGES, POTION, ROLL_MS, slideSpeed, SKILLS, SLAM_DODGE_Y, SLOW_MOVE, STAMINA, WEAPON_KINDS, WEAPONS } from '../public/arena-rules.js';
 
 // kits = อาชีพที่บอทระดับนั้นสุ่มใช้ · skill = โอกาสใช้สกิล Q เมื่อจังหวะเหมาะ (ต่อรอบคิด) · charge = โอกาสกดค้างออกท่าชาร์จ
 export const BOT_LEVELS = {
   easy: { name: 'NPC มือใหม่', react: 650, aimErr: 0.35, dodge: 0.15, speed: 0.75, skill: 0.25, charge: 0.1, parry: 0.08, plunge: 0, kits: ['sword', 'hammer', 'bow'] },
   normal: { name: 'NPC นักสู้', react: 380, aimErr: 0.14, dodge: 0.5, speed: 1, skill: 0.5, charge: 0.25, parry: 0.3, plunge: 0.3, kits: WEAPON_KINDS },
   dummy: { name: 'หุ่นซ้อม', react: 1e9, aimErr: 0, dodge: 0, speed: 0, skill: 0, charge: 0, parry: 0, plunge: 0, kits: ['sword'] }, // โหมดลองอาวุธ: ยืนนิ่ง ไม่ตีกลับ
-  hard: { name: 'NPC แชมป์', react: 200, aimErr: 0.05, dodge: 0.85, speed: 1.2, skill: 0.8, charge: 0.35, parry: 0.6, plunge: 0.4, kits: ['dagger', 'spear', 'sword', 'staff'] },
+  hard: { name: 'NPC แชมป์', react: 200, aimErr: 0.05, dodge: 0.85, speed: 1.2, skill: 0.8, charge: 0.35, parry: 0.6, plunge: 0.4, kits: ['dagger', 'hammer', 'sword', 'staff'] },
 };
 const TRAP_CLEAR = 0.95; // บอทเดินห่างกับดักที่รู้ว่ามีอย่างน้อยเท่านี้
 // กับดักของคู่ บอทสังเกตเห็นตามระดับ (trapEye) · ตัดสินครั้งเดียวต่ออัน · ของตัวเองรู้เสมอ
@@ -236,7 +236,8 @@ export function stepBot(match, botId, now, dt) {
         if (rolled) {
           events.push({ type: 'act', id: botId, ...rolled });
           brain.dodgeUntil = now + ROLL_MS;
-          brain.rollSpeed = ROLL_DIST / (ROLL_MS / 1000);
+          brain.rollSpeed = slideSpeed(0);
+          brain.slideUntil = brain.dodgeUntil;
         } else {
           brain.dodgeUntil = now + 450;
           brain.rollSpeed = 0;
@@ -262,7 +263,10 @@ export function stepBot(match, botId, now, dt) {
   if (frozen) {
     brain.dodgeUntil = 0;
   } else if (now < brain.dodgeUntil && brain.dodgeDir) {
-    step(me, brain.dodgeDir.x, brain.dodgeDir.z, brain.rollSpeed || RUN * cfg.speed, dt, match.obstacles, avoid);
+    const speed = brain.slideUntil === brain.dodgeUntil
+      ? slideSpeed(now - (brain.dodgeUntil - ROLL_MS))
+      : brain.rollSpeed || RUN * cfg.speed;
+    step(me, brain.dodgeDir.x, brain.dodgeDir.z, speed, dt, match.obstacles, avoid);
   } else if (orb) {
     step(me, orb.x - me.x, orb.z - me.z, speed, dt, match.obstacles, avoid);
   } else {

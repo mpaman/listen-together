@@ -1,0 +1,129 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>ห้องลองชุด 3D</title>
+<style>
+*{box-sizing:border-box}body{background:#182233;color:#ede7d8;font:16px system-ui;margin:0}canvas{display:block;touch-action:none}aside{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:12px;background:#101824}label{display:grid;gap:4px;color:#c7d5e6;font-size:14px}button,select{padding:8px;font:inherit;border:1px solid #475775;background:#26344b;color:white;border-radius:8px}button{align-self:end;cursor:pointer}button:hover,select:hover{border-color:#fac587}button[aria-pressed=true]{background:#e6b976;color:#142338}
+.piece{display:grid;gap:8px}select:disabled{opacity:.48}</style>
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three-addons/"}}</script>
+<body><script type="module">
+import * as T from 'three';
+import {WEAPONS} from './arena-rules.js';
+import {CLASS_WEAPONS} from './lounge-arsenal.js';
+import {createAvatar} from './lounge-model.js';
+import {COLOR_NAMES,EDITOR_OPTIONS} from './look-options.js';
+import {chosenColor,GEAR_SLOTS,pickGear} from './gear-slots.js';
+import {setSurfaceDetail} from './lounge-surface.js';
+setSurfaceDetail(false);
+const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.01,90);
+scene.background=new T.Color(0x28374c);
+const sun=new T.DirectionalLight(0xffedd2,2.25);
+sun.position.set(-4,7,5);
+const rim=new T.DirectionalLight(0xaacfff,2);
+rim.position.set(1,3,-5);
+scene.add(sun,rim,new T.HemisphereLight(0xfffafa,0xb3c8ee,1.66));
+const actor=createAvatar({cls:0});
+const disk=new T.Mesh(new T.CylinderGeometry(.83,.86,.07,64),new T.MeshStandardMaterial({color:0x465874}));
+disk.position.y=-.035;
+scene.add(actor.root,disk);
+const ui=document.createElement('aside'), canvas=renderer.domElement;
+document.body.append(canvas,ui);
+let look={cls:0},flight=false,speed=0,angle=0,tilt=.134,spin=false,paused=false;
+const fields={};
+function select(key,label,names,onchange,parent=ui) {
+  const el=document.createElement('label'),input=document.createElement('select');
+  el.append(label,input);
+  for(const name of names) input.add(new Option(name));
+  input.onchange=()=>onchange(input.selectedIndex);
+  fields[key]=input;
+  parent.append(el);
+  return el;
+}
+function button(title,fn) {
+  const b=document.createElement('button');
+  b.textContent=title;
+  b.onclick=()=>fn(b);
+  ui.append(b);
+  return b;
+}
+function equipWeapon(){
+  const mode=fields.weapon.selectedIndex;
+  actor.setHeld(mode===0?null:CLASS_WEAPONS[mode===1?look.cls:mode-2]);
+}
+function dress(next) {
+  look=next;
+  if (!look.wing && flight) { flight=false; flightButton.setAttribute('aria-pressed','false'); }
+  for(const {key,color,hideColorAt} of EDITOR_OPTIONS) {
+    fields[key].selectedIndex=look[key]??0;
+    if(color) {
+      fields[color].selectedIndex=chosenColor(look,color)??-1;
+      fields[color].disabled=(look[key]??0)===hideColorAt;
+    }
+  }
+  actor.setLook(look);
+  if(fields.weapon.selectedIndex===1) equipWeapon();
+}
+for(const {key,label,names,color} of EDITOR_OPTIONS) {
+  const group=document.createElement('div');
+  group.className='piece';
+  ui.append(group);
+  select(key,label,names,i=>dress(pickGear(look,key,i)),group);
+  if(color) select(color,'สี'+label,COLOR_NAMES,i=>dress(pickGear(look,color,i)),group);
+}
+select('weapon','อาวุธ',['มือเปล่า','ตามอาชีพ','ดาบสุริยัน','ค้อนเขาอสูร','คทาวิญญาณ','ธนูพฤกษา','มีดคู่จันทรา'],equipWeapon);
+button('ลองโจมตี',()=>{
+  paused=false;
+  pauseButton.setAttribute('aria-pressed','false');
+  const weapon=WEAPONS[actor.held()]??WEAPONS.fists;
+  const hitAt=weapon.windup/1000;
+  actor.play(weapon.anim,{hitAt,sec:hitAt+.35});
+});
+button('ลองสไลด์',()=>{
+  paused=false;
+  pauseButton.setAttribute('aria-pressed','false');
+  actor.play('roll');
+});
+const flightButton=button('ลองกางปีก',b=>{
+  if (!look.wing) dress(pickGear(look,'wing',look.cls+1));
+  flight=!flight;
+  b.setAttribute('aria-pressed',String(flight));
+});
+select('move','ท่าทาง',['ยืน','เดิน','วิ่ง'],i=>speed=[0,.75,1.7][i]);
+button('ถอดทั้งชุด',()=>{
+  fields.weapon.selectedIndex=0;
+  equipWeapon();
+  dress({cls:look.cls,...Object.fromEntries(GEAR_SLOTS.map(key=>[key,1]))});
+});
+button('ใส่ครบ',()=>dress({cls:look.cls}));
+button('หมุน 360°',b=>b.setAttribute('aria-pressed',String(spin=!spin)));
+const pauseButton=button('หยุดท่า',b=>b.setAttribute('aria-pressed',String(paused=!paused)));
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove=e=>{
+  if(!canvas.hasPointerCapture(e.pointerId)) return;
+  angle+=e.movementX*.012;
+  tilt=T.MathUtils.clamp(tilt+e.movementY*.008,-.32,1.28);
+};
+function resize() {
+  const h=Math.max(280,innerHeight-ui.offsetHeight),w=innerWidth,k=Math.max(1.16,1.9*h/w);
+  renderer.setSize(w,h);
+  Object.assign(camera,{left:-k*w/h,right:k*w/h,top:k,bottom:-k});
+  camera.updateProjectionMatrix();
+}
+resize();
+window.onresize=resize;
+function render() {
+  camera.position.set(0,.865+8*Math.sin(tilt),8*Math.cos(tilt));
+  camera.lookAt(0,.865,0);
+  actor.root.rotation.y=angle;
+  renderer.render(scene,camera);
+}
+const clock=new T.Clock();
+const qa=location.search.includes('qa');
+function frame() {
+  const dt=Math.min(clock.getDelta(),.05);
+  if(!paused) actor.update(dt,{speed,fly:flight,air:flight?.18:null});
+  if(spin) angle+=dt*.68;
+  render();
+  requestAnimationFrame(frame);
+}
+if(qa) window.lab={actor,renderer,scene,camera,sun,disk,dress,show(a,t=.09){angle=a;tilt=t;render();}};
+else frame();
+</script></body></html>

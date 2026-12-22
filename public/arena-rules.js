@@ -119,7 +119,7 @@ export const WEAPONS = {
 };
 // อาชีพที่พักไว้ก่อน (Man ขอ 2026-11-30 เอาผู้พิทักษ์ออก): เลือกไม่ได้ บอทไม่สุ่ม เครื่องที่เคยเลือกไว้ = กลับไปนักดาบ
 // ค่า/โมเดล/โค้ดโล่ยังอยู่ครบ เอากลับ = ลบชื่อออกจากบรรทัดนี้
-export const CLASSES_OFF = ['shield'];
+export const CLASSES_OFF = ['shield', 'spear'];
 export const WEAPON_KINDS = Object.keys(WEAPONS).filter((kind) => kind !== 'fists' && !CLASSES_OFF.includes(kind));
 
 // ---------- อาชีพ (Man ขอ 2026-11-29) ----------
@@ -342,7 +342,12 @@ export const SHIELD = { chip: 1, cost: 15 };
 export const POTION = { heal: 35, ms: 1600, move: 0.35, cd: 15000 };
 export const ROLL_MS = 480; // กลิ้งทั้งท่า (ตีไม่ได้)
 export const ROLL_IFRAME_MS = 330; // ช่วงแรกของการกลิ้ง = โดนอะไรไม่เข้า
-export const ROLL_DIST = 3.4; // กลิ้งไปไกลกี่ m
+export const ROLL_DIST = 3.4;
+// ความเร็วลดลงตามแรงเสียดทาน ระยะรวมกับช่วงหลบยังเท่ากติกาเดิม
+export function slideSpeed(elapsed) {
+  const t = Math.max(0, Math.min(1, elapsed / ROLL_MS));
+  return ROLL_DIST / (ROLL_MS / 1000) * (1.55 - 1.10 * t);
+}
 export const DASH_MS = 170;
 export const DASH_DIST = 3;
 export const SWAP_MS = 350; // โหมดลองอาวุธ: เปลี่ยนอาวุธแล้วต้องรอแป๊บนึงก่อนตี

@@ -1,3 +1,5 @@
+import { equippedWing } from '../public/wing-options.js';
+import { WARDROBE_COLOR_KEYS, GEAR_COLOR_STEPS, GEAR_SLOTS } from '../public/gear-slots.js';
 import { HALF_X, HALF_Z, PLAZA } from '../public/lounge-terrain.js';
 // ตัวละครในห้อง 3D: server ไม่คำนวณฟิสิกส์ — แต่ละเครื่องคุมตัวเอง แล้วส่งท่าทาง/ตำแหน่งมา
 // หน้าที่ของไฟล์นี้ = กรองข้อมูลที่ client ส่งมาให้อยู่ในกรอบ (กันส่งค่าแปลกๆ ไปพังเครื่องคนอื่น)
@@ -27,7 +29,15 @@ export function randomLook(rand = Math.random) {
 export function cleanLook(raw, rand = Math.random) {
   const fallback = randomLook(rand);
   if (!raw || typeof raw !== 'object') return fallback;
-  return Object.fromEntries(Object.keys(LOOK_PARTS).map((key) => [key, isIndex(raw[key], LOOK_PARTS[key]) ? raw[key] : fallback[key]]));
+  const result = Object.fromEntries(Object.keys(LOOK_PARTS).map((key) => [key, isIndex(raw[key], LOOK_PARTS[key]) ? raw[key] : fallback[key]]));
+  for (const slot of GEAR_SLOTS) {
+    if (raw[slot] && isIndex(raw[slot], LOOK_PARTS.cls + 2)) result[slot] = raw[slot];
+  }
+  for (const key of WARDROBE_COLOR_KEYS) {
+    if (raw[key] && isIndex(raw[key], GEAR_COLOR_STEPS)) result[key] = raw[key];
+  }
+  if (equippedWing(raw)) result.wing = raw.wing;
+  return result;
 }
 
 // ตำแหน่ง: บีบให้อยู่ในห้อง · ry = ทิศที่หันหน้า (เรเดียน) · sit = เลขที่นั่ง หรือ null

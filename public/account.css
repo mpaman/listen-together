@@ -54,9 +54,14 @@
 .char-hint { position:absolute; top:20px; left:12px; right:60px; color:var(--text); font-size:.82rem; line-height:1.4; pointer-events:none; }
 .char-hint[hidden] { display:none; }
 .char-options { display:grid; align-content:start; gap:12px; min-width:0; }
-/* จองที่ไว้สามแถว สลับหมวดแล้วปุ่มบันทึกไม่ขยับ */
-.char-choices { display:grid; grid-template-columns:repeat(3,1fr); align-content:start; gap:8px; min-height:152px; }
-.char-choices.is-colors { grid-template-columns:repeat(6,1fr); }
+#char-tabs { display:grid; grid-template-columns:repeat(auto-fit,minmax(68px,1fr)); }
+#char-tabs button { min-width:0; white-space:normal; line-height:1.25; }
+.char-choices { display:grid; grid-template-columns:repeat(3,1fr); align-content:start; gap:8px; }
+.char-palette { margin-top:3px; }
+.char-color-label { margin:0 0 8px; color:var(--text); font-size:.84rem; }
+.char-choices.is-colors { grid-template-columns:repeat(auto-fit,minmax(36px,1fr)); }
+.char-choices.is-colors button { min-height:36px; }
+.char-choices button:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
 .char-choices button { min-width:0; min-height:44px; padding:4px 6px; border:2px solid transparent; border-radius:12px; background:var(--surface-2); color:var(--text); font-size:.84rem; line-height:1.25; }
 .char-choices button:hover { border-color:var(--line-strong); }
 .char-choices button[aria-pressed='true'] { border-color:var(--amber); background:var(--surface); }

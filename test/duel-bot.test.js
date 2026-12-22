@@ -183,7 +183,7 @@ test('โหมดลองอาวุธ: หุ่นไม่เดิน �
 });
 
 test('บอทใช้สกิล Q ของอาชีพเมื่อเข้าจังหวะ แล้วติด cooldown', () => {
-  for (const [cls, far] of [['spear', false], ['bow', false], ['hammer', false], ['staff', false], ['dagger', true]]) {
+  for (const [cls, far] of [['bow', false], ['hammer', false], ['staff', false], ['dagger', true]]) {
     const arena = createArena({ map: 'snow' });
     const { match } = startBotMatch(arena, 'a', 'A', 'hard', 0, LOOK, seeded(4), undefined, cls);
     const bot = match.fighters[match.botId];
@@ -223,11 +223,12 @@ test('เลือกอาชีพให้ NPC ได้ (ไว้ทดส�
   assert.equal(botKitFor('fists'), null);
   assert.equal(botKitFor('<script>'), null);
   assert.equal(botKitFor(undefined), null);
+  assert.equal(botKitFor('spear'), null);
 
   const arena = createArena({ map: 'stone' });
-  const { match } = startBotMatch(arena, 'a', 'A', 'normal', 0, LOOK, seeded(1), undefined, 'spear');
-  assert.equal(match.fighters[match.botId].cls, 'spear');
-  assert.equal(match.fighters[match.botId].weapon, 'spear');
+  const { match } = startBotMatch(arena, 'a', 'A', 'normal', 0, LOOK, seeded(1), undefined, 'bow');
+  assert.equal(match.fighters[match.botId].cls, 'bow');
+  assert.equal(match.fighters[match.botId].weapon, 'bow');
 
   const other = createArena({ map: 'stone' });
   const { match: random } = startBotMatch(other, 'b', 'B', 'normal', 0, LOOK, seeded(1), undefined, 'nope');

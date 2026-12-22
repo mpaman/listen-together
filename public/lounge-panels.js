@@ -31,7 +31,7 @@ function desktopGuide() {
       ['i-jump', [k('jump')], 'กระโดด'],
       ['i-punch', [k('attack')], 'ต่อย'],
       ['i-sit', ['E'], 'นั่ง / ลุก'],
-      ['i-drop', ['G'], 'วางของ · เดินทับ = เก็บ'],
+      ['i-jump', [k('jump'), 'Shift'], 'สวมปีกเพื่อบินในล็อบบี้ · กดค้างขึ้นหรือลง'],
     ]],
     ['สู้', [
       ['i-sword', drag ? [hit, 'คลิก'] : [hit], 'ตี · 3 ทีติด = คอมโบ'],
@@ -39,7 +39,7 @@ function desktopGuide() {
       ['i-spark', [k('skill')], 'สกิลอาชีพ'],
       ['i-shield', drag ? [guard] : [guard, k('block')], 'บล็อก · ยกพอดีจังหวะ = ปัด'],
       ['i-sword', [guard, hit], 'บล็อกแล้วตีทันที = สวน'],
-      ['i-roll', [k('roll')], 'กลิ้งหลบ ใช้สตามินา'],
+      ['i-roll', [k('roll')], 'สไลด์หลบ ใช้สตามินา'],
       ['i-jump', [k('jump')], 'หลบท่าที่พื้น'],
       ['i-heart', [k('heal')], 'ดื่มยา'],
       ['i-target', [k('lockon')], 'ล็อกเป้า'],

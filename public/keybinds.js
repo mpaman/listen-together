@@ -15,7 +15,7 @@ export const KEY_ACTIONS = [
   { id: 'jump', label: 'กระโดด', group: 'เดิน', def: 'Space' },
   { id: 'attack', label: 'โจมตี / ต่อย', group: 'ต่อสู้', def: 'KeyF' },
   { id: 'block', label: 'บล็อก (กดค้าง)', group: 'ต่อสู้', def: 'KeyX' },
-  { id: 'roll', label: 'กลิ้งหลบ', group: 'ต่อสู้', def: 'ShiftLeft' },
+  { id: 'roll', label: 'สไลด์หลบ', group: 'ต่อสู้', def: 'ShiftLeft' },
   { id: 'lockon', label: 'ล็อกเป้า (กดเปิด/ปิด)', group: 'ต่อสู้', def: 'Tab' },
   { id: 'heal', label: 'ดื่มยาเติมเลือด', group: 'ต่อสู้', def: 'KeyE' },
   { id: 'skill', label: 'ใช้สกิลอาชีพ', group: 'ต่อสู้', def: 'KeyQ' },
