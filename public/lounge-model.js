@@ -1,4 +1,3 @@
-import { CLASS_WEAPONS } from './lounge-arsenal.js';
 import { isMelee, strikeTime } from './lounge-strike.js';
 import { createPoser, clamp, P, smooth } from './lounge-motion-pose.js';
 import { createBody, strikeType } from './lounge-motion-body.js';
@@ -8,7 +7,7 @@ import { EMOTES } from './lounge-motion-emote.js';
 // - ทุกท่าคำนวณใน lounge-motion-body.js แล้ววางลงกระดูกด้วย IK ไม่มีคลิปในไฟล์
 import * as THREE from 'three';
 import { createPerson } from './people.js';
-import { classWeapon } from './lounge-human.js';
+import { CLASS_WEAPONS, classWeapon } from './people-arms.js';
 import { buildBottle, buildCrown, crownTier, createAvatar as createBoxAvatar } from './lounge-avatar.js';
 import { isWing } from './lounge-glide.js';
 import { buildWardrobeWingRig } from './lounge-wardrobe-wings.js';
@@ -171,7 +170,7 @@ export function createAvatar(look) {
     const relic = classWeapon(heldKind);
     if (relic) {
       attach(m.sockets.r, relic);
-      if (heldKind === 'dagger') attach(m.sockets.l, relic.clone());
+      if (heldKind === 'dagger') attach(m.sockets.l, classWeapon(heldKind));
       return;
     }
     const item = buildItem(heldKind); // ทำมาให้ด้ามอยู่ที่ 0 ชี้ขึ้น +y
@@ -446,7 +445,7 @@ export function createAvatar(look) {
     liquid.position.y = -0.075 + 0.06 * left;
   }
 
-  // คืนของที่สร้างเฉพาะตัวนี้ · รูปทรงชุดและอาวุธใช้ร่วมกันทุกคน (cache ใน lounge-human.js) ห้ามคืน
+  // คืนของที่สร้างเฉพาะตัวนี้ · รูปทรงชุดและอาวุธใช้ร่วมกันทุกคน (cache ใน people-pack.js) ห้ามคืน
   function dispose() {
     gone = true; // โมเดลที่ยังโหลดค้างอยู่ต้องไม่ถูกประกอบต่อ
     wingRig?.dispose();

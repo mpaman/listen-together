@@ -55,8 +55,9 @@ class Wear:
         self.pack = Pack(kind=kind, name=name, tones=tones, hide=[BANDS.index(b) for b in hide])
     def add(self, f, slot, tris=1500, lo=FULL[0], hi=FULL[1], h=.0095, rigid=None, soft=1.0, sym=True, weigh=None, name='cloth'):
         self.pieces.append(dict(f=f, slot=slot, tris=tris, lo=lo, hi=hi, h=h, rigid=rigid, soft=soft, sym=sym, weigh=weigh, name=name)); return self
-    def save(self, out, body=None):
+    def save(self, out, body=None, **extra):
         solids = [q['f'] for q in self.pieces] + [body or H.body(self.sex)]
+        if extra: self.pack.meta.update(extra)
         merged = {}
         covers = [q['f'].solid for q in self.pieces if hasattr(q['f'], 'solid')]
         if covers:  # ผิวที่อยู่ใต้ผ้าลึกพอทั้งสามมุมไม่ต้องวาด จึงทะลุผ้าไม่ได้

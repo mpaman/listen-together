@@ -44,8 +44,8 @@ export function createPerson() {
 
   function paintAll(look, tint) {
     const { fit, hair, glasses } = worn.packs;
-    paintOf('skin').paint(0, SKINS[look.skin].hex, 'skin');
-    const apply = (slot, pack, change) => pack?.head.tones.forEach(([hex, finish, glow, key], i) => paintOf(slot).paint(i, change?.(i, key) ?? hex, finish, glow));
+    paintOf('skin').paint(0, SKINS[look.skin].hex, 'skin', .07);
+    const apply = (slot, pack, change) => pack?.head.tones.forEach(([hex, finish, glow, key, pattern], i) => paintOf(slot).paint(i, change?.(i, key) ?? hex, finish, glow, pattern));
     apply('fit', fit, (i, key) => (tint && key ? tint[key] : null));
     apply('hair', hair, (i) => (i === 0 ? HAIR_COLORS[look.hairColor].hex : null));
     apply('glasses', glasses);

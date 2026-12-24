@@ -35,7 +35,7 @@ async function shoot(s, n) {
   if (s.fit) await av.debugPerson.dress({ v: 2, sex, hair, hairColor: 0, skin: 0, mood: 0, glasses: 0, fit: 0, ...rest }, { costume: s.fit });
   if (s.cls) await wait(120);
   if (s.held ?? s.cls) av.setHeld(s.held ?? s.cls);
-  await wait(30);
+  await wait(s.held ?? s.cls ? 150 : 30);
   av.setGuard(Boolean(s.guard));
   av.root.rotation.y = (s.yaw ?? 0) * Math.PI / 180;
   const state = s.state ?? {}, step = 1 / 60;

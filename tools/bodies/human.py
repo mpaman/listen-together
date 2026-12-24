@@ -77,12 +77,13 @@ def hand(sex, grip):
     for g in fingers: f = union(f, g, k=.012)
     return moved(union(f, thumb, k=.022), HAND_AT)
 
-def foot(sex):
+def foot(sex, toes=True):
     s = 1 if sex == 'm' else .9
     f = union(cone((.166, -.05 - TALL, -.02), (.166, -.13 - TALL, -.022), .055 * s, .056 * s),
               ball((.168, -.150 - TALL, -.030), (.056 * s, .054, .062 * s)),
               ball((.172, -.158 - TALL, .055 * s), (.070 * s, .046, .100 * s)),
               ball((.166, -.168 - TALL, .118 * s), (.068 * s, .034, .060 * s)), k=.05)
+    if not toes: return cut(f, half((0, -1, 0), (0, FLOOR, 0)), k=.018)
     toes = [ball((.166 + (-.044 + i * .026) * s, -.180 - TALL, (.166 - .004 * i - .0045 * i * i) * s), ((.025 - .0024 * i) * s, .021, .030 * s)) for i in range(5)]
     f = union(union(f, *toes, k=.014), k=0)
     return cut(f, half((0, -1, 0), (0, FLOOR, 0)), k=.018)
