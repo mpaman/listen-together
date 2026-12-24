@@ -35,7 +35,9 @@ import { createWeather } from './weather.js';
 
 import { bindTracks } from './tracks.js';
 import { createWingPasses, wornLook } from './parkour.js';
+import { createChains } from './chain.js';
 const wingPasses = createWingPasses();
+const chains = createChains();
 const PORT = Number(process.env.PORT) || 3000;
 const API_KEY = process.env.YOUTUBE_API_KEY ?? '';
 // ไม่บังคับ: มี key = ต่อเพลงด้วยเพลงคล้ายจาก Last.fm (ขั้น 2) · ไม่มี = ค้นจากชื่อศิลปินอย่างเดียว (ขั้น 1)
@@ -716,6 +718,7 @@ io.on('connection', (socket) => {
     if (granted || user.look !== user.wish) socket.emit('avatar:look', { id: socket.id, look: user.look });
   };
   wingPasses.bind(socket, { ready: () => Boolean(me()), allow, onGrant: () => me() && showLook(me(), true) });
+  chains.bind(socket, { users: () => rooms.get(roomId)?.users ?? null, allow });
   socket.on('time', (ack) => typeof ack === 'function' && allow() && ack(Date.now()));
 
   // ทุกอย่างที่ลาน 3D ต้องใช้วาด · duels = แมตช์ที่กำลังสู้ (ซ่อนตัวคนที่อยู่ในลาน) · duelWins = มงกุฎ

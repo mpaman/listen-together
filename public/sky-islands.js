@@ -2,8 +2,8 @@
 // ของที่วางบนแท่นอยู่ริมขอบด้านข้างหรือด้านหลังเท่านั้น แนวกระโดดกลางแท่นต้องโล่ง
 import * as T from 'three';
 import { bridges, climbs, fans, islands, SAVES, skyLand } from './sky-land.js';
-import { PENDULUM, pendulums, shutters } from './sky-trials.js';
-import { cascade, cascadeMaterial, flowerMaterial, glow, sunset } from './sky-atmosphere.js';
+import { PENDULUM, pendulums, PRESS, shutters } from './sky-trials.js';
+import { cascade, cascadeMaterial, cloudSea, eveningEnv, flowerMaterial, glow, sunset } from './sky-atmosphere.js';
 import { createKit, HUE, shapes, TAU } from './sky-kit.js';
 import { workshop } from './sky-props.js';
 import { buildMachines } from './sky-machines.js';
@@ -87,6 +87,43 @@ function scenery(kit, rand, env) {
     add('rod', 'metal', HUE.brass, [x, y - 1.42, z], [0.05, 0.4, 0.05]);
   }
 
+  // โครงใต้แท่นเหล็กของโรงประกอบ: ขอบหมุด คานกากบาท และเฟืองขับ
+  function chassis({ x, y, z, r }) {
+    add('disc', 'metal', HUE.iron, [x, y - 0.17, z], [r * 0.985, 0.2, r * 0.985]);
+    add('hoop', 'metal', HUE.brass, [x, y - 0.05, z], [r, r, 1.7], FLAT);
+    ringOf(12, r, (dx, dz) => add('ball', 'metal', HUE.copper, [x + dx, y - 0.15, z + dz], [0.055]));
+    for (const a of [0.785, -0.785]) add('box', 'metal', HUE.iron, [x, y - 0.36, z], [r * 1.7, 0.16, 0.16], [0, a]);
+    gear(x, y - 0.62, z, r * 0.52, FLAT, HUE.copper);
+    add('cone', 'metal', HUE.brass, [x, y - 1.1, z], [r * 0.3, 0.75, r * 0.3], [Math.PI]);
+  }
+  function gear(x, y, z, r, turn, color) {
+    const q = new T.Quaternion().setFromEuler(new T.Euler(...turn, 'YXZ')), spin = new T.Quaternion();
+    add('hoop', 'metal', color, [x, y, z], [r, r, 2.4], turn);
+    add('hoop', 'metal', color, [x, y, z], [r * 0.32, r * 0.32, 2.4], turn);
+    for (let i = 0; i < 12; i += 1) {
+      const a = i * TAU / 12, v = new T.Vector3(Math.cos(a) * r * 1.07, Math.sin(a) * r * 1.07, 0).applyQuaternion(q);
+      add('box', 'metal', color, [x + v.x, y + v.y, z + v.z], [r * 0.2, r * 0.22, r * 0.16]).quaternion.copy(q).multiply(spin.setFromAxisAngle(new T.Vector3(0, 0, 1), a));
+      if (i % 3) continue;
+      const m = v.multiplyScalar(0.6);
+      add('box', 'metal', color, [x + m.x, y + m.y, z + m.z], [r * 0.72, r * 0.1, r * 0.1]).quaternion.copy(q).multiply(spin);
+    }
+  }
+  // เสาคู่กับคานบนของเครื่องตอก อยู่นอกแนวเดิน
+  function pressFrame({ x, y, z, r }) {
+    const top = y + PRESS.up + 1.25;
+    add('disc', 'metal', 0x6b7080, [x, y - 0.012, z], [r * 0.97, 0.03, r * 0.97]);
+    ringOf(16, r * 0.82, (dx, dz, a, i) => add('box', 'metal', i % 2 ? 0xe3b04b : HUE.night, [x + dx, y + 0.002, z + dz], [0.26, 0.02, r * 0.26], [0, a]));
+    for (const s of [-1, 1]) {
+      beam([x + s * (r + 0.12), y - 0.3, z], [x + s * (r + 0.12), top, z], 0.1, HUE.iron, 'metal');
+      add('disc', 'metal', HUE.brass, [x + s * (r + 0.12), y + 0.05, z], [0.17, 0.12, 0.17]);
+      beam([x + s * (r + 0.1), top - 0.75, z], [x + s * r * 0.45, top, z], 0.05, HUE.copper, 'metal');
+      add('ball', 'metal', HUE.brass, [x + s * (r + 0.12), top + 0.1, z], [0.15]);
+    }
+    add('box', 'metal', HUE.iron, [x, top, z], [r * 2 + 0.5, 0.3, 0.36]);
+    add('keg', 'metal', HUE.copper, [x, top + 0.42, z], [0.36, 0.6, 0.36]);
+    gear(x, top + 0.36, z + 0.42, 0.34, [0, 0, 0], HUE.brass);
+  }
+
   function drum({ x, y, z, r }) {
     add('keg', 'wood', HUE.rust, [x, y - 0.5, z], [r * 0.97, 0.94, r * 0.97]);
     add('disc', 'cloth', 0xf3e4c4, [x, y - 0.03, z], [r * 0.95, 0.06, r * 0.95]);
@@ -113,6 +150,21 @@ function scenery(kit, rand, env) {
       beam(at(s, side * 0.95, -0.1), at(s, side * 0.95, 1.85), 0.032, HUE.brass, 'metal');
     }
     return undefined;
+  }
+
+  // ธงราวข้างเกาะพัก: เสาสองต้นกับธงสามเหลี่ยมสลับสี ขนานทางเดิน ไม่ขวาง
+  function bunting() {
+    for (const p of islands) {
+      if (p.kind !== 'garden' || p === summit) continue;
+      const x = p.x - p.r * 0.86, a = [x, p.y + 1.75, p.z + p.r * 0.45], b = [x, p.y + 1.75, p.z - p.r * 0.45];
+      for (const q of [a, b]) beam([q[0], p.y - 0.05, q[2]], q, 0.03, HUE.walnut);
+      const n = 7, spot = t => [x, a[1] - Math.sin(t * Math.PI) * 0.26, a[2] + (b[2] - a[2]) * t];
+      for (let i = 0; i < n; i += 1) {
+        beam(spot(i / n), spot((i + 1) / n), 0.009, HUE.rope, 'cloth');
+        const [fx, fy, fz] = spot((i + 0.5) / n);
+        add('sail', 'cloth', [HUE.rust, HUE.sail, HUE.teal][i % 3], [fx, fy, fz], [0.26, 0.2, 0.6], [0, Math.PI / 2, -Math.PI / 2]);
+      }
+    }
   }
 
   function pendulumFrames(at, half) {
@@ -223,6 +275,11 @@ function scenery(kit, rand, env) {
       lantern(p.x - 1.35, p.y, p.z + 0.3);
       cascade(env.scene, env.water, p.x - 1.6, p.y, p.z + 1, 0.7);
     },
+    29(p) {
+      bench(p.x - 1.3, p.y, p.z + 0.5, 1.35);
+      lantern(p.x - 1.2, p.y, p.z - 0.7);
+      gear(p.x + 1.35, p.y + 0.35, p.z - 0.75, 0.34, [0.3, -0.7, 0], HUE.brass);
+    },
     18(p) {
       crate(p.x - 1.35, p.y, p.z + 0.45, 0.44, 0.2);
       lantern(p.x + 1.35, p.y, p.z + 0.35);
@@ -256,14 +313,30 @@ function scenery(kit, rand, env) {
       ringPath(p);
     } else if (p.kind === 'deck') deck(p);
     else if (p.kind === 'drum') drum(p);
+    else if (p.kind === 'belt') chassis(p);
+    else if (p.kind === 'press') { chassis(p); pressFrame(p); }
     props[i]?.(p);
   });
   bridges.forEach(bridge);
   climbs.forEach(tower);
   fans.forEach(fanFrame);
 
+  // เศษหินลอยรอบเกาะกับเฟืองยักษ์ข้างโรงประกอบ ให้มีของใกล้กลางไกล ไม่ใช่แท่นลอยในฟ้าโล่ง
+  for (const p of islands) {
+    if (p.kind !== 'garden') continue;
+    for (let n = 0; n < 9; n += 1) {
+      const a = rand() * TAU, d = p.r + 0.7 + rand() * 2.6, k = 0.07 + rand() * 0.22;
+      add('rock', 'rock', n % 2 ? HUE.rock : HUE.rockWarm, [p.x + Math.sin(a) * d, p.y - 1.2 - rand() * 3.2, p.z + Math.cos(a) * d], [k, k * (0.8 + rand() * 0.8), k], [rand() * 3, a]);
+    }
+  }
+  for (const [i, s, r, dy] of [[25, -1, 3.4, -1], [26, 1, 4.6, 0.5], [28, -1, 5.2, 1.6], [29, 1, 3, -2]]) {
+    const p = islands[i];
+    gear(p.x + s * (7 + r), p.y + dy, p.z, r, [0, s * -0.9, 0.2], s > 0 ? 0x9a7a4a : 0x8c5a3c);
+  }
+  bunting();
+
   // เกาะไกลเรียงตามแนวด่าน ห่างพอไม่ให้สับสนกับทางเดิน
-  for (let i = 0; i < 26; i += 1) {
+  for (let i = 0; i < 31; i += 1) {
     const side = i % 2 ? 1 : -1, z = 8 - i * 6.6, x = side * (13 + rand() * 17) + 1.5;
     const near = islands.reduce((a, b) => (Math.abs(b.z - z) < Math.abs(a.z - z) ? b : a));
     const y = near.y - 5 + rand() * 9, r = 1.6 + rand() * 2.6;
@@ -276,7 +349,7 @@ function scenery(kit, rand, env) {
 
 function balloons(kit) {
   const { add, beam } = kit;
-  for (const [x, y, z, c, s] of [[-11, 6, -26, HUE.rust, 1.3], [17, 8, -52, HUE.teal, 1.6], [-12, 13, -78, 0xe6b04c, 1.5], [17, 20, -100, HUE.rust, 1.4], [-11, 25, -128, HUE.teal, 1.6], [19, 31, -146, 0xe6b04c, 1.8]]) {
+  for (const [x, y, z, c, s] of [[-11, 6, -26, HUE.rust, 1.3], [17, 8, -52, HUE.teal, 1.6], [-12, 13, -78, 0xe6b04c, 1.5], [17, 20, -100, HUE.rust, 1.4], [-11, 25, -128, HUE.teal, 1.6], [19, 31, -146, 0xe6b04c, 1.8], [-13, 33, -166, HUE.rust, 1.5]]) {
     add('ball', 'cloth', c, [x, y, z], [1.5 * s, 1.75 * s, 1.5 * s]);
     for (const k of [-0.45, 0, 0.45]) add('hoop', 'cloth', HUE.sail, [x, y + k * 1.75 * s, z], [Math.sqrt(1 - k * k) * 1.5 * s, Math.sqrt(1 - k * k) * 1.5 * s, 1.3], FLAT);
     add('keg', 'wood', HUE.oak, [x, y - 2.9 * s, z], [0.42 * s, 0.5 * s, 0.42 * s]);
@@ -324,7 +397,7 @@ function drift(scene) {
   };
 }
 
-export function buildIslands() {
+export function buildIslands({ landscape = null } = {}) {
   const scene = new T.Scene();
   scene.fog = new T.FogExp2(0xc3b2dc, 0.0185);
   let seed = 74;
@@ -334,12 +407,14 @@ export function buildIslands() {
   const water = cascadeMaterial();
   shapes.flowers ??= new T.PlaneGeometry();
   const petals = flowerMaterial(rand);
-  const kit = createKit(scene, (mesh, skin) => { if (skin === 'petal') mesh.material = petals; });
+  const look = { landscape, env: landscape && eveningEnv() }; // เครื่องที่วาดด้วย CPU ไม่ส่ง landscape มา ใช้ผิวแบบเบา
+  const kit = createKit(scene, (mesh, skin) => { if (skin === 'petal') mesh.material = petals; }, look);
+  const clouds = landscape ? cloudSea(scene, islands, rand) : null;
   scenery(kit, rand, { scene, water });
   balloons(kit);
   kit.finish();
   glow(scene, 0xffc866, summit.x, summit.y + 1.95, summit.z - 2.3, 6);
-  const runMachines = buildMachines(scene);
+  const runMachines = buildMachines(scene, look);
   const fly = drift(scene);
   keepShadowStatic(scene);
   const shade = new T.Mesh(new T.CircleGeometry(0.38, 24), new T.MeshBasicMaterial({ color: 0x341742, transparent: true, opacity: 0.36, depthWrite: false }));
@@ -350,11 +425,12 @@ export function buildIslands() {
     runMachines(trial, time);
     fly(feet, time);
     water.uniforms.clock.value = time;
+    if (clouds) clouds.value = time;
     // เงาใต้เท้าใช้กะจุดลงกลางอากาศ
     const ground = skyLand.supportAt(feet.x, feet.z);
     shade.visible = ground > feet.y - 12;
     shade.position.set(feet.x, ground + 0.026, feet.z);
     dome.position.copy(camera.position);
   }
-  return { scene, update };
+  return { scene, update, env: look.env };
 }

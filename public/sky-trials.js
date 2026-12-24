@@ -7,7 +7,7 @@ export const jumpSpeed = (index, normal) => (springs.includes(index) ? 13.6 : no
 
 // ---------- ลูกตุ้มเมโทรนอมบนสะพาน ----------
 const swingBridge = bridges.find(b => !b.wind);
-export const PENDULUM = { length: 3.4, amp: 0.62, ball: 0.4, period: 3000 };
+export const PENDULUM = { length: 3.4, amp: 0.62, ball: 0.4, period: 2700 };
 export const pendulums = [0.27, 0.52, 0.77].map((k, n) => ({
   index: swingBridge.index - 1, along: swingBridge.len * k, phase: n * 0.26, bridge: swingBridge,
   x: swingBridge.a.x + swingBridge.ux * swingBridge.len * k, z: swingBridge.a.z + swingBridge.uz * swingBridge.len * k,
@@ -45,7 +45,7 @@ function armHit(index, pos, elapsed) {
 // ---------- บานเกล็ดบนบันไดปีน ----------
 export const shutters = climbs.flatMap(c => [0.36, 0.72].map((k, n) => ({
   index: c.index - 1, x: c.x, z: c.start + (c.end - c.start) * k, y: c.bottom + (c.top - c.bottom) * k,
-  period: 3400, open: 2100, phase: n * 0.92,
+  period: 3400, open: 1950, phase: n * 0.92,
 })));
 export function gateOf(gate, elapsed) {
   const t = (elapsed + gate.period * (1 - gate.phase)) % gate.period;
@@ -54,16 +54,33 @@ export function gateOf(gate, elapsed) {
 const shutterHit = (index, pos, elapsed) => shutters.some(g => g.index === index
   && Math.abs(pos.y - g.y) < 0.36 && Math.abs(pos.z - g.z) < 0.5 && Math.abs(pos.x - g.x) < 0.7 && gateOf(g, elapsed).locked);
 
+// ---------- เครื่องตอกหมุด: หัวค้อนค้างบน สั่นเตือน แล้วทุบกลางแท่น ----------
+export const PRESS = { up: 2.7, warn: 520, drop: 130, hold: 420, rise: 620, reach: 0.62 };
+export function pressOf(p, elapsed) {
+  const t = (elapsed + p.period * (1 - p.phase)) % p.period, slam = p.period - PRESS.drop - PRESS.hold - PRESS.rise;
+  const k = t < slam ? 1 : t < slam + PRESS.drop ? 1 - ((t - slam) / PRESS.drop) ** 2 : Math.max(0, (t - slam - PRESS.drop - PRESS.hold) / PRESS.rise);
+  // left = เหลือเวลาก่อนทุบ · ระหว่างทุบเป็น 0
+  return { height: k * PRESS.up, warn: t < slam && slam - t < PRESS.warn, left: Math.max(0, slam - t) };
+}
+function pressHit(index, pos, elapsed) {
+  const p = islands[index];
+  if (p.kind !== 'press' || Math.hypot(pos.x - p.x, pos.z - p.z) > p.r * PRESS.reach + 0.1) return false;
+  const s = pressOf(p, elapsed);
+  // ค้างบน = ไม่อันตราย กระโดดชนหัวค้อนที่หยุดนิ่งแล้วกลับจุดเซฟจะดูโกง
+  return s.height < PRESS.up && pos.y > p.y - 0.3 && pos.y + 1.1 > p.y + s.height;
+}
+
 // แท่นถัดไปที่ก้านกำลังกวาดต้องนับด้วย เพราะโดดลงไปแล้วแต่ยังไม่ได้แตะพื้น
 export function trapHit(index, pos, elapsed) {
   if (index === pendulums[0].index && pendulumHit(pos, elapsed)) return 'โดนลูกตุ้ม';
   if (armHit(index, pos, elapsed) || (index + 1 < islands.length && armHit(index + 1, pos, elapsed))) return 'โดนก้านเข็ม';
+  if (pressHit(index, pos, elapsed) || (index + 1 < islands.length && pressHit(index + 1, pos, elapsed))) return 'โดนเครื่องตอก';
   if (shutterHit(index, pos, elapsed)) return 'โดนบานเกล็ด';
   return '';
 }
 
 // ---------- แรงที่พาตัวไป ----------
-export const GUST = { period: 3200, on: 1300, push: 1.9 };
+export const GUST = { period: 3200, on: 1300, push: 2.15 };
 // + = พัดไปทางขวาของคนที่หันหน้าไปปลายสะพาน สลับทิศทุกครั้ง · before = เหลือเวลาก่อนลมมา
 export function gustOf(elapsed) {
   const t = elapsed % GUST.period;
@@ -81,10 +98,10 @@ export function forces(entry, before, now) {
   let dx = 0, dy = 0, dz = 0, { vy } = entry;
   const i = entry.grounded ? islandAt(pos.x, pos.z) : -1;
   if (i >= 0) {
-    const a = posOf(i, before), b = posOf(i, now), spin = islands[i].spin ?? 0;
-    dx = b.x - a.x + spin * (pos.z - b.z) * dt;
+    const a = posOf(i, before), b = posOf(i, now), spin = islands[i].spin ?? 0, [bx, bz] = islands[i].belt ?? [0, 0];
+    dx = b.x - a.x + spin * (pos.z - b.z) * dt + bx * dt;
     dy = b.y - a.y;
-    dz = b.z - a.z - spin * (pos.x - b.x) * dt;
+    dz = b.z - a.z - spin * (pos.x - b.x) * dt + bz * dt;
   }
   const windy = bridges.find(b => b.wind);
   const { along, side } = onBridge(windy, pos.x, pos.z);
@@ -127,6 +144,12 @@ export function obstacleHint(index, elapsed, age, pos) {
     const s = gateOf(g, elapsed);
     return (s.locked ? 'บานเกล็ดเปิดใน ' : 'บานเกล็ดปิดใน ') + sec(s.left);
   }
+  if (next.kind === 'press') {
+    const s = pressOf(next, elapsed);
+    return s.left ? 'เครื่องตอกจะทุบใน ' + sec(s.left) : 'ทุบแล้ว รอหัวค้อนยกแล้วโดด';
+  }
+  if (p.kind === 'press') return 'ยืนขอบแท่นไว้ ตรงกลางโดนทุบ';
+  if (p.kind === 'belt') return p.belt[0] ? 'สายพานพาออกข้าง เดินต้านไว้' : 'สายพานพาถอยหลัง วิ่งต้านแล้วโดด';
   if (p.kind === 'drum') return 'กระโดดจากหน้ากลอง จะดีดตัวสูง';
   if (p.kind === 'record') return 'กระโดดข้ามก้านเข็ม';
   if (next.kind === 'record') return 'ลงหลังก้านเข็มกวาดผ่าน';

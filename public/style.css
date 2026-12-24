@@ -251,6 +251,24 @@ img {
   color: #101522; background: #ffdc52;
 }
 .parkour button:last-child { background: transparent; color: white; }
+.parkour .parkour-duo { margin-left: 8px; background: #62d8c4; }
+.is-sky .parkour .parkour-duo { display: none; }
+/* การ์ดชวนผูกโซ่: อยู่เหนือปุ่มช่างปีก รับได้จากทุกที่ในลาน */
+.chain-card {
+  position: absolute; left: 50%; bottom: 38%; transform: translateX(-50%); z-index: 6;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+  width: max-content; max-width: min(420px, calc(100% - 24px)); max-height: 56%; overflow-y: auto;
+  padding: 12px; background: #101522f2; color: white; border-radius: 14px; font-size: 14px; line-height: 1.55;
+}
+.chain-card[hidden] { display: none; }
+.chain-card p { flex: 1 0 100%; margin: 0; text-align: center; text-wrap: balance; }
+.chain-card button {
+  min-height: 44px; min-width: 44px; max-width: 100%; padding: 0 16px; border: 0; border-radius: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: inherit; font-weight: 700; cursor: pointer; color: #101522; background: #62d8c4;
+}
+.chain-card .is-quiet { background: rgb(255 255 255 / 0.14); color: white; }
+.chain-card button:focus-visible { outline: 3px solid #62ffe0; outline-offset: 2px; }
+.sky-controls button[hidden] { display: none; }
 .lounge-view:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .lounge-view canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; } /* absolute: ขนาดจริงของ canvas จะได้ไม่ดันคอลัมน์ให้กว้างเกินจอ */
 .lounge-view canvas.is-orbiting { cursor: grabbing; } /* ลากหมุนกล้องอยู่ */

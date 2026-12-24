@@ -50,8 +50,24 @@ export const shapes = {
   sail: sailShape(),
 };
 
-function material(skin, local) {
+// ผิวจริงของฉากนิ่ง: ลายกับความนูนชุดเดียวกับลานและดาดฟ้า · คูณสว่างขึ้นก่อนเพราะผิวอบไว้เข้ม
+const REAL = {
+  wood: { tex: 'plank', size: 0.9, bump: 0.016, rough: 0.75, lift: 2.6 },
+  rock: { tex: 'rock', size: 2.1, bump: 0.13, rough: 0.92, lift: 2.5, moss: 0.3 },
+  grass: { tex: 'grass', size: 1.7, bump: 0.05, rough: 0.95, lift: 2.6 },
+  cloth: { tex: 'weave', size: 0.42, bump: 0.006, rough: 1, lift: 1.7, side: T.DoubleSide },
+};
+// โลหะสะท้อนฟ้าเย็นภาพเดียวกับฉากหลัง ทองเหลืองจึงเงาเป็นโลหะ ไม่ใช่สีเหลืองทาทับ
+export const metalMaterial = (env) => new T.MeshStandardMaterial({ metalness: 0.85, roughness: 0.34, envMap: env, envMapIntensity: 1.25 });
+
+function material(skin, local, { landscape, env } = {}, shape = '') {
   if (skin === 'glow') return new T.MeshBasicMaterial();
+  if (skin === 'metal' && env) return metalMaterial(env);
+  if (!local && landscape && REAL[skin]) {
+    const { tex, lift, ...more } = REAL[skin];
+    // แนวเสี้ยนไม้: กระดานยาวตามแกน x ส่วนเสากับถังยาวตามแกนตั้ง
+    return landscape.surface(tex, { ...more, axis: shape === 'box' ? 0 : 1, snow: 0, tint: new T.Color(1, 1, 1).multiplyScalar(lift) });
+  }
   const kind = { wood: 'wood', rock: 'stone', cloth: 'fabric', metal: 'gold', grass: 'grass', leaf: 'leaf', feather: 'feather' }[skin];
   const m = new T.MeshLambertMaterial({ side: skin === 'cloth' || skin === 'feather' ? T.DoubleSide : T.FrontSide });
   // ลายพิกัดโลกจะไหลบนของที่ขยับ จึงติดลายเฉพาะฉากนิ่ง
@@ -61,7 +77,7 @@ function material(skin, local) {
 const up = new T.Vector3(0, 1, 0);
 
 // wood = คูณความสว่างไม้ · แสงในลานนุ่มกว่าบนเมฆ ไม้สีเดียวกันจึงดูเกือบดำถ้าไม่ชดเชย
-export function createKit(scene, decorate = () => {}, { wood = 1 } = {}) {
+export function createKit(scene, decorate = () => {}, { wood = 1, ...look } = {}) {
   const batches = new Map();
   function add(shape, skin, color, [x, y, z], [w, h = w, d = w], [rx = 0, ry = 0, rz = 0] = []) {
     const key = shape + '|' + skin;
@@ -84,7 +100,7 @@ export function createKit(scene, decorate = () => {}, { wood = 1 } = {}) {
     const color = new T.Color();
     for (const [key, items] of batches) {
       const [shape, skin] = key.split('|');
-      const mesh = new T.InstancedMesh(shapes[shape], material(skin, false), items.length);
+      const mesh = new T.InstancedMesh(shapes[shape], material(skin, false, look, shape), items.length);
       mesh.castShadow = skin !== 'glow';
       mesh.receiveShadow = skin !== 'glow';
       items.forEach(({ obj, color: c }, i) => {
@@ -102,12 +118,12 @@ export function createKit(scene, decorate = () => {}, { wood = 1 } = {}) {
   return { add, beam, finish };
 }
 
-export function createPool(scene, sizes) {
+export function createPool(scene, sizes, look) {
   const tmp = new T.Object3D(), color = new T.Color();
   tmp.rotation.order = 'YXZ';
   const pools = new Map(Object.entries(sizes).map(([key, max]) => {
     const [shape, skin] = key.split('|');
-    const mesh = new T.InstancedMesh(shapes[shape], material(skin, true), max);
+    const mesh = new T.InstancedMesh(shapes[shape], material(skin, true, look), max);
     mesh.frustumCulled = false; // ตำแหน่งเปลี่ยนทุกเฟรม กรอบเดิมใช้ไม่ได้
     mesh.receiveShadow = skin !== 'glow';
     mesh.setColorAt(0, color.set(0xffffff));

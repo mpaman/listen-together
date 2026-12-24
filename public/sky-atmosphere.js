@@ -31,6 +31,47 @@ export function sunset(scene) {
   return dome;
 }
 
+// ภาพฟ้าเดียวกันสำหรับให้โลหะสะท้อน
+export function eveningEnv() {
+  const env = new T.TextureLoader().load(new URL('./sky-evening.webp', import.meta.url).href);
+  env.colorSpace = T.SRGBColorSpace;
+  env.mapping = T.EquirectangularReflectionMapping;
+  return env;
+}
+
+// ทะเลเมฆใต้ด่าน: ก้อนเมฆโปร่งหันหาผู้เล่น ขอบบนรับแดดเย็น ใต้ก้อนเป็นม่วง · จางเมื่อกล้องเข้าใกล้ ไม่บังทางโดด
+export function cloudSea(scene, path, rand) {
+  const ctx = canvas(256, 256);
+  for (let i = 0; i < 70; i += 1) {
+    const a = rand() * 6.283, d = Math.sqrt(rand()) * 78, r = 18 + rand() * 26 * (1 - d / 110);
+    gradient(ctx, 128 + Math.cos(a) * d, 142 + Math.sin(a) * d * 0.5, r, ['#ffffff5c', '#ffffff2a', '#ffffff00']);
+  }
+  const count = 90, geo = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry());
+  const at = new Float32Array(count * 4);
+  for (let i = 0; i < count; i += 1) {
+    const near = path[Math.floor(rand() * path.length)], side = rand() < 0.5 ? -1 : 1, off = 3 + rand() * 30;
+    at.set([near.x + side * off, near.y - 5 - rand() * 9 - off * 0.05, near.z + (rand() - 0.5) * 12, 7 + rand() * 12], i * 4);
+  }
+  geo.setAttribute('at', new T.InstancedBufferAttribute(at, 4));
+  geo.instanceCount = count;
+  const mat = new T.ShaderMaterial({
+    uniforms: { map: { value: texture(ctx) }, clock: { value: 0 } }, transparent: true, depthWrite: false,
+    vertexShader: `attribute vec4 at; uniform float clock; varying vec2 vUv; varying float vFar;
+      void main(){ vUv = uv; vec3 c = at.xyz; c.x += sin(clock * 0.05 + at.w * 3.0) * 2.2; vec4 mv = viewMatrix * vec4(c, 1.0); vFar = -mv.z; mv.xy += position.xy * at.w * vec2(1.7, 1.0); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying float vFar;
+      void main(){ float a = texture2D(map, vUv).a; float up = smoothstep(0.25, 0.8, vUv.y + (a - 0.5) * 0.3);
+        vec3 c = mix(vec3(0.56, 0.45, 0.66), vec3(1.0, 0.84, 0.72), up);
+        gl_FragColor = vec4(mix(c, vec3(0.76, 0.70, 0.86), smoothstep(20.0, 85.0, vFar) * 0.7), a * 0.62 * smoothstep(3.0, 11.0, vFar) * smoothstep(100.0, 60.0, vFar));
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new T.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1;
+  scene.add(mesh);
+  return mat.uniforms.clock;
+}
+
 export function meadow(rand) {
   const ctx = canvas(512,512);
   ctx.fillStyle='#fffde6';

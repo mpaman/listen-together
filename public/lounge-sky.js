@@ -294,7 +294,7 @@ export function createSky({ scene, container, sun, hemi, lamps, softwareGpu, red
       if (flip) Object.assign(cur, { light: target.light, disc: target.disc, moon: target.moon });
       tickFlash(dt, inArena);
       paint(inArena, city);
-      dome.mesh.visible = inArena || city || softwareGpu;
+      dome.mesh.visible = inArena || softwareGpu; // ลานกับดาดฟ้าใช้ฟ้าที่มีเมฆเป็นก้อนใน lounge-detail.js
       cur.phase = target.phase;
       cur.flash = flash;
       dome.mesh.position.copy(camera.position);
