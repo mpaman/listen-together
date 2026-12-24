@@ -1,4 +1,6 @@
 // รายการแต่งตัวทั้งหมด ใช้ร่วมกันทั้งหน้าเว็บและ server (ห้าม import three ที่นี่)
+import { equippedWing } from './wing-options.js';
+
 export const SEXES = [{ id: 'm', name: 'ชาย' }, { id: 'f', name: 'หญิง' }];
 export const FITS = [
   { id: 'hoodie', name: 'ฮู้ดดี้สตรีท', group: 'สตรีทและลำลอง' },
@@ -27,6 +29,10 @@ export const SKINS = [
 ];
 export const MOODS = ['ปกติ', 'ยิ้มกว้าง', 'หัวเราะ', 'ขยิบตาแลบลิ้น', 'เท่ ๆ', 'เขิน'];
 export const GLASSES = ['ไม่ใส่', 'กลมกรอบทอง', 'เหลี่ยมกรอบหนา', 'กันแดดนักบิน', 'แคทอาย', 'สปอร์ต Y2K'];
+export const WING_COLORS = [
+  { name: 'สีเดิม', hex: null }, { name: 'แดง', hex: '#9e2334' }, { name: 'น้ำเงิน', hex: '#2a68b0' }, { name: 'เขียว', hex: '#4f9a4c' }, { name: 'ทอง', hex: '#e0a838' }, { name: 'ชมพูม่วง', hex: '#b04a8c' },
+  { name: 'ฟ้าน้ำทะเล', hex: '#3fb9c4' }, { name: 'ส้ม', hex: '#dc6c26' }, { name: 'เทาเงิน', hex: '#8b97a8' }, { name: 'เขียวเข้ม', hex: '#276a46' }, { name: 'ม่วง', hex: '#5a3580' },
+];
 export const LOOK_VERSION = 2;
 // จำนวนตัวเลือกของแต่ละช่อง · ปีกตรวจแยกเพราะเก็บเป็นชื่อ
 export const LOOK_PARTS = { sex: SEXES.length, fit: FITS.length, hair: HAIRS.length, hairColor: HAIR_COLORS.length, skin: SKINS.length, mood: MOODS.length, glasses: GLASSES.length };
@@ -50,12 +56,15 @@ export function upgradeLook(raw) {
     skin: n('skin') % SKINS.length, mood: n('mood'), glasses: n('glasses'), ...(raw.wing ? { wing: raw.wing } : {}), ...(raw.wingColor ? { wingColor: raw.wingColor } : {}),
   };
 }
+// ใช้กรองทุกทางที่รับตัวละครเข้ามา ทั้งจากเครื่องเพื่อน บัญชี และที่จำไว้ในเครื่อง
 // ค่าที่ไม่ถูกต้องสุ่มให้แทน ตัวละครต้องมีหน้าตาเสมอ
-export function cleanBase(raw, rand = Math.random) {
+export function cleanLook(raw, rand = Math.random) {
   const fallback = randomLook(rand);
   if (!raw || typeof raw !== 'object') return fallback;
   const look = raw.v === LOOK_VERSION ? raw : upgradeLook(raw);
   const out = { v: LOOK_VERSION };
   for (const [key, count] of Object.entries(LOOK_PARTS)) out[key] = isIndex(look[key], count) ? look[key] : fallback[key];
+  if (equippedWing(look)) out.wing = look.wing;
+  if (look.wingColor && isIndex(look.wingColor, WING_COLORS.length)) out.wingColor = look.wingColor;
   return out;
 }

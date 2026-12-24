@@ -1,16 +1,11 @@
-import { equippedWing } from '../public/wing-options.js';
-import { FACE_PARTS, WARDROBE_COLOR_KEYS, GEAR_COLOR_STEPS, GEAR_SLOTS, gearCount } from '../public/gear-slots.js';
 import { DEFAULT_MAP, SEATS } from '../public/lounge-maps.js';
 import { HALF_X, HALF_Z, PLAZA } from '../public/lounge-terrain.js';
 import { roofSpawn } from '../public/roof-land.js';
 // ตัวละครในห้อง 3D: server ไม่คำนวณฟิสิกส์ — แต่ละเครื่องคุมตัวเอง แล้วส่งท่าทาง/ตำแหน่งมา
 // หน้าที่ของไฟล์นี้ = กรองข้อมูลที่ client ส่งมาให้อยู่ในกรอบ (กันส่งค่าแปลกๆ ไปพังเครื่องคนอื่น)
 
-// จำนวนตัวเลือกของแต่ละส่วน — ต้องตรงกับ public/lounge-avatar.js
-// ตัวละครโมเดล 3D (public/lounge-model.js) ใช้: cls = คลาส (5 แบบ ตรงกับ CLASSES) · body = สีเสื้อ / outfit = สีผ้าคลุม (0 = สีเดิม, 1..10 = BODY_COLORS)
-// hat = 0 ของประจำตัวละคร / 1..6 หมวกแบบเก่า / 7 ไม่ใส่ · back = ของบนหลังแบบเก่า (ปลอกดาบ ธนู ปีก ผ้าคลุม ...)
-// skin / face ใช้แค่ตัวกล่องที่โชว์ระหว่างโหลด
-export const LOOK_PARTS = { body: 11, skin: 6, hat: 8, face: 4, back: 9, outfit: 11, cls: 5 };
+// รายการแต่งตัวและการกรองใช้ชุดเดียวกับหน้าเว็บ จึงไม่มีทางไม่ตรงกัน
+export { cleanLook, LOOK_PARTS, randomLook } from '../public/people-catalog.js';
 // ลานทั้งหมด (เวทีฟังเพลงอยู่ตรงกลาง) — ต้องตรงกับ HALF_X/HALF_Z ใน public/lounge-terrain.js
 export const ROOM_HALF_X = HALF_X;
 export const ROOM_HALF_Z = HALF_Z;
@@ -23,28 +18,6 @@ export const GESTURES = ['jump', 'punch', 'wave', 'dance', 'laugh', 'love', 'par
 
 const isIndex = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-
-export function randomLook(rand = Math.random) {
-  return Object.fromEntries(Object.entries(LOOK_PARTS).map(([key, n]) => [key, Math.floor(rand() * n)]));
-}
-
-// ค่าที่ไม่ถูกต้อง → สุ่มให้แทน (ตัวละครต้องมีหน้าตาเสมอ)
-export function cleanLook(raw, rand = Math.random) {
-  const fallback = randomLook(rand);
-  if (!raw || typeof raw !== 'object') return fallback;
-  const result = Object.fromEntries(Object.keys(LOOK_PARTS).map((key) => [key, isIndex(raw[key], LOOK_PARTS[key]) ? raw[key] : fallback[key]]));
-  for (const slot of GEAR_SLOTS) {
-    if (raw[slot] && isIndex(raw[slot], gearCount(slot))) result[slot] = raw[slot];
-  }
-  for (const [key, count] of Object.entries(FACE_PARTS)) {
-    if (raw[key] && isIndex(raw[key], count)) result[key] = raw[key];
-  }
-  for (const key of WARDROBE_COLOR_KEYS) {
-    if (raw[key] && isIndex(raw[key], GEAR_COLOR_STEPS)) result[key] = raw[key];
-  }
-  if (equippedWing(raw)) result.wing = raw.wing;
-  return result;
-}
 
 // ตำแหน่ง: บีบให้อยู่ในห้อง · ry = ทิศที่หันหน้า (เรเดียน) · sit = เลขที่นั่ง หรือ null
 export function cleanPose(raw) {

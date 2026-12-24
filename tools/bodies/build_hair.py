@@ -83,10 +83,28 @@ def buns():
     comb = mirror(many([lock([(x, -26, .028), (x, 10, .036), (120, 48, .03)], [.056, .070, .060]) for x in (86, 108, 130, 152, 172)], .030))
     return union(cap(.034), f, side, lockside, comb, k=.018), False, 3800
 
+def santa(w):
+    """ผม เครา หนวด และหมวกของซานต้าในฉาก ผู้เล่นเลือกไม่ได้"""
+    curls = lambda spots, r, lift: many([ball(on_skull(a, e, lift), r + .008 * rng.random()) for a, e in spots], .026)
+    ring = [(a, e) for e in (-2, -18, -32) for a in np.linspace(84, 276, 13)]
+    beard = [(a, e) for e, n in ((-40, 13), (-54, 11), (-68, 8)) for a in np.linspace(-78, 78, n)] + [(s * a, e) for s in (-1, 1) for a, e in ((70, -26), (76, -12), (80, 2))]
+    chin = tube([on_skull(0, -52, .030), on_skull(0, -62, .070), SKULL + [0, -.470, .235]], [.110, .105, .030])
+    add = lambda f, slot, n, h=.0095: w.add(f, slot, n, LO, HI, h, rigid='head', name='hair')
+    add(union(minus(curls(ring, .066, .020), mirror(ball(SKULL + [.375, -.085, .010], (.060, .075, .060))), k=.02), curls(beard, .060, .012), chin, k=.03), 0, 3400)
+    add(mirror(tube([on_skull(2, -19, .030), on_skull(16, -21, .036), on_skull(31, -17, .026), on_skull(38, -10, .016)], [.026, .034, .024, .006])), 0, 500, .008)
+    brim = tube([on_skull(a, 27 - 8 * (1 - np.cos(np.radians(a))) / 2, .036) for a in np.linspace(0, 360, 33)[:-1]], .056, closed=True)
+    hat = cut(grow(H.head('m'), .046), half((0, -1, -.10), SKULL + [0, .150, 0]), k=.02)
+    tip = tube([SKULL + [0, .26, -.02], SKULL + [.02, .45, -.05], SKULL + [.12, .56, -.12], SKULL + [.27, .50, -.18], SKULL + [.36, .36, -.20]], [.270, .185, .125, .082, .045])
+    w.add(union(hat, tip, k=.05), 1, 2200, LO, HI, .0095, rigid='head', name='hair', sym=False); add(brim, 2, 1100)
+    w.add(ball(SKULL + [.375, .315, -.20], .068), 2, 300, LO, HI, .008, rigid='head', name='hair', sym=False)
+
 STYLES = dict(short=short, spiky=spiky, curly=curly, middle=middle, bob=bob, long=long, pony=pony, buns=buns)
 if __name__ == '__main__':
     ARGS = sys.argv[sys.argv.index('--') + 1:]
     for name in ARGS[1:] or STYLES:
+        if name == 'santa':
+            w = Wear('hair', name, 'm', [['#fbf7ef', 'knit', 0, 'fixed'], ['#c9282f', 'knit'], ['#fff7ec', 'knit']]); santa(w)
+            print('BUILT santa', w.save(os.path.join(ARGS[0], 'hair-santa.bin'), H.head('m'))); continue
         t0 = time.time(); f, sym, tris = STYLES[name]()
         w = Wear('hair', name, 'm', [['#5a3524', 'hair'], ['#e25b6b', 'cloth']])
         w.add(f, 0, tris, LO, HI, .0105, rigid=None if name == 'long' else 'head', sym=sym, weigh=_long if name == 'long' else None, name='hair')

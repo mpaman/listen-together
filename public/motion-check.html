@@ -1,159 +1,72 @@
-<!doctype html><html lang="th"><meta charset="utf-8"><link rel="icon" href="data:,"><title>ทดสอบท่าตัวละครทั้งห้า</title>
+<!doctype html><html lang="th"><meta charset="utf-8"><link rel="icon" href="data:,"><title>ทดสอบท่าและชุดตัวละคร</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<style>body{margin:0;background:#131826}canvas{display:block}
-nav{position:fixed;top:4%;left:50%;transform:translateX(-50%);display:flex;gap:6px;width:max-content;max-width:98%;justify-content:center;flex-wrap:wrap}
-button,select{font:500 15px system-ui;color:#fff;background:#28364b;border:1px solid #52647d;border-radius:10px;padding:0 10px;min-height:44px;cursor:pointer}
-button{background:#ffcd87;color:#1a2131;min-width:72px}
-@media(max-width:400px){button,select{font-size:14px;padding:0 4px}}
-</style>
+<style>body{margin:0;background:#c9d6e4;overflow:hidden}canvas{display:block}
+nav{position:fixed;inset:auto 0 0;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:12px}
+button,select{font:500 16px system-ui;color:#fff;background:#28364b;border:1px solid #52647d;border-radius:10px;padding:0 12px;min-height:44px}
+button{background:#ffcd87;color:#1a2131}</style>
 <script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three-addons/"}}</script>
 <body><script type="module">
 import * as T from 'three';
-import {CLASSES,createAvatar} from './lounge-model.js';
-import {setSurfaceDetail} from './lounge-surface.js';
-setSurfaceDetail(false);
-const scene=new T.Scene();
-scene.background=new T.Color(0x161e2d);
-const camera=new T.OrthographicCamera(-6,6,3,-3,.1,100);
-const renderer=new T.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
-document.body.appendChild(renderer.domElement);
-function resize(){
-  const aspect=innerWidth/innerHeight;
-  const half=Math.max(1.95,(base.visible?2.45:6)/aspect);
-  Object.assign(camera,{top:half,bottom:-half,left:-half*aspect,right:half*aspect});
-  camera.position.set(0,3.8,12);
-  camera.lookAt(0,.88,0);
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth,innerHeight);
-}
-window.addEventListener('resize',resize);
-scene.add(new T.HemisphereLight(0xfffafa,0x94b1da,1.65));
-const sun=new T.DirectionalLight(0xffe4b9,2.05);
-sun.position.set(-4,8,5);
-scene.add(sun);
-const rim=new T.DirectionalLight(0x9acfff,2.1);
-rim.position.set(1,3,-6);
-scene.add(rim);
-const gear=['sword','hammer','staff','bow','dagger'];
-const attacks=['slash','slam','cast','shoot','stab'];
-const actors=CLASSES.map((entry,i)=>{
-  const a=createAvatar({cls:i});
-  a.root.position.x=(i-2)*2.36;
-  scene.add(a.root);
-  const disk=new T.Mesh(new T.CylinderGeometry(.98,1.01,.1,48),
-    new T.MeshStandardMaterial({color:0x35435a}));
-  disk.position.set(a.root.position.x,-.05,0);
-  scene.add(disk);
-  return a;
-});
-const names=['ยืน','เดิน','วิ่ง','กระโดด','นั่ง','ยกการ์ด','โจมตี','โบกมือ','เต้น'];
-let elapsed=0,last=0,previous=-1;
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-const form=document.createElement('nav');
-form.innerHTML=`<select aria-label="ตัวละคร"><option value="-1">ทั้ง 5 อาชีพ</option>${CLASSES.map((c,i)=>`<option value="${i}">Mika + ${c.name}</option>`).join('')}</select>
-<select aria-label="ท่าทาง"><option value="-1">วนทุกท่า</option></select>
-<button type="button">หยุด</button>`;
-document.body.append(form);
-const [mode,motion]=form.querySelectorAll('select');
-const pause=form.querySelector('button');
-const clips=new Map([[0,'Idle'],[1,'Walk'],[2,'Run'],[3,'Jump'],[8,'Dance']]);
-let sequence,paused=false,mika,mixer,actions;
-const disks=scene.children.filter(o=>o.geometry?.type==='CylinderGeometry');
-const base=disks[0].clone();
-base.position.x=-1.18;
-base.visible=false;
-scene.add(base);
-function restart(){
-  elapsed=0;
-  previous=-1;
-  actors.forEach(a=>a.setHeld(null));
-}
-function layout(){
-  const index=Number(mode.value);
-  const pair=index>=0;
-  sequence=pair?[...clips.keys()]:names.map((_,i)=>i);
-  motion.length=1;
-  sequence.forEach(i=>motion.add(new Option(names[i],i)));
-  actors.forEach((a,i)=>{
-    a.root.visible=disks[i].visible=!pair || i===index;
-    a.root.position.x=disks[i].position.x=pair?1.18:(i-2)*2.36;
+import { createAvatar } from './lounge-model.js';
+import { CLASS_WEAPONS } from './people-arms.js';
+import { FITS, randomLook } from './people-catalog.js';
+
+// ท่าที่ค้างไว้ = state · ท่าที่เล่นครั้งเดียว = play (เล่นซ้ำเอง)
+const MOTIONS = {
+  'ยืน': {}, 'เดิน': { state: { speed: .6 } }, 'วิ่ง': { state: { speed: 1.7 } }, 'ย่อง': { state: { rest: 'sneak', speed: .4 } }, 'กระโดดขึ้น': { state: { air: .8 } }, 'ตกลง': { state: { air: -.8 } },
+  'นั่งเก้าอี้': { state: { seated: true } }, 'บิน': { state: { fly: true, air: .1 } }, 'ร่อน': { state: { glide: true, air: -.3, speed: 1.4 } }, 'ว่ายผิวน้ำ': { state: { swim: 'surface', speed: 1 } }, 'ดำน้ำ': { state: { swim: 'dive', speed: 1 } },
+  'การ์ด': { guard: true }, 'โบกมือ': { play: 'wave' }, 'เต้น': { play: 'dance' }, 'ปรบมือ': { play: 'clap' }, 'หัวเราะ': { play: 'laugh' }, 'ส่งหัวใจ': { play: 'love' }, 'ปาร์ตี้': { play: 'party' }, 'ร้องไห้': { play: 'cry' }, 'โกรธ': { play: 'angry' }, 'ต่อย': { play: 'punch' }, 'เตะ': { play: 'kick' }, 'โดนตี': { play: 'hit' },
+};
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(26, 1, .1, 100), renderer = new T.WebGLRenderer({ antialias: true });
+scene.background = new T.Color(0xc9d6e4);
+renderer.shadowMap.enabled = true;
+document.body.append(renderer.domElement);
+const sun = new T.DirectionalLight(0xfff0da, 2.4);
+sun.position.set(-4, 8, 6);
+sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 6, bottom: -4 });
+const floor = new T.Mesh(new T.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0xb4bccb, roughness: 1 }));
+floor.receiveShadow = true;
+scene.add(sun, new T.HemisphereLight(0xffffff, 0xaab4d0, 1.5), floor);
+
+let actors = [], motion = MOTIONS['ยืน'], angle = .4, clock = 0, last = performance.now();
+function cast(kind) {
+  for (const a of actors) { a.root.removeFromParent(); a.dispose?.(); }
+  const list = kind === 'cls' ? CLASS_WEAPONS : FITS.slice(...(kind === 'fit1' ? [0, 6] : [6, 12]));
+  actors = list.map((item, i) => {
+    const a = createAvatar({ ...randomLook(), ...(kind === 'cls' ? {} : { fit: FITS.indexOf(item) }) });
+    if (kind === 'cls') { a.setArenaClass(item); a.setHeld(item); }
+    a.root.position.x = (i - (list.length - 1) / 2) * 1.5;
+    scene.add(a.root);
+    return a;
   });
-  base.visible=pair;
-  if(mika) mika.visible=pair;
-  restart();
   resize();
 }
-mode.value='0';
-mode.onchange=layout;
-motion.onchange=restart;
-pause.onclick=()=>{
-  paused=!paused;
-  pause.textContent=paused?'เล่นต่อ':'หยุด';
-};
-layout();
-async function loadMika(){
-  const asset=await new GLTFLoader().loadAsync('/models/Mika-Motion.glb');
-  mika=asset.scene;
-  const bounds=new T.Box3().setFromObject(mika,true);
-  mika.scale.setScalar(1.55/(bounds.max.y-bounds.min.y));
-  mika.position.set(-1.18,-bounds.min.y*mika.scale.y,0);
-  mixer=new T.AnimationMixer(mika);
-  actions=new Map(asset.animations.map(c=>[c.name,mixer.clipAction(c)]));
-  mika.visible=base.visible;
-  scene.add(mika);
-  previous=-1;
+function resize() {
+  camera.aspect = innerWidth / innerHeight;
+  const half = Math.tan(camera.fov * Math.PI / 360), wide = (actors.length * 1.5 + .6) / 2;
+  camera.position.set(0, 1.9, Math.max(6, wide / half / camera.aspect));
+  camera.lookAt(0, .8, 0);
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
 }
-loadMika().catch(error=>{
-  console.error(error);
-  mode.value='-1';
-  layout();
-  mode.disabled=true;
-  mode.options[0].text='โหลด Mika ไม่ได้';
+const nav = document.createElement('nav');
+nav.innerHTML = `<select aria-label="กลุ่มตัวละคร"><option value="cls">ห้าอาชีพ</option><option value="fit1">ชุด 1-6</option><option value="fit2">ชุด 7-12</option></select><select aria-label="ท่า">${Object.keys(MOTIONS).map((n) => `<option>${n}</option>`).join('')}</select><button type="button">สุ่มหน้าใหม่</button>`;
+document.body.append(nav);
+const [who, act] = nav.querySelectorAll('select');
+who.onchange = nav.querySelector('button').onclick = () => cast(who.value);
+act.onchange = () => { motion = MOTIONS[act.value]; clock = 9; };
+renderer.domElement.style.touchAction = 'none';
+renderer.domElement.onpointermove = (e) => { if (e.buttons) angle += e.movementX * .01; };
+addEventListener('resize', resize);
+cast('cls');
+renderer.setAnimationLoop((now) => {
+  const dt = Math.min(.05, (now - last) / 1000);
+  last = now;
+  clock += dt;
+  if (clock > 2.4) { clock = 0; for (const a of actors) if (motion.play) a.play(motion.play); }
+  for (const a of actors) { a.root.rotation.y = angle; a.setGuard(Boolean(motion.guard)); a.update(dt, motion.state ?? {}); }
+  renderer.render(scene, camera);
 });
-function animateMika(phase,dt){
-  if(!mika?.visible) return;
-  if(phase!==previous){
-    mixer.stopAllAction();
-    const action=actions.get(clips.get(phase)).reset();
-    if(phase===3){
-      action.setLoop(T.LoopOnce,1).setDuration(1);
-      action.clampWhenFinished=true;
-    }
-    action.play();
-  }
-  mika.rotation.y=.32*Math.sin(elapsed*.9);
-  mixer.update(dt);
-}
-
-function draw(now) {
-  const dt=paused?0:Math.min(.05,(now-last)/1000);
-  last=now;
-  if((!base.visible || mika) && actors.every(a=>a.debugModel())) elapsed+=dt;
-  const phase=motion.value==='-1'?sequence[Math.floor(elapsed/2)%sequence.length]:Number(motion.value);
-  const t=elapsed%2;
-  if(t<dt && motion.value!=='-1' && [3,6,7,8].includes(phase)) previous=-1;
-  animateMika(phase,dt);
-  actors.forEach((a,i)=>{
-    if(phase!==previous){
-      a.setGuard(phase===5);
-      if(phase===0 || phase===7) a.setHeld(null);
-      if(phase===1 || phase===2 || phase===6) a.setHeld(gear[i]);
-      if(phase===6) a.play(attacks[i]);
-      if(phase===7) a.play('wave');
-      if(phase===8) a.play('dance',{sec:1.8});
-    }
-    const jump=phase===3 && t<1;
-    if(phase===3 && t>=1 && t-dt<1) a.land(1);
-    a.root.position.y=jump?2.8*t*(1-t):0;
-    a.root.rotation.y=.32*Math.sin(elapsed*.9+(base.visible?0:i*.16));
-    a.update(dt,{speed:phase===1?.75:phase===2?1.7:0,lean:Math.sin(elapsed)*.35,
-      seated:phase===4,rest:phase===4?'sit':null,air:jump?1-2*t:null});
-  });
-  if(phase!==previous) document.title=names[phase]+' • '+(base.visible?mode.selectedOptions[0].text:'ทั้ง 5 อาชีพ');
-  previous=phase;
-  renderer.render(scene,camera);
-  requestAnimationFrame(draw);
-}
-requestAnimationFrame(draw);
 </script></body></html>

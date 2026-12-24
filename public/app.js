@@ -9,7 +9,7 @@ import { createMvSize } from './mv-size.js';
 import { createSyncer, currentItem, expectedPosition } from './sync.js';
 import { createQueueDrag } from './queue-drag.js';
 import { createNotifier } from './notify.js';
-import { randomLook } from './random-look.js';
+import { cleanLook, LOOK_VERSION, randomLook } from './people-catalog.js';
 import { readRadio } from './radio-reader.js';
 import { actionOf } from './keybinds.js';
 import { createHostLink } from './host-link.js';
@@ -100,8 +100,8 @@ const flowCover = createCoverFlow($('flow'));
 function loadLook() {
   try {
     const saved = JSON.parse(localStorage.getItem(LOOK_KEY));
-    // server กรองค่าซ้ำอีกชั้น · ตัวที่บันทึกไว้ก่อนมีส่วนใหม่ (ของบนหลัง/ลายชุด/คลาสตัวละคร) → สุ่มเติมส่วนที่ขาดแล้วจำไว้ (ส่วนเดิมไม่เปลี่ยน)
-    if (saved && typeof saved === 'object') return ['back', 'outfit', 'cls'].every((k) => k in saved) ? saved : saveLook({ ...randomLook(), ...saved });
+    // ตัวที่จำไว้ก่อนมีร่างใหม่ แปลงครั้งเดียวแล้วเก็บทับ หน้าตาจึงไม่เปลี่ยนไปมาทุกครั้งที่เปิด
+    if (saved && typeof saved === 'object') return saved.v === LOOK_VERSION ? saved : saveLook(cleanLook(saved));
   } catch {
     // ไม่มี/อ่านไม่ได้ → สุ่มใหม่
   }
@@ -1540,7 +1540,7 @@ async function main() {
     onMember(session, profile) {
       member = session;
       $('gate-name').value = profile.name;
-      myLook = profile.look;
+      myLook = cleanLook(profile.look);
       lounge?.setMyLook(myLook);
     },
     onGuest: () => library.guest(),

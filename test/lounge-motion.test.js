@@ -7,8 +7,7 @@ import { SEAT_KINDS, createSwim, seatPose } from '../public/lounge-motion-rest.j
 import { createBody, strikeType } from '../public/lounge-motion-body.js';
 import { wingAngles } from '../public/lounge-motion-wing.js';
 import { guardPose, hasStrike, isMelee, strikePose, strikeWeight } from '../public/lounge-strike.js';
-import { TONE_COUNT, MOTIFS, colorway, swatchTones } from '../public/lounge-palette.js';
-import { COLOR_NAMES, EDITOR_OPTIONS, colorPreview, colorTitle } from '../public/look-options.js';
+import { TONE_COUNT, MOTIFS, colorway } from '../public/lounge-palette.js';
 import { GUARD_KINDS, guardShape } from '../public/lounge-guardfx.js';
 import { BLOCK_ARC } from '../public/arena-rules.js';
 
@@ -156,11 +155,12 @@ test('ผสมท่าและสปริงถึงเป้าโดย�
   assert.ok(Math.abs(s.x - 1) < .01);
 });
 
+const COLORS = 11; // สีเดิมกับอีกสิบโครงสี
 const luma = (hex) => .299 * (hex >> 16) + .587 * (hex >> 8 & 255) + .114 * (hex & 255);
 test('ทุกสีของทุกอาชีพเป็นโครงสีคนละชุด มีน้ำหนักต่างกันพอให้อ่านรูปออก', () => {
   for (let id = 0; id < 5; id++) {
     const seen = new Set(), names = new Set(), motifs = new Set();
-    for (let color = 1; color < COLOR_NAMES.length; color++) {
+    for (let color = 1; color < COLORS; color++) {
       const way = colorway(id, color);
       assert.equal(way.tones.length, TONE_COUNT);
       assert.ok(way.motif >= 0 && way.motif < MOTIFS.length);
@@ -169,22 +169,11 @@ test('ทุกสีของทุกอาชีพเป็นโครง�
       assert.ok(Math.max(Math.abs(luma(trim) - luma(base)), Math.abs(luma(trim) - luma(cloth))) > 25, `${id}/${color} ขอบกลืน`);
       seen.add(way.tones.join()); names.add(way.name); motifs.add(way.motif);
     }
-    assert.equal(seen.size, COLOR_NAMES.length - 1);
-    assert.equal(names.size, COLOR_NAMES.length - 1);
+    assert.equal(seen.size, COLORS - 1);
+    assert.equal(names.size, COLORS - 1);
     assert.ok(motifs.size >= 3);
   }
   assert.equal(colorway(0, 0), null); // ช่องแรก = สีเดิมของชุด
-});
-
-test('ปุ่มเลือกสีโชว์โครงสีจริงของชิ้นที่ใส่อยู่ ทุกช่องมีชื่อ', () => {
-  for (const option of EDITOR_OPTIONS.filter((o) => o.color)) for (let cls = 0; cls < 5; cls++) for (let i = 0; i < COLOR_NAMES.length; i++) {
-    const look = { cls, [option.key]: option.key === 'cls' ? cls : 0 };
-    const css = colorPreview(option, look, i);
-    if (i) assert.match(css, /^linear-gradient\(135deg, #[0-9a-f]{6} .*#[0-9a-f]{6}.*#[0-9a-f]{6}/, option.key);
-    else assert.equal(css, null);
-    assert.ok(colorTitle(option, look, i)?.length);
-  }
-  assert.equal(swatchTones('armor', 0, 3).length, 3);
 });
 
 test('การ์ดของทุกอาวุธกว้างเท่ามุมที่กันได้จริง และใช้ geometry ร่วมกัน', () => {

@@ -78,10 +78,10 @@ def gloves(w, sex, slot, r=.009, end=None):
 # ---------- ผ้าห้อย ----------
 def skirt_weights(top, hem, legs=.97):
     def f(p):
-        w = np.zeros((len(p), len(H.BONES))); t = ease(top, top - .15, p[:, 1]) * legs; s = ease(-.10, .10, p[:, 0]); low = ease(.24, .02, p[:, 1]) * .45
+        w = np.zeros((len(p), len(H.BONES))); t = ease(top, top - .15, p[:, 1]) * legs; s = ease(-.10, .10, p[:, 0]); low = ease(.27, .06, p[:, 1]) * .92  # ชายผ้าใต้เข่าตามหน้าแข้ง นั่งแล้วผ้าจึงทิ้งลง ไม่บานออก
         w[:, H.IDX['hips']] = 1 - t
         for side, k in (('l', s), ('r', 1 - s)):
-            w[:, H.IDX['hiphalf' + side]] = t * k * .45; w[:, H.IDX['upperleg' + side]] = t * k * .55 * (1 - low); w[:, H.IDX['kneehalf' + side]] = t * k * .55 * low
+            w[:, H.IDX['hiphalf' + side]] = t * k * .45 * (1 - low); w[:, H.IDX['upperleg' + side]] = t * k * .55 * (1 - low); w[:, H.IDX['kneehalf' + side]] = t * k * low * .4; w[:, H.IDX['lowerleg' + side]] = t * k * low * .6
         return w
     return f
 def skirt(rows, folds=9, deep=.05, thick=.011, sex='m', gap=.034):
@@ -111,7 +111,8 @@ def hood_down(sex, r=.052):
     return minus(union(ring, sack, k=.05), ball((0, 1.24, -.02), (.112 * k, .12, .120)), k=.02)
 def on_chest(base, r, shape):
     """ลายนูนติดผิวผ้า เช่น ตัวเลข ตรา: shape = ฟังก์ชัน 2 มิติจาก (x, y)"""
-    return cut(shell(base, r - .012, r + .0045), shape, lambda p: .0 - p[:, 2], k=.004)
+    at = r if callable(r) else (lambda p: r)
+    return cut(shell(base, lambda p: at(p) - .012, lambda p: at(p) + .0045), shape, lambda p: .0 - p[:, 2], k=.004)
 def strokes(lines, w=.014):
     """เส้นตัวอักษรบนหน้าอก"""
     fs = [(np.array(a, float), np.array(b, float)) for a, b in lines]

@@ -2,7 +2,7 @@
 # bash tools/bodies/shot.sh <out.jpg> '<json shots>' [query เพิ่ม]
 C="/c/Program Files/Google/Chrome/Application/chrome.exe"; T=$(mktemp -d)
 S=$(python -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "$2")
-"$C" --headless=new --user-data-dir="$(cygpath -m $T)" --window-size=1700,1700 --virtual-time-budget=20000 --dump-dom "http://127.0.0.1:3177/lab/lab.html?s=$S&${3:-}" > $T/dom.txt 2>/dev/null
+"$C" --headless=new --user-data-dir="$(cygpath -m $T)" --window-size=1700,1700 --virtual-time-budget=90000 --dump-dom "http://127.0.0.1:3177/lab/lab.html?s=$S&${3:-}" > $T/dom.txt 2>/dev/null
 python - "$(cygpath -m $T/dom.txt)" "$1" <<'PY'
 import re,base64,sys,html
 d=open(sys.argv[1],encoding='utf-8').read(); m=re.search(r'data-shot="data:image/jpeg;base64,([^"]+)',d)

@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { createAvatar } from './lounge-model.js';
 import { withSurface } from './lounge-surface.js';
+import { FITS } from './people-catalog.js';
 
 const SIZE = 1.14;
-const ARM_OUT = 0.5; // กางแขนพ้นพุง (เรเดียน)
-const LOOK = { cls: 0, santa: true, back: 1, mood: 0, glasses: 0 };
-const FORWARD = new THREE.Vector3(0, 0, 1);
+// npc = ทรงผม หมวก และเคราที่มีเฉพาะซานต้า เซิร์ฟเวอร์ตัดค่านี้ออกจากตัวละครของคนในห้อง
+const LOOK = { v: 2, sex: 0, fit: FITS.findIndex((fit) => fit.id === 'santa'), hair: 0, hairColor: 0, skin: 1, mood: 1, glasses: 1, npc: 'santa' };
 
 function buildSack(parent) {
   const cloth = withSurface(new THREE.MeshLambertMaterial({ color: 0x8a5a36 }), 'fabric');
@@ -53,22 +53,8 @@ export function createSanta(parent, x, z, turn) {
   const avatar = createAvatar(LOOK);
   avatar.root.scale.setScalar(SIZE);
   root.add(avatar.root);
-  const parentTurn = new THREE.Quaternion(), out = new THREE.Quaternion(), axis = new THREE.Vector3();
-  let arms = null, wait = 2;
+  let wait = 2;
 
-  // ท่าของเกมคิดไว้สำหรับลำตัวผอม แขนจึงจมพุง · กางเพิ่มหลังวางท่าทุกเฟรม
-  function clearBelly() {
-    if (!arms) {
-      const found = [1, -1].map((s) => [root.getObjectByName(s > 0 ? 'upperarml' : 'upperarmr'), s]);
-      if (!found[0][0]) return;
-      arms = found;
-    }
-    for (const [bone, s] of arms) {
-      bone.parent.getWorldQuaternion(parentTurn).invert();
-      axis.copy(FORWARD).transformDirection(root.matrixWorld).applyQuaternion(parentTurn);
-      bone.quaternion.premultiply(out.setFromAxisAngle(axis, s * ARM_OUT));
-    }
-  }
   return {
     root,
     update(dt, calm) {
@@ -78,7 +64,6 @@ export function createSanta(parent, x, z, turn) {
         wait = 6 + Math.random() * 5;
       }
       avatar.update(dt, {});
-      clearBelly();
     },
   };
 }

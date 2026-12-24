@@ -53,8 +53,8 @@ def jersey(sex):
     w = wear('jersey', sex, tone('#d83a45', 'satin', 0, None, 'pin', '#b92935', .074, .5), tone('#fdf8ef', 'satin'), tone('#20305c', 'satin'), tone('#fdf8ef', 'knit', 0, None, 'hoop', '#d83a45', .050, .4), tone('#ffd23f', 'plastic'), tone('#22242e', 'rubber'))
     b = shirt_base(sex); num = strokes([((-.052, .985), (.052, .985)), ((.052, .985), (-.012, .815))], .017)
     w.add(shirt(sex, .024, .175, .50, drop=.040), 0, 3000); w.add(collar(sex, .012), 1, 400); w.add(on_arm(sex, .032, .150, .180), 1, 400)
-    w.add(on_chest(b, .026, num), 1, 700, h=.007)
-    w.add(cut(shell(b, .014, .031), lambda p: strokes([((-.055, 1.0), (.055, 1.0)), ((.055, 1.0), (-.015, .80))], .019)(p * [-1, 1, 1]), lambda p: p[:, 2], k=.004), 1, 700, h=.0075)
+    w.add(on_chest(b, loose(.026, .040), num), 1, 700, h=.007)
+    w.add(cut(shell(b, .014, loose(.031, .040)), lambda p: strokes([((-.055, 1.0), (.055, 1.0)), ((.055, 1.0), (-.015, .80))], .019)(p * [-1, 1, 1]), lambda p: p[:, 2], k=.004), 1, 700, h=.0075)
     w.add(pants(sex, .030, .62, .255, .022), 2, 2200)
     w.add(cut(shell(pants_base(sex), .02, lambda p: .036 + .022 * ease(.40, .255, p[:, 1])), below(.61), above(.262), lambda p: .150 - np.abs(p[:, 0]), lambda p: np.abs(p[:, 2]) - .022), 1, 500)
     w.add(socks(sex, .150, .013), 3, 1700, (-.36, -.3, -.2), (.36, .24, .32))
@@ -82,7 +82,7 @@ def hoops(sex):
     w.add(cloth(b, loose(.026, .040), above(.49), holes=[ball((0, 1.20, .05), (.112, .130, .15)), *arm_hole]), 0, 2600)
     w.add(cut(shell(b, .012, loose(.031, .040)), lambda p: np.abs(p[:, 1] - .512) - .014), 1, 500)
     zero = lambda p: np.abs(np.hypot((p[:, 0] - .044) / .034, (p[:, 1] - .90) / .070) - 1) * .036 - .013
-    w.add(on_chest(b, .028, lambda p: np.minimum(zero(p), strokes([((-.046, .965), (-.046, .835)), ((-.046, .965), (-.072, .940))], .014)(p))), 1, 900, h=.0068, sym=False)
+    w.add(on_chest(b, loose(.028, .040), lambda p: np.minimum(zero(p), strokes([((-.046, .965), (-.046, .835)), ((-.046, .965), (-.072, .940))], .014)(p))), 1, 900, h=.0068, sym=False)
     w.add(pants(sex, .036, .62, .150, .034), 0, 2400); w.add(cut(shell(pants_base(sex), .02, lambda p: .042 + .034 * ease(.40, .15, p[:, 1])), below(.180), above(.156)), 1, 600)
     w.add(on_arm(sex, .010, ARM_LEN - .085, ARM_LEN - .035), 1, 400)
     w.add(socks(sex, .02, .012), 2, 1500, (-.36, -.3, -.2), (.36, .1, .32)); boots(w, sex, 3, 4, -.060, None, .022)
@@ -131,7 +131,7 @@ def santa(sex):
     rim = lambda p: loose(.050, .030)(p)
     w.add(cut(shell(pants_base(sex), .01, rim), below(.505), above(.430)), 1, 1100); w.add(collar(sex, fur, 1.150, .118 if sex == 'm' else .104), 1, 900, (-.3, .95, -.25), (.3, 1.3, .25))
     w.add(tube([front(grow(b, loose(.036, .030)), 0, y) for y in (.50, .60, .72, .84, .96, 1.07)], .025), 1, 700); w.add(on_arm(sex, .056, ARM_LEN - .075, ARM_LEN - .012), 1, 800)
-    w.add(cut(shell(b, .03, loose(.050, .030)), below(.715), above(.650)), 2, 900)
+    w.add(cut(shell(trunk(sex), .03, loose(.050, .030)), below(.715), above(.650)), 2, 900)
     k = front(grow(b, .066), 0, .685); w.add(minus(ribbon(k, 0, .046, .040, .012, .010), box(k, (.026, .021, .05), .004), k=.004), 3, 400, h=.006)
     w.add(pants(sex, .026, .52, .02, .010), 0, 2400); boots(w, sex, 2, 4, .040, 1, .024); return w
 def songkran(sex):
@@ -176,7 +176,7 @@ def sword(sex):
     w.add(band(trunk(sex), .046, .722, .752), 2, 700); w.add(collar(sex, .018, 1.140), 2, 500)
     gem = front(grow(trunk(sex), .045), 0, .965); w.add(union(*[tube([gem + [0, 0, .002], gem + [s * .045, .040, -.004], gem + [s * .085, .055, -.016]], [.013, .011, .005]) for s in (-1, 1)], tube([gem, gem - [0, .07, .0]], [.012, .004])), 2, 500, h=.006); w.add(ball(gem + [0, 0, .008], (.017, .021, .012)), 7, 160, h=.005)
     w.add(pauldron(), 1, 1400, rigid='shoulderhalf'); w.add(mirror(tube([SHOULDER + [.030 + .108 * np.cos(a) * .8, -.028 + 0 * a, .118 * np.sin(a)] for a in np.linspace(-1.5, 1.5, 9)], .011)), 2, 500, rigid='shoulderhalf', h=.0075)
-    w.add(band(b, .036, .640, .690, .01), 3, 700); w.add(ribbon(front(grow(b, .036), 0, .665), 0, .030, .028, .010, .008), 2, 240, h=.006)
+    w.add(band(trunk(sex), .036, .640, .690, .01), 3, 700); w.add(ribbon(front(grow(b, .036), 0, .665), 0, .030, .028, .010, .008), 2, 240, h=.006)
     gloves(w, sex, 3); w.add(on_arm(sex, .026, UPPER + .070, ARM_LEN - .030), 1, 1000); w.add(union(on_arm(sex, .032, UPPER + .066, UPPER + .086), on_arm(sex, .032, ARM_LEN - .046, ARM_LEN - .026)), 2, 600)
     w.add(pants(sex, .012, .62, -.02), 5, 2000); boots(w, sex, 3, 5, .005)
     w.add(cut(shell(mirror(H.leg(sex)), .012, .034), below(H.KNEE[1] - .030), above(-.040), k=.012), 1, 1000); w.add(mirror(ball(front(H.leg(sex), .160, H.KNEE[1] - .012) + [0, 0, .010], (.056, .058, .034))), 1, 400, weigh=knee_w); w.add(band(mirror(H.leg(sex)), .040, H.KNEE[1] - .052, H.KNEE[1] - .030), 2, 400)
@@ -204,7 +204,7 @@ def dagger(sex):
     strap = cut(shell(b, .012, .036), lambda p: np.abs((p[:, 0] * .72 + (p[:, 1] - .86) * .69)) - .021, above(.62), below(1.10), sleeve(.01)); w.add(strap, 2, 800, sym=False)
     for i in (-1, 0, 1):
         c = front(grow(b, .036), -.055 * i * 1.0 - .0, .86 + .055 * i * 1.04); w.add(tube([c + [0, .022, .004], c + [0, -.030, .006]], [.008, .012]), 4, 120, h=.006, sym=False)
-    w.add(band(b, .036, .610, .655, .008), 2, 700); w.add(ribbon(front(grow(b, .036), 0, .632), 0, .026, .024, .010, .007), 4, 200, h=.006); w.add(mirror(ribbon((.205, .585, .060), 0, .030, .042, .030, .014)), 2, 400, rigid='hips')
+    w.add(band(trunk(sex), .036, .610, .655, .008), 2, 700); w.add(ribbon(front(grow(b, .036), 0, .632), 0, .026, .024, .010, .007), 4, 200, h=.006); w.add(mirror(ribbon((.205, .585, .060), 0, .030, .042, .030, .014)), 2, 400, rigid='hips')
     gloves(w, sex, 3); w.add(on_arm(sex, .022, UPPER + .050, ARM_LEN - .020), 2, 900); w.add(union(*[on_arm(sex, .029, UPPER + a, UPPER + a + .014) for a in (.085, .145, .205)]), 3, 700, h=.008)
     w.add(pants(sex, .018, .62, .0, .006), 0, 2400); w.add(union(*[band(mirror(H.leg(sex)), .030, y, y + .022) for y in (.29, .335)]), 2, 600)
     boots(w, sex, 3, 3, .055, 2, .020); w.add(union(*[band(mirror(H.leg(sex)), .032, y, y + .016) for y in (-.045, .0)]), 2, 500, h=.008); return w
@@ -219,7 +219,7 @@ def hammer(sex):
     c = front(grow(b, .044), 0, .840); w.add(ball(c, (.046, .046, .018)), 4, 300, h=.007); w.add(ball(c + [0, 0, .012], (.024, .024, .014)), 3, 160, h=.006)
     w.add(pauldron((.126, .100, .132), (.040, .036, 0)), 3, 1400, rigid='shoulderhalf'); w.add(mirror(union(*[cone(SHOULDER + [.075, .105, z], SHOULDER + [.112, .170, z * 1.2], .022, .004) for z in (-.055, .0, .055)])), 4, 500, (-.5, 1.0, -.2), (.5, 1.4, .2), rigid='shoulderhalf')
     rows = [(.680, WAIST[sex] + .030, .152), (.58, .240, .180), (.42, .280, .216), (.27, .305, .240)]; w.add(skirt(rows, 10, .040, sex=sex), 0, 2800, weigh=skirt_weights(.66, .27)); w.add(cut(skirt([(y, a + .012, d + .012) for y, a, d in rows], 10, .040, sex=sex, gap=.042), below(.330)), 2, 1300, weigh=skirt_weights(.66, .27))
-    w.add(band(b, .050, .625, .700, .01), 6, 800); w.add(ball(front(grow(b, .050), 0, .662), (.050, .042, .018)), 4, 300, h=.007)
+    w.add(band(trunk(sex), .050, .625, .700, .01), 6, 800); w.add(ball(front(grow(b, .050), 0, .662), (.050, .042, .018)), 4, 300, h=.007)
     gloves(w, sex, 6); w.add(on_arm(sex, .032, UPPER + .070, ARM_LEN - .020), 3, 900); w.add(union(on_arm(sex, .046, UPPER + .055, UPPER + .090), ), 2, 600)
     w.add(pants(sex, .014, .40, .0), 5, 1500); boots(w, sex, 1, 6, .060, None, .026); w.add(union(*[band(mirror(H.leg(sex)), .054, y, y + .055) for y in (.030,)]), 2, 800); w.add(union(*[band(mirror(H.leg(sex)), .036, y, y + .018) for y in (-.050, -.005)]), 6, 500, h=.008); return w
 def bow(sex):
@@ -236,7 +236,7 @@ def bow(sex):
     for dx, dz in ((0, .012), (.026, -.010), (-.022, -.016), (.004, -.030)):
         o = q1 + np.array([dx, 0, dz]); arrows += [cone(o, o + u * .07, .007, .007), box(o + u * .085, (.004, .034, .016), .003, np.stack([np.array([u[1], -u[0], 0]), u, [0, 0, 1]], 1))]
     w.add(union(*arrows), 7, 700, (-.4, 1.0, -.4), (.1, 1.4, -.1), .0065, sym=False, rigid='chest')
-    w.add(band(b, .046, .640, .690, .01), 1, 800); w.add(ribbon(front(grow(b, .046), 0, .665), 0, .030, .027, .010, .008), 4, 220, h=.006); w.add(mirror(ribbon((.212, .600, .040), 0, .028, .044, .036, .014)), 5, 400, rigid='hips')
+    w.add(band(trunk(sex), .046, .640, .690, .01), 1, 800); w.add(ribbon(front(grow(b, .046), 0, .665), 0, .030, .027, .010, .008), 4, 220, h=.006); w.add(mirror(ribbon((.212, .600, .040), 0, .028, .044, .036, .014)), 5, 400, rigid='hips')
     gloves(w, sex, 5, end=ARM_LEN - .04); w.add(on_arm(sex, .032, UPPER + .060, ARM_LEN - .025), 1, 900); w.add(union(*[on_arm(sex, .038, UPPER + a, UPPER + a + .013) for a in (.085, .150, .215)]), 5, 600, h=.008)
     w.add(pants(sex, .016, .46, .0), 6, 1700); boots(w, sex, 1, 5, .075, 5, .022); return w
 def staff(sex):
@@ -253,7 +253,7 @@ def staff(sex):
     mantle = slices([(.985, 0, -.010, .305 * k, .200), (1.04, 0, -.012, .275 * k, .185), (1.10, 0, -.014, .205 * k, .150), (1.150, 0, -.014, .135 * k, .115)], 2.1); mf = cut(minus(mantle, ball(NECK, (.100, .10, .14))), lambda p: np.where(p[:, 2] > 0, .35 * (1.09 - p[:, 1]) - np.abs(p[:, 0]) + .004, -1), k=.012)
     w.add(mf, 2, 1800, (-.40, .90, -.3), (.40, 1.25, .3)); w.add(cut(grow(mantle, .007), below(1.012), lambda p: np.where(p[:, 2] > 0, .35 * (1.09 - p[:, 1]) - np.abs(p[:, 0]) + .004, -1)), 1, 900, (-.42, .90, -.3), (.42, 1.1, .3)); w.add(collar(sex, .024, 1.158), 1, 600)
     gem = front(grow(mantle, .01), 0, 1.085); w.add(ball(gem, (.030, .034, .018)), 1, 260, h=.007); w.add(ball(gem + [0, 0, .010], (.020, .024, .016)), 4, 180, h=.006)
-    w.add(band(b, .050, .640, .700, .01), 1, 800); w.add(ball(front(grow(b, .050), 0, .670), (.024, .024, .014)), 4, 180, h=.006); w.add(mirror(ribbon((.215, .585, .045), 0, .030, .046, .036, .016)), 5, 400, rigid='hips')
+    w.add(band(trunk(sex), .050, .640, .700, .01), 1, 800); w.add(ball(front(grow(b, .050), 0, .670), (.024, .024, .014)), 4, 180, h=.006); w.add(mirror(ribbon((.215, .585, .045), 0, .030, .046, .036, .016)), 5, 400, rigid='hips')
     boots(w, sex, 5, 5, .03, 1, .018); return w
 
 FASHION = dict(base=base, hoodie=hoodie, denim=denim, flannel=flannel, jersey=jersey, track=track, hoops=hoops, suit=suit, gown=gown, glam=glam, santa=santa, songkran=songkran, pajama=pajama)

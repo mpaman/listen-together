@@ -3,7 +3,7 @@ import * as T from 'three';
 import { createRig, loadPack, partGeometry, skinPart } from './people-pack.js';
 import { createPersonMaterial } from './people-material.js';
 import { faceTexture } from './people-face.js';
-import { cleanBase, FITS, HAIR_COLORS, HAIRS, SEXES, SKINS } from './people-catalog.js';
+import { cleanLook, FITS, HAIR_COLORS, HAIRS, SEXES, SKINS } from './people-catalog.js';
 import { FLOOR } from './lounge-motion-pose.js';
 
 const HOME = '/models/people/';
@@ -47,7 +47,7 @@ export function createPerson() {
     paintOf('skin').paint(0, SKINS[look.skin].hex, 'skin', .07);
     const apply = (slot, pack, change) => pack?.head.tones.forEach(([hex, finish, glow, key, pattern], i) => paintOf(slot).paint(i, change?.(i, key) ?? hex, finish, glow, pattern));
     apply('fit', fit, (i, key) => (tint && key ? tint[key] : null));
-    apply('hair', hair, (i) => (i === 0 ? HAIR_COLORS[look.hairColor].hex : null));
+    apply('hair', hair, (i, key) => (i === 0 && key !== 'fixed' ? HAIR_COLORS[look.hairColor].hex : null)); // เคราซานต้าขาวเสมอ
     apply('glasses', glasses);
     face = null;
     showFace();
@@ -62,9 +62,9 @@ export function createPerson() {
 
   // costume = ชุดอาชีพในลานประลอง (ชื่อไฟล์) · tint = สีแยกฝั่งตอนอาชีพซ้ำ
   async function dress(raw, { costume = null, tint = null } = {}) {
-    const look = cleanBase(raw ?? {}, () => 0);
+    const look = cleanLook(raw ?? {}, () => 0);
     const mine = ++token, sex = SEXES[look.sex].id;
-    const want = { body: `body-${sex}`, fit: `${costume ?? FITS[look.fit].id}-${sex}`, hair: `hair-${HAIRS[look.hair].id}`, glasses: look.glasses ? `glasses-${look.glasses}` : null };
+    const want = { body: `body-${sex}`, fit: `${costume ?? FITS[look.fit].id}-${sex}`, hair: `hair-${raw?.npc ?? HAIRS[look.hair].id}`, glasses: look.glasses ? `glasses-${look.glasses}` : null };
     const packs = Object.fromEntries(await Promise.all(Object.entries(want).map(async ([slot, name]) => [slot, name && await loadPack(url(name))])));
     if (mine !== token) return false; // เลือกอย่างอื่นไปแล้วระหว่างโหลด
     worn = { look, packs };

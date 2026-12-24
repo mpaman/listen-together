@@ -4,9 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { addHeard, addSkip, heardOnly } from '../public/heard.js';
 import { mergeState } from '../public/library-sync.js';
-import { LOOK_PARTS } from '../public/lounge-avatar.js';
 import { nearestSize } from '../public/mv-size.js';
-import { LOOK_COUNTS, randomLook } from '../public/random-look.js';
+import { cleanLook, randomLook } from '../public/people-catalog.js';
 import { DOES, isRoomId, normalizeRoomId, suggestRoomName, WHO } from '../public/room-name.js';
 import { countArtists, topArtists } from '../public/taste-import.js';
 import { cleanLibrary } from '../server/library.js';
@@ -23,9 +22,11 @@ test('ชื่อห้องสุ่มทุกคู่ใช้ได้�
   assert.ok(isRoomId(suggestRoomName()));
 });
 
-test('ตัวละครสุ่มมีตัวเลือกเท่ากับของจริง', () => {
-  assert.deepEqual(LOOK_COUNTS, LOOK_PARTS);
-  assert.deepEqual(Object.keys(randomLook()), Object.keys(LOOK_PARTS));
+test('ตัวละครที่สุ่มให้คนเข้าเว็บครั้งแรกผ่านตัวกรองของ server โดยไม่ถูกแก้', () => {
+  for (let i = 0; i < 50; i += 1) {
+    const look = randomLook();
+    assert.deepEqual(cleanLook(look), look);
+  }
 });
 
 test('ฟังซ้ำนับเพิ่มและขึ้นบนสุด · ข้ามนับแยก · เลิกถูกใจไม่เกี่ยว', () => {

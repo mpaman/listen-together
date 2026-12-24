@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {AnimationMixer, Group, Mesh, Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {createAvatar,CLASSES} from '../public/lounge-model.js';
 import {loadCharacter} from '../public/lounge-chibi.js';
 globalThis.ProgressEvent ??= class extends Event {
   constructor(type,fields){super(type); Object.assign(this,fields);}
@@ -19,7 +18,7 @@ async function fixture(name) {
   return new GLTFLoader().parseAsync(JSON.stringify(data),'');
 }
 
-for (const {file:name} of CLASSES) {
+for (const name of ['Knight','Barbarian','Mage','Rogue','Rogue_Hooded']) {
   test(name+' ใช้ท่าเดิมบนผิวที่ผูกกระดูกใหม่',async t=>{
     const base=await fixture(name);
     const raw=new Group();
@@ -37,33 +36,6 @@ for (const {file:name} of CLASSES) {
     const model=await loadCharacter(loader,name,'old','new');
     assert.equal(model.scene.userData.chibi,true);
     assert.equal(model.animations.length,76);
-    // จำลองเฉพาะการรับไฟล์ ส่วนการผสมท่าและจุดถือของใช้โค้ดเกมจริง
-    globalThis.document = {createElement(tag){
-      assert.equal(tag,'canvas');
-      return {getContext:()=>({fillRect(){}})};
-    }};
-    t.after(()=>{delete globalThis.document;});
-    t.mock.method(GLTFLoader.prototype,'loadAsync',async()=>base);
-    const avatar=createAvatar({cls:CLASSES.findIndex(c=>c.file===name)});
-    await new Promise(resolve=>setImmediate(resolve));
-    assert.ok(avatar.debugModel()?.model.getObjectByName('hips'));
-    const frames = opts=>{
-      for(let i=0;i<35;i++) avatar.update(1/60,opts);
-      const right=new Vector3();
-      assert.ok(avatar.handPos(right) && Number.isFinite(right.lengthSq()));
-    };
-    frames({});
-    frames({speed:.6});
-    frames({speed:1.8,lean:.7});
-    frames({air:.7});
-    avatar.land(1);
-    frames({seated:true});
-    assert.ok(avatar.sitAmount()>.9);
-    avatar.setGuard(true);
-    frames({});
-    avatar.setGuard(false);
-    avatar.play('slash');
-    frames({speed:1});
     const mixer=new AnimationMixer(model.scene);
     const skin=[];
     model.scene.traverse(o=>{if(o.isSkinnedMesh)skin.push(o);});

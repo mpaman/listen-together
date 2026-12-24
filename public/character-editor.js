@@ -1,9 +1,8 @@
-import { chosenColor, chosenGear, pickGear } from './gear-slots.js';
 // แท็บ "ตัวละคร" ในหน้าโปรไฟล์: เลือกทีละหมวด แตะแล้วตัวละครเปลี่ยนทันที
 // เป็นแบบร่างจนกว่าจะกดบันทึก เพื่อนในห้องยังไม่เห็น
-import { randomLook } from './lounge-avatar.js';
 import { createCharacterStage } from './character-stage.js';
-import { COLOR_NAMES, colorPreview, colorTitle, EDITOR_OPTIONS as LOOK_OPTIONS } from './look-options.js';
+import { chosen, EDITOR_OPTIONS, pick } from './look-options.js';
+import { cleanLook, randomLook } from './people-catalog.js';
 
 const $ = id => document.getElementById(id);
 
@@ -14,7 +13,7 @@ export function createCharacterEditor() {
   const section = $('char-palette');
   const caption = $('char-color-label');
   let look = null;
-  let part = LOOK_OPTIONS[0];
+  let part = EDITOR_OPTIONS[0];
   let stage = null;
   let failed = false;
 
@@ -37,11 +36,10 @@ export function createCharacterEditor() {
     paint();
   }
 
-  const tabButtons = LOOK_OPTIONS.map(option => {
+  const tabButtons = EDITOR_OPTIONS.map(option => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = option.tab ?? option.label;
-    button.setAttribute('aria-label', option.label);
+    button.textContent = option.label;
     button.onclick = () => {
       part = option;
       build();
@@ -51,46 +49,62 @@ export function createCharacterEditor() {
   });
   tabs.append(...tabButtons);
 
-  function choice(name, index, swatch = false) {
+  // ปุ่มสีไม่มีข้อความ จึงต้องมีชื่อให้โปรแกรมอ่านหน้าจอและตอนชี้เมาส์
+  function choiceButton(option, index) {
     const button = document.createElement('button');
     button.type = 'button';
-    if (swatch) {
-      if (!index) button.classList.add('is-original');
+    button.dataset.index = index;
+    const name = option.names[index];
+    if (option.swatches) {
+      const hex = option.swatches[index];
+      if (hex) button.style.backgroundColor = hex;
+      else button.classList.add('is-original');
+      button.title = name;
+      button.setAttribute('aria-label', name);
     } else button.textContent = name;
-    button.onclick = () => wear(pickGear(look, swatch ? part.color : part.key, index));
+    button.onclick = () => wear(pick(look, option.key, index));
     return button;
+  }
+  function choiceList(option) {
+    return option.names.flatMap((_, index) => {
+      const button = choiceButton(option, index);
+      const group = option.groups?.[index];
+      if (!group || group === option.groups[index - 1]) return [button];
+      const heading = document.createElement('p');
+      heading.className = 'char-group';
+      heading.textContent = group;
+      return [heading, button];
+    });
   }
 
   function build() {
     choices.setAttribute('aria-label', part.label);
-    choices.replaceChildren(...part.names.map((name, index) => choice(name, index)));
-    palette.replaceChildren(...(part.color ? COLOR_NAMES.map((name, index) => choice(name, index, true)) : []));
+    choices.classList.toggle('is-colors', Boolean(part.swatches));
+    choices.replaceChildren(...choiceList(part));
+    palette.replaceChildren(...(part.color ? choiceList(part.color) : []));
     paint();
   }
 
+  const mark = (box, index) => box.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.index) === index)));
   function paint() {
-    const style = chosenGear(look, part.key);
-    const color = chosenColor(look, part.color);
-    tabButtons.forEach((button, index) => button.setAttribute('aria-pressed', String(LOOK_OPTIONS[index] === part)));
-    [...choices.children].forEach((button, index) => button.setAttribute('aria-pressed', String(index === style)));
-    section.hidden = !part.color || style === part.hideColorAt;
-    caption.textContent = part.color ? 'สี' + part.label + ' · ' + (colorTitle(part, look, color) ?? 'สีแยกตามชิ้น') : '';
+    const style = chosen(look, part.key);
+    tabButtons.forEach((button, index) => button.setAttribute('aria-pressed', String(EDITOR_OPTIONS[index] === part)));
+    mark(choices, style);
+    // หมวดที่เป็นสีล้วนใช้บรรทัดเดียวกันบอกชื่อสีที่เลือกอยู่
+    const colors = part.swatches ? part : part.color;
+    const hidden = !colors || (part.color && style === part.hideColorAt);
+    section.hidden = Boolean(hidden);
+    if (!hidden) caption.textContent = `${colors.label} · ${colors.names[chosen(look, colors.key)]}`;
+    if (part.color) mark(palette, chosen(look, part.color.key));
     $('char-gear-note').hidden = part.key !== 'wing';
-    [...palette.children].forEach((button, index) => {
-      const name = colorTitle(part, look, index);
-      button.title = name;
-      button.setAttribute('aria-label', name);
-      button.setAttribute('aria-pressed', String(index === color));
-      button.style.backgroundImage = colorPreview(part, look, index) ?? ''; // โครงสีเปลี่ยนตามอาชีพของชิ้นที่ใส่อยู่
-    });
   }
 
-  $('char-random').onclick = () => wear({ ...randomLook(), hat: 0, back: 0, wing: look.wing, wingColor: look.wingColor, mood: look.mood, glasses: look.glasses });
+  $('char-random').onclick = () => wear({ ...randomLook(), wing: look.wing, wingColor: look.wingColor, mood: look.mood, glasses: look.glasses });
 
   return {
     open(current) {
-      look = { ...current, hat: 0, back: 0 };
-      part = LOOK_OPTIONS[0];
+      look = cleanLook(current); // บัญชีเก่ายังเก็บตัวละครรุ่นก่อนอยู่
+      part = EDITOR_OPTIONS[0];
       build();
     },
     // เรียกหลังแท็บแสดงแล้ว ไม่งั้นวัดขนาดกรอบไม่ได้

@@ -2,11 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { createHuman } from '../public/lounge-human.js';
-import { chosenColor, chosenGear, FACE_PARTS, pickGear } from '../public/gear-slots.js';
+import { chosenColor, chosenGear, pickGear } from '../public/gear-slots.js';
 import { FASHION_NAMES, FASHION_START } from '../public/lounge-fashion-tones.js';
-import { colorPreview, EDITOR_OPTIONS } from '../public/look-options.js';
 import { colorway } from '../public/lounge-palette.js';
-import { cleanLook } from '../server/avatar.js';
 
 function dummy() {
   const model = new T.Group();
@@ -23,8 +21,6 @@ test('ชุดลำลอง: ใส่ได้ทุกอาชีพ จ�
     const look = pickGear({ cls, helm: 3, mantle: 4, legsColor: 2 }, 'casual', i + 1);
     assert.equal(look.cls, cls, 'อาชีพและอาวุธต้องไม่เปลี่ยน');
     assert.equal(chosenGear(look, 'casual'), i + 1);
-    const saved = cleanLook(look, () => 0);
-    for (const slot of ['armor', 'arms', 'legs', 'helm', 'mantle']) assert.equal(saved[slot], look[slot]);
     assert.equal(chosenGear(pickGear(look, 'legs', 2), 'casual'), 0, 'ผสมชิ้นแล้วไม่นับเป็นทั้งชุด');
     const off = pickGear(look, 'casual', 0);
     assert.deepEqual([off.armor, off.arms, off.legs, off.helm, off.mantle], Array(5).fill(undefined));
@@ -34,16 +30,10 @@ test('ชุดลำลอง: ใส่ได้ทุกอาชีพ จ�
   assert.equal(dyed.legsColor, undefined, 'เปลี่ยนสีเสื้อต้องไม่ย้อมกางเกง');
 });
 
-test('สีหน้าและแว่น: ถอดหมวกปิดหน้าให้ และ server กันค่าเกิน', () => {
+test('สีหน้าและแว่น: ถอดหมวกปิดหน้าให้', () => {
   assert.equal(pickGear({ cls: 0 }, 'glasses', 2).helm, 1);
   assert.equal(pickGear({ cls: 1 }, 'glasses', 2).helm, undefined, 'หมวกเปิดหน้าไม่ต้องถอด');
   assert.equal(pickGear({ cls: 0 }, 'mood', 0).helm, undefined);
-  for (const [key, count] of Object.entries(FACE_PARTS)) {
-    assert.equal(cleanLook({ [key]: count - 1 }, () => 0)[key], count - 1);
-    for (const bad of [count, -1, 1.5, '1']) assert.equal(cleanLook({ [key]: bad }, () => 0)[key], undefined);
-  }
-  assert.equal(cleanLook({ helm: 7 }, () => 0).helm, undefined, 'หมวกไม่มีแบบลำลอง');
-  assert.equal(cleanLook({ armor: 12 }, () => 0).armor, undefined);
 });
 
 test('ชุดลำลอง: รูปทรงครบทุกชิ้น สีทุกช่องมีโครง และคืนหน่วยความจำได้', () => {
@@ -71,6 +61,3 @@ test('ชุดลำลอง: รูปทรงครบทุกชิ้น
   }
 });
 
-test('ปุ่มสีไม่พังเมื่อช่องนั้นถอดออก', () => {
-  for (const option of EDITOR_OPTIONS.filter(o => o.color)) for (let c = 0; c <= 10; c += 1) assert.doesNotThrow(() => colorPreview(option, { cls: 0, helm: 1, armor: 1, arms: 1, legs: 1, mantle: 1 }, c));
-});

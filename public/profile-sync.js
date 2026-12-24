@@ -6,7 +6,9 @@ const same = (a, b) => Boolean(a && b) && a.name === b.name && (a.avatar ?? null
 
 // บัญชีใหม่ยังไม่มีชื่อกับชุด → ใช้ของที่แต่งไว้ในเครื่องนี้ต่อ ไม่สุ่มตัวใหม่ให้
 export function startingProfile(member, device) {
-  return { name: member.name || device.name, look: { ...device.look, ...member.look } };
+  // ชุดของบัญชีมาทั้งตัว ไม่เติมช่องจากเครื่อง เพราะสองที่อาจเก็บคนละรุ่นกัน (ช่องที่ขาด cleanLook เติมให้)
+  const saved = member.look && Object.keys(member.look).length;
+  return { name: member.name || device.name, look: saved ? member.look : device.look };
 }
 
 export function createProfileSync({ saved, write, onState = () => {}, delay = 250 }) {

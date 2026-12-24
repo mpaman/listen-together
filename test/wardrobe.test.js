@@ -2,15 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { CLASS_KINDS, ROLL_DIST, ROLL_MS, cleanClass, slideSpeed } from '../public/arena-rules.js';
-import { cleanLook } from '../server/avatar.js';
 import { surfaceFor } from '../public/lounge-fabric.js';
 import { classWeapon, createHuman } from '../public/lounge-human.js';
 import { pickGear, GEAR_SLOTS } from '../public/gear-slots.js';
 
-test('เครื่องแต่งกายแยกชิ้นยังอยู่หลังกรองข้อมูลผู้เล่น',()=>{
+test('เครื่องแต่งกายแยกชิ้นถอดของที่ใส่ซ้อนกันให้เอง',()=>{
   const look={cls:2,arms:6,armor:2,legs:1,helm:4,mantle:5};
-  assert.deepEqual(cleanLook(look,()=>0),{body:0,skin:0,face:0,hat:0,back:0,outfit:0,...look});
-  for(const value of [-1,7,0.1,'1',null]) assert.equal(cleanLook({helm:value}).helm,undefined);
   assert.equal(pickGear({hat:4},'helm',3).hat,0);
   assert.equal(pickGear({back:4},'mantle',3).back,0);
   for(const key of GEAR_SLOTS) assert.equal(pickGear(look,'cls',3)[key],undefined);

@@ -1,3 +1,4 @@
+import { cleanLook } from '../public/people-catalog.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
@@ -94,7 +95,7 @@ test('โปรไฟล์คนละบัญชีใช้ชื่อซ�
   const other = await login(call, 'alpha');
   const shared = await me(other);
   assert.equal(shared.name, 'DJ');
-  assert.equal(shared.look.cls, 1);
+  assert.deepEqual(shared.look, { ...cleanLook({ cls: 1 }) }); // ตัวละครรุ่นก่อนถูกแปลงตอนบันทึก
   assert.deepEqual(Object.keys(shared).sort(), ['avatar', 'key', 'look', 'marker', 'name']);
   assert.equal((await call('logout', first, {})).status, 204);
   assert.equal(await me(first), null);

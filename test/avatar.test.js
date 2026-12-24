@@ -17,21 +17,32 @@ const inRange = (look) => Object.entries(LOOK_PARTS).every(([k, n]) => Number.is
 
 test('randomLook: ทุกส่วนอยู่ในช่วงตัวเลือก', () => {
   for (let i = 0; i < 50; i += 1) assert.ok(inRange(randomLook()));
-  assert.deepEqual(randomLook(() => 0), { body: 0, skin: 0, hat: 0, face: 0, back: 0, outfit: 0, cls: 0 });
+  assert.deepEqual(randomLook(() => 0), { v: 2, sex: 0, fit: 0, hair: 0, hairColor: 0, skin: 0, mood: 0, glasses: 0 });
 });
 
 test('cleanLook: เก็บค่าที่ถูก แทนค่าที่ผิดด้วยค่าสุ่ม ตัด key แปลกทิ้ง', () => {
-  const look = cleanLook({ body: 3, skin: 99, hat: -1, face: 1.5, cls: 4, evil: 'x' }, () => 0);
-  assert.deepEqual(look, { body: 3, skin: 0, hat: 0, face: 0, back: 0, outfit: 0, cls: 4 });
-  // คลาสเกินช่วง (มี 5 แบบ: 0..4) → สุ่มแทน
-  assert.equal(cleanLook({ cls: 5 }, () => 0).cls, 0);
-  // client รุ่นเก่า (ยังไม่มีของบนหลัง/ลายชุด/คลาส) → สุ่มเติมให้ ไม่ปัดทิ้งทั้งตัว
-  assert.deepEqual(cleanLook({ body: 2, skin: 1, hat: 3, face: 2 }, () => 0), { body: 2, skin: 1, hat: 3, face: 2, back: 0, outfit: 0, cls: 0 });
-  // ตัวโมเดล: สีเสื้อ/ผ้าคลุม 0 = สีเดิม + 10 สี (0..10) · หมวก 7 = ไม่ใส่
-  assert.deepEqual(cleanLook({ body: 10, outfit: 10, hat: 7 }, () => 0), { body: 10, skin: 0, hat: 7, face: 0, back: 0, outfit: 10, cls: 0 });
-  assert.equal(cleanLook({ hat: 8 }, () => 0).hat, 0);
-  assert.ok(inRange(cleanLook('nope')));
-  assert.ok(inRange(cleanLook(null)));
+  const look = cleanLook({ v: 2, sex: 1, fit: 99, hair: -1, hairColor: 1.5, skin: 3, mood: '1', glasses: 5, evil: 'x', npc: 'santa', cls: 4 }, () => 0);
+  assert.deepEqual(look, { v: 2, sex: 1, fit: 0, hair: 0, hairColor: 0, skin: 3, mood: 0, glasses: 5 });
+  for (const [key, n] of Object.entries(LOOK_PARTS)) {
+    assert.equal(cleanLook({ v: 2, [key]: n - 1 }, () => 0)[key], n - 1);
+    assert.equal(cleanLook({ v: 2, [key]: n }, () => 0)[key], 0);
+  }
+  for (const bad of ['nope', null, undefined, 7, []]) assert.ok(inRange(cleanLook(bad)));
+});
+
+test('cleanLook: เก็บปีกกับสีปีกที่ถูกต้อง ตัดค่าเกินช่วง', () => {
+  assert.deepEqual([cleanLook({ v: 2, wing: 2, wingColor: 10 }).wing, cleanLook({ v: 2, wing: 2, wingColor: 10 }).wingColor], [2, 10]);
+  for (const wing of [0, 9, -1, '1', 1.5]) assert.equal(cleanLook({ v: 2, wing }).wing, undefined);
+  for (const wingColor of [11, -1, '3']) assert.equal(cleanLook({ v: 2, wing: 1, wingColor }).wingColor, undefined);
+});
+
+test('cleanLook: ตัวละครรุ่นก่อนแปลงได้ผลเดิมทุกครั้ง และเก็บปีกไว้', () => {
+  const old = { body: 3, skin: 2, hat: 1, face: 1, cls: 3, armor: 8, wing: 1, wingColor: 4, mood: 2, glasses: 1 };
+  const look = cleanLook(old);
+  for (let i = 0; i < 20; i += 1) assert.deepEqual(cleanLook(old), look);
+  assert.ok(inRange(look));
+  assert.deepEqual([look.v, look.wing, look.wingColor, look.mood, look.glasses], [2, 1, 4, 2, 1]);
+  assert.deepEqual(cleanLook(look), look);
 });
 
 test('cleanPose: บีบให้อยู่ในห้อง ปัดทศนิยม หมุนมุมให้อยู่ 0..2π', () => {

@@ -20,9 +20,10 @@ test('บัญชีใหม่รับชื่อและชุดที�
   assert.deepEqual(startingProfile({ name: '', look: null }, device), device);
 });
 
-test('บัญชีที่เคยบันทึกแล้วใช้ค่าของบัญชี และเติมเฉพาะส่วนของชุดที่ยังไม่มี', () => {
+test('บัญชีที่เคยบันทึกแล้วใช้ชุดของบัญชีทั้งตัว ไม่ปนกับชุดในเครื่อง', () => {
   const member = { name: 'chok', look: { cls: 1 } };
-  assert.deepEqual(startingProfile(member, { name: 'แมว', look: look(3) }), { name: 'chok', look: { cls: 1, hat: 0 } });
+  assert.deepEqual(startingProfile(member, { name: 'แมว', look: look(3) }), { name: 'chok', look: { cls: 1 } });
+  assert.deepEqual(startingProfile({ name: 'chok', look: {} }, { name: 'แมว', look: look(3) }).look, look(3));
 });
 
 test('ไม่เขียนซ้ำเมื่อค่าตรงกับบัญชี แม้ฐานข้อมูลเรียงคีย์ต่างกัน', async () => {

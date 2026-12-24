@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { wallBlocks, boxBlocks, WALL_SIDES } from '../public/arena-view.js';
-import { arenaLook, arenaTints, TINT_GROUPS } from '../public/arena-outfit.js';
+import { arenaCostume, arenaTints, TINT_GROUPS } from '../public/arena-outfit.js';
 import { ARENA_MAPS, SPAWNS } from '../public/arena-rules.js';
 
 const PLUS_Z = ['z', 1];
@@ -49,12 +49,13 @@ test('อาชีพต่างกันใช้สีเดิม · ที�
   assert.equal(new Set(arenaTints(5, four).values()).size, 4);
 });
 
-test('ชุดประลองล้างชุดที่แต่งเอง แต่เก็บหน้าและปีก และไม่แก้ชุดเดิม', () => {
-  const mine = { cls: 1, skin: 2, mood: 3, glasses: 1, wing: 2, wingColor: 4, hat: 3, back: 1, armor: 8, arms: 8, legs: 8, helm: 1, mantle: 1, body: 5, outfit: 6, legsColor: 7 };
-  const before = structuredClone(mine);
-  const look = arenaLook(mine, 0, 3);
-  for (const slot of ['armor', 'arms', 'legs', 'helm', 'mantle']) assert.ok(!look[slot]);
-  for (const key of ['body', 'outfit', 'armsColor', 'legsColor', 'helmColor']) assert.equal(look[key], 3);
-  assert.deepEqual([look.cls, look.skin, look.mood, look.glasses, look.wing, look.wingColor, look.hat], [0, 2, 3, 1, 2, 4, 0]);
-  assert.deepEqual(mine, before);
+test('ชุดประลอง: สีเดิมไม่ย้อม · อาชีพซ้ำได้สีผ้าหลักกับผ้ารองคนละคู่ทุกเลขสี', () => {
+  assert.deepEqual(arenaCostume('sword', 0), { costume: 'sword', tint: null });
+  const pairs = TINT_GROUPS.flat().map((n) => arenaCostume('bow', n));
+  for (const { costume, tint } of pairs) {
+    assert.equal(costume, 'bow');
+    assert.match(tint.main, /^#[0-9a-f]{6}$/);
+    assert.match(tint.deep, /^#[0-9a-f]{6}$/);
+  }
+  assert.equal(new Set(pairs.map((p) => p.tint.main)).size, pairs.length);
 });
