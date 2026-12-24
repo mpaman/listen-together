@@ -2,6 +2,7 @@ import { isMelee, strikeTime } from './lounge-strike.js';
 import { createPoser, clamp, P, smooth } from './lounge-motion-pose.js';
 import { createBody, strikeType } from './lounge-motion-body.js';
 import { EMOTES } from './lounge-motion-emote.js';
+import { createClear } from './lounge-motion-clear.js';
 // ตัวละคร 3D ของเว็บ: ร่าง ชุด ผม มาจาก people.js ไฟล์นี้คุมท่า ของในมือ มงกุฎ ปีก และเอฟเฟกต์โดนตี
 // - ระหว่างโหลดครั้งแรกยังไม่แสดงอะไร โหลดไม่ได้ค่อยใช้ตัวกล่อง คนในห้องจะไม่หายวับ
 // - ทุกท่าคำนวณใน lounge-motion-body.js แล้ววางลงกระดูกด้วย IK ไม่มีคลิปในไฟล์
@@ -88,6 +89,7 @@ export function createAvatar(look) {
   function ready() {
     const { bones } = person.rig;
     m = { person, model: person.root, poser, bones, sockets: { r: bones.handslotr, l: bones.handslotl } };
+    m.clear = createClear(bones, person.root);
     m.model.updateWorldMatrix(true, true);
     m.wingBind = bones.chest.matrixWorld.clone().invert().multiply(m.model.matrixWorld);
     box.root.visible = false;
@@ -319,6 +321,7 @@ export function createAvatar(look) {
       crown.position.y = CROWN_Y + Math.sin(crownT * 2.4) * 0.04;
     }
     placeHeld(pose, stowed);
+    if (kind && !stowed) m.clear(pose, held.map((o) => [o, o.parent === m.sockets.l ? 'l' : 'r']), () => { m.poser.apply(pose); holder.updateMatrixWorld(true); placeHeld(pose, stowed); });
     closeHands(pose, stowed);
     if (rod?.parent) rod.quaternion.copy(m.poser.grips.r.turn);
     tipBottle();

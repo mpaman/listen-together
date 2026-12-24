@@ -147,6 +147,11 @@ export function createBody() {
     blendRange(pose, p, k, 'cyaw', 'hroll');
     blendRange(pose, p, k, 'Rx', 'knee');
     if (w.going) pose[P.py] -= .05 * k * w.going;
+    // ค้อนพักบนบ่าหันไปข้างหลัง แต่การ์ดหันไปอีกฝั่ง ผสมตรงๆ หัวค้อนจะลากผ่านหน้า จึงให้อ้อมออกข้างหน้า
+    if (guardKind === 'hammer') {
+      const arc = Math.sin(Math.PI * k);
+      pose[P.Raz] += 1.5 * arc; pose[P.Rz] += .20 * arc; pose[P.Ry] -= .06 * arc;
+    }
   }
   function attack(s) {
     const gs = s.gesture;
@@ -183,6 +188,13 @@ export function createBody() {
     const gs = s.gesture;
     const emote = gs && !strikeType(s.kind, gs.type) && EMOTES[gs.type];
     if (emote) emote({ pose, temp, gs, move, spin, clock, still: (1 - w.going) * (1 - s.sitK) * (1 - w.air) });
+    if (gs?.type === 'ko' && s.kind) { // แขนกางออก อาวุธราบไปกับพื้นข้างตัว ไม่ทับหน้า
+      const k = smooth(gs.t / .3);
+      const drop = (at, side) => [.74 * side, pose[at + 1] + .10, pose[at + 2] + .22, .96 * side, .04, .26].forEach((v, i) => { pose[at + i] += (v - pose[at + i]) * k; });
+      drop(P.Rx, -1);
+      if (s.kind === 'dagger') drop(P.Lx, 1);
+      pose[P.twin] *= 1 - k;
+    }
     if (gs && HAND_POSES[gs.type]) {
       temp.set(pose); HAND_POSES[gs.type](temp, gs.t);
       temp[P.twin] = 0;
