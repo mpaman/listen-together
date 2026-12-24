@@ -1,126 +1,95 @@
-import { actionOf } from './keybinds.js';
+// ตัวคุมด่าน "โรงช่างปีกเหนือเมฆ": เข้า/ออก จับเวลา จุดเซฟ และรายงานเซิร์ฟเวอร์เพื่อรับสิทธิ์ปีก
+// ผังอยู่ใน sky-land.js · กลไกอยู่ใน sky-trials.js · ภาพอยู่ใน sky-islands.js · NPC อยู่ใน lounge-wingwright.js
 import * as THREE from 'three';
-import { withSurface } from './lounge-surface.js';
-import { islands, islandAt, skyLand, climbs, ladderAt } from './sky-land.js';
-import { jumpSpeed, landingLocked, obstacleHint, trapHit } from './sky-trials.js';
-import { groundAt, RUINS } from './lounge-terrain.js';
+import { actionOf } from './keybinds.js';
+import { aim, islandAt, islands, ladderAt, posOf, SAVES, setClock, skyLand } from './sky-land.js';
+import { forces, jumpSpeed, obstacleHint, trapHit } from './sky-trials.js';
+import { WINGWRIGHT, groundAt } from './lounge-terrain.js';
+import { WINGS_FOR_ALL } from './wing-options.js';
 
-const route = islands.map(({ x, y, z }) => new THREE.Vector3(x, y, z));
-const checkpoints = [0,4,9,15];
-const lastSave = i => checkpoints.findLast(point => point <= i);
-const gate = new THREE.Vector3(RUINS.x, groundAt(RUINS.x, RUINS.z), RUINS.z);
+const FINISH = islands.length - 1;
+const BEST_KEY = 'chok.parkour.wingwright.v1';
+export const PASS_KEY = 'chok.parkour.pass.v1';
+const TALK_RANGE = 1.5;
+const FALL_LIMIT = 3;
+const ACK_MS = 5000;
 
-function addGuide(scene) {
-  const owl = new THREE.Group();
-  owl.name = 'Sky Guide';
-  owl.position.copy(gate);
-  owl.rotation.y = -.46;
-  const sphere = new THREE.SphereGeometry(1, 16, 12);
-  const cone = new THREE.ConeGeometry(1, 1, 8);
-  const mats = new Map();
-  function part(shape, color, x, y, z, w, h, d, tilt = 0) {
-    if (!mats.has(color)) mats.set(color, withSurface(new THREE.MeshLambertMaterial({ color }), 'feather', { local: true }));
-    const mesh = new THREE.Mesh(shape, mats.get(color));
-    mesh.position.set(x, y, z);
-    mesh.scale.set(w, h, d);
-    mesh.rotation.z = tilt;
-    mesh.castShadow = true;
-    owl.add(mesh);
-    return mesh;
-  }
-  const blue = 0x5b4632, cream = 0xe2d0ab, amber = 0xd99a3a; // นกฮูกสีน้ำตาลแบบนกป่าจริง
-  part(sphere, blue, 0,.72,0,.53,.65,.43);
-  part(sphere, cream, 0,.67,.23,.4,.48,.26);
-  part(sphere, blue, 0,1.46,0,.68,.58,.52);
-  for (const s of [-1,1]) {
-    part(cone,blue,s*.48,1.9,0,.21,.62,.19,-s*.3);
-    part(sphere,blue,s*.5,.78,.03,.19,.44,.26,s*.23);
-    part(sphere,amber,s*.23,.13,.15,.19,.125,.25);
-    part(sphere,cream,s*.26,1.46,.35,.33,.35,.18);
-    part(sphere,amber,s*.26,1.49,.49,.216,.22,.08);
-    part(sphere,0x161429,s*.26,1.49,.53,.16,.17,.077);
-    part(sphere,0xffffff,s*.26-.042,1.55,.602,.047,.047,.02);
-  }
-  part(cone,amber,0,1.31,.54,.125,.23,.12,Math.PI);
-  part(sphere,0xef5235,0,1.04,0,.57,.125,.49);
-  part(sphere,0xef5235,.31,.84,.43,.125,.32,.068,.34);
-  part(sphere,amber,0,.99,.49,.112,.112,.04);
-  part(sphere,0x43efdc,0,.99,.525,.066,.066,.03);
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 112;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#7a5433';
-  ctx.fillRect(0,0,512,112);
-  for (let i = 0; i < 26; i += 1) { // เสี้ยนไม้บนแผ่นป้าย
-    ctx.fillStyle = i % 2 ? 'rgba(50,28,12,.28)' : 'rgba(210,160,105,.16)';
-    ctx.fillRect(0,i*4.4,512,1.6);
-  }
-  ctx.fillStyle = '#f6e3bb';
-  ctx.font = 'bold 64px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('SKY ISLANDS',256,79);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  // ป้ายไม้ปักดินหลังนกฮูก แทนป้ายลอยที่หันตามกล้อง
-  const wood = () => withSurface(new THREE.MeshLambertMaterial({ color: 0x8a5a2b }), 'wood');
-  for (const x of [-1.15,1.15]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(.07,.09,3.2,10), wood());
-    post.position.set(x,1.4,-.75);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(.1,10,8), wood());
-    cap.position.set(x,3.02,-.75);
-    post.castShadow = cap.castShadow = true;
-    owl.add(post,cap);
-  }
-  const board = new THREE.Mesh(new THREE.BoxGeometry(2.5,.62,.09), wood());
-  board.position.set(0,2.55,-.72);
-  board.castShadow = true;
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(2.36,.516), new THREE.MeshLambertMaterial({map}));
-  face.position.set(0,2.55,-.67);
-  owl.add(board,face);
-  scene.add(owl);
-  return owl;
-}
-const finish = route.length - 1;
-const key = 'chok.parkour.islands.trials.v2';
+const lastSave = i => SAVES.findLast(point => point <= i);
+const gate = new THREE.Vector3(WINGWRIGHT.gate.x, groundAt(WINGWRIGHT.gate.x, WINGWRIGHT.gate.z), WINGWRIGHT.gate.z);
 const seconds = ms => (ms / 1000).toFixed(2) + ' วิ';
+const vec = ({ x, y, z }) => new THREE.Vector3(x, y, z);
 
-export function createParkour(scene, container, move) {
+function recall(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function keep(key, value) {
+  try { localStorage.setItem(key, String(value)); } catch { /* ปิดพื้นที่เก็บข้อมูล: ยังใช้ค่าในหน้านี้ได้ */ }
+}
+
+export function createParkour(scene, container, move, { socket = null, guide = null, onNotice = () => {} } = {}) {
   const panel = document.createElement('div');
   panel.className = 'parkour';
   panel.innerHTML = '<span></span><button type="button">Parkour</button><button type="button" hidden>ออก</button>';
   panel.hidden = true;
-  const guide = addGuide(scene);
-  let available = false;
   container.append(panel);
   const [label, start, exit] = panel.children;
+  if (guide) scene.add(guide.root);
+
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.48, 32),
     new THREE.MeshBasicMaterial({ color: 0xffdc52, side: THREE.DoubleSide }));
   ring.rotation.x = -Math.PI / 2;
   ring.visible = false;
+
   const trial = { index: 0, elapsed: 0, age: 0 };
+  let best = Number(recall(BEST_KEY)) || 0;
+  let available = false;
+  let started = null;
   let landedAt = 0;
+  let index = 0;
   let notice = '';
+  let player;
+  let lastPaint = -Infinity;
+  let hasPass = false;
+
+  // ใบผ่านด่านจากครั้งก่อน: ยื่นทุกครั้งที่ต่อเซิร์ฟเวอร์ใหม่ (เซิร์ฟเวอร์ตรวจลายเซ็นเอง)
+  function claim() {
+    const pass = recall(PASS_KEY);
+    if (pass) socket.emit('parkour:claim', pass, res => { hasPass = res?.ok === true; });
+  }
+  if (socket) {
+    socket.on('connect', claim);
+    if (socket.connected) claim();
+  }
+
+  function report(step) {
+    if (!socket) return;
+    if (step < FINISH) return socket.emit('parkour:step', step);
+    socket.timeout(ACK_MS).emit('parkour:step', step, (err, res) => {
+      if (err || !res?.ok) return onNotice('ถึงยอดแล้ว แต่เซิร์ฟเวอร์ยืนยันรอบนี้ไม่ได้ ลองใหม่อีกรอบ');
+      if (res.pass) keep(PASS_KEY, res.pass);
+      onNotice(hasPass ? 'ผ่านด่านอีกครั้ง' : WINGS_FOR_ALL ? 'ผ่านด่านบนเมฆแล้ว' : 'ได้สิทธิ์สวมปีกแล้ว เลือกปีกได้ในหน้าแต่งตัว');
+      hasPass = true;
+    });
+  }
+
+  function syncClock(now) {
+    trial.index = index;
+    trial.elapsed = now - started;
+    trial.age = Math.max(0, now - landedAt);
+    setClock(trial.elapsed, index, trial.age);
+  }
+
+  function spot(i) {
+    return vec(posOf(i, trial.elapsed));
+  }
+
   function reset(now, reason = 'ตกจากทาง') {
     notice = reason;
     landedAt = now;
     index = lastSave(index);
-    trial.index = index;
-    trial.age = 0;
-    move(route[index], route[index + 1]);
-    paint(now,reason);
-    target();
-  }
-  let best = 0;
-  try { best = Number(localStorage.getItem(key)) || 0; } catch { /* ใช้สถิติในหน้านี้เมื่อปิดพื้นที่เก็บข้อมูล */ }
-  let started = null;
-  let index = 0;
-  let player;
-  let lastPaint = -Infinity;
-
-  function target() {
-    ring.position.copy(route[index + 1]);
-    ring.position.y += 0.03;
+    syncClock(now);
+    move(spot(index), spot(index + 1));
+    paint(now, reason);
   }
 
   function close() {
@@ -132,33 +101,29 @@ export function createParkour(scene, container, move) {
   }
 
   function paint(now, message) {
-    const climb = climbs.some(c => c.index === index+1);
-    const hint = climb ? 'ตรงซี่ทอง · กดเดินค้างปีน' : index < 4 ? 'เซฟที่ 5' : 'เซฟ '+(lastSave(index)+1);
-    const age = Math.max(0,now-landedAt);
-    const warning = age < 1100 && notice;
-    const progress = message || warning || obstacleHint(index,age,player.pos) || hint;
-    label.textContent = progress + ' · ' + (index + 1) + '/' + route.length + ' · ' + seconds(now - started)
+    const warning = trial.age < 1300 && notice;
+    const hint = obstacleHint(index, trial.elapsed, trial.age, player.pos)
+      || 'จุดเซฟถัดไป ' + ((SAVES.find(s => s > index) ?? FINISH) + 1);
+    label.textContent = (message || warning || hint) + ' · ' + (index + 1) + '/' + islands.length + ' · ' + seconds(now - started)
       + (best ? ' · ดีสุด ' + seconds(best) : '');
     lastPaint = now;
   }
 
-  function nearGate() {
-    return player?.grounded && player.pos.distanceTo(gate) <= 1.6;
-  }
+  const nearGate = () => Boolean(player?.grounded && player.pos.distanceTo(gate) <= TALK_RANGE);
 
   function begin() {
     if (!player || !available) return;
     panel.hidden = false;
     index = 0;
-    move(route[0], route[1]);
     started = performance.now();
     landedAt = started;
     notice = '';
-    trial.index = trial.elapsed = trial.age = 0;
-    target();
+    syncClock(started);
+    move(spot(0), spot(1));
+    socket?.emit('parkour:start');
     ring.visible = true;
     exit.hidden = false;
-    start.textContent = 'ลองใหม่';
+    start.textContent = 'เริ่มใหม่';
     paint(started);
     container.focus({ preventScroll: true });
   }
@@ -166,7 +131,7 @@ export function createParkour(scene, container, move) {
     if (!exit.hidden || nearGate()) begin();
   };
   exit.onclick = () => {
-    if (player && !exit.hidden) move(new THREE.Vector3(gate.x, groundAt(gate.x, gate.z + 1.3), gate.z + 1.3), gate, true);
+    if (player && !exit.hidden) move(gate.clone(), vec(WINGWRIGHT), true);
     close();
     container.focus({ preventScroll: true });
   };
@@ -176,11 +141,30 @@ export function createParkour(scene, container, move) {
     const record = !best || elapsed < best;
     if (record) {
       best = elapsed;
-      try { localStorage.setItem(key, String(best)); } catch { /* ยังเทียบสถิติระหว่างรอบได้ */ }
+      keep(BEST_KEY, best);
     }
     paint(now, record ? 'สถิติใหม่!' : 'ถึงยอดแล้ว');
     started = null;
     ring.visible = false;
+  }
+
+  function invite(entry) {
+    panel.hidden = !nearGate();
+    guide?.greet(!panel.hidden);
+    if (panel.hidden || label.textContent) return;
+    label.textContent = hasPass ? 'ช่างทำปีก · ผ่านด่านแล้ว วิ่งทำเวลาได้อีก' : WINGS_FOR_ALL ? 'ช่างทำปีก · ปีกหยิบไปสวมได้เลย หรือขึ้นไปลองด่านบนเมฆ' : 'ช่างทำปีก · ผ่านด่านบนเมฆแล้วรับปีกไปสวม';
+    const action = actionOf('KeyF');
+    start.textContent = !action || action === 'attack' ? 'F · ขึ้นไปลอง' : 'ขึ้นไปลอง';
+  }
+
+  // แท่นพาไป ลมพัด ใบพัดยก · เรียกก่อนเกมคิดการเดินของเฟรมนี้
+  function carry(entry, before, now) {
+    const f = forces(entry, before, now);
+    entry.pos.x += f.dx;
+    entry.pos.y += f.dy;
+    entry.pos.z += f.dz;
+    entry.vy = f.vy;
+    if (f.lifted && f.vy > 0) entry.grounded = false;
   }
 
   function tick(entry, blocked, now) {
@@ -188,55 +172,62 @@ export function createParkour(scene, container, move) {
     player = entry;
     available = Boolean(entry && !blocked);
     if (blocked || !entry) return;
-    if (exit.hidden) {
-      panel.hidden = !nearGate();
-      if (!panel.hidden && !label.textContent) {
-        label.textContent = 'ยอดฟ้า · โหมดยาก · '+route.length+' จุด';
-        const action = actionOf('KeyF');
-        start.textContent = !action || action === 'attack' ? 'F · เข้า Parkour' : 'เข้า Parkour';
-      }
+    if (exit.hidden) return invite(entry);
+    if (started === null) {
+      if (entry.pos.y < islands[FINISH].y - FALL_LIMIT) move(vec(islands[FINISH]), gate);
       return;
     }
-    if (entry.pos.y < route[index].y - 3) {
-      if (started !== null) reset(now);
-      else move(route[finish], gate);
-    }
-    if (started === null) return;
-    trial.index = index;
-    trial.elapsed = now-started;
-    trial.age = Math.max(0,now-landedAt);
-    const hit = trapHit(index,entry.pos,trial.elapsed,trial.age);
-    if (hit) return reset(now,hit);
-    if (now - lastPaint >= 50) paint(now);
-    if (!entry.grounded) return;
-    // ตรวจระดับเท้าด้วย เพราะยืนชิดเสาจากพื้นด้านล่างได้
+    const before = trial.elapsed;
+    syncClock(now);
+    if (trial.elapsed > before) carry(entry, before, trial.elapsed);
+    const next = posOf(index + 1);
+    ring.position.set(next.x, next.y + 0.03, next.z);
+    if (entry.pos.y < Math.min(posOf(index).y, islands[index].y) - FALL_LIMIT) return reset(now);
+    const hit = trapHit(index, entry.pos, trial.elapsed);
+    if (hit) return reset(now, hit);
+    if (now - lastPaint >= 100) paint(now);
+    if (entry.grounded) land(entry, now);
+  }
+
+  function land(entry, now) {
+    // ตรวจระดับเท้าด้วย เพราะยืนชิดหน้าผาจากพื้นด้านล่างได้
     const { x, y, z } = entry.pos;
-    if (ladderAt(x,z)) return;
+    if (ladderAt(x, z)) return;
     const landed = islandAt(x, z);
-    if (landed < 0 && skyLand.supportAt(x, z) === y && y > 0) return;
-    if (landed >= 0 && Math.abs(route[landed].y - y) > .05) return reset(now);
-    if (landed === index) return;
-    if (landed === index + 1) {
-      if (landingLocked(landed,trial.age)) return reset(now,'ลงตอนแท่นปิด');
-      index = landed;
-      landedAt = now;
-      notice = '';
-      if (index === finish) return complete(now);
-    } else {
-      return reset(now);
-    }
-    target();
+    if (landed < 0 || landed === index) return;
+    if (Math.abs(posOf(landed).y - y) > 0.2) return;
+    if (landed !== index + 1) return reset(now, 'ข้ามแท่นไม่ได้');
+    index = landed;
+    landedAt = now;
+    notice = '';
+    report(index);
+    if (index === FINISH) return complete(now);
+    syncClock(now);
     paint(now);
   }
+
   function enter() {
     if (panel.hidden || !exit.hidden || !nearGate()) return false;
     start.onclick();
     return true;
   }
   function pick(raycaster) {
-    if (!available || !exit.hidden || !raycaster.intersectObject(guide,true).length) return false;
+    if (!available || !guide || !exit.hidden || !guide.hit(raycaster)) return false;
     begin();
     return true;
   }
-  return { enter, pick, tick, ring, trial, jump: normal => jumpSpeed(index,normal), next: () => route[index + 1], inside: () => !exit.hidden, active: () => started !== null };
+  return {
+    enter, pick, tick, ring, trial,
+    jump: normal => jumpSpeed(index, normal),
+    next: () => (index < FINISH ? aim(index, player.pos) : islands[FINISH]),
+    inside: () => !exit.hidden,
+    active: () => started !== null,
+    debugAt(i) {
+      index = i;
+      landedAt = performance.now();
+      syncClock(landedAt);
+      move(spot(i), spot(Math.min(FINISH, i + 1)));
+    },
+    guide,
+  };
 }

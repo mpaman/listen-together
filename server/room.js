@@ -13,7 +13,7 @@ export const WHEN_EMPTY_MODES = Object.freeze(['stop', 'loop', 'similar']);
 
 // โหมด "ฟังตาม host": เพลง/ตำแหน่งมาจาก YouTube Music ในเครื่อง host คนเดียว
 // คำสั่งที่ทำให้ห้องเล่นต่างจาก host ต้องถูกเมินทั้งหมด ไม่งั้นห้องกับเครื่อง host จะเพี้ยนกัน
-const HOST_LOCKED = new Set(['add', 'addMany', 'autofill', 'play', 'pause', 'seek', 'next', 'prev', 'jump', 'remove', 'move', 'mode', 'ended', 'seed', 'dislike']);
+const HOST_LOCKED = new Set(['add', 'addMany', 'autofill', 'play', 'pause', 'seek', 'next', 'prev', 'jump', 'remove', 'removeMany', 'restore', 'move', 'mode', 'ended', 'seed', 'dislike']);
 const BLOCKED_MAX = 30; // ศิลปินที่กด "ไม่เอาแนวนี้" จำได้สูงสุดเท่านี้ เกินแล้วลืมคนเก่าสุด
 // host ส่งสถานะมาทุกวิ — broadcast ใหม่เฉพาะตอนคลาดจากที่ห้องคำนวณไว้เกินนี้ (กันส่งคิวทั้งก้อนให้ทุกคนทุกวินาที)
 const HOST_RESYNC_SEC = 1;
@@ -133,6 +133,37 @@ function removeItem(state, id, now) {
   return startItem(rest, replacement.id, now, state.isPlaying);
 }
 
+// เอาออกหลายเพลงพร้อมกัน · เอาเพลงที่รอเล่นออกก่อน เพลงที่เล่นอยู่จึงไม่ข้ามไปหาเพลงที่กำลังจะหายไป
+function removeMany(state, ids, now) {
+  const drop = new Set(ids);
+  const queue = state.queue.filter((item) => item.id === state.currentId || !drop.has(item.id));
+  const rest = queue.length === state.queue.length ? state
+    : { ...state, queue, seedId: drop.has(state.seedId) && state.seedId !== state.currentId ? null : state.seedId ?? null };
+  return drop.has(state.currentId) ? removeItem(rest, state.currentId, now) : rest;
+}
+
+// ใส่กลับที่เดิม (entries เรียงตามตำแหน่งเดิม จาก queue-undo.js)
+// เพลงที่ตอนนั้นยังไม่ได้เล่นต้องอยู่หลังเพลงปัจจุบันเสมอ ไม่งั้นเอากลับมาแล้วไม่ได้ฟัง
+function restore(state, entries, now) {
+  // ระหว่างนั้นระบบอาจเติมเพลงเดียวกันมาต่อแล้ว ใช้ของเดิมแทน ไม่งั้นลำดับที่เรียงไว้กลับมาไม่ครบ
+  const back = new Set(entries.map(({ item }) => item.videoId));
+  const playing = indexOfCurrent(state);
+  const queue = state.queue.filter((item, i) => !(item.auto && i > playing && back.has(item.videoId)));
+  const seen = new Set(queue.map((item) => item.videoId));
+  let added = 0;
+  for (const { item, index, ahead } of entries) {
+    if (seen.has(item.videoId) || queue.length >= MAX_QUEUE) continue;
+    seen.add(item.videoId);
+    const after = ahead ? queue.findIndex((x) => x.id === state.currentId) + 1 : 0;
+    queue.splice(Math.max(after, Math.min(index, queue.length)), 0, item);
+    added += 1;
+  }
+  if (!added) return state;
+  const next = { ...state, queue };
+  const first = state.currentId === null && findPlayable(queue, 0, 1);
+  return first ? startItem(next, first.id, now) : next;
+}
+
 // รับเฉพาะเพลงที่กำลังเล่น (ตัวเล่นเพิ่ง error จริง) — กัน client ป้าย blocked ใส่เพลงไหนก็ได้
 // โหมด host: แค่ติดป้าย ไม่ข้ามเพลง เพราะคนเลือกเพลงถัดไปคือ host (ข้ามเองจะหลุดจากเครื่อง host)
 function markBlocked(state, id, now) {
@@ -238,6 +269,10 @@ function applyAction(state, action, now) {
       return jumpTo(state, action.id, now);
     case 'remove':
       return removeItem(state, action.id, now);
+    case 'removeMany':
+      return removeMany(state, action.ids, now);
+    case 'restore':
+      return restore(state, action.entries, now);
     case 'move':
       return moveItem(state, action.id, action.to);
     // 'ended'/'blocked' อาจถูกส่งมาจากหลายเครื่องพร้อมกัน → ทำเฉพาะเมื่อ id ตรงกับเพลงปัจจุบัน

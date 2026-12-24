@@ -40,10 +40,21 @@ function mergeItems(base, local, remote, idOf, { combine = (_b, l) => l, newFirs
 
 const byVideo = item => item.videoId;
 
+// จำนวนครั้งมีแต่เพิ่ม → เครื่องที่นับได้มากกว่าถือว่าใหม่กว่า
+function maxCounts(before, song) {
+  const out = { ...before };
+  for (const key of ['plays', 'skips']) if (song[key]) out[key] = Math.max(out[key] ?? 0, song[key]);
+  return out;
+}
+
 function mergeLibrary(base, local, remote) {
   const was = base ?? blank();
   // เรียงใหม่สุดก่อน แล้วเหลือเพลงละหนึ่งรายการ
-  const history = uniqueSongs([...remote.history, ...local.history].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)));
+  const counts = new Map();
+  for (const song of [...remote.history, ...local.history]) counts.set(song.videoId, maxCounts(counts.get(song.videoId), song));
+  const history = uniqueSongs([...remote.history, ...local.history].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)))
+    .map(song => ({ ...song, ...counts.get(song.videoId) }));
+  const outside = (base && !same(local.outside, base.outside) ? local.outside : remote.outside) ?? local.outside;
   const keepLocal = base ? !same(local.resume, base.resume) : !remote.resume;
   return {
     liked: mergeItems(was.liked, local.liked, remote.liked, byVideo, { newFirst: true }),
@@ -52,6 +63,7 @@ function mergeLibrary(base, local, remote) {
     }),
     history: history.slice(0, HISTORY_LIMIT),
     resume: (keepLocal ? local.resume : remote.resume) ?? null,
+    ...(outside?.length && { outside }),
   };
 }
 

@@ -1,0 +1,99 @@
+// ส่วนที่คำนวณล้วนของหน้าฟังคนเดียวและหน้าแรก
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { addHeard, addSkip } from '../public/library.js';
+import { mergeState } from '../public/library-sync.js';
+import { LOOK_PARTS } from '../public/lounge-avatar.js';
+import { nearestSize } from '../public/mv-size.js';
+import { LOOK_COUNTS, randomLook } from '../public/random-look.js';
+import { DOES, isRoomId, normalizeRoomId, suggestRoomName, WHO } from '../public/room-name.js';
+import { countArtists, topArtists } from '../public/taste-import.js';
+import { cleanLibrary } from '../server/library.js';
+import { restoreSolo } from '../server/solo.js';
+
+const song = (key) => ({ videoId: key.padEnd(11, 'x'), title: key, channel: 'c' });
+const read = (file) => readFileSync(new URL(`../public/${file}`, import.meta.url), 'utf8');
+
+test('ชื่อห้องสุ่มทุกคู่ใช้ได้จริงและไม่ถูกตัด', () => {
+  for (const who of WHO) for (const does of DOES) {
+    assert.equal(normalizeRoomId(who + does), who + does);
+    assert.ok(isRoomId(who + does), who + does);
+  }
+  assert.ok(isRoomId(suggestRoomName()));
+});
+
+test('ตัวละครสุ่มมีตัวเลือกเท่ากับของจริง', () => {
+  assert.deepEqual(LOOK_COUNTS, LOOK_PARTS);
+  assert.deepEqual(Object.keys(randomLook()), Object.keys(LOOK_PARTS));
+});
+
+test('ฟังซ้ำนับเพิ่มและขึ้นบนสุด · ข้ามนับแยก · เลิกถูกใจไม่เกี่ยว', () => {
+  let history = addHeard([song('b'), { ...song('a'), at: 1, plays: 2 }], song('a'), 9);
+  assert.deepEqual(history.map((x) => [x.title, x.plays]), [['a', 3], ['b', undefined]]);
+  history = addSkip(history, song('a').videoId);
+  assert.equal(addHeard(history, song('a'), 10)[0].skips, 1);
+  assert.equal(addHeard([], song('n'), 1)[0].plays, 1);
+  const saved = cleanLibrary({ liked: [], lists: [], history, resume: null });
+  assert.equal(saved.history[0].skips, 1);
+});
+
+test('รสนิยมจากแอปอื่น: เครื่องที่เพิ่งนำเข้าชนะ เครื่องอื่นได้ตามบัญชี', () => {
+  const lib = (outside) => ({ library: { liked: [], lists: [], history: [], resume: null, ...(outside && { outside }) }, prefs: {} });
+  const a = [{ name: 'A', plays: 1 }];
+  const b = [{ name: 'B', plays: 1 }];
+  assert.deepEqual(mergeState(lib(a), lib(b), lib(a)).library.outside, b);
+  assert.deepEqual(mergeState(lib(a), lib(a), lib(b)).library.outside, b);
+  assert.deepEqual(mergeState(null, lib(a), lib()).library.outside, a);
+  assert.equal('outside' in mergeState(lib(), lib(), lib()).library, false);
+});
+
+test('อ่านไฟล์ Spotify, YouTube Takeout และ CSV', () => {
+  const spotify = JSON.stringify([{ artistName: 'Bodyslam', msPlayed: 200000 }, { artistName: 'ข้าม', msPlayed: 900 }, { ms_played: 90000, master_metadata_album_artist_name: 'Bodyslam' }]);
+  const takeout = JSON.stringify([{ header: 'YouTube Music', subtitles: [{ name: 'Tilly Birds - Topic' }] }, { header: 'YouTube', subtitles: [{ name: 'ช่องทำอาหาร' }] }]);
+  const counts = countArtists(spotify);
+  countArtists(takeout, counts);
+  countArtists('\uFEFF"Track","Artist Name(s)"\r\n"a, b","NewJeans;X"\r\n', counts);
+  assert.deepEqual(topArtists(counts), [{ name: 'Bodyslam', plays: 2 }, { name: 'Tilly Birds', plays: 1 }, { name: 'NewJeans', plays: 1 }]);
+  assert.equal(countArtists('ไม่ใช่ไฟล์เพลง').size, 0);
+});
+
+test('ขนาดจอที่เคยลากไว้ปัดเข้าขนาดในเมนู', () => {
+  assert.deepEqual([0.35, 0.7, 0.95].map(nearestSize), [0.5, 0.75, 1]);
+});
+
+test('หน้าฟังเพลงไม่โหลด three.js ตั้งแต่แรก และทุก id ที่เรียกมีจริง', () => {
+  const seen = new Set();
+  const walk = (file) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    for (const [, from] of read(file).matchAll(/^\s*(?:import|export)\s[^;]*?from\s*'([^']+)'/gm)) {
+      assert.ok(!from.startsWith('three'), `${file} ดึง ${from}`);
+      walk(from.replace('./', ''));
+    }
+  };
+  walk('app.js');
+  const html = read('index.html');
+  for (const file of ['app.js', 'ui.js', 'library.js', 'library-panel.js']) {
+    for (const [, id] of read(file).matchAll(/\$\('([\w-]+)'\)/g)) {
+      if (id.startsWith('host-toggle')) continue; // ปุ่มที่ปิดไว้
+      assert.ok(html.includes(`id="${id}"`), `${file}: #${id}`);
+    }
+  }
+  for (const n of '1234567890') assert.ok(html.includes(`data-num="${n}"`));
+});
+
+test('คิวฟังต่อจำว่าเพลงไหนเป็นเพลงใหม่ หลังเก็บลงคลังแล้วเปิดใหม่', () => {
+  const resume = { queue: [song('a'), { ...song('b'), auto: true, why: 'new' }], index: 0, position: 0, mode: 'similar' };
+  const saved = cleanLibrary({ liked: [], lists: [], history: [], resume }).resume;
+  const { queue } = restoreSolo(saved, 0);
+  assert.deepEqual([queue[0].why, queue[1].auto, queue[1].why], [undefined, true, 'new']);
+});
+
+test('ซิงก์สองเครื่อง: จำนวนฟังและข้ามไม่หาย', () => {
+  const lib = (entry) => ({ library: { liked: [], lists: [], history: [{ ...song('a'), ...entry }], resume: null }, prefs: {} });
+  const [merged] = mergeState(null, lib({ at: 5, plays: 2, skips: 1 }), lib({ at: 9, plays: 1 })).library.history;
+  assert.deepEqual([merged.at, merged.plays, merged.skips], [9, 2, 1]);
+  const [tied] = mergeState(null, lib({ at: 5, plays: 1, skips: 1 }), lib({ at: 5, plays: 1 })).library.history;
+  assert.equal(tied.skips, 1);
+});

@@ -4,7 +4,7 @@
 // โคมทุกดวงใช้วัสดุเดียวกัน (bulb) → lounge-sky.js ปรับให้สว่างตามเวลาจริงพร้อมเสาไฟเวที
 import * as THREE from 'three';
 import { withSurface } from './lounge-surface.js';
-import { CAMP, GROVE, HAMMOCK, hash2, LOGS, PLAZA, WATER_Y, POND_SHAPE } from './lounge-terrain.js';
+import { WINGWRIGHT, CAMP, CUSHION_TOP, GROVE, HAMMOCK, hash2, LOG_TOP, LOGS, PLAZA, WATER_Y, POND_SHAPE } from './lounge-terrain.js';
 
 const lam = (color, surface) => {
   const m = new THREE.MeshLambertMaterial({ color });
@@ -74,10 +74,10 @@ function buildCamp(scene, { blocks, instanced }) {
     const g = new THREE.Group();
     g.position.set(l.x, 0, l.z);
     g.rotation.y = l.ry;
-    const log = put(g, new THREE.CylinderGeometry(0.25, 0.25, 2.3, 14).rotateZ(Math.PI / 2), bark, 0, 0.24, 0);
-    log.scale.y = 0.9;
-    put(g, new THREE.BoxGeometry(2.24, 0.05, 0.36), cut, 0, 0.44, 0);
-    for (const s of [-1, 1]) put(g, new THREE.CylinderGeometry(0.2, 0.2, 0.02, 14).rotateZ(Math.PI / 2), cut, s * 1.155, 0.24, 0);
+    const log = put(g, new THREE.CylinderGeometry(0.25, 0.25, 2.3, 14).rotateZ(Math.PI / 2), bark, 0, 0.19, 0);
+    log.scale.y = 0.82;
+    put(g, new THREE.BoxGeometry(2.24, 0.05, 0.42), cut, 0, LOG_TOP - 0.025, 0);
+    for (const s of [-1, 1]) put(g, new THREE.CylinderGeometry(0.2, 0.2, 0.02, 14).rotateZ(Math.PI / 2), cut, s * 1.155, 0.19, 0);
     scene.add(g);
     for (const s of [-0.8, 0, 0.8]) blocks.push({ box: false, x: l.x + Math.cos(l.ry) * s, z: l.z - Math.sin(l.ry) * s, r: 0.2 });
   }
@@ -146,8 +146,8 @@ function buildGrove(scene, { blocks, instanced, bulb }) {
   const cloth = put(scene, new THREE.CircleGeometry(rug.r, 40).rotateX(-Math.PI / 2), withSurface(new THREE.MeshLambertMaterial({ map: tex }), 'fabric'), rug.x, 0.02, rug.z, { shadow: false });
   cloth.rotation.y = 0.4;
   GROVE.cushions.forEach((c, i) => {
-    const pad = put(scene, new THREE.SphereGeometry(0.36, 18, 12), lam([0x7a9ec4, 0xe0a96d, 0x8fb889, 0xc88aa6][i], 'fabric'), c.x, 0.12, c.z);
-    pad.scale.y = 0.38;
+    const pad = put(scene, new THREE.SphereGeometry(0.36, 18, 12), lam([0x7a9ec4, 0xe0a96d, 0x8fb889, 0xc88aa6][i], 'fabric'), c.x, 0.1, c.z);
+    pad.scale.y = (CUSHION_TOP - 0.1) / 0.36;
   });
 
   // เครื่องเล่นแผ่นเสียงปากแตร บนลังไม้
@@ -172,32 +172,43 @@ function buildGrove(scene, { blocks, instanced, bulb }) {
   const post = HAMMOCK.post;
   put(scene, new THREE.CylinderGeometry(0.08, 0.1, 1.9, 10), lam(0x8f563b, 'wood'), post.x, 0.95, post.z);
   blocks.push({ box: false, x: post.x, z: post.z, r: 0.12 });
-  const from = new THREE.Vector3(x, 1.5, z);
-  const to = new THREE.Vector3(post.x, 1.5, post.z);
-  const along = to.clone().sub(from);
-  const len = along.length();
-  const geo = new THREE.PlaneGeometry(len * 0.66, 1.05, 18, 6).rotateX(-Math.PI / 2);
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i += 1) {
-    const u = p.getX(i) / (len * 0.33);
-    const v = p.getZ(i) / 0.525;
-    p.setZ(i, p.getZ(i) * (1 - 0.45 * u * u));
-    p.setY(i, -0.95 * (1 - u * u) - 0.1 + v * v * 0.2);
-  }
-  geo.computeVertexNormals();
+  buildHammock(scene, { x, z }, post);
+  blocks.push({ box: false, x: HAMMOCK.mid.x, z: HAMMOCK.mid.z, r: 0.35, y0: 0.2, y1: 0.55 });
+  return { disc };
+}
+
+// เปล: ผ้าทิ้งตัวเป็นท้องช้าง จุดต่ำสุดคือ HAMMOCK.top (ก้นคนนอนวางตรงนั้น) มีไม้ถ่างกับสายหลายเส้นรวบเข้าห่วง
+function buildHammock(scene, tree, post) {
+  const HANG = 1.55;
+  const from = new THREE.Vector3(tree.x, HANG, tree.z), to = new THREE.Vector3(post.x, HANG, post.z);
+  const along = to.clone().sub(from), len = along.length(), half = 1.12, wide = 0.42;
   const swing = new THREE.Group();
   swing.position.copy(from).add(to).multiplyScalar(0.5);
   swing.rotation.y = -Math.atan2(along.z, along.x);
+  const drop = HANG - HAMMOCK.top, rise = 0.5; // ปลายผ้าสูงกว่าท้องเปลครึ่งเมตร หลังกับขาจึงได้เอนตามผ้า
+  const yAt = (u) => -drop + rise * u * u;
+  const geo = new THREE.PlaneGeometry(half * 2, wide * 2, 22, 8).rotateX(-Math.PI / 2);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i += 1) {
+    const u = p.getX(i) / half, v = p.getZ(i) / wide;
+    p.setY(i, yAt(u) + v * v * 0.17 * (1 - 0.75 * u * u));
+  }
+  geo.computeVertexNormals();
   const fabric = lam(0xd98f5c, 'fabric');
   fabric.side = THREE.DoubleSide;
   put(swing, geo, fabric, 0, 0, 0);
-  const rope = lam(0xead4aa);
+  const rope = lam(0xead4aa), bar = lam(0x8f563b, 'wood');
+  const cord = (a, b, r = 0.008) => put(swing, new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(...a), new THREE.Vector3(...b)), 1, r, 5), rope, 0, 0, 0, { shadow: false });
   for (const s of [-1, 1]) {
-    const r = put(swing, new THREE.CylinderGeometry(0.014, 0.014, len * 0.17, 5).rotateZ(Math.PI / 2), rope, s * len * 0.415, -0.05, 0, { shadow: false });
-    r.rotation.z = s * 0.06;
+    const end = [s * half, yAt(1) + 0.045], ring = [s * (len / 2 - 0.42), -0.12];
+    put(swing, new THREE.CylinderGeometry(0.022, 0.022, wide * 2 + 0.12, 8).rotateX(Math.PI / 2), bar, ...end, 0);
+    for (const v of [-1, -0.5, 0, 0.5, 1]) cord([...end, v * wide], [...ring, 0]);
+    cord([...ring, 0], [s * len / 2, 0, 0], 0.016);
+    // เชือกพันรอบลำต้นและเสา ให้เห็นว่าผูกอยู่จริง
+    const wrap = put(swing, new THREE.TorusGeometry(s < 0 ? 0.25 : 0.1, 0.018, 6, 20).rotateX(Math.PI / 2), rope, s * len / 2, 0, 0, { shadow: false });
+    wrap.scale.y = 1.6;
   }
   scene.add(swing);
-  return { disc };
 }
 
 // กลีบซากุระร่วงใต้ต้น (ช้าๆ ไม่กี่กลีบ)
@@ -337,9 +348,18 @@ function buildWaterLanterns(scene, { bulb }) {
 }
 
 // คืน { lamps (ให้ lounge-sky.js ปรับความสว่าง), update(dt, music, calm) }
+// ร้านช่างทำปีก: กันเดินทะลุโต๊ะ ขาตั้งปีก และตัวช่าง (ภาพอยู่ใน lounge-wingwright.js)
+function addShopBlocks(blocks) {
+  const { x, z, gate } = WINGWRIGHT, ry = Math.atan2(gate.x - x, gate.z - z);
+  for (const [u, w, r] of [[-1.1, -0.9, 0.6], [0, -1.4, 0.55], [1.3, -0.6, 0.55], [0.25, 0.25, 0.3]]) {
+    blocks.push({ box: false, x: x + u * Math.cos(ry) + w * Math.sin(ry), z: z - u * Math.sin(ry) + w * Math.cos(ry), r });
+  }
+}
+
 export function buildChill(scene, { blocks, instanced }) {
   const bulb = new THREE.MeshBasicMaterial({ color: 0xfee761 });
   const env = { blocks, instanced, bulb };
+  addShopBlocks(blocks);
   const fire = buildCamp(scene, env);
   buildStringLights(scene, env);
   const { disc: record } = buildGrove(scene, env);

@@ -4,20 +4,20 @@ import { canEquipWings, equippedWing, WARDROBE_WINGS } from '../public/wing-opti
 import { buildWardrobeWingRig } from '../public/lounge-wardrobe-wings.js';
 import { cleanLook } from '../server/avatar.js';
 
-test('ปีกทุกแบบเลือกได้ตั้งแต่เริ่ม ถอดได้ และค่าแปลกไม่สร้างปีก', () => {
+test('ปีกทุกแบบเลือกไว้ได้ ถอดได้ และค่าแปลกไม่สร้างปีก', () => {
   assert.equal(canEquipWings(), true);
   for (let n = 1; n <= WARDROBE_WINGS.length; n++) {
     assert.equal(equippedWing(cleanLook({ wing: n }, () => 0)), WARDROBE_WINGS[n-1]);
   }
-  for (const wing of [0, -1, 6, 1.2, '3', NaN]) assert.equal(equippedWing(cleanLook({ wing }, () => 0)), null);
+  for (const wing of [0, -1, WARDROBE_WINGS.length + 1, 1.2, '3', NaN]) assert.equal(equippedWing(cleanLook({ wing }, () => 0)), null);
   assert.equal(equippedWing({ wing: 2 }, false), null);
 });
 
-test('ปีกทั้งห้ามีผิวสองข้าง พับกางได้ และสีแต่ละตัวเป็นอิสระ', () => {
+test('ปีกทุกแบบมีผิวสองข้าง พับกางได้ และสีแต่ละตัวเป็นอิสระ', () => {
   for (const { id } of WARDROBE_WINGS) {
     const first = buildWardrobeWingRig(id);
     const second = buildWardrobeWingRig(id);
-    assert.equal(first.mount.children.length, 2);
+    assert.equal(first.mount.children.filter(side => side.name !== 'wing-aura').length, 2);
     const panel = first.mount.children[0].children[0].children[0];
     const copy = second.mount.children[0].children[0].children[0];
     assert.equal(panel.geometry, copy.geometry);
@@ -39,8 +39,8 @@ test('ปีกทั้งห้ามีผิวสองข้าง พั�
 });
 
 test('ประกายบนปีกค่อยสว่างเมื่อกางและดับหลังหุบ โดยแยกสีต่อผู้เล่น', () => {
-  const a = buildWardrobeWingRig('solar');
-  const b = buildWardrobeWingRig('solar');
+  const a = buildWardrobeWingRig('seraph');
+  const b = buildWardrobeWingRig('seraph');
   const spark = a.mount.getObjectByName('wing-air-motes');
   const other = b.mount.getObjectByName('wing-air-motes');
   const original = other.material.color.getHex();

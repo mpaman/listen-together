@@ -1,19 +1,6 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
-// หมุนจากท่าที่ mixer คืนให้ในแต่ละเฟรม เพื่อไม่สะสมมุมตอนยืนนิ่ง
-const rhythm = [1.65,1.95,1.42,1.8,1.55];
-export function motionLayer(turn, actor, cls, time, weights, lean, blend) {
-  if (blend <= .001) return;
-  const phase = time*(rhythm[cls] ?? rhythm[0]);
-  const breath = Math.sin(phase)*weights.idle;
-  const stride = weights.run + .4*weights.walk;
-  const bank = THREE.MathUtils.clamp(lean,-1,1)*stride;
-  turn(actor.model,actor.bones.chest,.022*breath+.085*stride,0,-.045*bank,blend);
-  turn(actor.model,actor.bones.head,-.014*breath-.055*stride-.06*weights.air,
-    .042*Math.sin(phase*.45)*weights.idle+.09*bank,.075*bank,blend);
-}
-
 // จุดอ้างอิงจากร่าง KayKit ในท่า T วัดจากพื้นถึงหัวไหล่ และจากกลางลำตัวถึงปลายนิ้ว
 const shoulder = 1.107;
 const arm = [[0,'chest'],[.212,'upperarm'],[.454,'lowerarm'],[.713,'wrist'],[.787,'hand']];

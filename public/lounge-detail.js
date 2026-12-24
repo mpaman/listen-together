@@ -1,10 +1,12 @@
 import { withSurface } from './lounge-surface.js';
 import { createFalls } from './lounge-falls.js';
 import { flowerBeds, pebbles } from './lounge-decor.js';
+import { createWater, swellAt } from './lounge-water.js';
+import { buildSeabed } from './lounge-seabed.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  EX, EZ, NX, NZ, HR, H, HALF_X, HALF_Z, STAGE, WATER_Y, PEAK, PIER, BRIDGES, STREAM,
+  BENCHES, FAN, HAMMOCK, WINGWRIGHT, PLATFORM, EX, EZ, NX, NZ, HR, H, HALF_X, HALF_Z, WATER_Y, PEAK, PIER, BRIDGES, STREAM,
   PATHS, FOREST, GIANT, MILL, VIEW, RUINS, CAMP, PLAZA, GROVE, POOL, PILLARS, LEVEL,
   rng, noise, hash, fbm, lerp, ss, terrainY, slope, pathK, stageDist, oceanK, polyDist, nearTable,
 } from './lounge-terrain.js';
@@ -283,7 +285,8 @@ function surf(tex, { size = 1, axis = 1, tint = 0xffffff, bump = 0.02, rough = 0
       float snowK = cap * smoothstep(0.42, 0.72, nw.y + (r1.a - 0.5) * 0.35 * k.z) * step(-0.35, vW.y); vec4 w1 = texture2D(tSnow, p * 0.3);
       c = mix(c, w1.rgb * w1.rgb, snowK);
       // แสงหักเหเป็นตาข่ายใต้น้ำตื้น
-      float ca = 1.0 - abs(texture2D(tNoise, p * 0.11 + uT * 0.011).r - texture2D(tNoise, p * 0.13 - uT * 0.012).r) * 14.0; c *= 1.0 + max(ca, 0.0) * 0.9 * step(vW.y, ${WATER_Y});
+      float ca = 1.0 - abs(texture2D(tNoise, p * 0.17 + uT * 0.011).r - texture2D(tNoise, p * 0.2 - uT * 0.012).g) * 9.0; ca = max(ca, 0.0) * max(ca, 0.0); float dp = ${WATER_Y} - vW.y; c = mix(c, vec3(0.055, 0.12, 0.05) * (0.6 + g1.a), smoothstep(0.54, 0.64, mac.g + (mic.r - 0.5) * 0.2) * smoothstep(0.7, 1.5, dp) * 0.75);
+      c *= 1.0 + max(ca, 0.0) * mix(0.9, 1.25, smoothstep(0.4, 2.0, dp)) * step(0.0, dp); c *= mix(vec3(1.0), vec3(0.5, 0.86, 0.9), smoothstep(0.0, 3.5, dp));
       float occ = texture2D(tAO, worldUv(p)).r;
       diffuseColor.rgb = c * cloudShade(p) * occ;`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += c * uLamp * texture2D(tAO, worldUv(p)).g;')
@@ -338,6 +341,9 @@ let grass;
       vec4 sp = texture2D(tSplat, worldUv(base));
       float dist = length(base - uPlayer.xz);
       float keep = step(aOff.w * 0.95 + 0.03, sp.g) * (1.0 - smoothstep(span * 0.34, span * 0.5, dist));
+      keep *= smoothstep(${(GROVE.rug.r - 0.02).toFixed(2)}, ${(GROVE.rug.r + 0.3).toFixed(2)}, length(base - vec2(${GROVE.rug.x.toFixed(2)}, ${GROVE.rug.z.toFixed(2)}))); // หญ้าไม่แทงทะลุผ้าปู และเตี้ยลงใต้เปล
+      keep *= mix(0.4, 1.0, smoothstep(1.2, 2.4, length(base - vec2(${HAMMOCK.mid.x.toFixed(2)}, ${HAMMOCK.mid.z.toFixed(2)}))));
+      keep *= smoothstep(1.7, 2.1, length(base - vec2(${WINGWRIGHT.x.toFixed(2)}, ${WINGWRIGHT.z.toFixed(2)})));
       float patchH = texture2D(tNoise, base * 0.045).r;
       float sc = keep * (0.6 + sp.g * 0.45) * mix(0.65, 1.5, smoothstep(0.38, 0.62, patchH)) * (0.8 + fract(aOff.w * 17.0) * 0.45) * (1.0 - uSnow * 0.5) * smoothstep(0.5, 1.6, length(base - cameraPosition.xz));
       float ca = cos(aOff.z), sa = sin(aOff.z);
@@ -502,38 +508,9 @@ function updateDome(now, state) {
     lastBake = now;
   }
 }
-// ---------- น้ำ: คลื่นละเอียด สะท้อนฟ้า เห็นพื้นในที่ตื้น ----------
+// ---------- น้ำ: shader อยู่ใน lounge-water.js ใช้ฟ้าและหมอกชุดเดียวกับฉาก ----------
 const waterU = { ...U, ...skyU, uW1: C(), uW2: C(), uFogR: V(new THREE.Vector2(40, 190)), uFogC: C() };
-{
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    uniforms: waterU, transparent: true,
-    vertexShader: 'varying vec3 vW; void main(){ vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
-    fragmentShader: `varying vec3 vW; uniform sampler2D tHeight; uniform vec3 uW1, uW2, uFogC; uniform vec2 uFogR; ${GLSL_SKY}
-      vec2 heightUv(vec2 p){ return ((p + vec2(${EX}.0, ${EZ}.0)) * ${HR}.0 + 0.5) / vec2(${NX}.0, ${NZ}.0); }
-      float wv(vec2 p){ return texture2D(tNoise, p * 0.055 + vec2(uT * 0.010, uT * 0.006)).r * 0.55 + texture2D(tNoise, p * 0.13 - vec2(uT * 0.013, -uT * 0.009)).g * 0.3 + texture2D(tNoise, p * 0.31 + vec2(-uT * 0.02, uT * 0.017)).a * 0.15; }
-      void main(){
-        vec2 p = vW.xz, uv = heightUv(p); bool inside = uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0;
-        float depth = inside ? ${WATER_Y} - texture2D(tHeight, uv).r : 4.0; if (depth < -0.05) discard;
-        vec3 vd = cameraPosition - vW; float dist = length(vd); vd /= dist;
-        float e = 0.09 + dist * 0.004, w0 = wv(p), amp = (0.9 + smoothstep(0.5, 3.0, depth) * 0.9) / (1.0 + dist * 0.012);
-        vec3 n = normalize(vec3((w0 - wv(p + vec2(e, 0.0))) / e * amp * 0.5, 1.0, (w0 - wv(p + vec2(0.0, e))) / e * amp * 0.5));
-        float fr = 0.02 + 0.98 * pow(1.0 - max(dot(n, vd), 0.0), 5.0); vec3 r = reflect(-vd, n); r.y = abs(r.y) + 0.01;
-        vec3 sk = skyBase(r); float cl = cloudD(r * (1.08 / max(r.y, 0.06)), 0.0) * smoothstep(0.05, 0.25, r.y); sk = mix(sk, mix(uCd, uCl, 0.7), cl * 0.8);
-        vec3 body = mix(uW1, uW2, smoothstep(0.1, 2.4, depth)); vec3 c = mix(body, sk, clamp(fr, 0.0, 1.0));
-        float sp = pow(max(dot(r, uSunD), 0.0), 520.0) * 14.0 + pow(max(dot(r, uSunD), 0.0), 60.0) * 0.35; c += uDisc * sp * mix(1.0, 0.35, uNight);
-        float fo = texture2D(tNoise, p * 0.4 + uT * 0.012).b; float lap = sin(uT * 0.9 + p.x * 0.3) * 0.05;
-        float foam = smoothstep(0.20, 0.02, depth + lap) * smoothstep(0.40, 0.62, fo + 0.18 * smoothstep(0.12, 0.0, depth)) + smoothstep(0.05, 0.0, abs(depth - 0.42 + lap * 2.5)) * smoothstep(0.52, 0.66, fo) * 0.45;
-        c = mix(c, uLow * 0.75 + uCl * 0.25, clamp(foam, 0.0, 0.9)); float a = clamp(max(mix(0.12, 0.96, smoothstep(0.0, 1.5, depth)), max(fr, foam)), 0.0, 1.0);
-        float fg = smoothstep(uFogR.x, uFogR.y, dist); c = mix(c, uFogC, fg);
-        gl_FragColor = vec4(c, max(a, fg));
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  }));
-  m.position.y = WATER_Y;
-  m.renderOrder = 6;
-  scene.add(m);
-}
+createWater({ scene, uniforms: waterU, glslSky: GLSL_SKY, cheap: softwareGpu });
 
 // ---------- ของประกอบฉาก ----------
 const bulbMat = new THREE.MeshBasicMaterial();
@@ -606,7 +583,7 @@ for (const b of BRIDGES) {
   const len = PIER.x1 - PIER.x0, n = Math.round(len / 0.24);
   floor.push(inst(new THREE.BoxGeometry(0.22, 0.07, PIER.w), PLANKZ, Array.from({ length: n }, (_, i) => ({ x: PIER.x0 + (i + 0.5) / n * len, y: 0.235 + hash(i, 2) * 0.012, z: PIER.z + (hash(i, 8) - 0.5) * 0.08, ry: (hash(i, 4) - 0.5) * 0.02 }))));
   for (const s of [-1, 1]) put(new THREE.BoxGeometry(len, 0.16, 0.12), WOODX, PIER.x0 + len / 2, 0.12, PIER.z + s * 0.75);
-  inst(new THREE.CylinderGeometry(0.1, 0.12, 3.4, 12), LOG, Array.from({ length: 10 }, (_, i) => ({ x: PIER.x0 + 0.7 + Math.floor(i / 2) * 2.3, y: -1, z: PIER.z + (i % 2 ? 1 : -1) * (PIER.w / 2 + 0.04) })));
+  inst(new THREE.CylinderGeometry(0.1, 0.12, 6, 12), LOG, Array.from({ length: 10 }, (_, i) => ({ x: PIER.x0 + 0.7 + Math.floor(i / 2) * 2.3, y: -2.3, z: PIER.z + (i % 2 ? 1 : -1) * (PIER.w / 2 + 0.04) })));
 }
 
 
@@ -871,7 +848,6 @@ function palette(season) {
     m.userData.pal.lD.value.set(p[0]); m.userData.pal.lM.value.set(p[1]); m.userData.pal.lL.value.set(p[2]);
   }
 }
-floor.push(put(new THREE.BoxGeometry(16, 0.16, 12), DECKM, 0, -0.072, -1, { cast: false }));
 // กังหันลม: ฐานหินก่อ ตัวฉาบปูน หลังคากระเบื้องไม้ ใบผ้า
 const blades = new THREE.Group();
 {
@@ -920,9 +896,11 @@ const boat = new THREE.Group();
   put(new THREE.TorusGeometry(1, 0.045, 8, 48).rotateX(Math.PI / 2).scale(1.8, 1, 0.7), REDX, 0, 0.29, 0, { parent: boat });
   for (const x of [-0.7, 0.4]) put(new THREE.BoxGeometry(0.28, 0.05, 1.22), PLANKZ, x, 0.14, 0, { parent: boat });
   for (const s of [-1, 1]) { put(new THREE.CylinderGeometry(0.022, 0.022, 2, 8).rotateZ(1.35), WOODX, 0.1, 0.36, s * 0.34, { parent: boat }); put(new THREE.BoxGeometry(0.46, 0.025, 0.13), WOODX, 1.2, 0.6, s * 0.34, { rz: 0.22, parent: boat }); }
+  put(new THREE.CylinderGeometry(1, 0.94, 0.05, 30).scale(1.5, 1, 0.55), PLANKZ, 0, 0.1, 0, { parent: boat, cast: false }); // พื้นเรือกันน้ำทะเลโผล่กลางลำ
   boat.position.set(32.5, WATER_Y, 21); boat.rotation.y = 0.4;
   scene.add(boat);
 }
+const seabed = buildSeabed(scene, { rock: ROCKM, brick: BRICK, metal: METAL, blocks });
 // โคมตามทาง: เสาไม้ แขนยื่น โคมกระจก
 const bulbs = [];
 {
@@ -957,7 +935,7 @@ const drift = (() => {
 
 
 stampLight(CAMP.x, CAMP.z, 4.8);
-for (const side of [-1, 1]) stampLight(side * 7.6, 4.6, 4);
+for (const side of [-1, 1]) stampLight(side * 2.55, 7, 4);
 stampLight(GROVE.tree.x, GROVE.tree.z, 3.5);
 stampLight(MILL.x, MILL.z - 2, 3);
 tAO.needsUpdate = true;
@@ -987,7 +965,13 @@ function paintBase() {
     g.fillStyle = `#${col(pal[0]).getHexString()}`; g.beginPath(); g.arc(sx(t.x) + 2, sz(t.z) + 2, rr, 0, 7); g.fill();
     g.fillStyle = `#${col(pal[1]).getHexString()}`; g.beginPath(); g.arc(sx(t.x), sz(t.z), rr, 0, 7); g.fill();
   }
-  g.fillStyle = '#b98055'; g.fillRect(sx(-8), sz(-7), sx(8) - sx(-8), sz(5) - sz(-7)); g.fillStyle = '#d92b3a'; g.fillRect(sx(-4.2), sz(-7), sx(4.2) - sx(-4.2), 8);
+  { // เวที: ลานหินรูปพัด ฟลอร์ไม้ แถวม้านั่ง
+    const cx = sx(FAN.x), cy = sz(FAN.z), px = (sx(10) - sx(0)) / 10, band = (r, deg, width, color) => { g.strokeStyle = color; g.lineWidth = width * px; for (const side of [0, Math.PI]) { const mid = side ? 90 + deg[1] - (deg[1] - deg[0]) / 2 : 90 - deg[1] + (deg[1] - deg[0]) / 2, half = (deg[1] - deg[0]) / 2; g.beginPath(); g.arc(cx, cy, r * px, (mid - half) * Math.PI / 180, (mid + half) * Math.PI / 180); g.stroke(); } };
+    g.fillStyle = '#cbb592'; g.beginPath(); g.moveTo(sx(-8), sz(-7)); g.lineTo(sx(-8.2), sz(2)); g.arc(cx, cy, FAN.edge * px, Math.PI * 0.75, Math.PI * 0.25, true); g.lineTo(sx(8), sz(-7)); g.fill();
+    g.fillStyle = '#b06f44'; g.beginPath(); g.arc(sx(0), sz(0.6), 3.5 * px, 0, 7); g.fill();
+    for (const b of BENCHES) band(b.r, [b.a0, b.a1], 0.7, '#7a4b2f');
+    g.fillStyle = '#8f5a38'; g.fillRect(sx(-PLATFORM.hx), sz(PLATFORM.z0), sx(PLATFORM.hx) - sx(-PLATFORM.hx), sz(-3.4) - sz(PLATFORM.z0)); g.fillStyle = '#d92b3a'; g.fillRect(sx(-4.2), sz(-7), sx(4.2) - sx(-4.2), 8);
+  }
   g.fillStyle = '#8a5a3c'; g.fillRect(sx(PIER.x0), sz(PIER.z - 1), sx(PIER.x1) - sx(PIER.x0), 16);
   for (const b of BRIDGES) { g.save(); g.translate(sx(b.x), sz(b.z)); g.rotate(b.ry); g.fillRect(-b.len * 4, -10, b.len * 8, 20); g.restore(); }
   return cv;
@@ -1018,6 +1002,14 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
 });
 return {
   floor,
+  materials: { WOOD, WOODX, PLANKZ, ROCKM, BRICK, METAL, DECKM, PAVE: surf(TX.brick, { size: 3.4, bump: 0.035, moss: 0.12, snow: 0.35, tint: 0xf2dfc4 }), CURB: surf(TX.rock, { size: 2, bump: 0.08, moss: 0.25, tint: 0xd9cdb8 }), TILE: surf(TX.deck, { size: 2.2, bump: 0.02, rough: 0.6, snow: 0.2, tint: 0xffe2bd }) },
+  // พุ่มพันธุ์เดียวกับในป่า ใช้ปลูกในกระถางและแปลงรอบเวที · วาดครั้งเดียวทุกพุ่ม
+  shrub(items) {
+    const t = MAKE.bush(31, true), leaf = leafMaterial(TEX[t.tex]);
+    leaf.userData.v = 1;
+    leafMats.push(leaf);
+    return inst(t.leaf, leaf, items);
+  },
   chart: () => baseMap ??= paintBase(),
   road: (x, z) => splatAt(x, z, 0) > 155,
   // ของที่ปั้นด้วยวัสดุชุดเก่า: เปลี่ยนเป็นวัสดุที่รับแสงฟ้าเหมือนพื้นและต้นไม้ ไม่งั้นสีจะแบนและดูแปะอยู่บนฉาก
@@ -1087,8 +1079,11 @@ return {
     U.uT.value = now / 1000;
     U.uPlayer.value.copy(focus);
     blades.rotation.z = now * 0.0005 * U.uWind.value;
-    boat.position.y = WATER_Y + Math.sin(now * 0.0012) * 0.05;
-    boat.rotation.z = Math.sin(now * 0.0009) * 0.04;
+    // เรือลอยตามคลื่นที่เห็น: เอียงตามผิวน้ำหัวเรือกับท้ายเรือ
+    const time = now / 1000, bow = swellAt(boat.position.x + 1.2, boat.position.z - 0.5, time), stern = swellAt(boat.position.x - 1.2, boat.position.z + 0.5, time);
+    boat.position.y = WATER_Y + 0.05 + (bow + stern) / 2;
+    boat.rotation.z = (bow - stern) * 0.4;
+    seabed.update(time, focus);
     U.uSun.value.subVectors(sun.position, sun.target.position).normalize();
     U.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity);
     waterU.uFogC.value.copy(fog.color);

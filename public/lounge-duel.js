@@ -567,6 +567,8 @@ export function createDuel(ctx) {
       const w = toWorld(f.pose.x, f.pose.z);
       e.sit = null;
       e.rest = null; // นั่งพื้น/นอนค้างไว้ก่อนเข้าลาน → ยืนขึ้นสู้
+      e.swim = null; // ในลานส่งแค่ท่าสู้ ถ้าไม่ล้างตรงนี้ คนอื่นจะเห็นว่ายน้ำอยู่กลางลาน
+      e.fly = e.glide = false;
       e.pos.set(w.x, 0, w.z);
       e.viewY = 0;
       e.ry = f.pose.ry;

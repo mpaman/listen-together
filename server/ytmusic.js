@@ -116,6 +116,11 @@ const BLOCKED_STATUS = 403;
 export const TIMEOUT_PAUSE_MS = 30 * 60 * 1000;
 let blockedUntil = {}; // ชื่อแหล่ง → เวลาที่พ้นช่วงพัก
 
+function pause(name, err, at) {
+  if (err.status === BLOCKED_STATUS) blockedUntil = { ...blockedUntil, [name]: at + BLOCK_MS };
+  else if (err.name === 'TimeoutError') blockedUntil = { ...blockedUntil, [name]: at + TIMEOUT_PAUSE_MS };
+}
+
 // ลองทีละแหล่ง · ได้เพลงจากแหล่งไหนก็จบ · พังหมด → throw ให้ autofill ถอยไปขั้นถัดไป
 export async function fetchUpNext(videoId, fetchImpl = fetch, log = () => {}, now = Date.now) {
   if (!isVideoId(videoId)) return [];
@@ -132,13 +137,33 @@ export async function fetchUpNext(videoId, fetchImpl = fetch, log = () => {}, no
       }
       errors.push(`${name}: ว่าง`);
     } catch (err) {
-      if (err.status === BLOCKED_STATUS) blockedUntil = { ...blockedUntil, [name]: now() + BLOCK_MS };
-      else if (err.name === 'TimeoutError') blockedUntil = { ...blockedUntil, [name]: now() + TIMEOUT_PAUSE_MS };
+      pause(name, err, now());
       errors.push(`${name}: ${reasonOf(err)} (${Date.now() - t0} ms)`);
       log(`[ytmusic] ${errors.at(-1)}`);
     }
   }
   throw new Error(`ไม่มีแหล่งไหนตอบ — ${errors.join(' · ')}`);
+}
+
+// เรียก endpoint อื่นของ YouTube Music (ค้นหา / เดาคำค้น) โดยใช้กติกาพักแหล่งเดียวกับคิวเพลงถัดไป
+// ใช้ภาษาเดียวกับคิวเพลงถัดไป (hl: en) ไม่งั้นศิลปินคนเดียวได้สองชื่อ ("ทิลลี่ เบิร์ด" / "Tilly Birds") แล้วนับรสนิยมแยกกัน
+// โดน 403 ที่ทางหนึ่ง = IP นี้โดนทั้งโดเมน ไม่ต้องให้อีกทางไปรอ 403 ซ้ำ
+export async function callMusic(path, payload, fetchImpl = fetch, now = Date.now) {
+  if (blockedUntil.music > now()) throw new Error('YouTube Music พักอยู่ (โดนบล็อก 403 / timeout)');
+  const { origin, body } = SOURCES.music;
+  try {
+    const res = await fetchImpl(`${origin}/youtubei/v1/${path}?prettyPrint=false`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin, 'user-agent': BROWSER_UA },
+      body: JSON.stringify({ context: body('').context, ...payload }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) throw Object.assign(new Error(`music ${path} ${res.status}`), { status: res.status });
+    return await res.json();
+  } catch (err) {
+    pause('music', err, now());
+    throw err;
+  }
 }
 
 export const resetSourceOrder = () => {

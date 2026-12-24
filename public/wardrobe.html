@@ -9,7 +9,7 @@ import {WEAPONS} from './arena-rules.js';
 import {CLASS_WEAPONS} from './lounge-arsenal.js';
 import {createAvatar} from './lounge-model.js';
 import {COLOR_NAMES,EDITOR_OPTIONS} from './look-options.js';
-import {chosenColor,GEAR_SLOTS,pickGear} from './gear-slots.js';
+import {chosenColor,chosenGear,GEAR_SLOTS,pickGear} from './gear-slots.js';
 import {setSurfaceDetail} from './lounge-surface.js';
 setSurfaceDetail(false);
 const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
@@ -52,10 +52,10 @@ function dress(next) {
   look=next;
   if (!look.wing && flight) { flight=false; flightButton.setAttribute('aria-pressed','false'); }
   for(const {key,color,hideColorAt} of EDITOR_OPTIONS) {
-    fields[key].selectedIndex=look[key]??0;
+    fields[key].selectedIndex=chosenGear(look,key);
     if(color) {
       fields[color].selectedIndex=chosenColor(look,color)??-1;
-      fields[color].disabled=(look[key]??0)===hideColorAt;
+      fields[color].disabled=chosenGear(look,key)===hideColorAt;
     }
   }
   actor.setLook(look);
@@ -82,7 +82,7 @@ button('ลองสไลด์',()=>{
   actor.play('roll');
 });
 const flightButton=button('ลองกางปีก',b=>{
-  if (!look.wing) dress(pickGear(look,'wing',look.cls+1));
+  if (!look.wing) dress(pickGear(look,'wing',1));
   flight=!flight;
   b.setAttribute('aria-pressed',String(flight));
 });

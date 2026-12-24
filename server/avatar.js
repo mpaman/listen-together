@@ -1,5 +1,5 @@
 import { equippedWing } from '../public/wing-options.js';
-import { WARDROBE_COLOR_KEYS, GEAR_COLOR_STEPS, GEAR_SLOTS } from '../public/gear-slots.js';
+import { FACE_PARTS, WARDROBE_COLOR_KEYS, GEAR_COLOR_STEPS, GEAR_SLOTS, gearCount } from '../public/gear-slots.js';
 import { HALF_X, HALF_Z, PLAZA } from '../public/lounge-terrain.js';
 // ตัวละครในห้อง 3D: server ไม่คำนวณฟิสิกส์ — แต่ละเครื่องคุมตัวเอง แล้วส่งท่าทาง/ตำแหน่งมา
 // หน้าที่ของไฟล์นี้ = กรองข้อมูลที่ client ส่งมาให้อยู่ในกรอบ (กันส่งค่าแปลกๆ ไปพังเครื่องคนอื่น)
@@ -12,10 +12,11 @@ export const LOOK_PARTS = { body: 11, skin: 6, hat: 8, face: 4, back: 9, outfit:
 // ลานทั้งหมด (เวทีฟังเพลงอยู่ตรงกลาง) — ต้องตรงกับ HALF_X/HALF_Z ใน public/lounge-terrain.js
 export const ROOM_HALF_X = HALF_X;
 export const ROOM_HALF_Z = HALF_Z;
-export const SEAT_COUNT = 19; // = SEATS ใน public/lounge-world.js (เวที 8 + มุมนั่งเล่น 11)
+export const SEAT_COUNT = 35; // = SEATS ใน public/lounge-world.js (โซฟา 6 + บีนแบ็ก 2 + มุมนั่งเล่น 11 + ม้านั่งหน้าเวที 16)
 // สูงสุดที่ลอยได้ = FLY.ceiling ใน public/lounge-glide.js เผื่อไว้นิดหน่อย (ยอดเขาสูงราว 12 m)
 export const MAX_Y = 24;
-export const MIN_Y = -2; // ลุยน้ำได้ เท้าจึงต่ำกว่าพื้นลาน
+export const MIN_Y = -6; // ดำน้ำถึงก้นอ่าวได้ (ลึกสุดราว -5.1)
+export const SWIMS = ['surface', 'dive'];
 export const GESTURES = ['jump', 'punch', 'wave', 'dance', 'laugh', 'love', 'party', 'cry', 'clap', 'angry', 'hit'];
 
 const isIndex = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
@@ -31,7 +32,10 @@ export function cleanLook(raw, rand = Math.random) {
   if (!raw || typeof raw !== 'object') return fallback;
   const result = Object.fromEntries(Object.keys(LOOK_PARTS).map((key) => [key, isIndex(raw[key], LOOK_PARTS[key]) ? raw[key] : fallback[key]]));
   for (const slot of GEAR_SLOTS) {
-    if (raw[slot] && isIndex(raw[slot], LOOK_PARTS.cls + 2)) result[slot] = raw[slot];
+    if (raw[slot] && isIndex(raw[slot], gearCount(slot))) result[slot] = raw[slot];
+  }
+  for (const [key, count] of Object.entries(FACE_PARTS)) {
+    if (raw[key] && isIndex(raw[key], count)) result[key] = raw[key];
   }
   for (const key of WARDROBE_COLOR_KEYS) {
     if (raw[key] && isIndex(raw[key], GEAR_COLOR_STEPS)) result[key] = raw[key];
@@ -61,6 +65,8 @@ export function cleanPose(raw) {
     fly: raw.fly === true,
     // กำลังตกปลา (ถือคันเบ็ด) · คนอื่นเห็นคัน/สาย/ทุ่น ส่วนปลากินเบ็ดคิดที่เครื่องเจ้าของ
     fish: raw.fish === true,
+    // ว่ายน้ำ: ลอยผิวน้ำหรือดำอยู่ · คนอื่นใช้เลือกท่า วงน้ำ และฟอง
+    swim: SWIMS.includes(raw.swim) ? raw.swim : null,
   };
 }
 

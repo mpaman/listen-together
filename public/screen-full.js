@@ -60,5 +60,5 @@ export function createScreenFull({ screen, openBtn, closeBtn, onChange }) {
     if (e.key === 'Escape' && maxed) exit();
   });
   sync();
-  return { isOn, exit };
+  return { isOn, exit, toggle: () => (isOn() ? exit() : enter()) };
 }

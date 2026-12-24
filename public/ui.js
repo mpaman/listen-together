@@ -1,5 +1,6 @@
 // วาด UI ทั้งหมด — รับข้อมูลเข้ามาแล้ววาด ไม่คุย socket เอง
 // กฎ: ข้อความจากผู้ใช้/YouTube ใส่ด้วย textContent เสมอ (กันชื่อเพลงแปลกๆ แทรก HTML)
+import { formatTime, lengthCell } from './song-length.js';
 import { AVATAR_BG, animalFor, animalSvgAt, colorFor, lookOf, photoOf, setRoomLooks } from './animal-avatar.js';
 import { icon } from './icons.js';
 import { formatDur } from './voice.js';
@@ -9,27 +10,29 @@ const $ = (id) => document.getElementById(id);
 const TOAST_MS = 3200;
 const TOAST_EXIT_MS = 160;
 const MAX_TOASTS = 3;
-const AVATAR_LIMIT = 4;
-const MODE_LABEL = { similar: 'ต่อเพลงแนวเดียวกัน', loop: 'วนคิว', stop: 'หยุด' };
+const UNDO_TOAST_MS = 6000;
+export const MODES = [
+  { mode: 'similar', label: 'ต่อเพลงแนวเดียวกัน', iconName: 'spark' },
+  { mode: 'loop', label: 'วนคิว', iconName: 'repeat' },
+  { mode: 'stop', label: 'จบคิวแล้วหยุด', iconName: 'stop' },
+];
+const MODE_LABEL = Object.fromEntries(MODES.map(({ mode, label }) => [mode, label]));
 
-export const formatTime = (sec) => {
-  const s = Math.max(0, Math.floor(sec || 0));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
+export { formatTime };
 
 // ชื่อคลิป YouTube มักพ่วง "(Official MV)" / "【OFFICIAL MV】" / "[Official Music Video]" มายาวจนล้นการ์ด
 // ตัดเฉพาะวงเล็บที่เป็นคำประกอบคลิป · วงเล็บที่เป็นส่วนของชื่อเพลง (เช่น "(feat. X)", "(Ost. ละคร)") คงไว้
 const CLIP_NOISE_RE = /\s*[(\[【「《][^)\]】」》]*\b(official|mv|m\/v|music video|lyrics?|lyric video|audio|visuali[sz]er|4k|hd|remaster(ed)?)\b[^)\]】」》]*[)\]】」》]/gi;
 export const displayTitle = (title) => String(title ?? '').replace(CLIP_NOISE_RE, '').replace(/\s{2,}/g, ' ').trim() || String(title ?? '');
 
-function el(tag, className, text) {
+export function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
 }
 
-function iconButton(name, label, className) {
+export function iconButton(name, label, className) {
   const btn = el('button', className);
   btn.type = 'button';
   btn.setAttribute('aria-label', label);
@@ -38,16 +41,16 @@ function iconButton(name, label, className) {
 }
 
 function songRow(item, sub) {
-  const row = el('li', 'song');
+  const row = el('li', 'song is-flat');
   const img = el('img', 'thumb');
   img.src = item.thumb;
   img.alt = '';
   img.loading = 'lazy';
-  img.width = 64;
-  img.height = 36;
+  img.width = 44;
+  img.height = 44;
   const meta = el('div', 'song-meta');
-  meta.append(el('span', 'song-title', item.title), el('span', 'song-sub', sub));
-  row.append(img, meta);
+  meta.append(el('span', 'song-title', displayTitle(item.title)), el('span', 'song-sub', sub));
+  row.append(img, meta, lengthCell(item));
   return { row, meta };
 }
 
@@ -65,7 +68,7 @@ function paintAdd(btn, done) {
 
 const markAdded = (btn) => paintAdd(btn, true);
 
-function addButton(item) {
+export function addButton(item) {
   const btn = iconButton('plus', '', 'icon-btn add');
   btn.dataset.title = item.title;
   if (item.videoId) btn.dataset.video = item.videoId; // เพลงจาก Last.fm ยังไม่มีคลิป
@@ -83,7 +86,40 @@ export function setQueued(ids) {
 
 // ---------- ผลค้นหา (popover) ----------
 // onAddAll (ถ้ามี) = ผลจาก playlist → มีปุ่ม "เพิ่มทั้งหมด" แถวบนสุด
-export function renderResults(items, label, onAdd, { onAddAll } = {}) {
+// แตะแถวแล้วเล่นทันที (เฉพาะฟังคนเดียว) · ปุ่ม + ยังเป็นเข้าคิว
+function playable(row, meta, item, onPlay) {
+  if (!onPlay) return;
+  row.classList.add('is-clickable');
+  meta.setAttribute('role', 'button');
+  meta.tabIndex = 0;
+  meta.setAttribute('aria-label', `เล่น ${item.title}`);
+  const play = () => onPlay(item);
+  meta.addEventListener('click', play);
+  row.querySelector('.thumb').addEventListener('click', play);
+  meta.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    play();
+  });
+}
+
+// คำที่น่าจะค้น ระหว่างพิมพ์ · กดแล้วค้นเลย
+export function renderTerms(terms, onPick) {
+  $('chart-bar').hidden = true;
+  $('results-label').textContent = 'คำค้นที่ใกล้เคียง';
+  $('results').replaceChildren(...terms.map((term) => {
+    const btn = el('button', 'term-row');
+    btn.type = 'button';
+    btn.append(icon('search'), el('span', '', term));
+    btn.addEventListener('click', () => onPick(term));
+    const li = el('li');
+    li.append(btn);
+    return li;
+  }));
+  setPopover(true);
+}
+
+export function renderResults(items, label, onAdd, { onAddAll, onPlay } = {}) {
   $('chart-bar').hidden = true;
   $('results-label').textContent = label;
   const list = $('results');
@@ -105,7 +141,8 @@ export function renderResults(items, label, onAdd, { onAddAll } = {}) {
     list.append(li);
   }
   for (const item of items) {
-    const { row } = songRow(item, item.channel || 'YouTube');
+    const { row, meta } = songRow(item, item.channel || 'YouTube');
+    playable(row, meta, item, onPlay);
     const add = addButton(item);
     add.addEventListener('click', () => {
       onAdd(item);
@@ -154,7 +191,7 @@ function renderRegionChips(regions, current, onRegion) {
 }
 
 // state: { region, regions, items?, loading?, error? } · on: { onAdd, onAddMany, onRegion }
-export function renderChart({ region, regions, items = [], loading = false, error = '' }, { onAdd, onAddMany, onRegion }) {
+export function renderChart({ region, regions, items = [], loading = false, error = '' }, { onAdd, onAddMany, onRegion, onPlay }) {
   const regionLabel = regions.find((r) => r.id === region)?.label ?? region;
   $('results-label').textContent = loading || error ? `Top 50 มาแรง · ${regionLabel}` : `Top ${items.length} มาแรง · ${regionLabel}`;
   renderRegionChips(regions, region, onRegion);
@@ -182,7 +219,8 @@ export function renderChart({ region, regions, items = [], loading = false, erro
 
   const rest = [];
   items.forEach((item, i) => {
-    const { row } = songRow(item, item.channel || 'YouTube');
+    const { row, meta } = songRow(item, item.channel || 'YouTube');
+    playable(row, meta, item, onPlay);
     row.classList.add('is-ranked');
     row.prepend(el('span', 'rank', String(i + 1)));
     const add = addButton(item);
@@ -211,162 +249,20 @@ export function renderChart({ region, regions, items = [], loading = false, erro
   }
 }
 
-// ---------- คิว ----------
-// จำ id ที่เคยวาดแล้ว: เพลงที่เพิ่งเข้าคิวเท่านั้นที่ได้ animation เข้า (ไม่กระพริบทั้งรายการทุกครั้ง)
-const seenIds = new Set();
-let firstQueueRender = true;
-
-function queueSub(item) {
-  if (item.blocked) return 'เล่นในเว็บนี้ไม่ได้ — ข้ามแล้ว';
-  const who = item.auto ? 'ต่อให้อัตโนมัติ' : `เพิ่มโดย ${item.addedBy}`;
+// ---------- บรรทัดรองของแถวเพลง ----------
+export function queueSub(item) {
+  if (item.blocked) return 'เล่นในเว็บนี้ไม่ได้ ข้ามให้แล้ว';
+  const who = item.auto ? 'ต่อให้อัตโนมัติ' : item.addedBy;
   return item.channel ? `${item.channel} · ${who}` : who;
 }
-
-// เพลงที่เล่นไปแล้ว (อยู่ก่อนเพลงที่กำลังเล่น) พับไว้เป็นค่าเริ่ม (Man 12-04: โหมดแนวเดียวกันเติมไปเรื่อยๆ แล้วคิวยาวรก)
-// ยังอยู่ในคิวครบ แค่ซ่อน · กดเปิดดู/เล่นซ้ำได้ · จำการเปิดปิดไว้ตลอดที่เปิดหน้าอยู่
-let showPlayed = false;
-
-function playedToggle(rows) {
-  const li = el('li', 'played-toggle-row');
-  const btn = el('button', 'played-toggle');
-  btn.type = 'button';
-  const label = el('span', '', '');
-  btn.append(icon('chevron-right', 'icon played-chevron'), label);
-  const apply = () => {
-    btn.setAttribute('aria-expanded', String(showPlayed));
-    label.textContent = `${showPlayed ? 'ซ่อน' : 'ดู'}เพลงที่เล่นไปแล้ว ${rows.length} เพลง`;
-    for (const r of rows) r.hidden = !showPlayed;
-  };
-  btn.addEventListener('click', () => {
-    showPlayed = !showPlayed;
-    apply();
-  });
-  apply();
-  li.append(btn);
-  return li;
-}
-
-// กล่องเพลงแนะนำท้ายคิว (แบบ Spotify) · อยู่ใน <li> ซ้อน <ol> เพื่อไม่ให้ระบบลากเรียงคิวนับเป็นแถวเพลง
-// suggest = { items, page, onAdd, onMore } · items ว่าง = ไม่แสดงกล่อง
-export const SUGGEST_PAGE = 4;
-function suggestBlock({ items, page, onAdd, onMore }) {
-  const li = el('li', 'suggest-block');
-  const head = el('div', 'suggest-head');
-  const title = el('span', 'suggest-title');
-  title.append(icon('spark', 'icon icon-inline'), document.createTextNode('แนะนำต่อจากเพลงนี้'));
-  head.append(title);
-  const pages = Math.ceil(items.length / SUGGEST_PAGE);
-  if (pages > 1) {
-    const more = el('button', 'suggest-more', 'เพลงอื่น');
-    more.type = 'button';
-    more.addEventListener('click', onMore);
-    head.append(more);
-  }
-  const ol = el('ol', 'list suggest-list');
-  const start = (page % pages) * SUGGEST_PAGE;
-  for (const item of items.slice(start, start + SUGGEST_PAGE)) {
-    const { row } = songRow(item, item.channel || 'YouTube');
-    // เพลงจาก Last.fm ยังไม่มีคลิป = ไม่มีรูป → ใช้กล่องไอคอนโน้ตแทน (ขนาดเท่ารูปปก แถวไม่กระโดด)
-    if (!item.thumb) {
-      const blank = el('span', 'thumb thumb-blank');
-      blank.append(icon('note'));
-      row.querySelector('.thumb').replaceWith(blank);
-    }
-    const add = addButton(item);
-    // onAdd คืน true/false (หรือ promise) · เพลงที่ต้องค้นหาคลิปก่อนใช้เวลา → ปิดปุ่มไว้ระหว่างรอ กันกดซ้ำ
-    add.addEventListener('click', async () => {
-      add.disabled = true;
-      add.setAttribute('aria-busy', 'true');
-      const ok = await onAdd(item);
-      add.removeAttribute('aria-busy');
-      if (ok === false) add.disabled = false;
-      else markAdded(add);
-    });
-    row.append(add);
-    ol.append(row);
-  }
-  li.append(head, ol);
-  return li;
-}
-
-// ปุ่มคุมโหมด "แนวเดียวกัน" ในแถวคิว (Man 12-04)
-// ต่อแนว: มีเฉพาะตอนเปิดโหมดแนวเดียวกัน · ไม่เอาแนวนี้: เฉพาะเพลงที่ระบบเติม ที่ยังไม่เล่นผ่านไป
-function steerButtons(item, { room, index, currentIndex, onSeed, onDislike }) {
-  const buttons = [];
-  if (room.whenEmpty === 'similar' && !item.blocked) {
-    const pinned = room.seedId === item.id;
-    const seed = iconButton('target', pinned ? `เลิกต่อแนวจาก ${item.title}` : `ต่อแนวจาก ${item.title}`, 'icon-btn seed-btn');
-    seed.setAttribute('aria-pressed', String(pinned));
-    seed.title = pinned ? 'กำลังต่อแนวจากเพลงนี้ (กดอีกครั้งเพื่อเลิก)' : 'ต่อแนวจากเพลงนี้';
-    seed.addEventListener('click', () => onSeed(pinned ? null : item.id));
-    buttons.push(seed);
-  }
-  if (item.auto && index >= currentIndex) {
-    const artist = artistName(item);
-    const ban = iconButton('ban', `ไม่เอาแนว ${artist}`, 'icon-btn ban-btn');
-    ban.title = `ไม่เอาแนวนี้ (ไม่เติมเพลงของ ${artist} อีก)`;
-    ban.addEventListener('click', () => onDislike(item.id));
-    buttons.push(ban);
-  }
-  return buttons;
-}
-
-const artistName = (item) => String(item.channel ?? '').replace(/\s*-\s*Topic$/i, '').trim() || 'ศิลปินนี้';
-
-export function renderQueue(room, { onJump, onRemove, onSeed, onDislike, suggest }) {
-  const list = $('queue');
-  list.replaceChildren();
-  if (room.queue.length === 0) {
-    const empty = el('li', 'empty');
-    empty.append(el('strong', '', 'คิวยังว่าง'), el('span', '', 'ค้นเพลงด้านบนแล้วกด +'));
-    list.append(empty);
-  }
-  const currentIndex = room.queue.findIndex((q) => q.id === room.currentId);
-  const playedRows = [];
-  for (const [index, item] of room.queue.entries()) {
-    const { row, meta } = songRow(item, queueSub(item));
-    if (index < currentIndex) playedRows.push(row);
-    row.dataset.id = item.id;
-    const handle = iconButton('grip', `ย้าย ${item.title} (ลาก หรือกดลูกศรขึ้น/ลง)`, 'icon-btn drag-handle');
-    row.prepend(handle);
-    const isCurrent = item.id === room.currentId;
-    row.classList.toggle('is-current', isCurrent);
-    row.classList.toggle('is-playing', isCurrent && room.isPlaying);
-    row.classList.toggle('is-blocked', Boolean(item.blocked));
-    row.classList.toggle('is-auto', Boolean(item.auto));
-    row.classList.toggle('is-new', !firstQueueRender && !seenIds.has(item.id));
-    seenIds.add(item.id);
-    if (item.auto) meta.querySelector('.song-sub').prepend(icon('spark', 'icon icon-inline'));
-    // แบบ Spotify Jam: วงกลมสีของคนที่เพิ่มเพลง ให้เห็นทันทีว่าเพลงไหนของใคร โดยไม่ต้องอ่านชื่อ
-    else if (item.addedBy && !item.blocked) meta.querySelector('.song-sub').prepend(avatar(item.addedBy));
-    if (!item.blocked && !isCurrent) {
-      row.classList.add('is-clickable');
-      meta.setAttribute('role', 'button');
-      meta.tabIndex = 0;
-      meta.setAttribute('aria-label', `เล่น ${item.title}`);
-      meta.addEventListener('click', () => onJump(item.id));
-      meta.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && onJump(item.id));
-    }
-    const remove = iconButton('x', `เอา ${item.title} ออกจากคิว`, 'icon-btn remove');
-    remove.addEventListener('click', () => onRemove(item.id));
-    const actions = el('span', 'row-actions');
-    actions.append(...steerButtons(item, { room, index, currentIndex, onSeed, onDislike }), remove);
-    // ป้ายข้อความแทนเส้นขอบ เพราะแถวที่กำลังเล่นใช้เส้นขอบซ้ายอยู่แล้ว
-    if (room.seedId === item.id) meta.querySelector('.song-sub').prepend(el('span', 'seed-chip', 'ต้นแนว'));
-    row.append(actions);
-    list.append(row);
-  }
-  if (playedRows.length) list.prepend(playedToggle(playedRows));
-  if (suggest?.items.length) list.append(suggestBlock(suggest));
-  firstQueueRender = false;
-  const playable = room.queue.filter((q) => !q.blocked).length;
-  $('queue-count').textContent = room.queue.length ? `${playable} เพลง` : '';
-}
+export const artistName = (item) => String(item.channel ?? '').replace(/\s*-\s*Topic$/i, '').trim() || 'ศิลปินนี้';
+// ฟังคนเดียวไม่ต้องบอกว่าใครเพิ่ม บอกแค่เพลงที่ไม่เคยฟัง · อยู่หน้าชื่อศิลปินเพราะท้ายบรรทัดโดนตัดบนจอแคบ
+export const soloSub = (item) => [item.why === 'new' && 'ใหม่', item.channel].filter(Boolean).join(' · ') || 'YouTube';
 
 export function renderMode(mode) {
-  for (const btn of document.querySelectorAll('.segmented [data-mode]')) {
-    btn.setAttribute('aria-checked', String(btn.dataset.mode === mode));
-  }
+  const now = MODES.find((m) => m.mode === mode) ?? MODES[0];
+  $('mode-text').textContent = now.label;
+  $('mode-btn').querySelector('use').setAttribute('href', `#i-${now.iconName}`);
 }
 
 // ---------- กำลังเล่น ----------
@@ -374,18 +270,18 @@ export function renderNowPlaying(room) {
   const item = currentItem(room);
   $('now-eyebrow').textContent = !item ? 'ยังไม่มีเพลง' : room.isPlaying ? 'กำลังเล่น' : 'หยุดไว้';
   // เขียนเฉพาะตอนเพลงเปลี่ยน ไม่งั้นชื่อที่กดให้วิ่งอยู่จะหยุดกลางคันทุกครั้งที่ห้องส่งสถานะมา
-  const title = item ? displayTitle(item.title) : 'ห้องยังเงียบอยู่';
+  const title = item ? displayTitle(item.title) : 'ยังไม่มีเพลง';
   if ($('now-title').textContent !== title) $('now-title').textContent = title;
   $('now-title').title = item ? item.title : ''; // ชื่อเต็มยังดูได้ตอนชี้
-  $('now-sub').textContent = item ? queueSub(item) : 'ค้นเพลงแล้วกด + เพื่อเริ่ม';
+  const sub = item && (document.body.classList.contains('is-solo') ? soloSub(item) : queueSub(item));
+  $('now-sub').textContent = item ? sub : 'ค้นเพลงแล้วกด + เพื่อเริ่ม';
   $('screen-empty').hidden = Boolean(item);
   $('btn-play').setAttribute('aria-label', room.isPlaying ? 'หยุดชั่วคราว' : 'เล่น');
   document.body.classList.toggle('is-playing', room.isPlaying);
   // ห้องว่าง: CSS ลดปุ่มเล่นลง แล้วชูช่องค้น + ปุ่ม "ค้นเพลงแรก" แทน
   document.body.classList.toggle('is-empty', !item);
-  // mini-player บนมือถือใช้ข้อมูลชุดเดียวกับการ์ด จะได้ไม่ต้องฟัง event ห้องซ้ำอีกที่
-  $('mini-title').textContent = item ? displayTitle(item.title) : 'ห้องยังเงียบอยู่';
-  $('mini-sub').textContent = item ? queueSub(item) : 'ค้นเพลงแล้วกด +';
+  $('mini-title').textContent = item ? displayTitle(item.title) : 'ยังไม่มีเพลง';
+  $('mini-sub').textContent = item ? sub : 'ค้นเพลงแล้วกด +';
   if (item?.thumb) $('mini-thumb').src = item.thumb;
   $('mini-thumb').hidden = !item?.thumb;
 }
@@ -394,24 +290,13 @@ export function renderProgress(room, duration, now, isDragging) {
   const pos = currentItem(room) ? Math.min(expectedPosition(room, now), duration || Infinity) : 0;
   const pct = duration > 0 ? pos / duration : 0;
   $('t-now').textContent = formatTime(pos);
-  // เวลาที่เหลือแบบ -2:36 ตามแบบการ์ดที่ Man ส่งมา (11-29) · ยังไม่รู้ความยาว = 0:00
-  $('t-total').textContent = duration > 0 ? `-${formatTime(duration - pos)}` : '0:00';
+  $('t-total').textContent = formatTime(duration);
   const seek = $('seek');
   if (!isDragging) seek.value = String(Math.round(pct * 1000));
   seek.style.setProperty('--pct', `${(Number(seek.value) / 10).toFixed(1)}%`);
 }
 
 // ---------- คนในห้อง ----------
-
-// ตัดตาม "ตัวอักษรที่ตาเห็น" (grapheme) ไม่ใช่ code point — กันสระ/วรรณยุกต์ไทยหลุดจากพยัญชนะ
-const graphemes = (text) => Array.from(new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(text), (s) => s.segment);
-const SHORT_NAME_LEN = 8;
-const NAMES_IN_BAR = 2;
-
-function shortName(name) {
-  const g = graphemes(name);
-  return g.length > SHORT_NAME_LEN ? `${g.slice(0, SHORT_NAME_LEN).join('')}…` : name;
-}
 
 // วงกลมโปรไฟล์ = หน้าสัตว์ (แทนตัวอักษรตัวแรก ซึ่งชื่อไทยหลายคนได้ตัวซ้ำกันจนแยกไม่ออก)
 // เก็บชื่อไว้ใน data-name เพื่อวาดใหม่ได้เมื่อการแจกสัตว์/สีในห้องเปลี่ยน
@@ -446,37 +331,27 @@ function repaintPeople() {
   document.querySelectorAll('.chat-name[data-name]').forEach((node) => node.style.setProperty('--hue', colorFor(node.dataset.name)));
 }
 
-// แถบบน: วงกลม + ชื่อย่อ 2 คนแรก "+N" · กดแล้ว popover แสดงชื่อเต็มทุกคน
+// รายชื่อในหน้า "ฟังกับเพื่อน" และจำนวนคนในเมนู
 export function renderUsers(users, myName = '') {
   setRoomLooks(users); // แจกสัตว์/สีไม่ให้ซ้ำในห้องก่อนวาดทุกครั้งที่รายชื่อเปลี่ยน
   repaintPeople();
-  const avatars = $('avatars');
-  avatars.replaceChildren(...users.slice(0, AVATAR_LIMIT).map((name) => avatar(name)));
-  if (users.length > AVATAR_LIMIT) avatars.append(el('span', 'avatar avatar-more', `+${users.length - AVATAR_LIMIT}`));
-
-  const shown = users.slice(0, NAMES_IN_BAR).map(shortName).join(', ');
-  const rest = users.length - NAMES_IN_BAR;
-  $('people-names').textContent = rest > 0 ? `${shown} +${rest}` : shown;
-  $('people-btn').setAttribute('aria-label', `ฟังอยู่ ${users.length} คน — กดดูรายชื่อ`);
-
-  $('people-count').textContent = `ฟังอยู่ ${users.length} คน`;
-  let markedMe = false; // ชื่อซ้ำกันได้ → มาร์ค "(คุณ)" แค่คนแรกที่ชื่อตรง
+  const inRoom = !document.body.classList.contains('is-solo') && users.length > 0;
+  $('side-friends').textContent = inRoom ? `ในห้อง ${users.length} คน` : 'ฟังกับเพื่อน';
+  $('side-friends').closest('.link').title = $('side-friends').textContent;
+  $('nav-friends').textContent = inRoom ? `ห้อง ${users.length} คน` : 'เพื่อน';
+  $('people-count').textContent = `อยู่ในห้อง ${users.length} คน`;
+  let markedMe = false; // ชื่อซ้ำกันได้ → มาร์ค "คุณ" แค่คนแรกที่ชื่อตรง
   $('people-list').replaceChildren(
     ...users.map((name) => {
       const li = el('li', 'person');
       li.append(avatar(name), el('span', 'person-name', name));
       if (!markedMe && name === myName) {
         markedMe = true;
-        li.append(el('span', 'person-me', '(คุณ)'));
+        li.append(el('span', 'person-me', 'คุณ'));
       }
       return li;
     }),
   );
-}
-
-export function setPeoplePopover(open) {
-  $('people-pop').hidden = !open;
-  $('people-btn').setAttribute('aria-expanded', String(open));
 }
 
 // ---------- แชท ----------
@@ -609,6 +484,8 @@ function eventText(ev) {
     case 'seek': return `${by} เลื่อนเพลง`;
     case 'jump': return `${by} เลือกเพลงในคิว`;
     case 'remove': return `${by} เอาเพลงออกจากคิว`;
+    case 'removeMany': return `${by} เอาออกจากคิว ${ev.count} เพลง`;
+    case 'restore': return `${by} เอาเพลงกลับเข้าคิว ${ev.count} เพลง`;
     case 'move': return ev.title ? `${by} ย้าย “${ev.title}”` : `${by} เรียงคิวใหม่`;
     case 'mode': return `${by} ตั้งเมื่อคิวหมด: ${MODE_LABEL[ev.mode] ?? ev.mode}`;
     case 'seed': return ev.title ? `${by} ให้ต่อแนวจาก “${ev.title}”` : `${by} ให้ระบบเลือกแนวเอง`;
@@ -628,8 +505,8 @@ export function toastEvent(ev) {
   if (text) toast(text, ICON_OF[ev.type] ?? null);
 }
 
-// face = ชื่อคน → ใส่รูปโปรไฟล์แทนไอคอน
-export function toast(text, iconName = null, face = null) {
+// face = ชื่อคน → ใส่รูปโปรไฟล์แทนไอคอน · action = { label, run } → มีปุ่มและอยู่นานขึ้นให้กดทัน
+export function toast(text, iconName = null, face = null, action = null) {
   const list = $('toasts');
   const item = el('li', 'toast');
   if (face) {
@@ -638,41 +515,54 @@ export function toast(text, iconName = null, face = null) {
     item.append(pic);
   } else if (iconName) item.append(icon(iconName));
   item.append(el('span', '', text));
+  if (action) {
+    // มีปุ่มได้ทีละอัน ปุ่มเก่าใช้ไม่ได้แล้วเพราะ server เก็บให้เฉพาะครั้งล่าสุด
+    list.querySelector('.has-action')?.remove();
+    item.classList.add('has-action');
+    const btn = el('button', 'toast-btn', action.label);
+    btn.type = 'button';
+    btn.addEventListener('click', () => {
+      item.remove();
+      action.run();
+    });
+    item.append(btn);
+  }
   list.append(item);
   while (list.children.length > MAX_TOASTS) list.firstElementChild.remove();
   setTimeout(() => {
     item.classList.add('is-leaving');
     setTimeout(() => item.remove(), TOAST_EXIT_MS);
-  }, TOAST_MS);
+  }, action ? UNDO_TOAST_MS : TOAST_MS);
 }
 
-// ---------- หน้าเข้าห้อง ----------
-export function setGateLink(text, isError) {
-  $('gate-link').textContent = text;
-  $('gate-link').classList.toggle('is-error', isError);
-}
+// ---------- ห้องที่เปิดอยู่ (หน้าฟังกับเพื่อน) ----------
+export const coverOf = (videoId) => `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
 
 export function renderLobby(rooms, onPick) {
-  const list = $('lobby');
-  list.replaceChildren();
   $('lobby-empty').hidden = rooms.length > 0;
-  for (const room of rooms) {
+  $('lobby').replaceChildren(...rooms.map((room) => {
     const btn = el('button', 'lobby-room');
     btn.type = 'button';
+    const cover = el('span', 'lobby-cover');
+    if (room.videoId) {
+      const img = el('img');
+      Object.assign(img, { src: coverOf(room.videoId), alt: '', width: 72, height: 72, loading: 'lazy' });
+      cover.append(img);
+    } else cover.append(icon('note'));
     const meta = el('span', 'lobby-meta');
-    meta.append(el('span', 'lobby-name', room.id), el('span', 'lobby-sub', room.nowPlaying ? `♪ ${room.nowPlaying}` : 'ยังไม่มีเพลง'));
-    btn.append(meta, el('span', 'lobby-count', `${room.listeners} คน`));
+    meta.append(el('strong', '', room.id), el('span', '', room.nowPlaying ? displayTitle(room.nowPlaying) : 'ยังไม่มีเพลง'), el('span', '', `ฟังอยู่ ${room.listeners} คน`));
+    btn.append(cover, meta);
     btn.addEventListener('click', () => onPick(room.id));
     const li = el('li');
     li.append(btn);
-    list.append(li);
-  }
+    return li;
+  }));
 }
 
 // ---------- โหมดฟังตาม host ----------
 // ระหว่างมี host ปุ่มคุมเพลงในเว็บใช้ไม่ได้ (รวมของ host เอง — host คุมจาก YouTube Music)
 // server ก็เมินคำสั่งพวกนี้อยู่แล้ว ปิดปุ่มไว้แค่ให้คนเห็นว่าทำไมกดไม่ได้
-const HOST_LOCKED_SELECTORS = '#btn-play, #btn-prev, #btn-next, #seek, #search-input, .search-go, #game-play, .segmented [data-mode]';
+const HOST_LOCKED_SELECTORS = '#btn-play, #btn-prev, #btn-next, #seek, #search-input, .search-go, #game-play, #mode-btn';
 
 export function renderHost(host, { isMe, ytmLive }) {
   const following = Boolean(host);

@@ -4,19 +4,13 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { withSurface } from './lounge-surface.js';
 import { buildChill } from './lounge-chill.js';
 import { createContacts } from './lounge-contact.js';
-import { BODY_RADIUS, CHILL_SEATS, groundAt, rng } from './lounge-terrain.js';
+import { buildStage } from './lounge-stage.js';
+import { BENCH_SEATS, BODY_RADIUS, CHILL_SEATS, groundAt, rng, STAGE_SEATS } from './lounge-terrain.js';
 
 export { HALF_X, HALF_Z } from './lounge-terrain.js';
 
-// ที่นั่ง (จำนวน = SEAT_COUNT ใน server): บนเวที 8 = โซฟาซ้าย 3 · โซฟาขวา 3 · บีนแบ็ก 2 + มุมนั่งเล่น (CHILL_SEATS)
-// ry = ทิศที่หันหน้าเมื่อนั่ง (0 = หันหาจอ/กล้อง +z)
-export const SEATS = [
-  ...[-1, 0.2, 1.4].map((z) => ({ x: -6.3, z, ry: Math.PI / 2, h: 0.5 })),
-  ...[-1, 0.2, 1.4].map((z) => ({ x: 6.3, z, ry: -Math.PI / 2, h: 0.5 })),
-  { x: -1.6, z: 3.3, ry: Math.PI, h: 0.4 },
-  { x: 1.6, z: 3.3, ry: Math.PI, h: 0.4 },
-  ...CHILL_SEATS,
-];
+// ที่นั่งทั้งหมด (จำนวน = SEAT_COUNT ใน server) · ตำแหน่ง ความสูง และท่าอยู่ใน lounge-terrain.js ชุดเดียวกับที่ใช้ปั้นเฟอร์นิเจอร์
+export const SEATS = [...STAGE_SEATS, ...CHILL_SEATS, ...BENCH_SEATS];
 
 // จานสี ENDESGA 32 (ชุดเดียวกับหน้าเว็บ)
 const C = {
@@ -33,7 +27,6 @@ export const onDanceFloor = (x, z) => Math.hypot(x - DANCE_FLOOR.x, z - DANCE_FL
 // ผิวเรียบ (ไม่ flatShading) → ทรงโค้งดูนุ่ม · หินใช้ flat ให้เห็นเหลี่ยมหินตามธรรมชาติ
 const soft = (color) => new THREE.MeshLambertMaterial({ color });
 const cloth = (color) => withSurface(soft(color), 'fabric');
-const timber = (color) => withSurface(soft(color), 'wood');
 
 // กล่องลบมุม: รัศมีมุมตามด้านที่บางที่สุด (RoundedBox ต้องมีรัศมีไม่เกินครึ่งของด้านที่สั้นสุด)
 function block(parent, w, h, d, color, x, y, z, { shadow = true, round = 0.08 } = {}) {
@@ -78,72 +71,9 @@ function instanced(scene, geometry, items, { shadow = true, receive = true, flat
   return inst;
 }
 
-// ---------- พื้น ----------
-// ---------- เวที ----------
-// ไฟประดับ: หลอดกลมห้อยตามสายโค้ง (สายเป็นท่อบางผ่านจุดเดียวกับหลอด)
-function buildBulbs(scene) {
-  // หลอดทั้งแถวเป็น InstancedMesh เดียว (เดิมแยกหลอดละชิ้น = สั่งวาด 23 ครั้งต่อเฟรม)
-  const points = [];
-  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 10, 8), new THREE.MeshBasicMaterial(), 23);
-  const m = new THREE.Matrix4();
-  const c = new THREE.Color();
-  for (let i = 0; i <= 22; i += 1) {
-    const x = -3.0 + (i / 22) * 6.0; // พาดเต็มความกว้างผนัง (6.2)
-    const y = 3.75 - Math.sin((i / 22) * Math.PI * 3) ** 2 * 0.2;
-    points.push(new THREE.Vector3(x, y + 0.08, -6.3));
-    bulbs.setMatrixAt(i, m.makeTranslation(x, y, -6.3));
-    bulbs.setColorAt(i, c.setHex(i % 3 ? 0xfeae34 : 0xfee761));
-  }
-  scene.add(bulbs);
-  mesh(scene, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 80, 0.012, 4), 0x181425, 0, 0, 0, { shadow: false });
-}
-
-// ลำโพง: ตู้ลบมุม + ดอกลำโพงกลม (ขอบยาง/กรวย/ฝาครอบกลาง)
-// cone = group ที่ lounge.js ขยาย x/y ตามจังหวะเพลง → ต้องเป็น group ที่ไม่ได้หมุน ไม่งั้นแกนที่ขยายจะเพี้ยน
-function buildSpeaker(side) {
-  const g = new THREE.Group();
-  block(g, 1, 1.8, 0.8, timber(0x8a5a2b), 0, 0.9, 0, { round: 0.05 });
-  block(g, 0.86, 1.64, 0.06, cloth(0x2b2723), 0, 0.9, 0.385, { round: 0.02 }); // ผ้าคลุมหน้าตู้
-  const coneMat = new THREE.MeshLambertMaterial({ color: 0x5a6988, side: THREE.DoubleSide });
-  const driver = (r, y) => {
-    const d = new THREE.Group();
-    d.position.set(0, y, 0.41);
-    mesh(d, new THREE.TorusGeometry(r, r * 0.13, 8, 28), 0x262b44, 0, 0, 0);
-    mesh(d, new THREE.CylinderGeometry(r * 0.92, r * 0.3, r * 0.4, 28, 1, true).rotateX(-Math.PI / 2), coneMat, 0, 0, -r * 0.18);
-    mesh(d, new THREE.SphereGeometry(r * 0.28, 12, 8).scale(1, 1, 0.5), 0x8b9bb4, 0, 0, -r * 0.3);
-    g.add(d);
-    return d;
-  };
-  const cone = driver(0.28, 1.15);
-  driver(0.14, 0.45);
-  g.position.set(side * 5.4, 0, -6);
-  return { cone, box: g };
-}
-
-// โซฟาไม้: โครงไม้กระดาน ขาสั้นเห็นช่องใต้ เบาะผ้าลินิน สีเดียวกับทุ่งและดินในแมพ
-function buildSofa(side) {
-  const sofa = new THREE.Group();
-  const wood = timber(0x8a5a2b), linen = cloth(C.linen), moss = cloth(C.moss), clay = cloth(C.clay);
-  for (const z of [-1.7, 0.2, 2.1]) for (const x of [-0.42, 0.42]) block(sofa, 0.12, 0.3, 0.12, wood, x, 0.15, z, { round: 0.02 });
-  for (const x of [-0.46, 0.46]) block(sofa, 0.1, 0.16, 4, wood, x, 0.33, 0.2, { round: 0.03 });
-  block(sofa, 0.86, 0.06, 3.9, wood, 0, 0.37, 0.2, { round: 0.02 });
-  for (const z of [-1.78, 2.18]) {
-    for (const x of [-0.42, 0.42]) block(sofa, 0.1, 0.5, 0.1, wood, x, 0.6, z, { round: 0.03 });
-    block(sofa, 1.08, 0.07, 0.2, wood, 0, 0.86, z, { round: 0.03 });
-  }
-  for (const y of [0.62, 0.82, 1.02]) block(sofa, 0.06, 0.13, 3.9, wood, side * 0.5, y, 0.2, { round: 0.025 });
-  [-1, 0.2, 1.4].forEach((z, i) => {
-    block(sofa, 0.84, 0.17, 1.14, linen, -side * 0.04, 0.485, z, { round: 0.08 });
-    const back = block(sofa, 0.2, 0.52, 1.06, i === 1 ? clay : moss, side * 0.31, 0.82, z, { round: 0.1 });
-    back.rotation.z = -side * 0.14;
-  });
-  sofa.position.x = side * 6.6;
-  return sofa;
-}
-
 function buildWinterFigures(decor) {
   const contacts = createContacts(decor);
-  for (const side of [-1, 1]) contacts.still(side * 6.4, 0.019, -4.3, 1.7, 1.5, true);
+  for (const side of [-1, 1]) contacts.still(side * 7.9, 0.019, -4.4, 1.7, 1.5, true);
   const white = 0xf9f8ef;
   const coal = 0x242b35;
   const red = 0xa82f35;
@@ -158,7 +88,7 @@ function buildWinterFigures(decor) {
   };
 
   const santa = new THREE.Group();
-  santa.position.set(-6.4, 0, -4.3);
+  santa.position.set(-7.9, 0, -4.4);
   ball(santa, red, 0, 0.63, 0, 0.49, 0.55, 0.37);
   ball(santa, coal, 0, 0.55, 0, 0.49, 0.095, 0.38);
   block(santa, 0.2, 0.16, 0.06, 0xffca67, 0, 0.55, 0.37);
@@ -177,7 +107,7 @@ function buildWinterFigures(decor) {
   ball(santa, white, 0.17, 1.93, 0, 0.095);
 
   const snowman = new THREE.Group();
-  snowman.position.set(6.4, 0, -4.3);
+  snowman.position.set(7.9, 0, -4.4);
   ball(snowman, white, 0, 0.43, 0, 0.51, 0.43, 0.51);
   ball(snowman, white, 0, 0.98, 0, 0.36);
   ball(snowman, white, 0, 1.44, 0, 0.29);
@@ -223,9 +153,9 @@ function buildChristmasStage(scene, { coverWithSnow, fir }, blocks) {
   const bulb = new THREE.SphereGeometry(0.075, 8, 6);
   const trunks = [];
 
-  // วางหลังลำโพงและข้างกรอบจอ เพื่อให้เห็นของประดับโดยไม่บัง MV
-  for (const x of [-4.6, 4.6]) {
-    const z = -8.4, tree = fir(decor, x, z, 0.78);
+  // ขนาบนอกหอลำโพง เห็นของประดับครบโดยไม่บังจอและไม่ทะลุซุ้มเวที
+  for (const x of [-7.5, 7.5]) {
+    const z = -7.7, tree = fir(decor, x, z, 0.78);
     const balls = Array.from({ length: 34 }, (_, i) => {
       const k = 0.03 + i / 34 * 0.88, { y, r } = tree.at(k), a = i * 2.4;
       return { x: x + Math.cos(a) * r, y, z: z + Math.sin(a) * r, color: [0xb3282d, 0xd9a441, 0xe9e3d2][i % 3], sx: 1.15, sy: 1.15, sz: 1.15 };
@@ -268,72 +198,6 @@ function buildChristmasStage(scene, { coverWithSnow, fir }, blocks) {
   };
 }
 
-function buildStage(scene, blocks) {
-  // ผนังหลังเวที + กรอบจอ (จอ 4.44 × 2.5 ที่ y 0.45–2.95 = MV ใน lounge.js · กรอบเผื่อขอบรอบละ 0.2)
-  // ผนังกว้างแค่เผื่อขอบกรอบนิดหน่อย (เดิม 9 ม. เหลือผนังว่างสองข้างเยอะ) · ลำโพง x ±5.4 ยืนขนาบด้านนอก
-  block(scene, 6.2, 3.6, 0.5, timber(C.dark), 0, 1.8, -6.6, { round: 0.12 });
-  block(scene, 4.84, 2.9, 0.1, 0x181425, 0, 1.7, -6.32, { round: 0.04 });
-  blocks.push({ box: true, x: 0, z: -6.6, hx: 3.1, hz: 0.3, h: 3.7 });
-  buildBulbs(scene);
-
-  // ลำโพง 2 ข้าง (ดอกลำโพงเต้นตามเพลง)
-  const speakers = [-1, 1].map((side) => {
-    const sp = buildSpeaker(side);
-    scene.add(sp.box);
-    blocks.push({ box: true, x: side * 5.4, z: -6, hx: 0.5, hz: 0.4 });
-    return sp;
-  });
-
-  // โซฟา 2 ตัว (ที่นั่งจริงคือ SEATS — เฟอร์นิเจอร์แค่ให้ดูเป็นที่นั่ง)
-  for (const side of [-1, 1]) {
-    scene.add(buildSofa(side));
-    blocks.push({ box: true, x: side * 6.6, z: 0.2, hx: 0.6, hz: 2.1 });
-  }
-  // บีนแบ็ก: ถุงกลมยุบตัว + ส่วนบนที่โป่งขึ้นมา
-  for (const side of [-1, 1]) {
-    const color = cloth(side < 0 ? C.moss : C.clay);
-    const g = new THREE.Group();
-    mesh(g, new THREE.SphereGeometry(0.58, 20, 14).scale(1, 0.55, 1), color, 0, 0.3, 0);
-    mesh(g, new THREE.SphereGeometry(0.34, 16, 10).scale(1, 0.5, 1), color, 0, 0.5, 0.12);
-    g.position.set(side * 1.6, 0, 3.3);
-    scene.add(g);
-    blocks.push({ box: false, x: side * 1.6, z: 3.3, r: 0.5 });
-  }
-  // ไฟเสาสว่างตามเวลาจริง (lounge-sky.js ปรับ intensity กับสีหลอด)
-  const lamps = [];
-  // เสาไฟมุมเวที: เสาไม้กับโคมเหล็กทรงเดียวกับโคมริมทาง
-  const iron = new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.4, metalness: 0.8 });
-  for (const [x, z] of [[-7.6, 4.6], [7.6, 4.6]]) {
-    const post = timber(0x8a5a2b);
-    mesh(scene, new THREE.CylinderGeometry(0.17, 0.21, 0.22, 12), withSurface(soft(0x8b9bb4), 'stone'), x, 0.1, z);
-    mesh(scene, new THREE.CylinderGeometry(0.065, 0.085, 2.5, 12), post, x, 1.3, z);
-    mesh(scene, new THREE.CylinderGeometry(0.19, 0.16, 0.05, 8), iron, x, 2.57, z);
-    mesh(scene, new THREE.ConeGeometry(0.27, 0.2, 8), iron, x, 3.07, z);
-    for (let i = 0; i < 4; i += 1) {
-      const a = i * Math.PI / 2 + Math.PI / 4;
-      mesh(scene, new THREE.CylinderGeometry(0.012, 0.012, 0.4, 5), iron, x + Math.cos(a) * 0.15, 2.78, z + Math.sin(a) * 0.15);
-    }
-    const bulb = new THREE.MeshBasicMaterial({ color: 0xfee761 });
-    mesh(scene, new THREE.CylinderGeometry(0.115, 0.1, 0.32, 12), bulb, x, 2.77, z, { shadow: false });
-    const lamp = new THREE.PointLight(0xffc56b, 6, 9, 1.6);
-    lamp.position.set(x, 2.6, z);
-    scene.add(lamp);
-    lamps.push({ light: lamp, bulb });
-    blocks.push({ box: false, x, z, r: 0.15 });
-  }
-
-  // จุดกดนั่ง (มองไม่เห็น แต่ raycast โดน)
-  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
-  const seatHits = SEATS.map((seat, index) => {
-    const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1, 10), hitMat);
-    hit.position.set(seat.x, 0.5, seat.z);
-    hit.userData.seat = index;
-    scene.add(hit);
-    return hit;
-  });
-  return { speakers, seatHits, lamps };
-}
-
 // ไฟฟลอร์: แผ่นเรืองแสงบางๆ วางทับพรมทีละช่อง (แยกจากพื้นจริง จะได้เปลี่ยนสีทุกเฟรมได้โดยไม่แตะพื้นทั้งลาน)
 // แสงแบบบวก (additive) → พรมสว่างขึ้นเป็นจังหวะ · ปิดเพลง = ดับ
 const FLOOR_COLORS = [0x22c55e, 0x2ce8f5, 0xb55088, 0xfee761]; // เขียว action ของเว็บ + สีจาก ENDESGA
@@ -349,7 +213,7 @@ function buildFloorLights(scene) {
   geo.rotateX(-Math.PI / 2);
   const mesh = new THREE.InstancedMesh(geo, mat, tiles.length);
   const m = new THREE.Matrix4();
-  tiles.forEach((t, i) => mesh.setMatrixAt(i, m.makeTranslation(t.x, 0.012, t.z)));
+  tiles.forEach((t, i) => mesh.setMatrixAt(i, m.makeTranslation(t.x, 0.026, t.z)));
   const color = new THREE.Color();
   const black = new THREE.Color(0x000000);
   mesh.renderOrder = 1;
@@ -370,27 +234,15 @@ function buildFloorLights(scene) {
   return update;
 }
 
-// เงาสัมผัสของเฟอร์นิเจอร์บนเวที (พื้นเวทีไม่ได้อ่านแผนที่เงาของพื้นดิน)
-function addContacts(scene) {
-  const y = 0.018, c = createContacts(scene);
-  for (const side of [-1, 1]) {
-    c.still(side * 6.6, y, 0.2, 1.9, 5.1);
-    c.still(side * 5.4, y, -6, 1.7, 1.5);
-    c.still(side * 1.6, y, 3.3, 1.9, 1.9, true);
-    c.still(side * 7.6, y, 4.6, 0.9, 0.9, true);
-  }
-  c.still(0, y, -6.45, 7.2, 1.4);
-}
-
 export function buildWorld(scene, options) {
   const blocks = [];
   const landscape = createLandscape(scene, { ...options, blocks });
   const { floor } = landscape;
-  const { speakers, seatHits, lamps } = buildStage(scene, blocks);
+  const { speakers, seatHits, lamps, beams } = buildStage(scene, { blocks, seats: SEATS, mats: landscape.materials, shrub: landscape.shrub, floor });
   const chill = buildChill(scene, { blocks, instanced });
   const updateSeason = buildChristmasStage(scene, landscape, blocks);
-  const floorLights = buildFloorLights(scene);
-  addContacts(scene);
+  const tiles = buildFloorLights(scene);
+  const floorLights = (level, beat, phase) => { tiles(level, beat, phase); beams(level, beat, phase); };
   // ทุกชิ้นมียอด คนบินหรือร่อนอยู่สูงกว่าจึงผ่านได้ · ค่าเริ่มต้นสูงเกินกระโดด
   for (const b of blocks) b.y1 ??= groundAt(b.x, b.z) + (b.h ?? 2.8);
   return { landscape, updateSeason, floor, speakers, seatHits, blocks, floorLights, lamps: [...lamps, ...chill.lamps], chill };

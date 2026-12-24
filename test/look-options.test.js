@@ -1,3 +1,4 @@
+import { WARDROBE_WINGS } from '../public/wing-options.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -5,12 +6,15 @@ import { COLOR_NAMES, EDITOR_OPTIONS, colorSwatch } from '../public/look-options
 import { chosenColor, GEAR_COLOR_STEPS, pickGear } from '../public/gear-slots.js';
 import { cleanLook, LOOK_PARTS } from '../server/avatar.js';
 
+// topColor เป็นปุ่มรวมของสีเสื้อกับแขน ไม่ได้ส่งเป็นช่องของตัวเอง
+const DYED = EDITOR_OPTIONS.slice(1).filter(option => option.color && option.color !== 'topColor');
+
 test('ตัวเลือกมีหมวก ผ้าคลุม และปีกแยกกัน แต่ละชิ้นส่งสีได้', () => {
-  assert.deepEqual(EDITOR_OPTIONS.map(option => option.key), ['cls', 'helm', 'armor', 'arms', 'legs', 'mantle', 'wing']);
+  assert.deepEqual(EDITOR_OPTIONS.map(option => option.key), ['cls', 'casual', 'mood', 'glasses', 'helm', 'armor', 'arms', 'legs', 'mantle', 'wing']);
   assert.equal(EDITOR_OPTIONS[0].names.length, LOOK_PARTS.cls);
-  assert.equal(new Set(EDITOR_OPTIONS.slice(1).map(option => option.color)).size, 6);
-  assert.equal(EDITOR_OPTIONS.at(-1).names.length, 6);
-  for (const option of EDITOR_OPTIONS.slice(1)) {
+  assert.equal(new Set(DYED.map(option => option.color)).size, 6);
+  assert.equal(EDITOR_OPTIONS.at(-1).names.length, WARDROBE_WINGS.length + 1); // ช่องแรกคือไม่ใส่ปีก
+  for (const option of DYED) {
     assert.equal(cleanLook({ [option.color]: 3 }, () => 0)[option.color], 3);
     assert.notEqual(cleanLook({ [option.color]: -1 }, () => 0)[option.color], -1);
     assert.notEqual(cleanLook({ [option.color]: GEAR_COLOR_STEPS }, () => 0)[option.color], GEAR_COLOR_STEPS);
@@ -18,14 +22,14 @@ test('ตัวเลือกมีหมวก ผ้าคลุม และ
 });
 
 test('สีทั้งชุดรวมหมวกกับผ้าคลุม และรักษาสีปีกเมื่อสลับชุด', () => {
-  const look = pickGear({ cls: 1, wing: 5, wingColor: 9, mantle: 3 }, 'setColor', 4);
+  const look = pickGear({ cls: 1, wing: 2, wingColor: 9, mantle: 3 }, 'setColor', 4);
   assert.deepEqual([look.helmColor, look.body, look.armsColor, look.legsColor, look.outfit], [4, 4, 4, 4, 4]);
   assert.equal(look.wingColor, 9);
   assert.equal(chosenColor(look, 'setColor'), 4);
   const mixed = pickGear(look, 'helmColor', 1);
   assert.equal(chosenColor(mixed, 'setColor'), null);
   const nextClass = pickGear(mixed, 'cls', 2);
-  assert.equal(nextClass.wing, 5);
+  assert.equal(nextClass.wing, 2);
   assert.equal(nextClass.wingColor, 9);
   assert.equal(nextClass.mantle, undefined);
   assert.equal(chosenColor(nextClass, 'setColor'), 0);

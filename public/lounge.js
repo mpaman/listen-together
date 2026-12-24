@@ -6,6 +6,7 @@ import { createMap } from './lounge-map.js';
 import { skyLand, ladderAt, climbStep } from './sky-land.js';
 import { buildIslands } from './sky-islands.js';
 import { createParkour } from './lounge-parkour.js';
+import { buildWingwright } from './lounge-wingwright.js';
 import { createTracks } from './tracks.js';
 import * as THREE from 'three';
 import { gpuNameOf, isSoftwareGpu } from './gpu-check.js';
@@ -18,6 +19,8 @@ const FLOOR_SIT_DROP = 0.11 - SEAT_HIP;
 import { animateItem, buildItem, ITEM_NAMES } from './lounge-items.js';
 import { buildWorld, HALF_X, HALF_Z, pushOutOfBlocks, SEATS } from './lounge-world.js';
 import { AIR_STEP, blockedAt, cellAt, fishingSpot, groundAt, inWater, STEP_UP, supportAt, WATER_Y } from './lounge-terrain.js';
+import { createDiveKey, createSwimHud, diveBlocked, SWIM_MOVE, swimStep } from './lounge-swim.js';
+import { createUnderwater, swellAt } from './lounge-water.js';
 import { bobberSpot, buildFishModel, buildPond } from './lounge-pond.js';
 import { CAST_MS, cast, createFishing, FISH, logCatch, reel, tick as fishTick } from './lounge-fishing.js';
 import { createFx } from './lounge-fx.js';
@@ -306,6 +309,30 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   const inSky = () => land === skyLand;
   const inLounge = () => land === LOUNGE_LAND;
   const wading = (entry) => inLounge() && inWater(entry.pos.x, entry.pos.z, entry.viewY);
+  // ---------- ว่ายน้ำ (ฟิสิกส์อยู่ lounge-swim.js · ภาพใต้น้ำอยู่ lounge-water.js) ----------
+  const underwater = createUnderwater(scene, container);
+  const diveKey = createDiveKey();
+  const swimHud = createSwimHud(container, { onLeap: () => gesture('jump'), touch: () => coarse.matches });
+  let diveView = 0; // 0 = กล้องปกติ 1 = กล้องตามใต้น้ำ
+  function swimFrame(entry, dt, now) {
+    const input = { up: flyHeld || swimHud.held.up, down: diveKey(Boolean(entry.swim), running) || swimHud.held.down };
+    const next = inLounge() && !entry.fly && !entry.glide ? swimStep({ x: entry.pos.x, y: entry.pos.y, z: entry.pos.z, vy: entry.vy, swim: entry.swim }, input, dt) : null;
+    if (!next) {
+      entry.swim = null;
+      return false;
+    }
+    if (next.swim === 'dive' && entry.swim !== 'dive') {
+      splash(entry.pos.x, entry.pos.z, true);
+      underwater.breathe(entry.pos.x, entry.pos.y + 1.2, entry.pos.z, 12);
+    } else if (next.swim === 'surface' && !entry.swim && entry.vy < -2.5) splash(entry.pos.x, entry.pos.z, true);
+    entry.swim = next.swim;
+    entry.pos.y = next.y;
+    entry.vy = next.vy;
+    entry.grounded = true;
+    entry.groundedAt = now;
+    return true;
+  }
+  const swimSpeed = (entry) => (entry.swim === 'dive' ? SWIM_MOVE.dive : SWIM_MOVE.surface);
   let duel = null; // สร้างหลังฟังก์ชันคุมตัวละครพร้อมแล้ว (ด้านล่าง)
   let shakeT = 0; // กล้องสั่นตอนโดนตี (วินาทีที่เหลือ)
   let stopT = 0; // hit-stop: ท่าทาง/อนุภาคเกือบหยุดตอนตีเข้า (วินาทีที่เหลือ)
@@ -364,6 +391,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       stuckSince: null,
       glide: pose.glide === true, // กางปีกร่อนอยู่ (ตัวเรา: คิดเอง · คนอื่น: มากับ pose)
       fly: pose.fly === true, // กำลังบินด้วยปีกในล็อบบี้
+      swim: pose.swim ?? null, // null | 'surface' | 'dive'
       fish: pose.fish === true, // กำลังตกปลา (ถือคันเบ็ด ทุ่นลอยในสระ)
       fishAt: performance.now() - CAST_MS, // เริ่มเหวี่ยงเบ็ดเมื่อไหร่ (ทำท่าทุ่นลอยไปตกน้ำ) · เข้าห้องมาเจอคนตกอยู่ = ทุ่นอยู่ในน้ำแล้ว
     };
@@ -380,6 +408,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     if (!entry) return;
     scene.remove(entry.av.root, entry.contact);
     entry.tag.remove();
+    entry.av.dispose(); // ออกห้องหรือต่อใหม่บ่อย ๆ ถ้าไม่คืน การ์ดจอจะเก็บปีกและชุดเก่าไว้ทุกตัว
     pond.removeLine(id);
     avatars.delete(id);
   }
@@ -476,7 +505,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   let hitCooldownUntil = 0;
 
   function poseOf(entry) {
-    return { x: entry.pos.x, y: entry.pos.y, z: entry.pos.z, ry: entry.ry, sit: entry.sit, rest: entry.rest, glide: entry.glide, fly: entry.fly, fish: entry.fish };
+    return { x: entry.pos.x, y: entry.pos.y, z: entry.pos.z, ry: entry.ry, sit: entry.sit, rest: entry.rest, glide: entry.glide, fly: entry.fly, fish: entry.fish, swim: entry.swim };
   }
 
   function sendPose(now, force = false) {
@@ -485,7 +514,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     if (!entry || (!force && now - lastSendAt < POSE_SEND_MS)) return;
     if (duel?.inArena()) return sendDuelPose(entry, now);
     const pose = poseOf(entry);
-    const key = `${pose.x.toFixed(2)},${pose.y.toFixed(2)},${pose.z.toFixed(2)},${pose.ry.toFixed(2)},${pose.sit},${pose.rest},${pose.glide},${pose.fly},${pose.fish}`;
+    const key = `${pose.x.toFixed(2)},${pose.y.toFixed(2)},${pose.z.toFixed(2)},${pose.ry.toFixed(2)},${pose.sit},${pose.rest},${pose.glide},${pose.fly},${pose.fish},${pose.swim}`;
     if (key === lastSent) return;
     lastSent = key;
     lastSendAt = now;
@@ -533,7 +562,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     if (seatTaken(index)) return onNotice('ที่นั่งนี้มีคนนั่งแล้ว');
     const seat = SEATS[index];
     entry.sit = index;
-    entry.pos.set(seat.x, 0, seat.z);
+    entry.pos.set(seat.x, seat.y, seat.z);
     entry.ry = seat.ry;
     entry.vel.x = entry.vel.z = 0;
     entry.vy = 0;
@@ -546,8 +575,8 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     if (!entry || entry.sit === null) return;
     const seat = SEATS[entry.sit];
     entry.sit = null;
-    const x = clampX(seat.x + Math.sin(seat.ry) * 0.9);
-    const z = clampZ(seat.z + Math.cos(seat.ry) * 0.9);
+    const x = clampX(seat.exit?.x ?? seat.x + Math.sin(seat.ry) * 0.9);
+    const z = clampZ(seat.exit?.z ?? seat.z + Math.cos(seat.ry) * 0.9);
     entry.pos.set(x, supportAt(x, z), z);
     sendPose(performance.now(), true);
   }
@@ -704,8 +733,11 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       entry.vy = Math.max(entry.vy, FLY.rise);
       return false;
     }
+    if (entry.swim === 'dive') return false; // ใต้น้ำ Space ค้าง = ว่ายขึ้น ไม่ใช่กระโดด
     if (performance.now() - entry.groundedAt > COYOTE_MS) return toggleGlide(entry);
-    entry.vy = inSky() ? parkour.jump(JUMP_SPEED) : JUMP_SPEED;
+    entry.vy = inSky() ? parkour.jump(JUMP_SPEED) : entry.swim ? SWIM_MOVE.leap : JUMP_SPEED;
+    if (entry.swim) splash(entry.pos.x, entry.pos.z, true);
+    entry.swim = null;
     entry.groundedAt = -Infinity;
     return true;
   }
@@ -832,7 +864,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   // ทิศที่อยากไป (จากคีย์บอร์ด หรือจุดที่แตะ) + ความเร็วสูงสุดที่อยากได้
   function desiredMove(entry) {
     if (inSky() && guiding) {
-      const next = guiding;
+      const next = parkour.next(); // แท่นขยับและมีสะพานโค้ง จุดหมายจึงต้องถามใหม่ทุกเฟรม
       const dx = next.x - entry.pos.x, dz = next.z - entry.pos.z;
       return { dx, dz, want: Math.min(RUN_SPEED, Math.hypot(dx, dz) * 6) };
     }
@@ -870,9 +902,10 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   function slideTerrain(entry, nx, nz) {
     const y = entry.pos.y;
     const step = stepOf(entry);
-    if (!land.blockedAt(nx, nz, y, step)) return [nx, nz];
-    if (!land.blockedAt(nx, entry.pos.z, y, step)) return [nx, entry.pos.z];
-    if (!land.blockedAt(entry.pos.x, nz, y, step)) return [entry.pos.x, nz];
+    const blocked = entry.swim === 'dive' ? diveBlocked : land.blockedAt;
+    if (!blocked(nx, nz, y, step)) return [nx, nz];
+    if (!blocked(nx, entry.pos.z, y, step)) return [nx, entry.pos.z];
+    if (!blocked(entry.pos.x, nz, y, step)) return [entry.pos.x, nz];
     return [entry.pos.x, entry.pos.z];
   }
 
@@ -892,7 +925,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     }
     nx = land.clampX(nx);
     nz = land.clampZ(nz);
-    if (land.blockedAt(nx, nz, entry.pos.y, stepOf(entry))) return; // โดนต้นไม้/คนอื่นดันเข้าผนัง → อยู่ที่เดิม
+    if ((entry.swim === 'dive' ? diveBlocked : land.blockedAt)(nx, nz, entry.pos.y, stepOf(entry))) return; // โดนต้นไม้/คนอื่นดันเข้าผนัง → อยู่ที่เดิม
     entry.pos.x = nx;
     entry.pos.z = nz;
   }
@@ -902,11 +935,12 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     if (entry.sit !== null) {
       entry.glide = false;
       entry.vy = 0;
-      entry.pos.y = 0;
+      entry.pos.y = SEATS[entry.sit].y;
       entry.groundedAt = now;
       entry.grounded = true;
       return;
     }
+    if (swimFrame(entry, dt, now)) return;
     const canTakeOff = isFlyer();
     if (!canTakeOff) entry.fly = entry.glide = false;
     const floorY = land.supportAt(entry.pos.x, entry.pos.z);
@@ -966,6 +1000,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     let move = wish;
     if (entry.fly) move = { ...wish, want: wish.want * FLY.speedMul };
     else if (entry.glide) move = glideMove(wish, entry.ry);
+    else if (entry.swim) move = { ...wish, want: Math.min(1, wish.want / WALK_SPEED) * swimSpeed(entry) };
     // น้ำหน่วงขา ยิ่งลึกยิ่งช้า
     else if (wading(entry)) move = { ...wish, want: wish.want * (1 - 0.6 * Math.min(1, WATER_Y - entry.pos.y)) };
     const { dx, dz, want } = move;
@@ -1051,6 +1086,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     lookAt.set(focus.x + fx * ahead, focus.y + (inSky() ? 1.12 : .6), focus.z + fz * ahead);
     const flat = Math.cos(camPitch) * dist;
     camera.position.set(lookAt.x - fx * flat, lookAt.y + Math.sin(camPitch) * dist, lookAt.z - fz * flat);
+    if (diveView > 0.001) return placeDiveCamera(fx, fz, dt);
     // กล้องก้มต่ำแล้วมุดเข้าภูเขาข้างหลัง → ยกกล้องขึ้นเหนือพื้นตรงนั้น
     const under = land.supportAt(camera.position.x, camera.position.z, 0.5) + CAM_CLEARANCE;
     const requiredLift = Math.max(0, under - camera.position.y);
@@ -1065,6 +1101,25 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     camera.lookAt(lookAt);
     sun.position.copy(focus).add(sky.light);
     sun.target.position.set(focus.x, focus.y, focus.z);
+  }
+  // กล้องใต้น้ำ: เข้าใกล้ตัว มุมต่ำ อยู่ระหว่างก้นน้ำกับผิวน้ำเสมอ จึงเห็นโลกใต้น้ำจริงไม่ใช่มองทะลุลงมา
+  const diveCam = new THREE.Vector3();
+  const diveLook = new THREE.Vector3();
+  function placeDiveCamera(fx, fz, dt) {
+    const pitch = Math.max(-0.35, Math.min(0.75, camPitch - 0.72));
+    const dist = 4.6 * Math.min(1.4, Math.max(0.7, zoom)) * (camera.aspect < 1 ? 1.25 : 1);
+    diveLook.set(focus.x + fx * 0.5, focus.y + 0.95, focus.z + fz * 0.5);
+    let reach = Math.cos(pitch) * dist;
+    // ริมฝั่งพื้นด้านหลังสูงกว่าผิวน้ำ: ร่นกล้องเข้าหาตัวแทนการมุดดิน
+    while (reach > 1.2 && groundAt(diveLook.x - fx * reach, diveLook.z - fz * reach) > WATER_Y - 0.9) reach -= 0.3;
+    diveCam.set(diveLook.x - fx * reach, diveLook.y + Math.sin(pitch) * dist, diveLook.z - fz * reach);
+    const bed = groundAt(diveCam.x, diveCam.z) + 0.35;
+    diveCam.y = Math.max(bed, Math.min(WATER_Y - 0.3, diveCam.y));
+    groundCameraLift = Math.max(0, groundCameraLift - dt * 4);
+    camera.position.lerp(diveCam, diveView);
+    camera.lookAt(lookAt.lerp(diveLook, diveView));
+    sun.position.copy(focus).add(sky.light);
+    sun.target.position.copy(focus);
   }
   function snapCamera() {
     const [x, y, z] = cameraGoal();
@@ -1087,6 +1142,8 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       camYaw += (Math.abs(a) < Math.abs(b) ? a : b) * (1 - Math.exp(-dt * 3));
     }
     shakeT = Math.max(0, shakeT - dt);
+    const diving = inLounge() && !duel?.watching() && me()?.swim === 'dive';
+    diveView += ((diving ? 1 : 0) - diveView) * (1 - Math.exp(-dt * 5));
     placeCamera(dt);
   }
   // หมุนกล้องตามที่ลาก (rad) · ก้ม/เงยไม่เกินขอบ
@@ -1327,6 +1384,19 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     fx.ring(x, WATER_Y + 0.02, z, { hex: 0xe6f7ff, radius: big ? 1.3 : 0.75, life: 0.7 });
     if (big) fx.spark(x, WATER_Y + 0.05, z, { n: 14, speed: 3, hex: 0xd8f1ff, life: 0.35 });
   }
+  // ว่ายผิวน้ำทิ้งวงน้ำ ดำน้ำพ่นฟอง · คิดจากท่าที่เห็น ใช้กับตัวเพื่อนได้เลย
+  function swimTrail(entry, dt) {
+    entry.trailIn = (entry.trailIn ?? 0) - dt;
+    if (entry.trailIn > 0) return;
+    const { x, z } = entry.pos;
+    if (entry.swim === 'dive') {
+      underwater.breathe(x + Math.sin(entry.ry) * 0.3, entry.viewY + 1.3, z + Math.cos(entry.ry) * 0.3, 2);
+      entry.trailIn = 0.75;
+    } else {
+      fx.ring(x, WATER_Y + 0.05, z, { hex: 0xe6f7ff, radius: entry.speed > 0.3 ? 0.95 : 0.6, life: 0.9 });
+      entry.trailIn = entry.speed > 0.3 ? 0.34 : 1.3;
+    }
+  }
   function trackMotion(entry, dt, seated) {
     const step = Math.max(dt, 1e-3);
     const prevY = entry.prevViewY ?? entry.viewY;
@@ -1555,7 +1625,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   const [runButton, jumpButton] = controls.children;
   runButton.onpointerdown = e => {
     runButton.setPointerCapture(e.pointerId);
-    guiding = parkour.next();
+    guiding = true;
   };
   runButton.onlostpointercapture = () => { guiding = false; };
   jumpButton.onpointerdown = () => { if (inSky() && me()) gesture('jump'); };
@@ -1571,6 +1641,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     [camYaw, camPitch, zoom] = savedView;
   }
 
+  const wingwright = buildWingwright();
   const parkour = createParkour(mapRoot, container, (point, next, exiting) => {
     const entry = me();
     standUp();
@@ -1602,7 +1673,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     }
     snapCamera();
     sendPose(performance.now(), true);
-  });
+  }, { socket, guide: wingwright, onNotice });
   landscape.adopt(mapRoot); // หลังสร้างของครบทุกชิ้น
 
   function frame(now) {
@@ -1648,22 +1719,26 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       }
       const rest = entry.rest;
       const seated = entry.sit !== null || rest === 'sit';
-      if (entry.sit !== null) entry.lastDrop = SEATS[entry.sit].h - SEAT_HIP; // จำไว้ให้ตอนลุก ตัวค่อยๆ ยืดขึ้น ไม่วูบ
+      const seat = entry.sit === null ? null : SEATS[entry.sit];
+      if (seat) entry.lastDrop = seat.h - SEAT_HIP; // จำไว้ให้ตอนลุก ตัวค่อยๆ ยืดขึ้น ไม่วูบ
       else if (rest === 'sit') entry.lastDrop = FLOOR_SIT_DROP;
       // ก้าวขึ้นขั้นเตี้ย (pos.y กระโดดทีละ 0.5) → ภาพไล่ตามเร็วๆ · ลอย/ตก = ตามจริงทันที
       // เดินขึ้นเนินลาด (ต่างทีละไม่กี่ ซม.) ไม่ต้องไล่ ไม่งั้นภาพตามหลังจนเท้าจมพื้นตอนเดินขึ้นเขา
       const rising = entry.pos.y - entry.viewY > 0.08 && entry.pos.y - entry.viewY < 0.6 && entry.vy === 0;
       entry.viewY = rising ? entry.viewY + (entry.pos.y - entry.viewY) * (1 - Math.exp(-dt * 20)) : entry.pos.y;
-      entry.av.root.position.set(entry.pos.x, entry.viewY + (entry.lastDrop ?? 0) * entry.av.sitAmount(), entry.pos.z);
+      const bob = entry.swim === 'surface' ? swellAt(entry.pos.x, entry.pos.z, now / 1000) : 0;
+      entry.av.root.position.set(entry.pos.x, entry.viewY + bob + (entry.lastDrop ?? 0) * entry.av.sitAmount(), entry.pos.z);
       entry.av.root.rotation.y = entry.ry;
       if (!inSky() && entry.sit === null) contacts.follow(entry.contact, entry.pos.x, entry.viewY, entry.pos.z, land.groundAt);
       // Man 12-04 ให้เอาการโยกเองบนพรมแดงออก (ไฟพื้นยังกะพริบตามเพลงเหมือนเดิม) · ท่าเต้นยังกดจากอีโมตได้
       const motion = trackMotion(entry, dt, seated);
-      entry.av.update(animDt, { speed: entry.speed, seated, rest, ...motion });
+      entry.av.update(animDt, { speed: entry.speed, seated, rest, swim: entry.swim ?? null, seat: seat?.kind ?? (rest === 'sit' ? 'floor' : undefined), seatHeight: seat?.h, ...motion });
+      if (entry.swim) swimTrail(entry, dt);
       drawFishing(id, entry, now);
     }
     fx.update(animDt);
     chill.update(animDt, Boolean(music), reducedMotion.matches);
+    if (!inSky()) wingwright.update(animDt, camera);
     pond.update(animDt);
     updateFishing(dt, now);
     noticeFlyer();
@@ -1676,6 +1751,8 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     if (!document.hidden) auto?.frame(now);
     if (!inSky()) sky.update(dt, now, { camera, focus, inArena: duel.inArena() || duel.watching(), groundAt: land.groundAt });
     const arenaView = duel.inArena() || duel.watching();
+    underwater.update(camera, dt, Math.min(1, 0.12 + sun.intensity / 3), !arenaView && !inSky());
+    swimHud.show(inLounge() && !arenaView && !tracks.open() ? me()?.swim ?? null : null);
     chart.update(now, me(), avatars, arenaView || inSky() || tracks.open());
     mapRoot.visible = !arenaView;
     duel.showArena(arenaView);
@@ -1962,7 +2039,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
 
   return {
     // ใช้ตอน ?debug=1: ดูตำแหน่งตัวละครทุกตัว
-    debug: () => [...avatars.entries()].map(([id, e]) => ({ id, me: id === myId, x: +e.pos.x.toFixed(2), y: +e.pos.y.toFixed(2), z: +e.pos.z.toFixed(2), ry: +e.ry.toFixed(2), sit: e.sit, held: e.av.held(), fish: Boolean(e.fish), grounded: e.grounded })),
+    debug: () => [...avatars.entries()].map(([id, e]) => ({ id, me: id === myId, x: +e.pos.x.toFixed(2), y: +e.pos.y.toFixed(2), z: +e.pos.z.toFixed(2), ry: +e.ry.toFixed(2), sit: e.sit, held: e.av.held(), fish: Boolean(e.fish), grounded: e.grounded, swim: e.swim, wing: e.av.wing()?.id ?? null })),
     // ใช้ตอน ?debug=1 / ทดสอบ: ย้ายตัวเราไปจุดนั้นทันที (pane ถูกซ่อน = เฟรมช้า เดินจริงไม่ทัน)
     // วัดเวลาวาดจริงต่อเฟรม (ms) โดยสั่งวาดติดกัน n เฟรมแล้วรอการ์ดจอทำเสร็จ (readPixels บังคับรอ)
     // ใช้ได้แม้ pane/แท็บถูกซ่อน (ตอนซ่อน rAF หยุด ป้าย FPS จึงวัดไม่ได้) · tris = จำนวนสามเหลี่ยมต่อเฟรม
@@ -2000,6 +2077,8 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     debugSky: (next) => sky.override(next),
     debugSkyState: () => sky.state(),
     debugFx: () => fx, // ทดสอบเอฟเฟกต์ (เปิดได้เฉพาะ ?debug) · ประกายหายเร็วเกินกว่าจะจับภาพตอนตีจริง
+    debugTrial: () => ({ ...parkour.trial, active: parkour.active(), grounded: me()?.grounded }),
+    debugParkour: (i) => parkour.debugAt(i), // วางตัวที่แท่นนั้นเพื่อดูภาพ (เซิร์ฟเวอร์ไม่นับเป็นการผ่าน)
     debugMove: (x, z) => {
       const entry = me();
       if (!entry) return;
@@ -2065,7 +2144,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     toggleFullscreen: toggleCombatScreen,
     add,
     remove,
-    pose({ id, x, y, z, ry, sit, rest, glide, fly, fish }) {
+    pose({ id, x, y, z, ry, sit, rest, glide, fly, fish, swim }) {
       const entry = avatars.get(id);
       if (!entry || id === myId) return;
       entry.target = { x, y: Number.isFinite(y) ? y : supportAt(x, z), z, ry };
@@ -2073,6 +2152,8 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       entry.rest = rest ?? null;
       entry.glide = glide === true;
       entry.fly = fly === true;
+      if (swim === 'dive' && entry.swim !== 'dive') splash(entry.pos.x, entry.pos.z, true);
+      entry.swim = swim ?? null;
       if (fish === true && !entry.fish) entry.fishAt = performance.now(); // เพิ่งเหวี่ยงเบ็ด → เห็นทุ่นลอยไปตกน้ำ
       entry.fish = fish === true;
     },

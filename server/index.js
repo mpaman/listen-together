@@ -19,17 +19,22 @@ import { createRoomState, needsAutofill, reduce } from './room.js';
 import { cooldownLeftSec, decideHostStart, HOST_GRACE_MS } from './host.js';
 import { cleanHostState, cleanName, isRoomId, makeQueueItem, normalizeRoomId, sanitizeAction } from './validate.js';
 import { zipFolder } from './zip.js';
-import { CHART_REGIONS, fetchPlaylist, fetchTopChart, isAutoMix, isVideoId, keepSongLength, parsePlaylistId, resolveLink, search, suggestCandidates } from './youtube.js';
+import { CHART_REGIONS, describeVideos, fetchPlaylist, fetchTopChart, isAutoMix, isVideoId, keepSongLength, parsePlaylistId, resolveLink, search, suggestCandidates, videoLengths } from './youtube.js';
+import { createLengths } from './lengths.js';
 import { isJunk, outcomeOf, planDislike, recordOutcome } from './taste.js';
 import { findSimilar, lastfmUsable } from './lastfm.js';
 import { estimateUnits, pickAutofill, UNITS_LENGTH, UNITS_SEARCH } from './autofill.js';
 import { fetchUpNext, probeSources } from './ytmusic.js';
+import { createMusicSearch } from './ytm-search.js';
+import { cleanTaste, pickMix } from './mix.js';
 import { createSuggestCache, pickNameSuggestions, pickSuggestions, resolveNamed, suggestSearchQuery } from './suggest.js';
 import { findLyrics } from './lyrics.js';
 import { translateLines } from './translate.js';
 import { createWeather } from './weather.js';
 
 import { bindTracks } from './tracks.js';
+import { createWingPasses, wornLook } from './parkour.js';
+const wingPasses = createWingPasses();
 const PORT = Number(process.env.PORT) || 3000;
 const API_KEY = process.env.YOUTUBE_API_KEY ?? '';
 // ไม่บังคับ: มี key = ต่อเพลงด้วยเพลงคล้ายจาก Last.fm (ขั้น 2) · ไม่มี = ค้นจากชื่อศิลปินอย่างเดียว (ขั้น 1)
@@ -42,7 +47,8 @@ const RATE_LIMIT_PER_SEC = 10;
 const HTTP_LIMIT_PER_MIN = 30;
 const MAX_SOCKETS_PER_IP = 10;
 
-import { soloRoom, restoreSolo, soloAction } from './solo.js';
+import { createUndo, takenOut } from './queue-undo.js';
+import { needsMix, SOLO_ACTIONS, soloRoom, restoreSolo, soloAction, upcoming } from './solo.js';
 const app = express();
 app.disable('x-powered-by');
 
@@ -81,6 +87,8 @@ app.get('/extension.zip', (_req, res) => {
 const accountLimits = new Map([
   ['/auth/me', 90], ['/auth/challenge', 30], ['/auth/google', 30],
   ['/auth/logout', 30], ['/auth/profile', 90], ['/auth/library', 60],
+  ['/lengths', 60], // หน้าเว็บถามเองตอนวาดรายการ ต้องไม่กินโควตาของการค้นจริง
+  ['/terms', 120], // เดาคำค้นยิงระหว่างพิมพ์ ต้องไม่กินโควตาของการค้นจริง
 ]);
 const httpHits = new Map();
 setInterval(() => httpHits.clear(), 10 * 60 * 1000).unref();
@@ -99,19 +107,50 @@ app.use('/api', (req, res, next) => {
   return res.status(429).json({ error: group === 'music' ? 'ค้นถี่เกินไป รอสักครู่' : 'ใช้งานบัญชีถี่เกินไป รอสักครู่' });
 });
 
-app.get('/api/config', (_req, res) => res.json({ searchEnabled: Boolean(API_KEY) }));
+// ค้นเพลงได้เสมอผ่าน YouTube Music · ชาร์ตกับทางสำรองของการค้นยังต้องมี key
+app.get('/api/config', (_req, res) => res.json({ searchEnabled: true, chartEnabled: Boolean(API_KEY) }));
+
+const music = createMusicSearch();
+
+// YouTube Music ก่อน (ไม่กินโควตา ได้เพลงจริง) · พังหรือไม่เจอค่อยใช้ Data API
+async function findSongs(q) {
+  try {
+    const found = await music.songs(q);
+    if (found.length || !API_KEY) return found;
+  } catch (err) {
+    console.error('[search:music]', err.message);
+    if (!API_KEY) throw err;
+  }
+  return search(q, API_KEY);
+}
 
 app.get('/api/search', async (req, res) => {
   const q = String(req.query.q ?? '').trim();
   if (!q || q.length > MAX_QUERY_LEN) return res.status(400).json({ error: 'คำค้นว่างหรือยาวเกินไป' });
-  if (!API_KEY) return res.status(503).json({ error: 'ยังไม่ได้ตั้ง YOUTUBE_API_KEY — วางลิงก์เพลงแทนได้' });
   try {
-    return res.json({ results: await search(q, API_KEY) });
+    return res.json({ results: await findSongs(q) });
   } catch (err) {
     console.error('[search]', err.message);
-    const quota = err.status === 403;
-    return res.status(quota ? 429 : 502).json({ error: quota ? 'โควต้าค้นหาวันนี้หมดแล้ว — วางลิงก์เพลงแทนได้' : 'ค้นหาไม่สำเร็จ' });
+    const quota = Boolean(API_KEY) && err.status === 403;
+    return res.status(quota ? 429 : 502).json({ error: quota ? 'โควต้าค้นหาวันนี้หมดแล้ว — วางลิงก์เพลงแทนได้' : 'ค้นหาไม่สำเร็จ วางลิงก์เพลงแทนได้' });
   }
+});
+
+// เดาคำค้นระหว่างพิมพ์ · เป็นของเสริม พังแล้วตอบรายการว่าง ช่องค้นยังใช้ได้ปกติ
+app.get('/api/terms', async (req, res) => {
+  const q = String(req.query.q ?? '').trim().slice(0, MAX_QUERY_LEN);
+  if (!q) return res.json({ terms: [] });
+  return res.json({ terms: await music.terms(q).catch(() => []) });
+});
+
+// ความยาวเพลงของรายการที่ไม่มีเวลาติดมา · ตอบเท่าที่รู้ ที่เหลือหน้าเว็บเว้นว่างไว้
+const lengthsOf = createLengths({
+  byKey: async (ids) => (API_KEY && reserveUnits(UNITS_LENGTH, Date.now()) ? videoLengths(ids, API_KEY) : null),
+  log: (line) => console.error(line),
+});
+app.get('/api/lengths', async (req, res) => {
+  const ids = String(req.query.ids ?? '').slice(0, 1000).split(',');
+  return res.json({ lengths: await lengthsOf(ids) });
 });
 
 // Top 50 เพลงมาแรงของประเทศ (TH/US/KR) · cache 3 ชม. ทั้ง server → แทบไม่กินโควตา
@@ -197,7 +236,7 @@ app.get('/api/lyrics/th', async (req, res) => {
 
 const httpServer = createServer(app);
 const io = new Server(httpServer);
-const accountsOn = installAccounts(app, io);
+installAccounts(app, io);
 
 // rooms: roomId → { state, users: Map<socketId, {name, look, pose, held}>, items, cleanupTimer, event, fillingFor, chat, chatSeq }
 const rooms = new Map();
@@ -206,13 +245,17 @@ const LOBBY_LIMIT = 20;
 
 // ห้องที่มีคนฟังอยู่ตอนนี้ (หน้าเข้าห้องใช้แสดงให้กดเข้าร่วม)
 // ⚠️ ใครเปิดเว็บก็เห็นชื่อห้อง — เหมาะกับใช้ในกลุ่มเพื่อน ถ้าจะเปิดสาธารณะให้ลบ route นี้
+const playingIn = (room) => {
+  const item = room.state.queue.find(({ id }) => id === room.state.currentId);
+  return { nowPlaying: item?.title ?? null, videoId: item?.videoId ?? null };
+};
 app.get('/api/rooms', (_req, res) => {
   const list = [...rooms.entries()]
     .filter(([id, room]) => !soloRoom(id) && room.users.size > 0)
     .map(([id, room]) => ({
       id,
       listeners: room.users.size,
-      nowPlaying: room.state.queue.find((item) => item.id === room.state.currentId)?.title ?? null,
+      ...playingIn(room),
     }))
     .sort((a, b) => b.listeners - a.listeners)
     .slice(0, LOBBY_LIMIT);
@@ -342,6 +385,8 @@ function describeEvent(action, actor, seq, state) {
   const event = { seq, type: action.type, by: actor.name, bySocket: actor.socketId };
   if (action.type === 'add') event.title = action.item.title;
   if (action.type === 'autofill' || action.type === 'addMany') event.count = action.items.length;
+  if (action.type === 'removeMany') event.count = action.ids.length;
+  if (action.type === 'restore') event.count = action.entries.length;
   if (action.type === 'mode') event.mode = action.mode;
   if (action.type === 'seed') event.title = state.queue.find((item) => item.id === state.seedId)?.title ?? null;
   if (action.type === 'dislike') event.artist = action.artist.name;
@@ -351,18 +396,22 @@ function describeEvent(action, actor, seq, state) {
   return event;
 }
 
+const REMOVES = new Set(['remove', 'removeMany']);
+
 // จุดเดียวที่เปลี่ยนสถานะห้อง: reduce → จำ event → กระจายให้ทุกคน → เช็คว่าต้องเติมเพลงไหม
 function dispatch(roomId, room, action, actor) {
   const now = Date.now();
-  const next = reduce(room.state, action, now);
+  const next = soloRoom(roomId) ? soloAction(room.state, action, now) : reduce(room.state, action, now);
   if (next === room.state) return;
   // จำว่าเพลงที่เพิ่งจบรอบ ห้องฟังจบหรือข้าม (ใช้ตอนเลือกเพลงต่อให้ · ไม่ส่งให้หน้าเว็บ)
   const outcome = outcomeOf(room.state, next, action, now);
+  if (REMOVES.has(action.type)) room.undo.keep(actor.socketId, takenOut(room.state, next, action.ids ?? [action.id]), now);
   if (outcome) room.history = recordOutcome(room.history ?? [], outcome.item, outcome.playedSec, outcome.ended);
   room.state = next;
   room.event = describeEvent(action, actor, next.version, next);
   io.to(roomId).emit('state', snapshot(room));
-  maybeAutofill(roomId, room);
+  if (soloRoom(roomId)) maybeMix(roomId, room);
+  else maybeAutofill(roomId, room);
 }
 
 // งบการเติมเพลง นับเป็น "หน่วยโควตา YouTube" (วันละ 10,000): ขั้น 1 = 101 ต่อรอบ · ขั้น 2 = ~302 (ค้นคลิปทีละเพลง)
@@ -429,7 +478,7 @@ async function maybeAutofill(roomId, room) {
       {
         useLastfm: budget.useLastfm,
         useYouTube: budget.useYouTube,
-        upNext: (item) => fetchUpNext(item.videoId, fetch, console.error),
+        upNext: (item) => radioOf(room, item.videoId),
         search: (q) => search(q, API_KEY),
         keepSongLength: (items) => keepSongLength(items, API_KEY),
         suggestCandidates: (query, exclude) => suggestCandidates(query, exclude, API_KEY),
@@ -451,8 +500,97 @@ async function maybeAutofill(roomId, room) {
   }
 }
 
-// เพลงแนะนำต่อจากเพลงที่เล่นอยู่ (กด + เข้าคิวเอง)
+// ---------- เพลงถัดไปของโหมดฟังคนเดียว (mix.js) ----------
+const MIX_COUNT = 10;
+const MIX_COOLDOWN_MS = 1500; // กดเปลี่ยนชุดรัว ๆ
+const SHOWN_MAX = 80;
+
+async function maybeMix(roomId, room) {
+  if (!needsMix(room.state) || room.mixing) return;
+  const current = room.state.queue.find((item) => item.id === room.state.currentId);
+  const now = Date.now();
+  // เพลงเดิมเพิ่งหาแล้วไม่ได้อะไร → รอเปลี่ยนเพลงก่อน ไม่งั้นทุกคำสั่งจะยิงหาซ้ำ
+  if (!current || room.mixFailedFor === current.id) return;
+  const wait = (room.lastMixAt ?? 0) + MIX_COOLDOWN_MS - now;
+  room.mixing = true;
+  try {
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    room.lastMixAt = Date.now();
+    const want = MIX_COUNT - upcoming(room.state).length;
+    const input = {
+      current, want, now: Date.now(), taste: room.taste ?? cleanTaste(null), roomHistory: room.history ?? [],
+      queue: room.state.queue, blocked: blockedKeys(room), avoid: new Set(room.shown ?? []),
+    };
+    let picks = await pickMix(input, {
+      radio: (videoId) => radioOf(room, videoId),
+      findSongs: music.songs /* ไม่ถอยไป Data API: ชื่อศิลปินมาจากผู้ใช้ จะเผาโควตาทั้งเว็บได้ */,
+      onError: (err) => console.error('[mix]', err.message),
+    });
+    if (!picks.length) picks = await searchFallback(room, current);
+    if (rooms.get(roomId) !== room || room.state.whenEmpty !== 'similar') return;
+    // ระหว่างรอผล คนฟังเลือกเพลงใหม่ไปแล้ว ชุดนี้เป็นแนวของเพลงเก่า → ทิ้ง แล้ว finally หาใหม่
+    if (room.state.currentId !== current.id) return;
+    const inQueue = new Set(room.state.queue.map((item) => item.videoId));
+    const items = picks.filter((p) => !inQueue.has(p.videoId)).map((p) => ({ ...makeQueueItem(p, AUTO_ADDED_BY, true), why: p.why }));
+    if (!items.length) {
+      room.mixFailedFor = current.id;
+      return;
+    }
+    room.shown = [...(room.shown ?? []), ...items.map((item) => item.videoId)].slice(-SHOWN_MAX);
+    dispatch(roomId, room, { type: 'autofill', items }, { name: AUTO_ADDED_BY, socketId: null });
+  } catch (err) {
+    room.mixFailedFor = current.id;
+    console.error('[mix]', err.message);
+  } finally {
+    room.mixing = false;
+    if (rooms.get(roomId) === room && room.state.currentId !== current.id) maybeMix(roomId, room);
+  }
+}
+
+// วิทยุใช้ไม่ได้และคลังยังว่าง → ค้นชื่อศิลปินด้วย Data API (หักงบเดียวกับการเติมคิวของห้อง)
+async function searchFallback(room, current) {
+  const view = { current, history: room.history ?? [], queue: room.state.queue, blocked: blockedKeys(room) };
+  if (!API_KEY || !reserveUnits(SUGGEST_SEARCH_UNITS, Date.now())) return [];
+  return pickSuggestions(await suggestCandidates(suggestSearchQuery(view), new Set(), API_KEY), view);
+}
+
+// ---------- วิทยุของเพลง (คิว "เพลงถัดไป" ของ YouTube) ----------
 const suggestCached = createSuggestCache();
+const RADIO_WAIT_MS = 9000;
+const RADIO_IDS_MAX = 50;
+
+async function radioOf(room, videoId) {
+  try {
+    return await suggestCached(`yt:${videoId}`, Date.now(), () => fetchUpNext(videoId, fetch, console.error));
+  } catch (err) {
+    // ผลที่มาจากเบราว์เซอร์จำแยกตามห้อง เครื่องที่ส่งข้อมูลเพี้ยนจะกระทบแค่ห้องตัวเอง
+    room.browserRadio ??= createSuggestCache();
+    return room.browserRadio(videoId, Date.now(), async () => {
+      const songs = await radioFromBrowser(room, videoId);
+      if (!songs.length) throw err; // แท็บอาจแค่ถูกพักไว้ ห้ามจำว่า "ไม่มี"
+      return songs;
+    });
+  }
+}
+
+// Render โดน YouTube บล็อกเป็นช่วง ๆ แต่เบราว์เซอร์ของคนฟังไม่โดน → ให้ตัวเล่น YouTube ในเครื่องนั้นอ่านรหัสเพลงในวิทยุมาให้
+// รับแค่รหัสคลิป ชื่อเพลงกับความยาว server ถาม YouTube เอง (1 หน่วยต่อ 50 เพลง) จึงปลอมชื่อเพลงเข้ามาไม่ได้
+async function radioFromBrowser(room, videoId) {
+  const [socketId] = room.users.keys();
+  const socket = io.sockets.sockets.get(socketId);
+  if (!API_KEY || !socket) return [];
+  let ids;
+  try {
+    ids = await socket.timeout(RADIO_WAIT_MS).emitWithAck('radio:read', { videoId });
+  } catch {
+    return []; // หน้าเว็บรุ่นเก่า หรือแท็บถูกพักไว้
+  }
+  const wanted = [...new Set(Array.isArray(ids) ? ids.filter(isVideoId) : [])].filter((id) => id !== videoId).slice(0, RADIO_IDS_MAX);
+  if (!wanted.length || !reserveUnits(UNITS_LENGTH, Date.now())) return [];
+  return describeVideos(wanted, API_KEY, isJunk);
+}
+
+// เพลงแนะนำต่อจากเพลงที่เล่นอยู่ (กด + เข้าคิวเอง)
 const SUGGEST_SEARCH_UNITS = UNITS_SEARCH + UNITS_LENGTH;
 
 // ลองทีละทาง ได้เพลงเมื่อไหร่ก็จบ:
@@ -463,7 +601,7 @@ async function suggestionsFor(room, current) {
   const view = { current, history: room.history ?? [], queue: room.state.queue, blocked: blockedKeys(room) };
   let lastError = null;
   try {
-    const cands = await suggestCached(`yt:${current.videoId}`, Date.now(), () => fetchUpNext(current.videoId, fetch, console.error));
+    const cands = await radioOf(room, current.videoId);
     const items = pickSuggestions(cands, view);
     if (items.length) return items;
   } catch (err) {
@@ -511,7 +649,7 @@ function getOrCreateRoom(roomId) {
   let room = rooms.get(roomId);
   if (!room) {
     if (rooms.size >= MAX_ROOMS) return null;
-    room = { state: createRoomState(Date.now()), users: new Map(), items: createItemState(), arena: createArena(), cleanupTimer: null, chat: [], chatSeq: 0, voices: new Map() };
+    room = { state: createRoomState(Date.now()), users: new Map(), items: createItemState(), arena: createArena(), cleanupTimer: null, chat: [], chatSeq: 0, voices: new Map(), undo: createUndo() };
     rooms.set(roomId, room);
   }
   clearTimeout(room.cleanupTimer);
@@ -557,7 +695,26 @@ io.on('connection', (socket) => {
 
   // ใช้ให้หน้าเว็บวัดว่านาฬิกาเครื่องตัวเองต่างจาก server เท่าไร
   bindTracks(socket, () => roomId && rooms.get(roomId), room => isFighter(room.arena, socket.id));
+  // ผ่านด่านปีก → ปีกที่เลือกค้างไว้ขึ้นทันทีทั้งที่ตัวเองและเพื่อนเห็น
+  const showLook = (user, granted = false) => {
+    user.look = wornLook(user.wish, wingPasses.allowed(socket));
+    socket.to(roomId).emit('avatar:look', { id: socket.id, look: user.look });
+    // เจ้าของได้รับกลับเฉพาะตอนที่ต่างจากที่ตัวเองสวม: ปีกถูกถอดเพราะยังไม่ผ่านด่าน หรือเพิ่งได้สิทธิ์
+    if (granted || user.look !== user.wish) socket.emit('avatar:look', { id: socket.id, look: user.look });
+  };
+  wingPasses.bind(socket, { ready: () => Boolean(me()), allow, onGrant: () => me() && showLook(me(), true) });
   socket.on('time', (ack) => typeof ack === 'function' && allow() && ack(Date.now()));
+
+  // ทุกอย่างที่ลาน 3D ต้องใช้วาด · duels = แมตช์ที่กำลังสู้ (ซ่อนตัวคนที่อยู่ในลาน) · duelWins = มงกุฎ
+  const loungeView = (room) => ({
+    you: socket.id,
+    avatars: avatarList(room),
+    items: groundList(room.items),
+    duels: [...room.arena.matches.values()].map((m) => publicMatch(m, Date.now())),
+    duelWins: allWins(room.arena),
+    champion: championInfo(room),
+    weather: weather.view(Date.now()),
+  });
 
   socket.on('join', (payload, ack) => {
     if (typeof ack !== 'function' || roomId || !allow()) return;
@@ -566,16 +723,19 @@ io.on('connection', (socket) => {
       return ack({ accountChanged: true });
     }
     const solo = payload?.solo === true;
-    if (solo && accountsOn && !socket.data.account) return ack({ error: 'ฟังคนเดียวต้องล็อกอินก่อน' });
     const requested = solo ? ':solo:' + socket.id : normalizeRoomId(payload?.room);
     if (!solo && !isRoomId(requested)) return ack({ error: 'ชื่อห้องไม่ถูกต้อง' });
     const room = getOrCreateRoom(requested);
     if (!room) return ack({ error: 'ห้องเต็มแล้ว ลองใหม่ภายหลัง' });
 
     roomId = requested;
-    if (solo) room.state = restoreSolo(payload.resume, Date.now());
+    if (solo) {
+      room.state = restoreSolo(payload.resume, Date.now());
+      room.taste = cleanTaste(payload.taste);
+    }
     userName = cleanName(payload?.name);
-    const user = { name: userName, look: cleanLook(payload?.look), pose: spawnPose(), held: null, face: socket.data.account?.avatar ?? null };
+    const wish = cleanLook(payload?.look);
+    const user = { name: userName, wish, look: wornLook(wish, wingPasses.allowed(socket)), pose: spawnPose(), held: null, face: socket.data.account?.avatar ?? null };
     room.users.set(socket.id, user);
     socket.join(roomId);
     socket.data.onProfile = (profile) => {
@@ -586,31 +746,36 @@ io.on('connection', (socket) => {
       io.to(roomId).emit('users', userList(room));
       socket.emit('profile', profile);
     };
-    // แมตช์ที่กำลังสู้อยู่ (ไว้ซ่อนตัวคนที่อยู่ในลาน) + จำนวนชนะของทุกคน (มงกุฎ)
-    const duels = [...room.arena.matches.values()].map((m) => publicMatch(m, Date.now()));
-    ack({ state: snapshot(room), users: userList(room), faces: faceList(room), chat: room.chat, avatars: avatarList(room), items: groundList(room.items), you: socket.id, duels, duelWins: allWins(room.arena), duelQueue: queueNames(room.arena), duelLobby: lobbyView(room.arena), champion: championInfo(room), weather: weather.view(Date.now()) });
+    ack({ state: snapshot(room), users: userList(room), faces: faceList(room), chat: room.chat, duelQueue: queueNames(room.arena), duelLobby: lobbyView(room.arena), ...loungeView(room) });
+    if (solo) maybeMix(roomId, room);
     checkWeather(); // คนแรกหลัง server ว่างมานาน: ดึงทันที ไม่ต้องรอรอบถัดไป
     if (user.face) socket.to(roomId).emit('face', { name: userName, face: user.face });
     socket.to(roomId).emit('users', userList(room));
     socket.to(roomId).emit('avatar:join', avatarOf(socket.id, user));
   });
 
+  // ลาน 3D โหลดเมื่อเปิดเกม ซึ่งอาจนานหลังเข้าห้อง → ขอภาพล่าสุดของลานอีกครั้งตอนนั้น
+  socket.on('lounge:sync', (_payload, ack) => {
+    const room = roomId && rooms.get(roomId);
+    if (room && typeof ack === 'function' && allow()) ack(loungeView(room));
+  });
+
   socket.on('action', (raw) => {
     const room = roomId && rooms.get(roomId);
     if (!room || !allow()) return;
-    if (soloRoom(roomId) && ['replace', 'playNext'].includes(raw?.type)) {
-      const next = soloAction(room.state, raw, Date.now());
-      if (next === room.state) return;
-      room.state = next;
-      room.event = null;
-      socket.emit('state', snapshot(room));
-      maybeAutofill(roomId, room);
-      return;
-    }
+    if (soloRoom(roomId) && SOLO_ACTIONS.has(raw?.type)) return dispatch(roomId, room, raw, { name: userName, socketId: socket.id });
     const clean = sanitizeAction(raw, userName);
     // "ไม่เอาแนวนี้": หาศิลปิน + เพลงที่ต้องเอาออกที่ server (client ส่งมาแค่ id)
-    const action = clean?.type === 'dislike' ? planDislike(room.state, clean.id) : clean;
+    let action = clean?.type === 'dislike' ? planDislike(room.state, clean.id) : clean;
+    // เอากลับมาได้เฉพาะเพลงที่ตัวเองเพิ่งเอาออก
+    if (clean?.type === 'restore') action = { type: 'restore', entries: room.undo.take(socket.id, Date.now()) };
     if (action) dispatch(roomId, room, action, { name: userName, socketId: socket.id });
+  });
+
+  // ฟังคนเดียว: คลังเปลี่ยน (กดถูกใจ นำเข้าข้อมูล) → ใช้รสนิยมล่าสุดกับเพลงชุดต่อไป
+  socket.on('taste', (raw) => {
+    const room = roomId && rooms.get(roomId);
+    if (room && soloRoom(roomId) && allow()) room.taste = cleanTaste(raw);
   });
 
   // กด "ฟังตามผม": ตอบ { ok } / { confirm, host } (host เดิมกำลังเปิดเพลง ต้องถามก่อน) / { error }
@@ -744,8 +909,8 @@ io.on('connection', (socket) => {
   socket.on('look', (raw) => {
     const user = me();
     if (!user || !allowGesture(Date.now())) return;
-    user.look = cleanLook(raw);
-    socket.to(roomId).emit('avatar:look', { id: socket.id, look: user.look });
+    user.wish = cleanLook(raw);
+    showLook(user);
   });
 
   // ไอเทม: client บอกว่าเดินทับของชิ้นไหน → server เช็คระยะ/ว่ายังมีของ แล้วบอกทุกคน
@@ -975,6 +1140,7 @@ io.on('connection', (socket) => {
     const leaving = room.users.get(socket.id);
     if (leaving && drop(room.items, leaving)) emitItems(roomId, room); // ออกไปแล้วของหล่นไว้ตรงนั้น
     room.users.delete(socket.id);
+    room.undo.forget(socket.id);
     // host หลุด: รอต่อกลับ (หน้าเว็บกด host:start ให้เองตอน join ใหม่) ถ้าไม่กลับมา → คืนห้องให้ทุกคนคุม
     if (room.state.host?.socketId === socket.id) {
       const id = roomId;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MAX_Y, ROOM_HALF_X, ROOM_HALF_Z, SEAT_COUNT } from '../server/avatar.js';
 import { createItemState, spawnTick } from '../server/items.js';
 import {
-  AIR_STEP, blockedAt, CAMP, CHILL_SEATS, GROVE, HALF_X, HALF_Z, cellAt, eachCell, GRID, GRID_RES, gridHeight, groundAt, LEVEL, MAX_LEVEL, PATHS, TABLE, SKY_ROUTE, SWIM, spawnAllowed, terrainY, WATER_Y, BRIDGES, PIER, slopeAt, STAGE, STEP_UP, supportAt,
+  BENCH_SEATS, PLATFORM, RISER, STAGE_SEATS, AIR_STEP, blockedAt, CAMP, CHILL_SEATS, GROVE, HALF_X, HALF_Z, cellAt, eachCell, GRID, GRID_RES, gridHeight, groundAt, LEVEL, MAX_LEVEL, PATHS, TABLE, SKY_ROUTE, SWIM, spawnAllowed, terrainY, WATER_Y, BRIDGES, PIER, slopeAt, STAGE, STEP_UP, supportAt,
 } from '../public/lounge-terrain.js';
 
 // ฟิสิกส์ใน public/lounge.js: กระโดดสูงสุด = v²/2g
@@ -12,7 +12,10 @@ const JUMP_LEVELS = Math.floor((JUMP_HEIGHT - AIR_STEP) / LEVEL); // ขึ้�
 
 test('เวที โต๊ะ และลานแผ่นเสียง ต้องแบน (ที่นั่ง/ฟลอร์/จอ MV คิดว่าพื้นสูง 0)', () => {
   for (let x = STAGE.x0; x <= STAGE.x1; x += 0.5) {
-    for (let z = STAGE.z0; z <= STAGE.z1; z += 0.5) assert.equal(groundAt(x, z), 0, `เวที ${x},${z}`);
+    for (let z = STAGE.z0; z <= STAGE.z1; z += 0.5) {
+      assert.equal(terrainY(x, z), 0, `เวที ${x},${z}`);
+      assert.ok([0, PLATFORM.h / 2, PLATFORM.h, RISER.h].includes(groundAt(x, z)));
+    }
   }
   for (let a = 0; a < 6.3; a += 0.05) for (let r = 0; r <= TABLE.r; r += 0.25) {
     assert.equal(groundAt(TABLE.x + Math.cos(a) * r, TABLE.z + Math.sin(a) * r), 0);
@@ -127,7 +130,8 @@ test('เดินขึ้นภูเขาได้โดยไม่ต้�
 
 test('ขนาดลาน/จำนวนที่นั่งตรงกับ server · มุมนั่งเล่นแบนสนิท (ตัวนั่งไม่จมดิน/ไม่ลอย)', () => {
   assert.deepEqual([HALF_X, HALF_Z], [ROOM_HALF_X, ROOM_HALF_Z]);
-  assert.equal(8 + CHILL_SEATS.length, SEAT_COUNT);
+  assert.equal(STAGE_SEATS.length + CHILL_SEATS.length + BENCH_SEATS.length, SEAT_COUNT);
+  for (const s of BENCH_SEATS) assert.equal(groundAt(s.x, s.z), s.y); // แถวหลังนั่งบนพื้นยก
   for (const s of CHILL_SEATS) assert.ok(Math.abs(groundAt(s.x, s.z)) < 0.005, `ที่นั่ง ${s.x},${s.z}`);
   for (const c of [CAMP, GROVE]) for (let a = 0; a < 6.3; a += 0.3) assert.ok(Math.abs(groundAt(c.x + Math.cos(a) * c.r, c.z + Math.sin(a) * c.r)) < 0.005);
 });

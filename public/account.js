@@ -1,6 +1,7 @@
 import { createProfileSync, startingProfile } from './profile-sync.js';
 import { setFace } from './animal-avatar.js';
 import { createProfileSheet } from './profile-sheet.js';
+import { icon } from './icons.js';
 import { avatar } from './ui.js';
 
 const el = id => document.getElementById(id);
@@ -43,7 +44,7 @@ function loadGoogle() {
 }
 
 // วางปุ่ม Google ในกล่องที่กำหนด · active = กล่องนั้นยังเปิดอยู่ไหม กันป๊อปอัปที่ตอบช้ามารีเฟรชหน้าระหว่างฟัง
-async function googleButton({ host, clientId, note, active, busy = () => {}, keepName, failText }) {
+async function googleButton({ host, clientId, note, active, busy = () => {}, keepName, beforeLogin, failText }) {
   const fail = () => {
     host.hidden = true;
     note(failText);
@@ -64,6 +65,7 @@ async function googleButton({ host, clientId, note, active, busy = () => {}, kee
           await request('google', { credential, nonce });
           // ชื่อที่พิมพ์ค้างไว้ต้องยังอยู่หลังโหลดหน้าใหม่
           if (el('gate-name').value.trim()) keepName(el('gate-name').value);
+          beforeLogin();
           location.reload();
         } catch {
           busy(false);
@@ -77,19 +79,13 @@ async function googleButton({ host, clientId, note, active, busy = () => {}, kee
 }
 
 const atGate = () => !el('gate').hidden && !el('gate').classList.contains('is-leaving');
-let login = null; // { clientId, keepName } เมื่อเซิร์ฟเวอร์เปิดให้ล็อกอินได้
+let login = null; // { clientId, keepName, beforeLogin } เมื่อเซิร์ฟเวอร์เปิดให้ล็อกอินได้
 
-// reason = สิ่งที่เพิ่งกด เช่น "กดถูกใจ"
-export function askLogin(reason) {
-  if (atGate()) {
-    el('gate-account').hidden = false;
-    status(login ? `${reason}ต้องล็อกอินก่อน กดปุ่ม Google ด้านบนได้เลย` : 'ล็อกอินไม่ได้ตอนนี้ ลองรีเฟรชอีกครั้ง');
-    el('gate-account').scrollIntoView({ block: 'nearest' });
-    return;
-  }
+// reason = สิ่งที่เพิ่งกด เช่น "กดถูกใจ" · ว่าง = กดปุ่มล็อกอินเอง
+export function askLogin(reason = '') {
   const dialog = el('login');
   const note = text => { el('login-note').textContent = text; };
-  el('login-title').textContent = `${reason}ต้องล็อกอินก่อน`;
+  el('login-title').textContent = reason ? `ล็อกอินเพื่อ${reason}` : 'ล็อกอิน';
   note('');
   if (!dialog.open) dialog.showModal();
   const failText = 'ล็อกอิน Google ไม่ได้ตอนนี้ ปิดแล้วลองใหม่อีกครั้ง';
@@ -107,9 +103,17 @@ function showMember(name) {
   if (!name) status('ตั้งชื่อครั้งเดียว ครั้งต่อไปไม่ต้องกรอก');
 }
 
-// รูปตัวเองมุมขวาบนและในการ์ดหน้าเข้าห้อง
+function label(text) {
+  const span = document.createElement('span');
+  span.className = 'lab';
+  span.textContent = text;
+  return span;
+}
+
+// รูปตัวเองในเมนูและในการ์ดหน้าเข้าเว็บ
 function showFace(name) {
-  el('account-btn').replaceChildren(avatar(name || 'ฉัน'));
+  el('account-btn').replaceChildren(avatar(name || 'ฉัน'), label(name || 'โปรไฟล์'));
+  el('account-btn').title = 'โปรไฟล์';
   el('member-avatar').replaceChildren(avatar(name || 'ฉัน'));
   if (name) el('member-name').textContent = name;
 }
@@ -155,13 +159,9 @@ function bindProfile(sheet) {
   el('game-profile').onclick = sheet.open;
 }
 
-// ไม่ได้ล็อกอิน: แต่งตัวละครได้อย่างเดียว จำไว้ในเครื่องนี้
+// ไม่ได้ล็อกอิน: ปุ่มในเมนูชวนล็อกอิน · แต่งตัวละครได้จากในเกม จำไว้ในเครื่องนี้
 function openGuestProfile({ device, onLook, onProfileOpen }) {
-  const button = el('account-btn');
-  button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-shirt"/></svg>';
-  button.title = 'แต่งตัวละคร';
-  button.setAttribute('aria-label', 'แต่งตัวละคร');
-  bindProfile(createProfileSheet({
+  const sheet = createProfileSheet({
     guest: true,
     onToggle: onProfileOpen,
     current: () => ({ name: '', face: null, look: device().look }),
@@ -169,7 +169,14 @@ function openGuestProfile({ device, onLook, onProfileOpen }) {
       onLook(look);
       return true;
     },
-  }));
+  });
+  el('game-profile').onclick = sheet.open;
+  if (!login) return;
+  const button = el('account-btn');
+  button.replaceChildren(icon('user'), label('ล็อกอิน'));
+  button.title = 'ล็อกอิน';
+  button.onclick = () => askLogin();
+  el('account-menu').hidden = false;
 }
 
 // ชื่อ ชุด และรูปต้องส่งไปด้วยกันเสมอ เพราะบัญชีเก็บเป็นชุดเดียว
@@ -218,7 +225,7 @@ export async function setupAccount(options) {
 }
 
 // คืน true เมื่อเป็นสมาชิกที่ล็อกอินอยู่
-async function signIn({ device, onMember, onGuest, openLibrary, closeLibrary, reopenLibrary, keepName, onName, onLook, onProfileOpen, onAccess, backup, toast }) {
+async function signIn({ device, onMember, onGuest, openLibrary, closeLibrary, reopenLibrary, keepName, onName, onLook, onProfileOpen, onAccess, beforeLogin, backup, toast }) {
   const section = el('gate-account');
   // ฐานข้อมูลที่หลับอยู่ใช้เวลาตื่นสักครู่ บอกไว้จะได้ไม่คิดว่าหน้าค้าง
   const slow = setTimeout(() => {
@@ -230,7 +237,7 @@ async function signIn({ device, onMember, onGuest, openLibrary, closeLibrary, re
     data = await request('me');
   } catch {
     section.hidden = false;
-    status('โหลดบัญชีไม่ได้ ลองรีเฟรช หรือเข้าด้วยชื่อเล่นได้เลย');
+    status('โหลดบัญชีไม่ได้ ลองรีเฟรช หรือฟังไปก่อนได้เลย');
     onAccess('guest');
     return false;
   } finally {
@@ -244,13 +251,12 @@ async function signIn({ device, onMember, onGuest, openLibrary, closeLibrary, re
   }
   if (!data.member) {
     onGuest();
-    el('gate-name-label').textContent = 'หรือเข้าด้วยชื่อเล่น';
     onAccess('guest');
-    login = { clientId: data.clientId, keepName };
+    login = { clientId: data.clientId, keepName, beforeLogin };
     googleButton({
       ...login, host: el('google-button'), note: status, active: atGate,
       busy: on => { el('gate-form').inert = on; },
-      failText: 'ล็อกอิน Google ไม่ได้ตอนนี้ ลองรีเฟรช หรือเข้าด้วยชื่อเล่นได้เลย',
+      failText: 'ล็อกอิน Google ไม่ได้ตอนนี้ ลองรีเฟรช หรือฟังไปก่อนได้เลย',
     });
     return false;
   }
@@ -259,9 +265,9 @@ async function signIn({ device, onMember, onGuest, openLibrary, closeLibrary, re
   const { sync, member: session } = openProfile(member, profile, { device, onName, onLook, onProfileOpen, backup, toast });
   onMember(session, profile);
   bindLogout(sync, { closeLibrary, reopenLibrary, toast });
-  status('กำลังเปิดคลังเพลง…');
-  await openLibrary(member.key, libraryRequest(member.marker));
-  onAccess('member');
+  // คลังดึงจากบัญชีต่อเบื้องหลัง เข้าห้องเพื่อนได้ทันที · ฟังคนเดียวรอเอง เพราะต้องใช้คิวล่าสุด
+  const opening = openLibrary(member.key, libraryRequest(member.marker));
+  onAccess('member', opening);
   status(profile.name ? '' : 'ตั้งชื่อครั้งเดียว ครั้งต่อไปไม่ต้องกรอก');
   return true;
 }

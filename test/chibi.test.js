@@ -4,27 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {AnimationMixer, Group, Mesh, Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createAvatar,CLASSES} from '../public/lounge-model.js';
-import {loadCharacter,motionLayer} from '../public/lounge-chibi.js';
-test('ท่าเสริมตอนยืน วิ่ง เลี้ยว กระโดด และพักตอนป้องกัน',()=>{
-  const actor={bones:{head:'head',chest:'chest'}};
-  const calls=[];
-  const apply=(mode,lean=0,blend=1)=>{
-    calls.length=0;
-    motionLayer((_,bone,...angles)=>calls.push([bone,...angles]),actor,2,1,
-      {idle:0,walk:0,run:0,air:0,[mode]:1},lean,blend);
-  };
-  apply('idle');
-  assert.ok(calls[0][1]>0);
-  apply('run',1);
-  const tilt=calls[1][3];
-  assert.ok(tilt>0);
-  apply('run',-1);
-  assert.equal(calls[1][3],-tilt);
-  apply('air');
-  assert.ok(calls[1][1]<0);
-  apply('idle',0,0);
-  assert.equal(calls.length,0);
-});
+import {loadCharacter} from '../public/lounge-chibi.js';
 globalThis.ProgressEvent ??= class extends Event {
   constructor(type,fields){super(type); Object.assign(this,fields);}
 };

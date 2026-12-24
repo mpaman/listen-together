@@ -1,7 +1,8 @@
 import express from 'express';
+import { cleanSec } from './validate.js';
 
 // คลังเพลงและการตั้งค่าของบัญชี · กรองทุกช่องก่อนลงฐาน เพราะหน้าเว็บส่งอะไรมาก็ได้
-const LIMITS = { liked: 5000, history: 500, lists: 200, items: 5000, queue: 200 };
+const LIMITS = { liked: 5000, history: 500, lists: 200, items: 5000, queue: 200, outside: 200 };
 const PREF_KEYS = new Set(['listen-together:theme', 'listen-together:volume', 'duel-class']);
 const SEASON_KEY = /^listen-together:season:[\w-]{1,30}:\d{13}$/;
 const MAX_PREFS = 20;
@@ -14,8 +15,19 @@ const text = (value, max) => (typeof value === 'string' ? value.replaceAll('\0',
 function track(raw) {
   if (!/^[\w-]{11}$/.test(raw?.videoId) || typeof raw.title !== 'string') return null;
   const song = { videoId: raw.videoId, title: text(raw.title, 300), channel: text(raw.channel, 200) };
-  return Number.isSafeInteger(raw.at) ? { ...song, at: raw.at } : song;
+  const sec = cleanSec(raw.sec);
+  if (sec) song.sec = sec;
+  // at = ฟังล่าสุดเมื่อไร · plays/skips = ฟังกี่ครั้ง ข้ามกี่ครั้ง (ใช้แนะนำเพลง) · auto = เพลงที่ระบบเติมในคิวฟังต่อ
+  for (const key of ['at', 'plays', 'skips']) if (Number.isSafeInteger(raw[key]) && raw[key] >= 0) song[key] = raw[key];
+  if (raw.auto === true) song.auto = true;
+  if (raw.why === 'new' || raw.why === 'known') song.why = raw.why; // ป้าย "ใหม่" ในคิวฟังต่อ
+  return song;
 }
+
+// ศิลปินที่ฟังจากแอปอื่น (ผู้ใช้นำเข้าไฟล์เอง) เก็บแค่ชื่อกับจำนวนครั้ง
+const outsideArtists = raw => (Array.isArray(raw) ? raw : []).slice(0, LIMITS.outside)
+  .filter(a => typeof a?.name === 'string' && Number.isSafeInteger(a.plays) && a.plays > 0)
+  .map(a => ({ name: text(a.name, 100), plays: a.plays }));
 
 function tracks(raw, max) {
   if (raw.length > max) throw new TooLarge();
@@ -37,12 +49,14 @@ function cleanResume(raw) {
 export function cleanLibrary(raw) {
   if (![raw?.liked, raw?.history, raw?.lists].every(Array.isArray)) return null;
   if (raw.lists.length > LIMITS.lists) throw new TooLarge();
+  const outside = outsideArtists(raw.outside);
   return {
     liked: tracks(raw.liked, LIMITS.liked),
     history: tracks(raw.history, LIMITS.history),
     lists: raw.lists.filter(list => typeof list?.name === 'string' && Array.isArray(list.items))
       .map(list => ({ name: text(list.name, 48), items: tracks(list.items, LIMITS.items) })),
     resume: cleanResume(raw.resume),
+    ...(outside.length && { outside }), // ไม่เคยนำเข้า = ไม่มีช่องนี้ คลังเดิมจะได้ไม่ถูกมองว่าเปลี่ยน
   };
 }
 

@@ -1,7 +1,6 @@
 // หน้าโปรไฟล์: แท็บตัวละคร (character-editor.js) และแท็บชื่อกับรูป (สัตว์ในเว็บ + สีพื้น หรือรูปที่อัปโหลดเอง)
 // ทุกอย่างเป็นแบบร่างจนกว่าจะกดบันทึก ปิดไปเฉยๆ = เหมือนเดิม
 import { ANIMALS, AVATAR_BG, animalSvgAt, isPhoto, lookOf } from './animal-avatar.js';
-import { createCharacterEditor } from './character-editor.js';
 import { avatar, paintFace } from './ui.js';
 
 const $ = id => document.getElementById(id);
@@ -31,7 +30,14 @@ async function shrink(file) {
 // guest = ไม่ได้ล็อกอิน เหลือแค่แต่งตัวละคร
 export function createProfileSheet({ current, save, backup, guest = false, onToggle = () => {} }) {
   const dialog = $('profile');
-  const character = createCharacterEditor();
+  let character = null;
+  // ตัวแต่งตัวละครลากโมเดล 3D มาด้วย (หลายร้อย KB) โหลดเมื่อเปิดหน้านี้ครั้งแรกเท่านั้น
+  async function loadCharacter() {
+    const { createCharacterEditor } = await import('./character-editor.js');
+    character ??= createCharacterEditor();
+    character.open(current().look);
+    if (dialog.open && !$('pane-character').hidden) character.show();
+  }
   const tabs = [...$('profile-tabs').children];
   let face = null;
   let pick = { animal: 0, color: 0 };
@@ -78,8 +84,8 @@ export function createProfileSheet({ current, save, backup, guest = false, onTog
       button.setAttribute('aria-pressed', String(on));
       $(`pane-${button.dataset.pane}`).hidden = !on;
     }
-    if (pane === 'character') character.show();
-    else character.hide();
+    if (pane === 'character') character?.show();
+    else character?.hide();
   }
 
   function open() {
@@ -90,7 +96,8 @@ export function createProfileSheet({ current, save, backup, guest = false, onTog
     $('profile-name').value = now.name;
     $('profile-note').textContent = guest ? GUEST_NOTE : '';
     paint();
-    character.open(now.look);
+    if (character) character.open(now.look);
+    else loadCharacter().catch(() => { $('profile-note').textContent = 'โหลดตัวละครไม่ได้ ปิดแล้วลองเปิดใหม่'; });
     dialog.showModal();
     showPane('character');
     onToggle(true);
@@ -102,7 +109,7 @@ export function createProfileSheet({ current, save, backup, guest = false, onTog
   }
   for (const button of tabs) button.onclick = () => showPane(button.dataset.pane);
   dialog.onclose = () => {
-    character.hide();
+    character?.hide();
     onToggle(false);
   };
   $('profile-close').onclick = () => dialog.close();
@@ -131,7 +138,7 @@ export function createProfileSheet({ current, save, backup, guest = false, onTog
     }
     $('profile-save').disabled = true;
     $('profile-note').textContent = 'กำลังบันทึก…';
-    const saved = await save({ name, face, look: character.look() });
+    const saved = await save({ name, face, look: character?.look() ?? current().look });
     $('profile-save').disabled = false;
     $('profile-note').textContent = saved ? '' : 'บันทึกไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง';
     if (saved) dialog.close();

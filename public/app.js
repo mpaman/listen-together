@@ -3,13 +3,14 @@
 // แล้วรอ server กระจายสถานะใหม่กลับมาให้ทุกเครื่อง (รวมเครื่องเราด้วย) → ทุกคนเห็นเหมือนกัน
 import { createClock } from './clock.js';
 import { createPlayer } from './player.js';
-import { isRoomId, normalizeRoomId, suggestRoomName } from './room-name.js';
+import { isRoomId, normalizeRoomId } from './room-name.js';
 import { createMvSize } from './mv-size.js';
 import { createSyncer, currentItem, expectedPosition } from './sync.js';
 import { createQueueDrag } from './queue-drag.js';
 import { createNotifier } from './notify.js';
-import { randomLook } from './lounge-avatar.js';
-import { createPanels, isDesktop } from './lounge-panels.js';
+import { randomLook } from './random-look.js';
+import { readRadio } from './radio-reader.js';
+import { actionOf } from './keybinds.js';
 import { createHostLink } from './host-link.js';
 import { createLyrics } from './lyrics.js';
 import { createChallenges } from './duel-challenge.js';
@@ -19,19 +20,30 @@ import { createScreenFull } from './screen-full.js';
 import { createVolume } from './volume.js';
 import { canRecord, createRecorder, createVoicePlayer, formatDur } from './voice.js';
 import { createMediaSession, registerServiceWorker } from './pwa.js';
-import { createMobileNav } from './mobile-nav.js';
+import { createShell } from './shell.js';
+import { createQueueView } from './queue-view.js';
+import { createHome } from './home.js';
+import { createFriends } from './friends.js';
+import { createCoverColor } from './cover-color.js';
+import { drawWall } from './gate-wall.js';
+import { fly, move } from './motion.js';
 import { createThemeToggle } from './theme.js';
 import * as ui from './ui.js';
+import { learnLength } from './song-length.js';
 import { quadInside, quadMatrix } from './lounge-screen.js';
 
 const TICK_MS = 400;
+const CARRY_MAX = 100;
 const NAME_KEY = 'listen-together:name';
 const LOOK_KEY = 'listen-together:look';
 const IN_SYNC_SEC = 0.3;
 const DRIFT_SMOOTHING = 0.3; // ค่าที่โชว์บนป้ายเฉลี่ยแบบนุ่ม จะได้ไม่กระพริบทุก tick
 const $ = (id) => document.getElementById(id);
+const desktopQuery = matchMedia('(hover: hover) and (pointer: fine)');
+const isDesktop = () => desktopQuery.matches;
 
 import { createLibrary } from './library.js';
+import { menuItem, openMenu } from './library-menu.js';
 import { bindMarquee } from './marquee.js';
 import { setFace } from './animal-avatar.js';
 import { PREFS_EVENT } from './prefs.js';
@@ -72,6 +84,11 @@ let autoMuted = false;
 const volume = createVolume({ getPlayer: () => player, forcedMute: () => isHosting || autoMuted });
 let wakeLock = null;
 let mediaSession = null;
+let shell = null;
+let home = null;
+let friends = null;
+let queueView = null;
+const paintCover = createCoverColor();
 
 function loadLook() {
   try {
@@ -106,37 +123,38 @@ function roomFromUrl() {
   return isRoomId(id) ? id : null;
 }
 
-// ใส่ชื่อห้องลง URL ให้คัดลอกลิงก์ไปชวนเพื่อนได้ตรงห้อง
-function enterRoom(id) {
+// ชื่อห้องอยู่ใน URL ให้คัดลอกลิงก์ไปชวนเพื่อนได้ตรงห้อง · ฟังคนเดียวไม่มีชื่อห้อง
+function setRoomId(id) {
   roomId = id;
   const params = new URLSearchParams(location.search);
-  params.set('room', id);
-  history.replaceState(null, '', `${location.pathname}?${params}`);
-  $('room-id').textContent = id;
+  if (id) params.set('room', id);
+  else params.delete('room');
+  const query = params.toString();
+  history.replaceState(null, '', query ? `${location.pathname}?${query}` : location.pathname);
+}
+
+function setSolo(on) {
+  solo = on;
+  document.body.classList.toggle('is-solo', on);
+  if (on) stageView.useSolo();
 }
 
 const send = (action) => joined && socket.emit('action', action);
 
 function join() {
-  socket.emit('join', { accountMarker: member?.marker, solo, resume: solo ? library.resume() : undefined, room: roomId, name: $('gate-name').value, look: myLook }, (res) => {
+  startPlayer();
+  socket.emit('join', { accountMarker: member?.marker, solo, resume: solo ? library.resume() : undefined, taste: solo ? library.taste() : undefined, room: roomId, name: $('gate-name').value, look: myLook }, (res) => {
     if (res?.accountChanged) {
       ui.toast('บัญชีเปลี่ยนแล้ว กรุณาเข้าห้องอีกครั้ง');
       location.reload();
       return;
     }
-    if (res?.error) {
-      if (solo) {
-        solo = false;
-        document.body.classList.remove('is-solo');
-        $('solo-start').disabled = false;
-      }
-      return ui.toast(res.error);
-    }
-    if (!joined) member?.save($('gate-name').value, myLook);
+    if (res?.error) return joinFailed(res.error);
+    const firstTime = !joined;
+    if (firstTime) member?.save($('gate-name').value, myLook);
     joined = true;
-    if (solo) dismissGate();
-    lounge?.reset(res.avatars ?? [], res.you, res.items ?? [], res.duels ?? [], res.duelWins ?? {}, res.champion ?? null);
-    lounge?.setWeather(res.weather);
+    dismissGate();
+    resetLounge(res);
     duelQueued = false;
     challenges.reset(); // ต่อใหม่ = socket ใหม่ คำท้าเก่าใช้ไม่ได้แล้ว
     teamLobby.reset(res.duelLobby);
@@ -148,7 +166,60 @@ function join() {
     library.refresh(); // ข้อความบนปุ่มคลังต่างกันระหว่างฟังคนเดียวกับห้องเพื่อน
     ui.renderChatHistory(res.chat ?? [], isMine);
     if (wantHost) requestHost({ silent: true }); // หลุดแล้วต่อใหม่ระหว่างเป็น host → ขอคืน (server รอไว้ 30 วิ)
+    if (firstTime) shell.go(currentItem(room) ? 'play' : 'home', { instant: true });
+    bringQueue(res.users.length);
   });
+}
+
+function joinFailed(message) {
+  ui.toast(message);
+  carried = null;
+  if (joined && !solo) return switchPlace(null); // เข้าห้องไม่ได้ → กลับไปฟังคนเดียวต่อ ไม่ทิ้งให้หน้าค้าง
+  if (!joined) {
+    setSolo(false);
+    $('solo-start').disabled = false;
+    $('gate-submit').disabled = false;
+  }
+}
+
+// ---------- สลับระหว่างฟังคนเดียวกับห้องเพื่อน ----------
+// server ให้ 1 การเชื่อมต่ออยู่ได้ห้องเดียว จึงต่อใหม่ แล้วตัวรับ 'connect' จะเข้าที่ใหม่ให้เอง
+let carried = null; // คิวที่ถือจากฟังคนเดียวไปเปิดห้องใหม่
+function switchPlace(id) {
+  if (!id && !library.resume()?.queue.length) library.adopt(room, expectedPosition(room, clock.serverNow()));
+  if (isHosting) setHosting(false);
+  wantHost = false;
+  setRoomId(id);
+  setSolo(!id);
+  const last = id ? null : library.resume();
+  if (last) last.playing = Boolean(last.queue[last.index]);
+  queueView.reset();
+  Object.assign(suggest, { forId: null, items: [], page: 0 });
+  showTab('queue');
+  unread = 0;
+  ui.setUnread(0);
+  socket.disconnect();
+  socket.connect();
+}
+
+function openRoom(id) {
+  if (!joined) return;
+  if (id === roomId) return shell.go('play');
+  if (solo && currentItem(room)) {
+    const from = room.queue.findIndex((q) => q.id === room.currentId);
+    carried = { items: room.queue.slice(from, from + CARRY_MAX).map(songOf), position: expectedPosition(room, clock.serverNow()), playing: room.isPlaying };
+  }
+  switchPlace(id);
+}
+
+// ห้องว่างที่เพิ่งเปิด → เอาคิวที่ฟังอยู่ตามเข้าไป · ห้องที่มีคนหรือมีเพลงอยู่แล้วไม่แตะ
+function bringQueue(people) {
+  const mine = carried;
+  carried = null;
+  if (!mine || solo || people > 1 || room.queue.length > 0) return;
+  send({ type: 'addMany', items: mine.items });
+  if (mine.position > 1) send({ type: 'seek', position: mine.position });
+  if (!mine.playing) send({ type: 'pause' });
 }
 
 function applyState(next, force = false) {
@@ -169,6 +240,8 @@ function applyState(next, force = false) {
   }
   renderHost();
   renderQueue();
+  if (shell?.page() === 'home') home.render();
+  friends?.update(currentItem(room), roomId);
   ui.renderNowPlaying(room);
   renderStage();
   ui.renderMode(room.whenEmpty);
@@ -181,8 +254,10 @@ function applyState(next, force = false) {
 // เพลงแนะนำต่อจากเพลงที่เล่นอยู่ (กล่องท้ายคิว): ขอ server ครั้งเดียวต่อเพลง · โหมด host ไม่ใช้คิว เลยไม่แสดง
 // เพลงที่เข้าคิวไปแล้ว (ใครกดก็ตาม) ตัดออกตอนวาด ไม่ต้องขอใหม่
 const suggest = { forId: null, items: [], page: 0 };
+const autoMix = () => solo && room?.whenEmpty === 'similar';
 function loadSuggest() {
-  const id = room?.host ? null : room?.currentId ?? null;
+  // ฟังคนเดียวแบบต่อแนว คิวคือเพลงแนะนำอยู่แล้ว ไม่ต้องมีกล่องแนะนำซ้ำ
+  const id = room?.host || autoMix() ? null : room?.currentId ?? null;
   if (id === suggest.forId) return;
   Object.assign(suggest, { forId: id, items: [], page: 0 });
   if (!id || !joined) return;
@@ -194,27 +269,26 @@ function loadSuggest() {
 }
 // เพลงจาก YouTube Music มีคลิปแล้วเพิ่มได้เลย · เพลงจาก Last.fm (ไม่มี videoId) ให้ server ค้นหาคลิปก่อน
 // หาคลิปที่ตรงชื่อไม่เจอ → เปิดผลค้นด้วยชื่อเพลงนั้นให้เลือกเอง · คืน false = ปุ่ม + กดได้อีก
-function addSuggestion(item) {
+function addSuggestion(item, img) {
   if (item.videoId) {
-    addToQueue(item);
+    addToQueue(item, img);
     return true;
   }
   return new Promise((resolve) => {
     socket.emit('suggest:resolve', { artist: item.artist, track: item.track }, (res) => {
       if (res?.item) {
-        addToQueue(res.item);
+        addToQueue(res.item, img);
         return resolve(true);
       }
       if (res?.query) {
-        $('search-input').value = res.query;
-        runSearch(res.query);
+        searchFor(res.query);
       } else ui.toast(res?.error ?? 'เพิ่มเพลงไม่สำเร็จ');
       resolve(false);
     });
   });
 }
 function suggestView() {
-  if (room?.host) return null;
+  if (room?.host || autoMix()) return null;
   const inQueue = new Set(room.queue.map((q) => q.videoId));
   // ศิลปินที่เพิ่งมีคนกด "ไม่เอาแนวนี้" → ตัดออกจากรายการที่ถืออยู่เลย ไม่รอเปลี่ยนเพลง
   const blocked = new Set((room.blockedArtists ?? []).map((a) => a.key));
@@ -229,6 +303,21 @@ function suggestView() {
   };
 }
 
+const likeSong = (item) => {
+  library.like(item);
+  if (library.isLiked(item)) ui.toast('เก็บไว้ในถูกใจแล้ว', 'heart-on');
+};
+
+// เอาออกแล้วเรียกคืนได้ ข้อความเดียวกันทั้งเพลงเดียว หลายเพลง และล้างทั้งคิว
+function removeSongs(ids) {
+  const waiting = room.queue.length - 1 - room.queue.findIndex((q) => q.id === room.currentId);
+  const cleared = ids.length > 1 && ids.length === waiting;
+  send(ids.length === 1 ? { type: 'remove', id: ids[0] } : { type: 'removeMany', ids });
+  let text = ids.length === 1 ? 'เอาออกจากคิวแล้ว' : `เอาออก ${ids.length} เพลงแล้ว`;
+  if (cleared) text = autoMix() ? 'ล้างคิวแล้ว กำลังหาเพลงแนวเดียวกันมาต่อ' : 'ล้างคิวแล้ว';
+  ui.toast(text, null, null, { label: 'เอากลับมา', run: () => send({ type: 'restore' }) });
+}
+
 // ระหว่างลากเรียงคิว ห้ามวาดคิวใหม่ (แถวที่ถืออยู่จะหลุดมือ) → จำไว้ แล้ววาดตอนปล่อย
 let queueDrag = null;
 let queueDirty = false;
@@ -239,14 +328,7 @@ function renderQueue() {
   }
   queueDirty = false;
   loadSuggest();
-  ui.renderQueue(room, {
-    onJump: (id) => send({ type: 'jump', id }),
-    onRemove: (id) => send({ type: 'remove', id }),
-    onSeed: (id) => send({ type: 'seed', id }),
-    onDislike: (id) => send({ type: 'dislike', id }),
-    suggest: suggestView(),
-  });
-  queueDrag?.restoreFocus();
+  queueView.render(room, { solo, suggest: suggestView() });
 }
 
 socket.on('connect', () => {
@@ -259,6 +341,7 @@ function renderUsers(users = roomUsers) {
   roomUsers = users;
   ui.renderUsers(users, $('gate-name').value.trim());
 }
+socket.on('radio:read', ({ videoId } = {}, ack) => readRadio(videoId).then(ack));
 socket.on('users', renderUsers);
 socket.on('face', ({ name, face }) => {
   setFace(name, face);
@@ -333,11 +416,11 @@ function onDuelButton() {
   }
   if (lounge?.duel.watching()) return watchDuel(null);
   if (duelQueued) return joinDuelQueue();
-  panels.open('duel');
+  panels?.open('duel');
 }
 function joinDuelQueue() {
   // ส่งอาชีพที่เลือกในเมนูไปด้วย (server เช็คซ้ำ ผิดรูป = ใช้อาชีพเริ่มต้น)
-  socket.emit('duel:join', { cls: panels.duelClass() }, (res) => {
+  socket.emit('duel:join', { cls: duelClass() }, (res) => {
     if (res?.error) return ui.toast(res.error);
     duelQueued = Boolean(res?.queued);
     renderDuelButton();
@@ -388,20 +471,29 @@ function onDuelMenu(kind) {
   if (kind === 'queue') return joinDuelQueue();
   // สู้ NPC: ส่งอาชีพที่เลือกให้ NPC ไปด้วย (ว่าง = สุ่ม) · ลองอาวุธ (หุ่น) ไม่ตีอยู่แล้ว ไม่ต้องส่ง
   const botWeapon = kind === 'npc' ? panels.npcWeapon() : null;
-  socket.emit('duel:npc', { level: kind === 'dummy' ? 'dummy' : 'normal', cls: panels.duelClass(), botWeapon }, (res) => res?.error && ui.toast(res.error));
+  socket.emit('duel:npc', { level: kind === 'dummy' ? 'dummy' : 'normal', cls: duelClass(), botWeapon }, (res) => res?.error && ui.toast(res.error));
 }
 // ท้าเฉพาะคน: รายชื่อในเมนูประลอง + การ์ดคำท้าที่มีคนส่งมา (duel-challenge.js)
+// รับคำท้าได้ก่อนเคยเปิดเกม (แผงยังไม่โหลด) → ใช้อาชีพที่จำไว้ในเครื่อง · server ตรวจซ้ำ ผิดรูป = อาชีพเริ่มต้น
+function duelClass() {
+  if (panels) return panels.duelClass();
+  try {
+    return localStorage.getItem('duel-class') ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 const challenges = createChallenges({
   socket,
   getPlayers: () => lounge?.duel.players() ?? [],
-  getClass: () => panels.duelClass(),
+  getClass: duelClass,
   toast: (text, iconName) => ui.toast(text, iconName),
   canPlay: isDesktop,
 });
 // ห้องรอ 2v2: ช่องทีมแดง/น้ำเงินในเมนูประลอง (duel-lobby.js)
 const teamLobby = createTeamLobby({
   socket,
-  getClass: () => panels.duelClass(),
+  getClass: duelClass,
   toast: (text, iconName) => ui.toast(text, iconName),
 });
 socket.on('duel:lobby', (teams) => {
@@ -415,7 +507,10 @@ socket.on('duel:left', (ev) => {
 });
 socket.on('duel:revive', (ev) => lounge?.duel.revive(ev));
 socket.on('duel:revived', (ev) => lounge?.duel.revived(ev));
-socket.on('duel:challenged', (ev) => challenges.incoming(ev));
+socket.on('duel:challenged', (ev) => {
+  challenges.incoming(ev);
+  if (isDesktop()) loadLounge(); // โหลดรอไว้ กดรับแล้วเข้าลานได้ทันนับถอยหลัง
+});
 socket.on('duel:challengeGone', ({ from }) => challenges.gone(from));
 socket.on('duel:declined', (ev) => challenges.declined(ev));
 socket.on('duel:queue', (names) => {
@@ -428,8 +523,8 @@ socket.on('duel:start', (match) => {
   if (match.fighters.some((f) => f.id === socket.id)) {
     duelQueued = false;
     watchSeq += 1; // ได้ลงสนามแล้ว คำตอบ "ดู" ที่ค้างอยู่ไม่ต้องใช้
-    panels.close(); // เริ่มจากห้องรอ 2v2 เมนูประลองยังเปิดค้างอยู่
-    setGameOpen(true); // โดนจับคู่ตอนปิดเกมอยู่ → เปิดลานให้เลย
+    panels?.close(); // เริ่มจากห้องรอ 2v2 เมนูประลองยังเปิดค้างอยู่
+    setGameOpen(true); // โดนจับคู่ตอนปิดเกมอยู่ → เปิดลานให้เลย (ลานยังไม่โหลด: syncLounge พาเข้าแมตช์เอง ถ้ายังไม่จบ)
   }
   lounge?.duel.start(match);
   challenges.matchStarted(match.fighters.map((f) => f.id));
@@ -514,6 +609,7 @@ function renderStage() {
   stageView?.setItem(item);
   lyrics?.setSong(item);
   mediaSession?.update(item, room.isPlaying);
+  paintCover(item?.videoId ?? null);
 }
 
 // ---------- จอ (MV / ฟังอย่างเดียว / เนื้อเพลง) + เปิดค้างแบบแอป ----------
@@ -529,7 +625,7 @@ function initStage() {
   volume.bind($('game-vol-btn'), $('game-vol-slider'));
   screenFull = createScreenFull({
     screen: document.querySelector('.screen'),
-    openBtn: $('screen-full'),
+    openBtn: null, // เปิดจากเมนูของจอ (mv-size.js)
     closeBtn: $('screen-exit'),
     onChange: () => placeStageMv(), // เต็มจอ = ถอดออกจากจอเวที · ออก = แปะกลับ
   });
@@ -608,24 +704,25 @@ function onChat(msg) {
   const said = msg.voice ? `ข้อความเสียง ${formatDur(msg.voice.dur)}` : msg.text;
   lounge?.say(msg.bySocket, said);
   if (!mine) notifier.chat(); // อยู่แท็บอื่น → ติ๊ง + ตัวเลขบนชื่อแท็บ
-  if (mine || (activeTab === 'chat' && !document.hidden)) return;
+  if (mine || chatOnScreen()) return;
   unread += 1;
   ui.setUnread(unread);
-  if (activeTab !== 'chat') {
+  if (!document.hidden) {
     const text = said.length > CHAT_TOAST_LEN ? `${said.slice(0, CHAT_TOAST_LEN)}…` : said;
     ui.toast(`${msg.name}: ${text}`, 'chat', msg.name);
   }
 }
 
+const chatOnScreen = () => activeTab === 'chat' && !document.hidden && shell.panelShown();
 function showTab(name) {
   activeTab = name;
   ui.setTab(name);
-  if (name === 'library') library.refresh();
-  if (name === 'chat') {
-    unread = 0;
-    ui.setUnread(0);
-    ui.scrollChatToEnd();
-  }
+  if (chatOnScreen()) readChat();
+}
+function readChat() {
+  unread = 0;
+  ui.setUnread(0);
+  ui.scrollChatToEnd();
 }
 
 function bindChat() {
@@ -645,7 +742,7 @@ function bindChat() {
     $(`tab-${next}`).focus();
   });
   // กลับมาที่แท็บเบราว์เซอร์ขณะเปิดแชทอยู่ = อ่านแล้ว
-  document.addEventListener('visibilitychange', () => !document.hidden && activeTab === 'chat' && showTab('chat'));
+  document.addEventListener('visibilitychange', () => chatOnScreen() && readChat());
   const soundBtn = $('chat-sound');
   const renderSound = () => soundBtn.setAttribute('aria-pressed', String(notifier.isEnabled()));
   soundBtn.addEventListener('click', () => {
@@ -736,6 +833,7 @@ function setGameOpen(open) {
   game.hidden = !open;
   document.body.classList.toggle('is-gaming', open);
   if (open) screenFull?.exit(); // จอต้องกลับมาเป็นจอปกติ ไม่งั้นทับหน้าเกม/ยกขึ้นเวทีไม่ได้
+  if (open) loadLounge();
   if (open) $('lounge').focus({ preventScroll: true });
   else $('game-open').focus();
   placeStageMv();
@@ -753,10 +851,37 @@ function bindGame() {
 }
 
 // ---------- ห้อง 3D ----------
-// โหลดแยก (dynamic import) — ถ้า WebGL/Three.js พัง เว็บฟังเพลงยังใช้ได้ปกติ
+// โหลดเมื่อเปิดเกมครั้งแรกเท่านั้น (three.js กับโมเดลหลาย MB) คนที่มาฟังเพลงอย่างเดียวไม่ต้องแบก
+// ถ้า WebGL/Three.js พัง เว็บฟังเพลงยังใช้ได้ปกติ
+let loungeJob = null;
+let loungeSynced = false;
+function loadLounge() {
+  if (lounge && !loungeSynced) syncLounge(); // รอบก่อนขอข้อมูลลานไม่สำเร็จ
+  return (loungeJob ??= initLounge());
+}
+
+// ลานเพิ่งเกิดหลังเข้าห้องไปแล้ว → ขอคน ของ และแมตช์ล่าสุดจาก server
+async function syncLounge() {
+  if (!lounge || !joined) return;
+  try {
+    resetLounge(await socket.timeout(5000).emitWithAck('lounge:sync', null));
+  } catch {
+    ui.toast('โหลดลานไม่สำเร็จ ปิดแล้วเปิดเกมอีกครั้ง');
+  }
+}
+function resetLounge(view) {
+  lounge?.reset(view.avatars ?? [], view.you, view.items ?? [], view.duels ?? [], view.duelWins ?? {}, view.champion ?? null);
+  lounge?.setWeather(view.weather);
+  loungeSynced = Boolean(lounge);
+  // reset ปิดลานประลองเสมอ → ถ้าเรากำลังมีแมตช์อยู่ เข้าใหม่จากข้อมูลล่าสุดของ server
+  const mine = view.duels?.find((match) => match.fighters.some((f) => f.id === view.you));
+  if (mine) lounge?.duel.start(mine);
+}
+
 async function initLounge() {
   try {
-    const { createLounge } = await import('./lounge.js');
+    const [{ createLounge }, lazyPanels] = await Promise.all([import('./lounge.js'), import('./lounge-panels.js')]);
+    panels ??= lazyPanels.createPanels();
     lounge = createLounge($('lounge'), {
       socket,
       onPose: (pose) => joined && socket.emit('pose', pose),
@@ -781,7 +906,8 @@ async function initLounge() {
     if (new URLSearchParams(location.search).has('debug')) window.__lounge = lounge;
   } catch (err) {
     console.error('[lounge]', err);
-    $('lounge-section').hidden = true;
+    loungeJob = null; // เปิดเกมครั้งหน้าลองใหม่ได้
+    $('game-loading').textContent = 'เปิดลานไม่ได้ ปิดแล้วเปิดใหม่ หรือรีเฟรชหน้านี้';
     return;
   }
   for (const btn of document.querySelectorAll('.lounge-actions [data-gesture]')) {
@@ -803,12 +929,14 @@ async function initLounge() {
   for (const btn of document.querySelectorAll('.lounge-zoom [data-zoom]')) {
     btn.addEventListener('click', () => lounge.zoomBy(btn.dataset.zoom === 'in' ? 1 / 1.15 : 1.15));
   }
-  panels = createPanels();
   $('say-form').addEventListener('submit', (e) => {
     e.preventDefault();
     sendChat($('say-input'));
   });
   if (room) lounge.setScreen(currentItem(room)?.title ?? null, room.isPlaying);
+  if ($('profile').open) lounge.setPaused(true);
+  await syncLounge();
+  $('game-loading').hidden = true;
 }
 
 // ---------- จอ MV บนเวที 3D ----------
@@ -870,6 +998,10 @@ function reportBlocked() {
   const item = loadedCurrentItem();
   if (item) send({ type: 'blocked', id: item.id });
 }
+
+// ตัวเล่น YouTube หนักเป็น MB → เริ่มโหลดเมื่อเห็นว่าจะเข้าห้องแน่ (แตะฟอร์ม) ไม่ใช่ตั้งแต่เปิดหน้าแรก
+let playerJob = null;
+const startPlayer = () => (playerJob ??= initPlayer());
 
 async function initPlayer() {
   player = await createPlayer('player', { onEnded: reportEnd, onBlocked: reportBlocked });
@@ -937,6 +1069,8 @@ function tick() {
   const duration = player.duration();
   if (room.isPlaying && duration > 0 && expectedPosition(room, now) > duration + 1) reportEnd();
   ui.renderProgress(room, duration, now, isDragging);
+  const playingId = currentItem(room)?.videoId;
+  if (duration > 0 && playingId && player.isLoaded(playingId)) learnLength(playingId, duration);
   if (solo) library.checkpoint(expectedPosition(room, now));
   if (solo && socket.connected) ui.renderSync('idle', 'ฟังคนเดียว');
   else updateSyncBadge(now);
@@ -983,7 +1117,7 @@ function renderTapHint(on) {
   tapShown = on;
   $('tap-hint').hidden = !on;
   document.body.classList.toggle('needs-tap', on);
-  if (on && $('game').hidden) document.querySelector('.screen').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if (on && $('game').hidden) shell.go('play').then(() => document.querySelector('.screen').scrollIntoView({ block: 'center', behavior: 'smooth' }));
   // กำลังเล่นเกมอยู่ไม่ปิดเกมให้เอง (อาจประลองอยู่) แค่บอกว่าต้องไปแตะตรงไหน
   else if (on) ui.toast('เสียงยังไม่เริ่ม: ปิดหน้าเกมแล้วแตะวิดีโอ 1 ครั้ง');
 }
@@ -1005,7 +1139,7 @@ async function getJson(url) {
   return body;
 }
 
-const songOf = (item) => ({ videoId: item.videoId, title: item.title, channel: item.channel });
+const songOf = (item) => ({ videoId: item.videoId, title: item.title, channel: item.channel, sec: item.sec });
 // เพลงที่กำลังเล่น + รอเล่น (ตรงกับที่ server ใช้กันเพิ่มซ้ำใน room.js) — เช็คก่อนส่งเพื่อบอกคนกดว่าทำไมไม่เข้าคิว
 function upcomingVideoIds() {
   if (!room || room.finished) return new Set();
@@ -1013,8 +1147,9 @@ function upcomingVideoIds() {
   return new Set(room.queue.slice(from).map((q) => q.videoId));
 }
 
-function addToQueue(item) {
+function addToQueue(item, img) {
   if (upcomingVideoIds().has(item.videoId)) return ui.toast('เพลงนี้อยู่ในคิวแล้ว');
+  if (img) fly(img, $('panel-toggle')); // ปกลอยไปที่ปุ่มคิว บอกว่าเพลงไปอยู่ที่ไหน
   send({ type: 'add', item: songOf(item) });
 }
 
@@ -1043,19 +1178,52 @@ async function showPlaylist(q) {
   }
 }
 
+// ฟังคนเดียวแตะแถวเพลง = เล่นเลย · ห้องเพื่อนต้องกด + เพราะเปลี่ยนเพลงของทุกคน
+const onPlay = () => (solo ? (item) => {
+  send({ type: 'playNow', item: songOf(item) });
+} : null);
+const playSong = (song) => (solo ? send({ type: 'playNow', item: songOf(song) }) : addToQueue(song));
+function searchFor(term) {
+  $('search-input').value = term;
+  shell.go('find');
+  runSearch(term);
+}
+
+const TERMS_DELAY_MS = 180;
+let termsSeq = 0; // คำตอบที่มาช้ากว่าการค้นจริงหรือตัวอักษรถัดไป ต้องไม่ทับของใหม่
+function bindTerms() {
+  const input = $('search-input');
+  let timer;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const seq = (termsSeq += 1);
+    const q = input.value.trim();
+    if (q.length < 2 || looksLikeLink(q)) return;
+    timer = setTimeout(async () => {
+      const { terms } = await getJson(`/api/terms?q=${encodeURIComponent(q)}`).catch(() => ({ terms: [] }));
+      if (seq !== termsSeq || !terms.length) return;
+      ui.renderTerms(terms, (term) => {
+        input.value = term;
+        runSearch(term);
+      });
+    }, TERMS_DELAY_MS);
+  });
+}
+
 async function runSearch(text) {
   const q = text.trim();
   if (!q) return;
+  termsSeq += 1;
   ui.setHint('กำลังค้น…');
   try {
     if (hasPlaylist(q)) {
       return ui.setHint(await showPlaylist(q));
     } else if (looksLikeLink(q)) {
       const { item } = await getJson(`/api/resolve?u=${encodeURIComponent(q)}`);
-      ui.renderResults([item], 'จากลิงก์', addToQueue);
+      ui.renderResults([item], 'จากลิงก์', addToQueue, { onPlay: onPlay() });
     } else if (searchEnabled) {
       const { results } = await getJson(`/api/search?q=${encodeURIComponent(q)}`);
-      ui.renderResults(results, `ผลการค้นหา “${q}”`, addToQueue);
+      ui.renderResults(results, `ผลการค้นหา “${q}”`, addToQueue, { onPlay: onPlay() });
     } else {
       throw new Error('ระบบค้นหายังไม่เปิด — คัดลอกลิงก์เพลงจาก YouTube Music มาวางแทน');
     }
@@ -1079,7 +1247,7 @@ const CHART_CLIENT_TTL_MS = 10 * 60 * 1000;
 const chartCache = new Map();
 let chartRegion = CHART_REGIONS.some((r) => r.id === localStorage.getItem(CHART_STORE_KEY)) ? localStorage.getItem(CHART_STORE_KEY) : 'TH';
 
-const chartHandlers = { onAdd: addToQueue, onAddMany: addAllToQueue, onRegion: (id) => showChart(id) };
+const chartHandlers = { onAdd: addToQueue, onAddMany: addAllToQueue, onRegion: (id) => showChart(id), get onPlay() { return onPlay(); } };
 
 async function showChart(region = chartRegion) {
   chartRegion = region;
@@ -1100,77 +1268,105 @@ async function showChart(region = chartRegion) {
 }
 
 // ---------- ผูกปุ่ม ----------
-// หน้าหลัก (เปิดเว็บเปล่าๆ): รายการห้องที่เปิดอยู่ กดแล้วเข้าเลย + ช่องสร้างห้องใหม่
-function setupRoomPicker() {
-  const input = $('gate-room-input');
-  $('gate-room-field').hidden = false;
-  $('gate').classList.add('is-home');
-  $('gate-submit').textContent = 'สร้างห้อง';
-  input.value = suggestRoomName();
-  const preview = () => {
-    const ok = isRoomId(normalizeRoomId(input.value));
-    ui.setGateLink(ok ? '' : 'ชื่อห้องต้องมีตัวอักษรหรือตัวเลขอย่างน้อย 2 ตัว', !ok);
-  };
-  input.addEventListener('input', preview);
-  preview();
-  getJson('/api/rooms')
-    .then(({ rooms }) =>
-      ui.renderLobby(rooms, (id) => {
-        if (!$('gate-name').value.trim()) {
-          input.value = id;
-          return $('gate-name').focus();
-        }
-        enterGate(id);
-      }),
-    )
-    .catch(() => ui.renderLobby([], () => {}));
-}
-
 // ผ่านหน้าเข้าห้อง: จำชื่อ → ปลดเสียง (ต้องมาจากการกดของผู้ใช้) → join
-function enterGate(pickedId = null) {
-  if (solo) return;
-  if (!$('gate-name').value.trim()) return $('gate-name').focus();
-  if (!roomId) {
-    const id = normalizeRoomId(pickedId ?? $('gate-room-input').value);
-    if (!isRoomId(id)) return $('gate-room-input').focus();
-    enterRoom(id);
-  }
+// รู้ผลบัญชีก่อนค่อยเข้าห้อง (ชื่อ ชุด และคลังมากับบัญชี) · ระหว่างรอพิมพ์ชื่อกับเลือกห้องได้ตามปกติ
+const accountReady = {};
+accountReady.promise = new Promise((resolve) => { accountReady.resolve = resolve; }); // Safari เก่ายังไม่มี withResolvers
+let libraryReady = Promise.resolve();
+let entering = false;
+
+const rememberName = (name) => {
+  $('gate-name').value = name;
   try {
-    if (!member) localStorage.setItem(NAME_KEY, $('gate-name').value);
+    if (!member) localStorage.setItem(NAME_KEY, name);
   } catch {
     // ไม่เป็นไร
   }
+};
+
+// เข้าด้วยลิงก์ชวน: มีชื่อห้องใน URL แล้ว เหลือแค่ชื่อเรา
+async function enterGate() {
+  if (joined || entering) return;
+  entering = true;
+  const button = $('gate-submit');
+  button.disabled = true;
+  await accountReady.promise;
+  button.disabled = false;
+  entering = false;
+  if (!$('gate-name').value.trim()) return $('gate-name').focus();
+  rememberName($('gate-name').value);
+  button.disabled = true;
   volume.apply(); // เดิม unmute ตรงๆ → ทับค่าปิดเสียงที่ผู้ใช้ตั้งไว้
   wakeLock?.resume(); // ขอกันจอดับได้เฉพาะจังหวะที่ผู้ใช้เพิ่งกด
   notifier.unlock(); // จังหวะนี้มีการกดของผู้ใช้ → browser ยอมให้เสียงเตือนแชทดังได้
-  dismissGate();
   join();
 }
 
-function dismissGate() {
-  $('gate').classList.add('is-leaving');
-  setTimeout(() => ($('gate').hidden = true), 200);
+// ประตูเปิดออกสองข้าง: กำแพงปกไปซ้าย ช่องเข้าไปขวา
+async function dismissGate() {
+  const gate = $('gate');
+  if (gate.hidden || gate.classList.contains('is-leaving')) return;
+  gate.classList.add('is-leaving');
+  await Promise.all([
+    move($('gate-wall'), [{ transform: 'none' }, { transform: 'translateX(-101%)' }], { ms: 480, hold: true }),
+    move($('gate-form'), [{ transform: 'none' }, { transform: 'translateX(101%)' }], { ms: 480, hold: true }),
+  ]);
+  gate.hidden = true;
 }
 
-function startSolo(resume) {
-  if (solo || joined) return;
+async function startSolo() {
+  if (solo || joined || entering) return;
   // โปรไฟล์ในบัญชีต้องมีชื่อก่อนถึงจะบันทึกชุดได้
   if (member && !$('gate-name').value.trim()) return $('gate-name').focus();
-  solo = true;
-  document.body.classList.add('is-solo');
+  startPlayer();
+  entering = true;
   $('solo-start').disabled = true;
-  if (resume) library.resume().playing = true;
+  await libraryReady; // คิวล่าสุดอาจเพิ่งฟังจากอีกเครื่อง
+  entering = false;
+  setSolo(true);
+  notifier.unlock();
+  const last = library.resume();
+  if (last) {
+    last.playing = Boolean(last.queue[last.index]);
+    if (firstMix() && last.mode === 'loop') last.mode = 'similar';
+  }
   volume.apply();
   join();
 }
 
-function bindGate() {
-  if (roomId) {
-    $('gate-title').textContent = `เข้าห้อง ${roomId}`;
-    enterRoom(roomId); // เขียน URL เป็นชื่อมาตรฐาน ("ห้อง แก๊งค์" → "ห้อง-แก๊งค์") ลิงก์ที่คัดลอกจะได้สะอาด
-  } else {
-    setupRoomPicker();
+// "วนคิว" เคยเป็นค่าเริ่มของฟังคนเดียว คนส่วนใหญ่ไม่ได้เลือกเอง → เปลี่ยนเป็นต่อแนวให้ครั้งเดียว หลังจากนั้นเคารพที่เลือก
+function firstMix() {
+  try {
+    if (localStorage.getItem('listen-together:solo-mix')) return false;
+    localStorage.setItem('listen-together:solo-mix', '1');
+    return true;
+  } catch {
+    return false;
   }
+}
+
+async function showInvite() {
+  $('gate-title').textContent = roomId;
+  $('gate-lead').textContent = 'เพื่อนชวนคุณมาฟังเพลงด้วยกัน ทุกคนได้ยินพร้อมกัน';
+  $('gate-name-field').hidden = false;
+  $('gate-submit').hidden = false;
+  $('solo-start').hidden = true;
+  const { rooms } = await getJson('/api/rooms').catch(() => ({ rooms: [] }));
+  const now = rooms.find((r) => r.id === roomId);
+  if (!now?.videoId) return;
+  $('gate-cover').src = ui.coverOf(now.videoId);
+  $('gate-people').textContent = `กำลังฟังอยู่ ${now.listeners} คน`;
+  $('gate-playing').textContent = now.nowPlaying;
+  $('gate-song').hidden = false;
+}
+
+function bindGate() {
+  drawWall($('gate-wall'));
+  if (roomId) {
+    setRoomId(roomId); // เขียน URL เป็นชื่อมาตรฐาน ("ห้อง แก๊งค์" → "ห้อง-แก๊งค์") ลิงก์ที่คัดลอกจะได้สะอาด
+    showInvite();
+  }
+  for (const type of ['pointerdown', 'focusin']) $('gate-form').addEventListener(type, startPlayer, { once: true });
   try {
     $('gate-name').value = localStorage.getItem(NAME_KEY) ?? '';
   } catch {
@@ -1178,7 +1374,8 @@ function bindGate() {
   }
   $('gate-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    enterGate();
+    if (roomId) enterGate();
+    else $('solo-start').click();
   });
 }
 
@@ -1196,9 +1393,10 @@ function bindTransport() {
     const duration = player?.duration() ?? 0;
     if (duration > 0) send({ type: 'seek', position: (Number(seek.value) / 1000) * duration });
   });
-  for (const btn of document.querySelectorAll('.segmented [data-mode]')) {
-    btn.addEventListener('click', () => send({ type: 'mode', mode: btn.dataset.mode }));
-  }
+  $('mode-btn').addEventListener('click', () => openMenu($('mode-btn'), [
+    ...ui.MODES.map(({ mode, label, iconName }) => menuItem(mode === room?.whenEmpty ? 'check' : iconName, label, () => send({ type: 'mode', mode }))),
+    ...(autoMix() && room.currentId ? [menuItem('dice', 'เปลี่ยนเพลงแนะนำชุดใหม่', () => send({ type: 'reroll' }))] : []),
+  ]));
 }
 
 function bindSearch() {
@@ -1208,36 +1406,80 @@ function bindSearch() {
   });
   $('results-close').addEventListener('click', () => ui.setPopover(false));
   $('chart-open').addEventListener('click', () => showChart());
-  createMvSize({ screen: document.querySelector('.player-card .screen'), handle: $('mv-resize'), theaterBtn: $('mv-theater') });
-  document.addEventListener('keydown', (e) => e.key === 'Escape' && ui.setPopover(false));
-  document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest('.search-wrap')) ui.setPopover(false);
-  });
+  createMvSize({ button: $('screen-more'), onFullscreen: () => screenFull.toggle() });
+  bindTerms();
 }
 
-function bindPeople() {
-  const btn = $('people-btn');
-  btn.addEventListener('click', () => ui.setPeoplePopover(btn.getAttribute('aria-expanded') !== 'true'));
-  document.addEventListener('keydown', (e) => e.key === 'Escape' && ui.setPeoplePopover(false));
-  document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest('.people')) ui.setPeoplePopover(false);
-  });
+// ชาร์ตไทยบนหน้าแรก: ขอครั้งเดียวต่อการเปิดเว็บ ใช้ที่เก็บเดียวกับหน้าค้นหา
+async function loadHomeChart() {
+  if (chartCache.has('TH')) return;
+  const { items } = await getJson('/api/top?region=TH').catch(() => ({ items: null }));
+  if (!items) return;
+  chartCache.set('TH', { at: Date.now(), items });
+  if (shell.page() === 'home') home.render();
 }
 
-function bindRoomLink() {
-  $('copy-link').addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(location.href.replace(/[?&]debug=1/, ''));
-      $('copy-hint').textContent = 'คัดลอกแล้ว';
-      setTimeout(() => ($('copy-hint').textContent = 'ชวนเพื่อน'), 1800);
-    } catch {
-      prompt('คัดลอกลิงก์นี้ส่งให้เพื่อน', location.href);
-    }
+function homeNext() {
+  if (!room) return [];
+  if (!autoMix()) return suggest.items.filter((item) => item.videoId);
+  return room.queue.slice(room.queue.findIndex((q) => q.id === room.currentId) + 1).filter((item) => item.auto);
+}
+
+function onPage(page) {
+  friends.show(page === 'friends');
+  if (page === 'home') home.render();
+  if (page === 'lib') library.refresh();
+  if (shell && chatOnScreen()) readChat(); // มือถือ แชทอยู่ในแผ่นกำลังเล่น
+  if (page === 'find' && isDesktop()) $('search-input').focus(); // มือถือไม่โฟกัสเอง คีย์บอร์ดจะเด้งบังครึ่งจอ
+}
+
+// หน้าต่าง ๆ รอบตัวเล่น: หน้าแรก คลัง ฟังกับเพื่อน คิว แล้วค่อยเปิดโครงให้สลับหน้าได้
+function setupPages() {
+  queueView = createQueueView({
+    jump: (id) => send({ type: 'jump', id }),
+    remove: removeSongs,
+    seed: (id) => send({ type: 'seed', id }),
+    dislike: (id) => send({ type: 'dislike', id }),
+    like: likeSong,
+    isLiked: library.isLiked,
+    keep: library.keep,
+    history: () => openLibrary('history'),
   });
+  queueDrag = createQueueDrag($('queue'), {
+    onMove: (id, to) => send({ type: 'move', id, to }),
+    onSwipe: queueView.drop,
+    onEnd: () => queueDirty && room && renderQueue(),
+    isLocked: () => queueView.isPicking() || Boolean(room?.host),
+  });
+  home = createHome({
+    ask: { library: library.songs, current: () => room && currentItem(room), next: homeNext, chart: () => chartCache.get('TH')?.items ?? [] },
+    on: { play: playSong, add: addToQueue, open: () => shell.go('play'), search: searchFor, liked: () => openLibrary('liked') },
+  });
+  friends = createFriends({
+    ask: { rooms: () => getJson('/api/rooms'), roomId: () => roomId, name: () => $('gate-name').value.trim() },
+    on: {
+      enter: openRoom,
+      leave: () => switchPlace(null),
+      name: rememberName,
+      chat() {
+        showTab('chat');
+        shell.openPanel();
+      },
+      game: () => setGameOpen(true),
+    },
+  });
+  shell = createShell({ onPage, onPanel: () => chatOnScreen() && readChat() });
+  for (const node of document.querySelectorAll('[data-lib]')) node.addEventListener('click', () => library.show(node.dataset.lib));
+}
+function openLibrary(view) {
+  library.show(view);
+  shell.go('lib');
 }
 
 async function main() {
-  library = createLibrary({ send, toast: message => ui.toast(message), start: startSolo, isSolo: () => solo, askLogin,
+  library = createLibrary({ send, toast: message => ui.toast(message), start: startSolo, ready: () => accountReady.promise, isSolo: () => solo, askLogin,
+    onView: () => shell?.markLinks(),
+    onTaste: (taste) => joined && solo && socket.emit('taste', taste),
     isQueued: (song) => upcomingVideoIds().has(song.videoId),
     enqueue(items) {
       if (!joined) return;
@@ -1249,7 +1491,6 @@ async function main() {
     },
   });
   library.connect();
-  $('solo-start').hidden = Boolean(roomId);
   // ปิดแท็บหรือสลับแอปทันทีหลังเปลี่ยนชุด ต้องไม่เสียชุดล่าสุด
   const saveBeforeLeaving = () => {
     member?.flush();
@@ -1259,8 +1500,8 @@ async function main() {
   document.addEventListener('visibilitychange', () => document.hidden && saveBeforeLeaving());
   window.addEventListener('pagehide', saveBeforeLeaving);
   window.addEventListener(PREFS_EVENT, () => { volume.reload(); theme.reload(); });
+  setupPages();
   bindGate();
-  $('gate-form').inert = true;
   setupAccount({
     device: () => ({ name: $('gate-name').value, look: myLook }),
     onMember(session, profile) {
@@ -1270,7 +1511,13 @@ async function main() {
       lounge?.setMyLook(myLook);
     },
     onGuest: () => library.guest(),
-    onAccess: (access) => library.setAccess(access),
+    onAccess(access, opening) {
+      library.setAccess(access);
+      document.body.classList.toggle('is-guest', access === 'guest');
+      document.body.classList.toggle('is-member', access === 'member');
+      libraryReady = opening ?? Promise.resolve();
+      accountReady.resolve();
+    },
     openLibrary: (key, request) => library.attach(key, request),
     onName(name) {
       $('gate-name').value = name;
@@ -1281,42 +1528,33 @@ async function main() {
     backup: () => library.backup(),
     closeLibrary: () => library.leave(),
     reopenLibrary: () => library.stay(),
+    beforeLogin: () => library.carry(),
     keepName(name) {
       try { localStorage.setItem(NAME_KEY, name); } catch { /* โหมดส่วนตัว: กรอกใหม่หลังล็อกอิน */ }
     },
     toast: ui.toast,
-  }).finally(() => { $('gate-form').inert = false; });
+  }).finally(accountReady.resolve);
   socket.on('account:ended', () => {
     if (member) location.reload();
   });
   bindMarquee();
   bindTransport();
   bindSearch();
-  bindPeople();
   bindChat();
-  createMobileNav({ showTab });
   const theme = createThemeToggle($('theme-toggle'));
-  // ห้องว่าง: ปุ่ม "ค้นเพลงแรก" พาไปช่องค้น (มือถือจะเลื่อนลงให้เอง เพราะ focus เลื่อนหาช่องให้)
-  $('now-cta').addEventListener('click', () => $('search-input').focus());
-  queueDrag = createQueueDrag($('queue'), {
-    onMove: (id, to) => send({ type: 'move', id, to }),
-    onEnd: () => queueDirty && room && renderQueue(),
-  });
-  bindRoomLink();
+  $('now-cta').addEventListener('click', () => shell.go('find').then(() => $('search-input').focus()));
   bindGame();
   initStage();
   // ฟังตามผม: ปิดไว้ก่อนตามที่ Man ขอ 2026-12-18 (คู่กับคอมเมนต์ใน index.html)
   // $('host-toggle').addEventListener('click', onHostClick);
-  initLounge();
   getJson('/api/config')
     .then((cfg) => {
       searchEnabled = cfg.searchEnabled;
-      // ชาร์ตใช้ YouTube API เหมือนการค้น → ไม่มี key ก็ไม่โชว์ปุ่ม
-      $('chart-open').hidden = !searchEnabled;
+      $('chart-open').hidden = !cfg.chartEnabled; // ชาร์ตต้องใช้ YouTube API key ส่วนการค้นไม่ต้อง
+      if (cfg.chartEnabled) loadHomeChart();
       if (!searchEnabled) ui.setHint('ยังไม่มี API key: วางลิงก์จาก YouTube Music แทนได้');
     })
     .catch(() => {});
-  await initPlayer();
   setInterval(tick, TICK_MS);
 }
 
@@ -1335,7 +1573,7 @@ function bindEmotePop() {
   };
   toggle.addEventListener('click', () => setOpen(pop.hidden));
   pop.addEventListener('click', (e) => {
-    if (e.target.closest('[data-gesture]')) setOpen(false);
+    if (e.target.closest('button')) setOpen(false);
   });
   pop.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
@@ -1347,3 +1585,14 @@ function bindEmotePop() {
     if (!pop.hidden && !pop.contains(e.target) && !toggle.contains(e.target)) setOpen(false);
   });
 }
+
+// เลข 1–0 = ท่าทางตามเลขบนปุ่มในแผงเดียวกัน · ในลานประลอง/โต๊ะไพ่/ตอนเปิดแผง เลขไม่ทำอะไร
+// ผู้เล่นตั้งเลขให้ท่าอื่นไว้เอง (keybinds.js) → ให้ปุ่มที่ตั้งเองชนะ
+document.addEventListener('keydown', (e) => {
+  const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1];
+  if (!digit || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !lounge || $('game').hidden || $('profile').open) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || actionOf(e.code)) return;
+  if (lounge.duel.inArena() || lounge.duel.watching() || lounge.tracks.open() || document.querySelector('.lounge-panel:not([hidden])')) return;
+  e.preventDefault();
+  document.querySelector(`#emote-pop [data-num="${digit}"]`)?.click();
+});

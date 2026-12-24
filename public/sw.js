@@ -1,8 +1,8 @@
 // service worker: ทำให้ "ติดตั้งเป็นแอป" ได้ + เก็บไฟล์หน้าเว็บไว้ใช้ตอนเน็ตหลุด/server กำลังตื่น
 // ใช้แบบ network-first: มีเน็ตเอาของใหม่เสมอ (deploy แล้วทุกคนได้โค้ดใหม่ทันที ไม่ค้างเวอร์ชันเก่า)
 // ไม่เก็บ /api, socket.io, ไฟล์ข้ามโดเมน (YouTube) — พวกนั้นต้องสดเสมอ หรือเก็บไม่ได้ตามกฎของเจ้าของ
-const CACHE = 'listen-together-v2'; // v2: ธีมใหม่ + icon ใหม่ (2026-11-30) ล้าง cache เก่า
-const SHELL = ['/', '/style.css', '/duel-ink.css', '/app.js', '/manifest.webmanifest', '/img/icon-192.png'];
+const CACHE = 'listen-together-v3'; // v3: หน้าเว็บแบบใหม่ (2026-12-24) ล้าง cache เก่า
+const SHELL = ['/', '/style.css', '/duel-ink.css', '/player.css', '/library.css', '/account.css', '/shell.css', '/app.js', '/manifest.webmanifest', '/img/icon-192.png'];
 const SKIP_PREFIXES = ['/api/', '/socket.io/', '/extension.zip'];
 
 self.addEventListener('install', (event) => {

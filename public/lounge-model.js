@@ -1,16 +1,18 @@
 import { CLASS_WEAPONS } from './lounge-arsenal.js';
-import { carryPose, hasStrike, slideAmount, strikePose } from './lounge-strike.js';
+import { isMelee, strikeTime } from './lounge-strike.js';
+import { createPoser, clamp, smooth } from './lounge-motion-pose.js';
+import { createBody, strikeType } from './lounge-motion-body.js';
 // ตัวละครโมเดล 3D (KayKit Adventurers by Kay Lousberg · CC0 · public/models/kaykit/LICENSE.txt)
 // ใช้แทนตัวกล่องจาก lounge-avatar.js ด้วย API ชุดเดียวกัน (root/update/play/setHeld/…) → lounge.js กับ lounge-duel.js แทบไม่ต้องแก้
 // - ระหว่างโหลดไฟล์ (~3.6 MB ต่อคลาส) โชว์ตัวกล่องไปก่อน คนในห้องจะไม่หายวับ · โหลดไม่ได้ = ใช้ตัวกล่องต่อ
-// - ท่าทางมาจากคลิปในไฟล์ (76 ท่า) · ท่าที่ไม่มีคลิป (โบกมือ/ปรบมือ/ร้องไห้/โกรธ) หมุนกระดูกแขนเองทับท่าเดิน
-// - ท่าตี/ดื่ม/ยกการ์ด ใช้แค่ "ตัวท่อนบน" (ตั้งแต่ spine ขึ้นไป) ขายังเดิน/ยืนตามจริง ไม่ไถลไปทั้งตัว
+// - ท่าหลัก (ยืน เดิน วิ่ง กระโดด ถือ ตี กัน บิน ว่าย นั่ง) คำนวณใน lounge-motion-body.js แล้ววางลงกระดูกด้วย IK
+// - คลิปในไฟล์ใช้เฉพาะท่าอีโมต หมัดเตะ และล้ม (GESTURES ที่มี clip) ผสมทับท่าหลักตามน้ำหนัก
 import * as THREE from 'three';
-import { loadCharacter, motionLayer } from './lounge-chibi.js';
+import { loadCharacter } from './lounge-chibi.js';
 import { createHuman, classWeapon } from './lounge-human.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { buildBottle, buildCrown, crownTier, createAvatar as createBoxAvatar, SEAT_HIP } from './lounge-avatar.js';
+import { buildBottle, buildCrown, crownTier, createAvatar as createBoxAvatar } from './lounge-avatar.js';
 import { isWing } from './lounge-glide.js';
 import { buildWardrobeWingRig } from './lounge-wardrobe-wings.js';
 import { equippedWing } from './wing-options.js';
@@ -29,13 +31,9 @@ export const CLASSES = [
 const BASE = '/models/kaykit';
 // โมเดลสูง ~2.4 หน่วย → ย่อให้สูงพอๆ กับตัวกล่องเดิม (ป้ายชื่อ HEAD_TOP / ที่นั่ง / ระยะตีในลานยังใช้ค่าเดิมได้)
 const MODEL_SCALE = 0.72;
-// สะโพกของท่านั่ง (หน่วยหลังย่อแล้ว): ใช้ชดเชยระดับที่ lounge.js ลดตัวลง (ออกแบบไว้สำหรับตัวกล่องที่สะโพกสูง SEAT_HIP)
-const CHAIR_HIP = 0.3;
-const FLOOR_HIP = 0.11; // ต้องตรงกับ FLOOR_SIT_DROP ใน lounge.js (0.11 - SEAT_HIP)
 const CROWN_Y = 1.2; // เหนือกระดูกหัว (หน่วยของโมเดลก่อนย่อ)
 const FADE_IN = 0.08;
 const FADE_OUT = 0.16;
-const LOCO = { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', air: 'Jump_Idle', chair: 'Sit_Chair_Idle', floor: 'Sit_Floor_Idle', lie: 'Lie_Idle' };
 
 // ท่าชั่วคราว → คลิป · full = ทั้งตัว (ขาเปลี่ยนด้วย) · impact = สัดส่วนของคลิปที่อาวุธโดนจริง (ไว้ตรงกับ hitAt ที่ server กำหนด)
 // loop = เล่นวนจนหมดเวลา · clip: null = ไม่มีคลิป หมุนแขนเอง (ดู overlayGesture)
@@ -52,17 +50,15 @@ const GESTURES = {
   spinslam: { clip: '2H_Melee_Attack_Spin', impact: 0.6, full: true },
   kick: { clip: 'Unarmed_Melee_Attack_Kick', impact: 0.45, full: true },
   punchb: { clip: 'Unarmed_Melee_Attack_Punch_B', impact: 0.35 },
-  // ธนู/ดื่มยา: KayKit ไม่มีท่าง้างธนู (2H_Ranged_Shoot = หน้าไม้ถือระดับอก ธนูหายเข้าหลังตัว · Man 11-29)
-  // และ Use_Item ยื่นมือไปหน้าเฉยๆ ไม่ถึงปาก → ทำเองด้วย IK ใน overlayGesture (ขายังเดินตามท่าเดินปกติ)
   shoot: { clip: null },
-  cast: { clip: 'Spellcast_Shoot', impact: 0.4 },
+  cast: { clip: null },
   drink: { clip: null },
-  flinch: { clip: 'Hit_A', full: true },
+  flinch: { clip: null },
   roll: {},
-  dash: { clip: 'Dodge_Forward', full: true },
+  dash: { clip: null },
   finisher: { clip: '2H_Melee_Attack_Spin', impact: 0.62, full: true },
   ko: { clip: 'Death_A', full: true },
-  jump: { clip: 'Jump_Full_Short', full: true },
+  jump: { clip: null },
   hit: { clip: 'Hit_B', full: true },
   dance: { clip: 'Cheer', full: true, loop: true },
   laugh: { clip: 'Cheer', full: true, loop: true },
@@ -101,51 +97,14 @@ function boxLook(look) {
 // ของในมือที่มีโมเดลจาก KayKit · ที่เหลือ (ค้อน/หอก/ธนู/กีตาร์/ไมค์…) ใช้ของกล่องเดิม
 const ITEM_MODELS = { shield: 'shield_square' };
 const LEFT_HAND = new Set(['shield']); // โล่ถือมือซ้ายตามที่โมเดลออกแบบมา
-// มุมถือตอนยืน/เดิน/วิ่ง (เรเดียน): ท่า idle ของ KayKit ถือของชี้ตรงไปข้างหน้าระดับสะโพกเหมือนแทงหอก ดูแปลก (Man 11-29 ว่าบัค)
-// → ยกขึ้น (ของยาวตั้งตรง ดาบ/มีดเฉียงขึ้น) · ตอนตี/บล็อกค่อยๆ คืนมุม 0 เพราะท่าตีของ KayKit ทำมาสำหรับมุมเดิม
-// แกน x ของ handslot ขวาชี้ลงพื้น ซ้ายชี้ขึ้น (กระจกกัน · วัดตอนแอนิเมชันเล่นแล้ว) → มือขวาหมุน z บวก มือซ้ายหมุนลบ
-const CARRY_TILT = { sword: 1.0, dagger: 0.9, wand: 0.9, staff: Math.PI / 2, spear: Math.PI / 2, hammer: Math.PI / 2, bow: Math.PI / 2, torch: Math.PI / 2, mic: Math.PI / 2, guitar: Math.PI / 2 };
-// ท่าที่ต้องใช้มุมเดิมของ KayKit (ท่าตี/ท่าใช้อาวุธ)
-const WEAPON_GESTURES = new Set(['punch', 'jab', 'slash', 'stab', 'slam', 'shoot', 'cast', 'finisher', 'slice', 'chop', 'dslice', 'dchop', 'hslice', 'spinslam', 'kick', 'punchb']);
-// ทิศถือ (แกนตัวละคร +z = หน้า) = มุมตอนยืนที่ CARRY_TILT ปรับไว้แล้ว · ใช้ประคองตอนเดิน/วิ่ง
-// เหตุผล: มุมถือผูกกับข้อมือ แต่ท่าเดิน/วิ่งของ KayKit บิดข้อมือคนละแบบกับท่ายืน → ธนู/ไม้เท้าเอนไปหลังเกือบขนานพื้นแล้วแกว่ง ~70° (Man 11-29 ว่าบัค)
-const STRIKE_ROLL = { hammer: 1.57, bow: -.26 };
-const CARRY_DIR = { sword: [-.36,.79,.52], hammer: [-.49,.82,.29], staff: [-.22,.97,.12], bow: [-.095,.93,.21], dagger: [-.35,.77,.58], wand: [-0.1, 0.78, 0.62] };
-const CARRY_UPRIGHT = [0, 0.99, 0.12]; // ของยาว: ตั้งตรงเอนหน้านิดๆ
-const ROD_DIR = [0.05, 0.6, 0.8]; // คันเบ็ด: ยื่นไปข้างหน้าเฉียงขึ้น (ปลายคันอยู่เหนือน้ำ)
-const carryRoll = new THREE.Quaternion();
-const carryTarget = new THREE.Quaternion();
-const gripAxis = new THREE.Vector3(0,1,0);
-// คุมมุมบิดรอบด้ามเฉพาะช่วงถือ คืนการควบคุมให้คลิปเดิมตอนฟันหรือยิง
-function alignRelic(obj,bodyQ,dir,k) {
-  if(k<=.001) return;
-  obj.getWorldQuaternion(_qItem);
-  _up.copy(gripAxis).applyQuaternion(_qItem);
-  _want.fromArray(dir).applyQuaternion(bodyQ).lerp(_up,.13).normalize();
-  _up.copy(gripAxis).applyQuaternion(bodyQ);
-  carryRoll.setFromAxisAngle(gripAxis,obj.name==='relic-bow'?1.14:-.21);
-  carryTarget.setFromUnitVectors(_up,_want).multiply(bodyQ).multiply(carryRoll);
-  setWorldQuat(obj,_qItem.slerp(carryTarget,k));
-}
-const HAND_FOLLOW = 0.25; // ยังแกว่งตามมือบ้าง ไม่งั้นดูเหมือนอาวุธลอยนิ่งอยู่กลางอากาศ
+// ของที่ไม่ใช่อาวุธประจำอาชีพ: ทิศจากด้ามไปปลายเทียบตัวละคร (+z = หน้า)
+const ITEM_AIM = { sword: [-.2, .8, .55], dagger: [-.2, .75, .6], wand: [-.1, .78, .62] };
+const UPRIGHT = [-.04, .99, .12];
 const _qItem = new THREE.Quaternion();
 const _qFix = new THREE.Quaternion();
 const _qBody = new THREE.Quaternion();
-const _qId = new THREE.Quaternion();
 const _up = new THREE.Vector3();
 const _want = new THREE.Vector3();
-// หมุนของในมือให้แกน +y ชี้ไปทาง dir (แกนตัวละคร) · k = น้ำหนัก (0 = ปล่อยตามมือ)
-function steadyItem(o, bodyQ, dir, k) {
-  if (k <= 0.001 || !o.parent) return;
-  o.updateWorldMatrix(true, false);
-  o.getWorldQuaternion(_qItem);
-  _up.set(0, 1, 0).applyQuaternion(_qItem);
-  _want.fromArray(dir).applyQuaternion(bodyQ).lerp(_up, HAND_FOLLOW).normalize();
-  // slerp จาก identity ทีละ k (ห้าม slerpQuaternions(_qId, _qFix) ลงตัวเอง: มัน copy _qId ทับ _qFix ก่อน → ได้ identity เสมอ)
-  _qFix.setFromUnitVectors(_up, _want);
-  _qFix.copy(_qId.identity().slerp(_qFix, k));
-  setWorldQuat(o, _qFix.multiply(_qItem));
-}
 function setWorldQuat(o, q) {
   o.parent.getWorldQuaternion(_qParent);
   o.quaternion.copy(_qParent.invert().multiply(q));
@@ -201,74 +160,11 @@ function loadItemModel(file) {
   return itemCache.get(file);
 }
 
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
-const ease = (t) => t * t * (3 - 2 * t);
 const approach = (cur, target, dt, rate) => cur + (target - cur) * (1 - Math.exp(-dt * rate));
 
-// หมุนกระดูกรอบแกนของ "ตัวละคร" (ไม่ใช่แกนของกระดูกเอง ซึ่งแต่ละชิ้นหันไม่เหมือนกัน)
-// x ลบ = ยกไปข้างหน้า · z = กางออกข้าง · เรียกจากกระดูกแม่ไปลูก (ลูกใช้ตำแหน่งแม่ที่หมุนแล้ว)
-const _qModel = new THREE.Quaternion();
 const _qParent = new THREE.Quaternion();
-const _qBone = new THREE.Quaternion();
-const _qTurn = new THREE.Quaternion();
-const _qInv = new THREE.Quaternion();
-const _euler = new THREE.Euler();
-function turnBone(model, bone, ax, ay, az, k) {
-  if (!bone || k <= 0.001) return;
-  model.getWorldQuaternion(_qModel);
-  bone.parent.getWorldQuaternion(_qParent);
-  bone.getWorldQuaternion(_qBone);
-  _qTurn.setFromEuler(_euler.set(ax * k, ay * k, az * k));
-  _qTurn.premultiply(_qModel).multiply(_qInv.copy(_qModel).invert()); // แกนของตัวละคร → แกนโลก
-  _qBone.premultiply(_qTurn);
-  bone.quaternion.copy(_qParent.invert().multiply(_qBone));
-  bone.updateMatrixWorld(true);
-}
-
-// IK สองท่อน (ต้นแขน + แขนท่อนล่าง): วางมือไว้ที่จุดเป้า (หน่วย/แกนของตัวละคร) · pole = ทิศที่ข้อศอกชี้ไป
-// ใช้กับท่าที่ไม่มีคลิป: บอก "มืออยู่ตรงไหน" แม่นกว่าหมุนกระดูกทีละท่อนแล้วเดาว่ามือจะไปตกตรงไหน
-const _S = new THREE.Vector3();
-const _E = new THREE.Vector3();
-const _H = new THREE.Vector3();
-const _T = new THREE.Vector3();
-const _P = new THREE.Vector3();
-const _d = new THREE.Vector3();
-const _from = new THREE.Vector3();
-const _to = new THREE.Vector3();
-function aimBone(bone, pivot, from, to) { // หมุน bone (โลก) ให้ทิศ pivot→from ชี้ไปทาง pivot→to
-  _from.subVectors(from, pivot).normalize();
-  _to.subVectors(to, pivot).normalize();
-  _qTurn.setFromUnitVectors(_from, _to);
-  bone.parent.getWorldQuaternion(_qParent);
-  bone.getWorldQuaternion(_qBone);
-  _qBone.premultiply(_qTurn);
-  bone.quaternion.copy(_qParent.invert().multiply(_qBone));
-  bone.updateMatrixWorld(true);
-}
-function reachHand(model, upper, lower, hand, target, pole, k) {
-  if (!upper || !lower || !hand || k <= 0.001) return;
-  upper.getWorldPosition(_S);
-  lower.getWorldPosition(_E);
-  hand.getWorldPosition(_H);
-  const a = _S.distanceTo(_E);
-  const b = _E.distanceTo(_H);
-  model.localToWorld(_T.copy(target));
-  _T.lerp(_H, 1 - k); // k < 1 = ไปไม่ถึงเป้า (ค่อยๆ เข้าท่า/ออกท่า)
-  const dist = Math.min(a + b - 1e-4, Math.max(Math.abs(a - b) + 1e-4, _S.distanceTo(_T)));
-  _d.subVectors(_T, _S).normalize();
-  // ระนาบของแขน: ทิศเป้า + ทิศ pole (ตัดส่วนที่ขนานกับทิศเป้าออก)
-  _P.copy(pole).transformDirection(model.matrixWorld);
-  _P.addScaledVector(_d, -_P.dot(_d)).normalize();
-  const cosA = (a * a + dist * dist - b * b) / (2 * a * dist);
-  const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
-  const elbow = _from.copy(_S).addScaledVector(_d, cosA * a).addScaledVector(_P, sinA * a);
-  const elbowTarget = elbow.clone();
-  aimBone(upper, _S, _E, elbowTarget);
-  lower.getWorldPosition(_E);
-  hand.getWorldPosition(_H);
-  _T.copy(_S).addScaledVector(_d, dist);
-  aimBone(lower, _E, _H, _T);
-}
+const _pivot = new THREE.Vector3();
+const _step = new THREE.Vector3();
 
 export function createAvatar(look) {
   const root = new THREE.Group(); // lounge.js ตั้งตำแหน่ง/ทิศของตัวนี้
@@ -289,19 +185,13 @@ export function createAvatar(look) {
   let sitK = 0;
   let atTable = false;
   let lieK = 0;
-  let airK = 0;
-  let guardK = 0;
-  let bottleTilt = null;
-  let bottleSip = 0; // 0..1 ขวดชิดปากแค่ไหน // มุมเอียงขวดตอนดื่ม (เรเดียนรอบแกน x ของตัว) · null = ไม่ดื่ม
-  let carryK = 1; // 1 = ถือแบบยกขึ้น (ยืน/เดิน) · 0 = มุมเดิมของ KayKit (ตอนตี/บล็อก)
-  let helloK = 0;
-  let glideK = 0; // 0 = หุบ · 1 = กางเต็ม (ค่อยๆ กาง/หุบ)
-  let flyK = 0; // 0 = ไม่บิน · 1 = บินเต็มที่ (ปีกกระพือ ตัวตั้งตรงกว่าร่อน)
-  let motionK = 0;
+  let bottleTilt = null; // มุมเอียงขวดตอนดื่ม (เรเดียนรอบแกน x ของตัว) · null = ไม่ดื่ม
+  let bottleSip = 0; // 0..1 ขวดชิดปากแค่ไหน
+  const body = createBody();
+  const lastRoot = new THREE.Vector3(NaN, 0, 0);
+  const heading = { x: 0, z: 1, seen: false };
   let rod = null; // คันเบ็ดในมือขวาตอนตกปลา (แยกจากของที่ถือ · ปีกอยู่หลัง มือว่างอยู่แล้ว)
   let wingRig = null;
-  let clean = null; // ท่าสะอาดจาก mixer (ดู saveClean)
-  let squash = 0;
   let clock = Math.random() * 10;
   let flashT = 0;
 
@@ -314,7 +204,8 @@ export function createAvatar(look) {
       m.mixer.stopAllAction();
     }
     const model = cloneSkinned(base.scene);
-    clean = null; // กระดูกชุดใหม่ ต้องเก็บท่าสะอาดใหม่ (ถ้าค้างของโมเดลเก่า โมเดลใหม่จะไม่ถูกคืนท่า → หัวหมุนอีก)
+    const poser = createPoser(model); // อ่านท่าตั้งต้นก่อนอะไรมาหมุนกระดูก
+    poser?.capture();
     const human = createHuman(model);
     model.scale.setScalar(MODEL_SCALE);
     human.pose();
@@ -334,22 +225,10 @@ export function createAvatar(look) {
       a.play();
       return a;
     };
-    const loco = {};
-    for (const [key, name] of Object.entries(LOCO)) {
-      const s = splitClip(base, name);
-      if (s) loco[key] = { lower: action(s.lower), upper: action(s.upper), w: key === 'idle' ? 1 : 0 };
-    }
-    const g = splitClip(base, 'Blocking');
-    const guard = g ? action(g.upper) : null;
     m = {
-      model, human, mixer, base, mats, sockets, loco, guard, action,
+      model, human, mixer, base, mats, sockets, poser, action,
       bones: {
-        head: bone('head'), chest: bone('chest'), spine: bone('spine'),
-        armL: bone('upperarm.l'), armR: bone('upperarm.r'), foreL: bone('lowerarm.l'), foreR: bone('lowerarm.r'),
-        handL: bone('hand.l'), handR: bone('hand.r'),
-        thighL: bone('upperleg.l'), thighR: bone('upperleg.r'),
-        shinL: bone('lowerleg.l'), shinR: bone('lowerleg.r'),
-        footL: bone('foot.l'), footR: bone('foot.r'),
+        head: bone('head'), chest: bone('chest'),
       },
     };
     holder.add(model);
@@ -412,8 +291,6 @@ export function createAvatar(look) {
   let held = []; // ของที่ติดมืออยู่ตอนนี้ (ไว้ถอดออก)
   let heldToken = 0;
   function attach(socket, obj) {
-    obj.userData.tilt = (CARRY_TILT[heldKind] ?? 0) * (m && socket === m.sockets.l ? -1 : 1);
-    obj.rotation.z = obj.userData.tilt * carryK;
     socket.add(obj);
     held.push(obj);
   }
@@ -513,6 +390,7 @@ export function createAvatar(look) {
   // ---------- ท่าชั่วคราว ----------
   function gestureDef(type) {
     const hand = isWing(heldKind) ? null : heldKind; // ปีกอยู่บนหลัง มือว่าง → ต่อยมือเปล่า
+    if (strikeType(hand, type)) return { clip: null }; // อาวุธประจำอาชีพใช้ท่าที่ออกแบบเอง ไม่ผสมคลิป
     if (type === 'jab') return jabClip(hand);
     if (type === 'punch') return punchClip(hand);
     return GESTURES[type] ?? null;
@@ -578,18 +456,45 @@ export function createAvatar(look) {
   }
   function land(strength) {
     box.land(strength);
-    squash = Math.max(squash, 0.35 + strength * 0.65);
+    body.land(clamp(strength));
   }
 
   // ---------- ทุกเฟรม ----------
+  // ทิศเดินเทียบหน้าตัว วัดจากรากที่ lounge.js ขยับไปแล้วในเฟรมนี้ ใช้เลือกก้าวข้างหรือถอยหลัง
+  function readHeading(dt) {
+    const at = root.position;
+    _step.subVectors(at, lastRoot);
+    lastRoot.copy(at);
+    const dist = Math.hypot(_step.x, _step.z);
+    if (!(dist > 1e-4) || dist > 1.2) return heading.seen ? heading : null; // วาร์ปหรือหน้าพรีวิวที่รากนิ่ง
+    if (dist / dt < 0.15) return heading;
+    const sin = Math.sin(root.rotation.y), cos = Math.cos(root.rotation.y);
+    heading.x = (_step.x * cos - _step.z * sin) / dist;
+    heading.z = (_step.x * sin + _step.z * cos) / dist;
+    heading.seen = true;
+    return heading;
+  }
+  // เดินเวลาของท่า คืนน้ำหนักคลิป 0..1 (ท่าที่คำนวณเองไม่ใช้คลิป)
+  function stepGesture(dt) {
+    if (!gesture) return 0;
+    gesture.t += dt;
+    const p = Math.min(gesture.t / gesture.dur, 1), acts = gesture.acts;
+    let weight = 0;
+    if (acts) {
+      weight = gesture.hold && p >= 1 ? 1 : smooth(Math.min(gesture.t / FADE_IN, (gesture.dur - gesture.t) / FADE_OUT));
+      if (gesture.hold) weight = smooth(gesture.t / FADE_IN);
+      const time = Math.min(clipTime(gesture, p, acts.duration), acts.duration - 1e-3);
+      for (const a of [acts.upper, acts.lower]) { a.time = time; a.setEffectiveWeight(1); }
+      m.poser.restore(); // mixer เขียนเฉพาะค่าที่เปลี่ยน ถ้าไม่คืนก่อน ท่าที่ IK วางไว้จะค้างสะสม
+      m.mixer.update(dt);
+      m.poser.capture();
+    }
+    if (p >= 1 && !gesture.hold) stop();
+    return weight;
+  }
+
   function update(dt, opts = {}) {
-    const { speed = 0, seated = false, groove = null, air = null, lean = 0, rest = null, glide = false, fly = false } = opts;
-    const spread = glide || fly;
-    glideK = approach(glideK, spread ? 1 : 0, dt, spread ? 7 : 12); // กางช้ากว่าหุบนิดหน่อย
-    flyK = approach(flyK, fly ? 1 : 0, dt, 6);
-    // บิน: กระพือแรงตอนพุ่งขึ้น เบาลงตอนลอยนิ่ง/ร่อนลง
-    const flap = flyK * (0.35 + 0.65 * Math.max(0, air ?? 0));
-    wingRig?.update(glideK, clock, { lean, flap });
+    const { speed = 0, seated = false, groove = null, air = null, lean = 0, rest = null, glide = false, fly = false, swim = null, table = null } = opts;
     sitK = approach(sitK, seated ? 1 : 0, dt, 9);
     if (Math.abs(sitK - (seated ? 1 : 0)) < 0.002) sitK = seated ? 1 : 0;
     if (!m) { // ยังโหลดไม่เสร็จ: ตัวกล่องทำงานเหมือนเดิม
@@ -599,288 +504,89 @@ export function createAvatar(look) {
     }
     clock += dt;
     lieK = approach(lieK, rest === 'lie' ? 1 : 0, dt, 6);
-    helloK = approach(helloK, rest === 'hello' ? 1 : 0, dt, 8);
-    airK = approach(airK, air === null ? 0 : 1, dt, 14);
-    guardK = approach(guardK, guardOn ? 1 : 0, dt, 16);
-    squash *= Math.exp(-dt * 7);
-
-    // น้ำหนักท่าพื้นฐาน (รวมกัน = 1): นอน → นั่ง → ลอย → ยืน/เดิน/วิ่ง
-    const slide = gesture?.type === 'roll';
-    const move = Math.min(speed, 1.8);
-    const run = clamp01((move - 1) / 0.6);
-    const going = clamp01(move * 2.5);
-    const lieW = lieK;
-    const sitW = sitK * (1 - lieW);
-    const rest1 = 1 - lieW - sitW;
-    const airW = airK * rest1;
-    const groundW = rest1 - airW;
-    const W = {
-      lie: lieW,
-      floor: rest === 'sit' ? sitW : 0,
-      chair: rest === 'sit' ? 0 : sitW,
-      air: airW,
-      idle: groundW * (slide ? 1 : 1 - going),
-      walk: slide ? 0 : groundW * going * (1 - run),
-      run: slide ? 0 : groundW * going * run,
-    };
-    if (m.loco.walk) m.loco.walk.lower.timeScale = m.loco.walk.upper.timeScale = Math.max(0.6, move * 1.1);
-    if (m.loco.run) m.loco.run.lower.timeScale = m.loco.run.upper.timeScale = Math.max(0.8, move / 1.6);
-
-    // ท่าชั่วคราว: ค่อยๆ ผสมเข้า/ออก · ท่าค้าง (hold) อยู่เต็มจนกว่าจะสั่งท่าอื่น
-    let g = 0;
-    let full = false;
-    if (gesture) {
-      gesture.t += dt;
-      const p = Math.min(gesture.t / gesture.dur, 1);
-      const acts = gesture.acts;
-      if (acts) {
-        g = gesture.hold && p >= 1 ? 1 : ease(clamp01(Math.min(gesture.t / FADE_IN, (gesture.dur - gesture.t) / FADE_OUT)));
-        if (hasStrike(heldKind, gesture.type)) g *= heldKind === 'bow' && gesture.type === 'chop' ? .36 : .55;
-        full = Boolean(gesture.def.full);
-        const time = clipTime(gesture, p, acts.duration);
-        acts.upper.time = acts.lower.time = Math.min(time, acts.duration - 1e-3);
-        acts.upper.setEffectiveWeight(g);
-        acts.lower.setEffectiveWeight(full ? g : 0);
-      }
-      if (p >= 1 && !gesture.hold) stop();
-    }
-    const guardW = (1 - g) * guardK * (m.guard ? 1 : 0);
-    m.guard?.setEffectiveWeight(guardW);
-    for (const [key, act] of Object.entries(m.loco)) {
-      const w = W[key] ?? 0;
-      act.lower.setEffectiveWeight(w * (full ? 1 - g : 1));
-      act.upper.setEffectiveWeight(w * (1 - g) * (1 - guardK));
-    }
-    restoreClean(); // ต้องคืนท่าก่อน mixer: mixer เขียนกระดูกเฉพาะตอนค่าเปลี่ยน ถ้าไม่คืน ท่าเสริมจะสะสมทับเฟรมก่อนจนหัวหมุน
-    m.mixer.update(dt);
-    saveClean();
-
-    // ขยับทั้งตัวเอง: ชดเชยระดับนั่ง · ย่อตอนลงพื้น · เอียงเข้าโค้ง · เด้งตามเพลง
-    const hipTarget = rest === 'sit' ? FLOOR_HIP : CHAIR_HIP;
-    holder.position.set(0, (SEAT_HIP - hipTarget) * sitK - squash * 0.08, 0);
-    holder.scale.set(1 + squash * 0.06, 1 - squash * 0.1, 1 + squash * 0.06);
-    holder.rotation.set(0, 0, -lean * 0.18 * Math.min(1, move) * (1 - sitK));
-    holder.rotation.x = 0.35 * glideK * (1 - 0.6 * flyK); // ร่อน = โน้มตัวไปข้างหน้าแบบนก · บิน = ตั้งตรงกว่า
-    const dancing = groove !== null && !gesture && W.idle > 0.5;
-    const occupied = gesture || dancing || opts.table || rest || spread || seated;
-    motionK = approach(motionK, occupied ? 0 : 1 - guardK, dt, occupied ? 22 : 7);
-    motionLayer(turnBone, m, cls, clock, W, lean, motionK);
-    if (dancing) {
-      const bounce = Math.abs(Math.sin(groove * Math.PI));
-      const side = Math.sin(groove * Math.PI);
-      holder.position.y += bounce * 0.07;
-      holder.rotation.z += side * 0.08;
-      holder.rotation.y = side * 0.25;
-    }
-    if (gesture?.type === 'dance') holder.rotation.y = Math.min(1, gesture.t / gesture.dur) * Math.PI * 2;
-
-    // ท่าที่ไม่มีคลิป: หมุนกระดูกแขนทับท่าเดิม
-    overlayGesture();
-    overlayHello();
-    if (opts.table) overlayTable(opts.table);
-    if (glideK > 0.01 && !gesture) hands(_tL.set(0.72, 1.02, -0.12), _tR.set(-0.72, 1.02, -0.12), glideK); // กางแขนออกข้างตามปีก
-    if (dancing) overlayGroove(groove);
-
-    m.human.pose(Math.max(sitK, lieK));
-    const glideSlide = gesture?.type === 'roll' ? slideAmount(gesture.t / gesture.dur) : 0;
-    if (glideSlide > 0) poseSlide(glideSlide, gesture.t / gesture.dur);
-    const gait = m.loco[run > .4 ? 'run' : 'walk']?.lower;
-    const phase = gait ? gait.time / gait.getClip().duration * 2 * Math.PI : clock;
-    const carrying = (!occupied && air === null) || glideSlide > 0;
-    const walkPose = carrying ? carryPose(heldKind, phase, glideSlide ? 0 : going, glideSlide ? 0 : run, glideSlide) : null;
-    const strike = walkPose ?? (gesture ? strikePose(heldKind, gesture) : null);
-
-    if (strike) {
-      const b = m.bones;
-      placeGrip(b.armR,b.foreR,b.handR,m.sockets.r,strike.r,strikePoleR);
-      if(strike.l) placeGrip(b.armL,b.foreL,b.handL,m.sockets.l,strike.l,strikePoleL);
-      if (heldKind === 'bow' && gesture?.type === 'shoot') drawBow(strike.r);
-      if (heldKind === 'bow' && gesture?.type === 'chop') {
-        const strength = ease(clamp01(Math.min(gesture.t / .14, (gesture.dur - gesture.t) / .17)));
-        hands(_tL.set(.52, .63, .58), null, strength);
-      }
-    }
-    if ((!occupied || glideSlide > 0) && air === null) holder.position.y += m.human.lift();
-    m.human.update(dt, clock, move, Math.max(sitK, lieK), lean, glideK > .1 || airK > .1);
+    const clipK = stepGesture(dt);
+    const full = Boolean(gesture?.def.full);
+    const hand = isWing(heldKind) || heldKind === 'fists' ? null : heldKind;
+    const kind = isMelee(hand) ? hand : null;
+    const stowed = Boolean(table) || swim !== null || Boolean(kind && (sitK > 0.5 || lieK > 0.4));
+    const pose = body.step(dt, {
+      speed, lean, air, rest, glide, fly, groove, table, seated, swim, sitK, lieK, gesture,
+      seat: opts.seat, seatHeight: opts.seatHeight, guard: guardOn, fishing: Boolean(rod?.parent),
+      local: readHeading(dt), wing: wingRig?.id ?? null, kind: stowed ? null : kind,
+      item: hand && !kind && !stowed ? { aim: ITEM_AIM[hand] ?? UPRIGHT, both: hand === 'shield' } : null,
+    });
+    m.human.pose(full ? clipK : 0);
+    m.poser.apply(pose, 1 - clipK, full ? 1 - clipK : 1);
+    placeBody(groove);
+    if (clipK > 0) holder.position.y += m.human.lift() * clipK; // คลิปเดิมทำมาสำหรับขาสั้น กันพื้นรองเท้าจม
+    if (table) overlayTable(table);
+    const moved = body.move;
+    m.human.update(dt, clock, Math.min(speed, 1.8), Math.max(sitK, lieK), lean, air !== null && !swim, { swim, pitch: moved.pitch, fly: body.flight.state, tuck: rest === 'lie' || (seated && opts.seat === 'hammock') });
+    wingRig?.update(body.flight.state.open, clock, { flight: body.flight.state, lying: lieK });
     if (crown) {
       crownT += dt;
       crown.rotation.y = crownT * 0.9;
       crown.position.y = CROWN_Y + Math.sin(crownT * 2.4) * 0.04;
     }
-    const swinging = guardOn || (gesture !== null && WEAPON_GESTURES.has(gesture.type));
-    carryK = strike ? 1 : approach(carryK, swinging ? 0 : 1, dt, swinging ? 30 : 8); // เข้าท่าตีเร็ว (ไม่ให้ตีผิดมุม) · เก็บอาวุธกลับช้ากว่า
-    m.model.getWorldQuaternion(_qBody);
-    // มือต้องว่างไว้ถือไพ่ · คืนของเฉพาะตอนลุกจากโต๊ะ ไม่ยุ่งกับของที่คันเบ็ดซ่อนไว้
-    if (opts.table || atTable) for (const o of held) o.visible = !opts.table;
-    atTable = Boolean(opts.table);
-    for (const o of held) {
-      o.rotation.set(0,0,o.userData.tilt * carryK);
-      const left = o.parent === m.sockets.l;
-      const path = left ? strike?.l : strike?.r;
-      if (path) {
-        _want.fromArray(path, 3).normalize();
-        orientGrip(o, _want, Boolean(walkPose));
-      } else if (o.userData.tilt) {
-        const dir = CARRY_DIR[heldKind] ?? CARRY_UPRIGHT;
-        const aim = left ? [-dir[0], dir[1], dir[2]] : dir;
-        if (o.name.startsWith('relic-')) alignRelic(o, _qBody, aim, carryK);
-        else steadyItem(o, _qBody, aim, carryK);
-      }
-      if (o.name === 'relic-bow') updateString(o);
-      animateItem(o, clock);
-    }
-    if (rod?.parent) { // ตั้งคันเบ็ดใหม่ทุกเฟรมจากมุมตั้งต้น (ไม่สะสมการหมุนของเฟรมก่อน)
-      rod.rotation.set(0, 0, 0);
-      steadyItem(rod, _qBody, ROD_DIR, 1);
-    }
-    if (bottle?.parent && bottleTilt !== null) { // ขวดตั้งตรงตอนยก → คว่ำคอขวดเข้าปากตอนดื่ม
-      bottle.position.set(0, 0, 0); // เริ่มจากมือทุกเฟรม (ไม่สะสมการเลื่อนของเฟรมก่อน)
-      bottle.updateWorldMatrix(true, false);
-      _qFix.setFromAxisAngle(_up.set(1, 0, 0), bottleTilt);
-      setWorldQuat(bottle, _qItem.copy(_qBody).multiply(_qFix));
-      if (bottleSip > 0.001) { // เลื่อนขวดให้ปากขวดแตะปากตัวละครพอดี (ห่างจากมือแค่ไม่กี่ ซม.)
-        m.model.localToWorld(_a.set(0.02, 1.43, 0.3)); // ปาก (แกนโมเดล ตอนเงยหน้า)
-        bottle.getWorldScale(_b);
-        _up.set(0, 1, 0).applyQuaternion(_qItem); // ทิศคอขวด (โลก)
-        _a.addScaledVector(_up, -0.17 * _b.y);
-        bottle.getWorldPosition(_b).lerp(_a, bottleSip);
-        bottle.position.copy(bottle.parent.worldToLocal(_b));
-      }
-    }
+    placeHeld(pose, stowed);
+    if (rod?.parent) rod.quaternion.copy(m.poser.grips.r.turn);
+    tipBottle();
+    placeBottle();
     tickFlash(dt);
   }
 
-  // จุดวางมือของท่าที่ไม่มีคลิป (แกนตัวละคร: +x = ซ้ายของตัว, +y = ขึ้น, +z = หน้า · หน่วยก่อนย่อ: อก ~0.94 คอ ~1.2 หัวใหญ่สูงถึง ~2.3)
-  // ข้อศอกชี้ลง/ออกข้าง (pole) แขนจะได้ไม่บิดเข้าลำตัว
-  const POLE_L = new THREE.Vector3(1, -1, -0.4);
-  const POLE_R = new THREE.Vector3(-1, -1, -0.4);
-  const _tL = new THREE.Vector3();
-  const _tR = new THREE.Vector3();
-  function hands(left, right, k) {
-    const b = m.bones;
-    if (left) reachHand(m.model, b.armL, b.foreL, b.handL, left, POLE_L, k);
-    if (right) reachHand(m.model, b.armR, b.foreR, b.handR, right, POLE_R, k);
+  // หมุนทั้งตัวรอบสะโพก (หรืออกตอนอยู่ในน้ำ) เท้าจึงไม่กวาดเป็นวงรอบพื้น
+  function placeBody(groove) {
+    const { y, pitch, roll, yaw, pivot } = body.move;
+    const spin = gesture?.type === 'dance' ? Math.min(1, gesture.t / gesture.dur) * Math.PI * 2 : 0;
+    holder.rotation.set(pitch, yaw + spin, roll, 'YXZ');
+    _pivot.set(0, pivot, 0).applyEuler(holder.rotation);
+    holder.position.set(-_pivot.x, y + pivot - _pivot.y, -_pivot.z);
+    if (groove !== null && !gesture) holder.position.y += Math.abs(Math.sin(groove * Math.PI)) * 0.05;
+    holder.updateMatrixWorld(true);
+  }
+
+  function placeHeld(pose, stowed) {
+    // คืนของเฉพาะตอนเปลี่ยนสถานะ ไม่ยุ่งกับของที่คันเบ็ดหรือขวดซ่อนไว้
+    if (stowed !== atTable) for (const o of held) o.visible = !stowed;
+    atTable = stowed;
+    const slide = body.gripSlide(pose);
+    for (const o of held) {
+      const left = o.parent === m.sockets.l;
+      o.quaternion.copy(m.poser.grips[left ? 'l' : 'r'].turn);
+      if (!left) o.position.set(0, -slide, 0);
+      if (o.name === 'relic-bow') updateString(o);
+      animateItem(o, clock);
+    }
+    const at = gesture?.type === 'shoot' || gesture?.type === 'punch' || gesture?.type === 'finisher' ? strikeType(heldKind, gesture.type) : null;
+    const time = at === 'shoot' ? strikeTime(gesture) : 0;
+    placeArrow(time > 0.36 && time < 1);
   }
 
   // โต๊ะไพ่: ก้มดูไพ่ในมือและจับขอบพัดไพ่ (จุดจับเป็นพิกัดโลก มาจาก tracks.js)
+  const _tL = new THREE.Vector3();
+  const _tR = new THREE.Vector3();
   function overlayTable({ hold, left, right }) {
-    turnBone(m.model, m.bones.head, 0.22 * hold, 0, 0, 1);
     if (gesture || hold < 0.01) return;
-    hands(m.model.worldToLocal(_tL.copy(left)), m.model.worldToLocal(_tR.copy(right)), hold);
+    body.holdCards(m.model.worldToLocal(_tL.copy(left)), m.model.worldToLocal(_tR.copy(right)), hold);
+    m.poser.apply(body.pose);
+    holder.updateMatrixWorld(true);
   }
 
-  function overlayGesture() {
-    bottleTilt = null;
-    if (arrow?.visible && (gesture?.type !== 'shoot' || heldKind !== 'bow')) arrow.visible = false; // ท่ายิงถูกตัดกลางทาง → อย่าทิ้งลูกค้างมือ
-    if (!gesture || gesture.def.clip) return;
-    const { model, bones: b } = m;
-    const t = gesture.t;
-    const k = ease(clamp01(Math.min(t / 0.15, (gesture.dur - t) / 0.2)));
-    switch (gesture.type) {
-      case 'shoot':
-        overlayShoot();
-        return;
-      case 'drink':
-        overlayDrink();
-        return;
-      case 'wave': // ยกมือขวาข้างหัว โบกซ้ายขวา
-        hands(null, _tR.set(-0.75 + Math.sin(t * 12) * 0.14, 1.8, 0.2), k);
-        break;
-      case 'clap': { // สองมือยื่นไปหน้าอก ตบเข้าหากัน
-        const c = Math.abs(Math.sin(t * 11));
-        hands(_tL.set(0.05 + 0.22 * c, 1.02, 0.5), _tR.set(-0.05 - 0.22 * c, 1.02, 0.5), k);
-        break;
-      }
-      case 'cry': // ก้มหน้า เอามือปิดตา
-        turnBone(model, b.head, 0.3, 0, 0, k);
-        hands(_tL.set(0.2, 1.45, 0.6), _tR.set(-0.2, 1.45, 0.6), k);
-        break;
-      case 'angry': { // กำหมัดลงข้างตัว ตัวสั่น
-        const shake = Math.sin(t * 30) * 0.05;
-        turnBone(model, b.spine, 0, 0, shake, k);
-        hands(_tL.set(0.42, 0.78, 0.22), _tR.set(-0.42, 0.78, 0.22), k);
-        break;
-      }
-      default:
-        break;
-    }
-  }
-  const edge = new THREE.Vector3(), face = new THREE.Vector3(), frame = new THREE.Matrix4();
-  // แกน X ของโมเดลดาบคือแนวคม ให้คมนำทิศฟันและปลายดาบชี้ไปด้านหน้าในท่าถือ
-  function orientGrip(item, aim, carrying) {
-    if (heldKind === 'sword') {
-      if (carrying || gesture?.type === 'jab') edge.set(.62, -.08, .84);
-      else edge.set(1, -.28, .18);
-      edge.addScaledVector(aim, -edge.dot(aim)).normalize();
-      face.crossVectors(edge, aim);
-      carryTarget.setFromRotationMatrix(frame.makeBasis(edge, aim, face));
-    } else {
-      const roll = STRIKE_ROLL[heldKind] ?? 0;
-      carryTarget.setFromUnitVectors(gripAxis, aim).multiply(carryRoll.setFromAxisAngle(gripAxis, roll));
-    }
-    setWorldQuat(item, carryTarget.premultiply(_qBody));
-  }
-
-  const kneeDir = new THREE.Vector3(0, .05, 1);
-  const leadFoot = new THREE.Vector3(), trailFoot = new THREE.Vector3();
-  function poseSlide(weight, progress) {
-    const { model, bones: b } = m;
-    const drop = .15 * weight;
-    holder.position.y -= drop;
-    turnBone(model, b.spine, .26 * weight, -.12 * weight, .10 * weight, 1);
-    turnBone(model, b.head, -.13 * weight, .10 * weight, 0, 1);
-    const floor = .066 + drop / MODEL_SCALE;
-    const recover = ease(clamp01((progress - .55) / .45));
-    leadFoot.set(-.20, floor, .39 - .12 * recover);
-    trailFoot.set(.23, floor + .035, -.25 + .22 * recover);
-    reachHand(model, b.thighR, b.shinR, b.footR, leadFoot, kneeDir, weight);
-    reachHand(model, b.thighL, b.shinL, b.footL, trailFoot, kneeDir, weight);
-  }
-
-  const wrist = new THREE.Vector3(), offset = new THREE.Vector3(), axis = new THREE.Vector3();
-  const bowPole = new THREE.Vector3(-1, -.25, 0);
-  const strikePoleR = new THREE.Vector3(-.15, -1, -.1);
-  const strikePoleL = new THREE.Vector3(.15, -1, -.1);
-  const POLE_DRAW = new THREE.Vector3(1, .2, -1);
-
-  // ให้ด้ามพาดผ่านฝ่ามือและเว้นปลายด้ามจากปลอกแขน
-  function placeGrip(upper, fore, hand, socket, path, pole) {
-    if (!upper || !fore || !hand?.parent || !socket) return;
-    axis.fromArray(path, 3).normalize();
-    const joint = hand.parent;
-    joint.getWorldPosition(_a);
-    socket.getWorldPosition(_b);
-    const length = _a.distanceTo(_b) / m.model.getWorldScale(_want).x;
-    if (heldKind === 'bow') offset.set(.79, .1, 1);
-    else offset.set(Math.sign(pole.x) * .88, .24, 1);
-    offset.addScaledVector(axis, -axis.dot(offset)).normalize().multiplyScalar(length);
-    wrist.fromArray(path).sub(offset);
-    reachHand(m.model, upper, fore, joint, wrist, heldKind === 'bow' ? bowPole : pole, 1);
-    joint.getWorldPosition(_a);
-    socket.getWorldPosition(_b);
-    offset.transformDirection(m.model.matrixWorld).multiplyScalar(_a.distanceTo(_b));
-    aimBone(joint, _a, _b, wrist.copy(_a).add(offset));
-  }
-
-  function drawBow(path) {
-    const b = m.bones;
-    const hit = gesture.dur * (gesture.hit ?? .42);
-    const draw = Math.min(1, gesture.t / hit);
-    const release = Math.max(0, gesture.t - hit);
-    const strength = ease(Math.min(1, draw * 2.5, (gesture.dur - gesture.t) / .15));
-    _tL.set(path[0] + .12 + Math.min(.58, release * 3), 1.04, .72 - .092 * draw);
-    reachHand(m.model, b.armL, b.foreL, m.sockets.l, _tL, POLE_DRAW, strength);
-    placeArrow(release === 0 && draw > .43 ? 1 : 0);
-  }
-
-  function overlayShoot() {
-    const { model, bones: b } = m;
-    const p = clamp01(gesture.t / gesture.dur);
-    const hp = gesture.hit ?? 0.45;
-    const raise = ease(clamp01(p / (hp * 0.45)));
-    const k=raise*ease(clamp01((gesture.dur-gesture.t)/.22));
-    turnBone(model,b.spine,0,.3*k,0,1);
-    turnBone(model,b.head,0,-.3*k,0,1);
+  function placeBottle() {
+    if (!bottle?.parent || bottleTilt === null) return; // ขวดตั้งตรงตอนยก → คว่ำคอขวดเข้าปากตอนดื่ม
+    m.model.getWorldQuaternion(_qBody);
+    bottle.position.set(0, 0, 0); // เริ่มจากมือทุกเฟรม (ไม่สะสมการเลื่อนของเฟรมก่อน)
+    bottle.updateWorldMatrix(true, false);
+    _qFix.setFromAxisAngle(_up.set(1, 0, 0), bottleTilt);
+    setWorldQuat(bottle, _qItem.copy(_qBody).multiply(_qFix));
+    if (bottleSip <= 0.001) return;
+    m.bones.head.localToWorld(_a.set(0.02, 0.19, 0.31)); // ปากอยู่กับหัว จึงตามตอนเงยหน้า
+    bottle.getWorldScale(_b);
+    _up.set(0, 1, 0).applyQuaternion(_qItem); // ทิศคอขวด (โลก)
+    _a.addScaledVector(_up, -0.17 * _b.y);
+    bottle.getWorldPosition(_b).lerp(_a, bottleSip);
+    bottle.position.copy(bottle.parent.worldToLocal(_b));
   }
 
   // พิกัดสายอยู่ในคันธนู จึงยังตรงกับปลายคันแม้หมุนตัวหรือสลับชุด
@@ -896,8 +602,8 @@ export function createAvatar(look) {
     const pos=stringLine.geometry.attributes.position;
     _a.set(0,0,-.114);
     if(gesture?.type==='shoot'){
-      const hit=gesture.dur*(gesture.hit??.42);
-      const weight=ease(clamp01(gesture.t/(hit*.45)))*clamp01(1-(gesture.t-hit)/.055);
+      const at=strikeTime(gesture);
+      const weight=smooth((at-.30)/.10)*clamp(1-(at-1)/.05);
       m.sockets.l.getWorldPosition(_b);
       _a.lerp(bow.worldToLocal(_b),weight);
     }
@@ -933,50 +639,40 @@ export function createAvatar(look) {
     arrow.visible = true;
   }
 
-  // ดื่มยา (มือซ้าย): ยกขวดขึ้นหน้าอก → ถึงปาก เงยหน้า กระดกขวด กลืนเป็นจังหวะ น้ำยาพร่องลงจริง → ลดขวด ถอนหายใจ
   // แขนตัวละครสั้น (หัวโต) ถึงปากไม่ได้จริง → ยกขวดไว้หน้าปากแล้วเอาคอขวดชี้เข้าปากแทน
-  function overlayDrink() {
-    const { model, bones: b } = m;
-    const p = clamp01(gesture.t / gesture.dur);
-    const lift = ease(clamp01(p / 0.16));
-    const sip = ease(clamp01((p - 0.12) / 0.14)) * (1 - ease(clamp01((p - 0.78) / 0.12)));
-    const done = ease(clamp01((p - 0.86) / 0.14));
-    const gulp = Math.max(0, Math.sin(Math.PI * 2 * clamp01((p - 0.3) / 0.45) * 3)) * sip; // กลืน 3 อึก
-    turnBone(model, b.head, -0.55 * sip + 0.08 * gulp, 0, 0, 1);
-    turnBone(model, b.spine, -0.12 * sip + 0.06 * Math.sin(Math.PI * clamp01((p - 0.8) / 0.2)), 0, 0, 1); // เงย แล้วถอนหายใจโล่ง
-    _tL.set(0.18 - 0.1 * sip, 1.02 + 0.5 * sip + 0.03 * gulp, 0.38);
-    hands(_tL, null, lift * (1 - done));
-    bottleTilt = -1.75 * sip - 0.15 * gulp; // คอขวดเอียงเกือบแนวนอนชี้เข้าปาก (แขนสั้นยกขวดเหนือหัวไม่ได้)
+  function tipBottle() {
+    bottleTilt = null;
+    if (gesture?.type !== 'drink') return;
+    const p = clamp(gesture.t / gesture.dur);
+    const sip = smooth((p - 0.12) / 0.14) * (1 - smooth((p - 0.78) / 0.12));
+    const gulp = Math.max(0, Math.sin(Math.PI * 6 * clamp((p - 0.3) / 0.45))) * sip; // กลืน 3 อึก
+    bottleTilt = -1.75 * sip - 0.15 * gulp;
     bottleSip = sip;
     if (!bottle) return;
     const liquid = bottle.children[1]; // น้ำยาลดลงตามอึกที่กลืน (ก้นขวดอยู่ที่เดิม)
-    const left = 1 - 0.85 * clamp01((p - 0.3) / 0.45);
+    const left = 1 - 0.85 * clamp((p - 0.3) / 0.45);
     liquid.scale.y = left;
     liquid.position.y = -0.075 + 0.06 * left;
   }
 
-  function overlayHello() { // โบกมือทักทายค้างไว้: ยกมือขวาข้างหัว โบกช้ากว่าอีโมตโบกมือนิดหน่อย
-    if (helloK < 0.01) return;
-    hands(null, _tR.set(-0.75 + Math.sin(clock * 9) * 0.14, 1.8, 0.2), helloK);
-  }
-  // ท่าสะอาดจาก mixer ของกระดูกที่ท่าเสริม (IK/turnBone) แตะ · เก็บหลัง mixer.update แล้วคืนก่อนเฟรมถัดไป
-  // เหตุผล: PropertyMixer ของ three เขียนค่าลงกระดูกเฉพาะเมื่อค่าที่ผสมได้ต่างจากเฟรมก่อน
-  // ตอนยืนนิ่งค่ามักเท่าเดิม → กระดูกค้างค่าที่ท่าเสริมหมุนไว้ แล้วโดนหมุนซ้ำทุกเฟรม (บั๊กหัวหมุนตอนไหว้ 11-28)
-  function saveClean() {
-    const list = [...Object.values(m.bones), m.bones.handR?.parent, m.bones.handL?.parent].filter(Boolean);
-    clean ??= list.map((b) => ({ b, q: b.quaternion.clone() }));
-    for (const c of clean) c.q.copy(c.b.quaternion);
-  }
-  function restoreClean() {
-    if (clean) for (const c of clean) c.b.quaternion.copy(c.q);
-  }
-  function overlayGroove(groove) { // ยกมือโยกตามบีต
-    const bounce = Math.abs(Math.sin(groove * Math.PI));
-    hands(_tL.set(0.5, 1.2 + bounce * 0.25, 0.3), _tR.set(-0.5, 1.2 + bounce * 0.25, 0.3), 1);
+  // คืนของที่สร้างเฉพาะตัวนี้ · รูปทรงชุดและอาวุธใช้ร่วมกันทุกคน (cache ใน lounge-human.js) ห้ามคืน
+  function dispose() {
+    loadToken += 1; // โมเดลที่ยังโหลดค้างอยู่ต้องไม่ถูกประกอบต่อ
+    heldToken += 1;
+    wingRig?.dispose();
+    wingRig = null;
+    if (!m) return;
+    m.mixer.stopAllAction();
+    m.mixer.uncacheRoot(m.model);
+    m.human.dispose();
+    m.model.traverse((o) => o.isSkinnedMesh && o.skeleton.dispose());
+    for (const extra of [stringLine, arrow]) extra?.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+    m = null;
   }
 
   return {
     root,
+    dispose,
     update,
     play,
     stop,
@@ -996,6 +692,8 @@ export function createAvatar(look) {
     sitAmount: () => sitK,
     land,
     flash,
+    // แรงกระแทกตอนกันติด ให้แขนยุบแล้วดันคืน
+    brace: (strength) => body.bump(strength),
     debugModel: () => m, // ใช้ตอนทดสอบท่าในเบราว์เซอร์เท่านั้น
   };
 }

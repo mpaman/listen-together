@@ -137,14 +137,14 @@ export const isJunk = (title) => JUNK_EN_RE.test(title) || JUNK_TH_RE.test(title
 export function recordOutcome(history, item, playedSec, ended) {
   if (!item?.videoId) return history;
   const outcome = ended || playedSec >= SKIP_UNDER_SEC ? 'played' : 'skipped';
-  const entry = { videoId: item.videoId, title: item.title, channel: item.channel ?? '', outcome };
+  const entry = { videoId: item.videoId, title: item.title, channel: item.channel ?? '', outcome, ...(item.why && { why: item.why }) };
   return [...history, entry].slice(-HISTORY_MAX);
 }
 
 // action นี้ทำให้เพลงที่เล่นอยู่ "จบรอบ" ไหม · คืน { item, playedSec, ended } หรือ null (ไม่ต้องบันทึก)
 // นับเฉพาะ: เล่นจนจบ / กดข้าม / กดเลือกเพลงอื่น / ลบเพลงที่เล่นอยู่
 // ไม่นับ: กดย้อนกลับ (ไม่ได้แปลว่าไม่ชอบ) · เพลงเล่นไม่ได้ (blocked) · โหมด host (host เลือกเอง ไม่ใช่ห้อง)
-const LEAVE_ACTIONS = new Set(['next', 'jump', 'remove']);
+const LEAVE_ACTIONS = new Set(['next', 'jump', 'remove', 'removeMany', 'playNow']);
 export function outcomeOf(prev, next, action, now) {
   if (prev.host || prev.currentId === null) return null;
   const item = prev.queue.find((q) => q.id === prev.currentId);

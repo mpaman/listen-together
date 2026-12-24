@@ -4,7 +4,11 @@
 // error ที่แปลว่า "เพลงนี้เล่นในเว็บอื่นไม่ได้" (เป็นทุกเครื่องเหมือนกัน จึงข้ามทั้งห้องได้)
 const BLOCKED_ERRORS = new Set([100, 101, 150]);
 
-function loadApi() {
+// ตัวเล่นหลักกับตัวอ่านวิทยุขอพร้อมกันได้ → ต้องรอตัวเดียวกัน ไม่งั้น callback ทับกันแล้วตัวแรกรอตลอดไป
+let apiJob = null;
+export const loadApi = () => (apiJob ??= requestApi());
+
+function requestApi() {
   if (window.YT?.Player) return Promise.resolve(window.YT);
   return new Promise((resolve) => {
     window.onYouTubeIframeAPIReady = () => resolve(window.YT);
@@ -54,5 +58,7 @@ export async function createPlayer(elementId, { onEnded, onBlocked }) {
     state: () => yt.getPlayerState(),
     currentTime: () => yt.getCurrentTime() ?? 0,
     duration: () => yt.getDuration() ?? 0,
+    // ตอนเปลี่ยนเพลง duration() ยังเป็นของคลิปเก่าอยู่ครู่หนึ่ง ใครจะจดความยาวต้องเช็คตัวนี้ก่อน
+    isLoaded: (videoId) => String(yt.getVideoUrl?.() ?? '').includes(videoId),
   };
 }

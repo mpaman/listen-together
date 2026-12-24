@@ -11,7 +11,8 @@ const MAX_TITLE = 200;
 const MAX_POSITION_SEC = 24 * 60 * 60;
 const MAX_ADD_MANY = 100; // = PLAYLIST_MAX ใน youtube.js
 const ID_ACTIONS = new Set(['jump', 'remove', 'ended', 'blocked', 'dislike']);
-const PLAIN_ACTIONS = new Set(['play', 'pause', 'next', 'prev']);
+const PLAIN_ACTIONS = new Set(['play', 'pause', 'next', 'prev', 'restore']);
+const isItemId = (id) => typeof id === 'string' && id.length <= 64;
 
 const cleanText = (value, max) =>
   String(value ?? '')
@@ -36,8 +37,11 @@ export function normalizeRoomId(value) {
 
 export const cleanName = (value) => cleanText(value, MAX_NAME) || 'ไม่ระบุชื่อ';
 
+export const cleanSec = (value) => (Number.isFinite(value) && value > 0 && value <= MAX_POSITION_SEC ? Math.round(value) : undefined);
+
 // สร้าง "รายการในคิว" — ใช้ทั้งตอนคนเพิ่มเพลง และตอน server เติมเพลงให้เอง
-export function makeQueueItem({ videoId, title, channel }, addedBy, auto = false) {
+export function makeQueueItem({ videoId, title, channel, sec }, addedBy, auto = false) {
+  const length = cleanSec(sec); // ไว้โชว์ในคิวเท่านั้น ไม่ใช้คุมการเล่น
   return {
     id: randomUUID(), // id ของรายการ (เพลงเดียวกันเพิ่มซ้ำได้)
     videoId,
@@ -46,6 +50,7 @@ export function makeQueueItem({ videoId, title, channel }, addedBy, auto = false
     thumb: thumbnailFor(videoId), // สร้างเอง ไม่ใช้ URL จาก client
     addedBy,
     auto,
+    ...(length && { sec: length }),
   };
 }
 
@@ -77,6 +82,11 @@ export function sanitizeAction(raw, addedBy) {
   const { type } = raw;
   if (PLAIN_ACTIONS.has(type)) return { type };
   if (ID_ACTIONS.has(type)) return typeof raw.id === 'string' && raw.id.length <= 64 ? { type, id: raw.id } : null;
+  if (type === 'removeMany') {
+    if (!Array.isArray(raw.ids)) return null;
+    const ids = [...new Set(raw.ids.slice(0, MAX_QUEUE).filter(isItemId))];
+    return ids.length ? { type, ids } : null;
+  }
   if (type === 'seek') {
     const position = Number(raw.position);
     return Number.isFinite(position) && position >= 0 && position <= MAX_POSITION_SEC ? { type, position } : null;

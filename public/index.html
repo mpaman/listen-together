@@ -38,24 +38,30 @@
   <link rel="icon" href="/img/logo.svg" type="image/svg+xml" />
   <link rel="icon" href="/img/favicon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
-  <meta name="theme-color" content="#f4efe6" />
+  <meta name="theme-color" content="#ffffff" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,500;0,600;0,700;1,800&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Kanit:ital,wght@0,500;0,600;0,700;1,800&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/duel-ink.css" />
   <link rel="stylesheet" href="/tracks.css" />
   <link rel="stylesheet" href="/library.css">
+  <link rel="stylesheet" href="/player.css">
   <link rel="stylesheet" href="/account.css">
+  <link rel="stylesheet" href="/shell.css">
 </head>
-<body>
+<body data-page="home">
   <!-- ไอคอนทั้งหมดอยู่ที่นี่ที่เดียว แล้วอ้างด้วย <use href="#i-..."> -->
   <svg class="sprite" aria-hidden="true">
     <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.6v12.8a1 1 0 0 0 1.53.85l10.05-6.4a1 1 0 0 0 0-1.7L9.53 4.75A1 1 0 0 0 8 5.6z"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><rect fill="currentColor" x="6.5" y="5" width="4" height="14" rx="1.2"/><rect fill="currentColor" x="13.5" y="5" width="4" height="14" rx="1.2"/></symbol>
     <symbol id="i-prev" viewBox="0 0 24 24"><rect fill="currentColor" x="5" y="5.5" width="2.4" height="13" rx="1"/><path fill="currentColor" d="M19 6.6v10.8a1 1 0 0 1-1.55.83l-8.1-5.4a1 1 0 0 1 0-1.66l8.1-5.4A1 1 0 0 1 19 6.6z"/></symbol>
     <symbol id="i-next" viewBox="0 0 24 24"><rect fill="currentColor" x="16.6" y="5.5" width="2.4" height="13" rx="1"/><path fill="currentColor" d="M5 6.6v10.8a1 1 0 0 0 1.55.83l8.1-5.4a1 1 0 0 0 0-1.66l-8.1-5.4A1 1 0 0 0 5 6.6z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></g></symbol>
+    <symbol id="i-exit" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h6M10 12h10m-3.5-3.5L20 12l-3.5 3.5"/></symbol>
+    <symbol id="i-queue" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 6h.01M9 6h11M4 12h.01M9 12h11M4 18h.01M9 18h11"/></symbol>
+    <symbol id="i-sidebar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M10 5v14"/></g></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></g></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M12 6v12M6 12h12"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m6 12.5 4 4 8-9"/></symbol>
@@ -140,17 +146,125 @@
     <symbol id="i-locate" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v11"/><path d="m7 11 5 5 5-5"/><path d="M6 20h12"/></g></symbol>
   </svg>
 
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="กลับหน้าหลัก">
-      <img class="brand-mark" src="/img/logo.svg" alt="" width="32" height="32" />
-      <span class="brand-name">ฟังเพลงกับ <em>chok</em></span>
-    </a>
-    <div class="topbar-end">
-      <!-- ลำดับความสำคัญ (ref Spotify Jam / Figma Musium): ปุ่มรอง 3 ตัวเงียบ → คนในห้อง → ปุ่มชวนเพื่อนเด่นสุดทางขวา -->
-      <button class="room-btn game-btn" id="game-open" type="button" aria-haspopup="dialog" aria-controls="game">
-        <svg class="icon" aria-hidden="true"><use href="#i-game"/></svg>
-        <span>เล่นเกม</span>
-      </button>
+  <!-- โครงหน้า (shell.js + shell.css): เมนูซ้าย | หน้ากลาง | แผงคิว · จอแคบเมนูซ้ายกลายเป็นแถบหัว -->
+  <div class="app" id="app">
+    <nav class="side" aria-label="เมนู">
+      <span class="brand">
+        <img class="brand-mark" src="/img/logo.svg" alt="" width="32" height="32" />
+        <span class="brand-name lab">ฟังเพลงกับ chok</span>
+      </span>
+      <div class="side-links">
+        <button type="button" class="link" data-go="find" title="ค้นหา"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span class="lab">ค้นหา</span></button>
+        <button type="button" class="link" data-go="home" title="หน้าแรก"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg><span class="lab">หน้าแรก</span></button>
+        <button type="button" class="link" data-go="play" title="กำลังเล่น"><svg class="icon" aria-hidden="true"><use href="#i-disc"/></svg><span class="lab">กำลังเล่น</span></button>
+        <!-- คลังเป็นของบัญชี คนที่ยังไม่ล็อกอินไม่เห็นกลุ่มนี้ -->
+        <div class="side-group for-member" role="group" aria-labelledby="side-mine">
+          <span class="side-head lab" id="side-mine">คลังของฉัน</span>
+          <button type="button" class="link" data-go="lib" title="ถูกใจ" data-lib="liked"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg><span class="lab">ถูกใจ</span></button>
+          <button type="button" class="link" data-go="lib" title="ฟังล่าสุด" data-lib="history"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span class="lab">ฟังล่าสุด</span></button>
+          <button type="button" class="link" data-go="lib" title="เพลย์ลิสต์" data-lib="lists"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg><span class="lab">เพลย์ลิสต์</span></button>
+        </div>
+        <div class="side-group" role="group" aria-labelledby="side-room">
+          <span class="side-head lab" id="side-room">กับเพื่อน</span>
+          <button type="button" class="link" data-go="friends" title="ฟังกับเพื่อน"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><span class="lab" id="side-friends">ฟังกับเพื่อน</span></button>
+          <button type="button" class="link for-room" id="game-open" aria-haspopup="dialog" aria-controls="game" title="เล่นเกม"><svg class="icon" aria-hidden="true"><use href="#i-game"/></svg><span class="lab">เล่นเกม</span></button>
+          <button type="button" class="link for-room" id="side-leave" title="ออกจากห้อง"><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg><span class="lab">ออกจากห้อง</span></button>
+        </div>
+      </div>
+      <div class="side-foot">
+        <div class="account-menu" id="account-menu" hidden>
+          <button class="link account-btn" id="account-btn" type="button"></button>
+        </div>
+        <!-- สลับธีม (theme.js): คริสต์มาส → ตามเครื่อง → สว่าง → มืด · ไอคอนบอกโหมดที่ใช้อยู่ -->
+        <button class="link theme-btn" id="theme-toggle" type="button" data-mode="system" aria-label="เปลี่ยนธีม">
+          <svg class="icon icon-theme icon-christmas" aria-hidden="true"><use href="#i-theme-christmas"/></svg>
+          <svg class="icon icon-theme icon-system" aria-hidden="true"><use href="#i-theme-auto"/></svg>
+          <svg class="icon icon-theme icon-light" aria-hidden="true"><use href="#i-sun"/></svg>
+          <svg class="icon icon-theme icon-dark" aria-hidden="true"><use href="#i-moon"/></svg>
+          <span class="lab">เปลี่ยนธีม</span>
+        </button>
+        <button type="button" class="link" id="side-toggle"><svg class="icon" aria-hidden="true"><use href="#i-sidebar"/></svg><span class="lab"></span></button>
+      </div>
+    </nav>
+
+    <main class="mid">
+      <div class="page" data-page="home" id="page-home" hidden></div>
+
+      <div class="page" data-page="find" hidden>
+        <h1 class="sr-only">ค้นหา</h1>
+        <div class="search-wrap">
+          <form class="search" id="search-form" autocomplete="off" role="search">
+            <svg class="icon search-icon" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="search-input" type="search" placeholder="ชื่อเพลง ศิลปิน หรือวางลิงก์" maxlength="300" aria-label="ค้นเพลง" enterkeyhint="search" />
+            <button type="submit" class="search-go">ค้น</button>
+          </form>
+          <p class="hint" id="search-hint" role="status"></p>
+          <!-- ชาร์ตเพลงมาแรงของ YouTube (1 หน่วยโควตา ได้ 50 เพลง · server cache 3 ชม.) -->
+          <button type="button" class="chart-open" id="chart-open" hidden><svg class="icon" aria-hidden="true"><use href="#i-flame"/></svg>Top 50 เพลงมาแรง</button>
+          <div class="results" id="results-pop" hidden>
+            <div class="results-head">
+              <h2 id="results-label">ผลการค้นหา</h2>
+              <button class="icon-btn" id="results-close" type="button" aria-label="ล้างผลการค้นหา" title="ล้างผลการค้นหา"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+            </div>
+            <div class="chart-bar" id="chart-bar" role="group" aria-label="เลือกประเทศของชาร์ต" hidden></div>
+            <ul class="list" id="results"></ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- คลังเพลง (library-panel.js) · แตะแถว = เล่น (ในห้องเพื่อน = เพิ่มเข้าคิว) · เรื่องอื่นอยู่ในปุ่มจุดสามจุด -->
+      <div class="page" data-page="lib" id="pane-library" hidden>
+        <div class="lib-chips" id="lib-chips" role="group" aria-label="รายการในคลัง"></div>
+        <div class="lib-top">
+          <div class="lib-cover" id="lib-cover" aria-hidden="true"></div>
+          <div class="lib-about">
+            <h1 id="lib-title">ถูกใจ</h1>
+            <p class="lib-count" id="lib-count"></p>
+            <div class="lib-go" id="lib-go">
+              <button type="button" class="btn-primary" id="lib-play"></button>
+              <button type="button" class="btn-ghost" id="lib-shuffle"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg>สุ่ม</button>
+            </div>
+          </div>
+          <button type="button" class="icon-btn" id="lib-find" aria-label="ค้นในคลัง" title="ค้นในคลัง" aria-expanded="false" aria-controls="lib-filter"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+          <button type="button" class="icon-btn" id="lib-more" aria-label="ตัวเลือกของคลัง" title="ตัวเลือกของคลัง" aria-haspopup="menu"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+        </div>
+        <input type="search" class="lib-filter" id="lib-filter" placeholder="ชื่อเพลงหรือศิลปิน" aria-label="ค้นในรายการนี้" hidden>
+        <ol class="list lib-songs" id="lib-songs"></ol>
+        <p class="lib-sync" id="lib-sync" role="status">เก็บในเบราว์เซอร์นี้</p>
+        <input type="file" id="lib-import" accept=".json" hidden>
+        <input type="file" id="taste-import" accept=".json,.csv" multiple hidden>
+      </div>
+
+      <!-- ฟังกับเพื่อน (friends.js): ยังไม่อยู่ในห้อง = เปิดห้องจากเพลงที่ฟังอยู่ · อยู่ในห้อง = ชวน ดูคน ออก -->
+      <div class="page" data-page="friends" hidden>
+        <section class="for-solo">
+          <h1>ฟังกับเพื่อน</h1>
+          <div class="start">
+            <img class="start-cover" id="start-cover" alt="" width="176" height="176" hidden />
+            <form class="start-form" id="room-form" autocomplete="off">
+              <h2 id="start-title">เปิดห้องฟังด้วยกัน</h2>
+              <p id="start-note">ทุกคนได้ยินพร้อมกัน และช่วยกันเพิ่มเพลงได้</p>
+              <div class="for-guest">
+                <label for="friend-name">ชื่อที่เพื่อนจะเห็น</label>
+                <input class="field" id="friend-name" maxlength="24" placeholder="เช่น chok" autocomplete="nickname" />
+              </div>
+              <label for="room-name">ชื่อห้อง</label>
+              <div class="field-row">
+                <input class="field" id="room-name" maxlength="40" spellcheck="false" />
+                <button type="button" class="icon-btn" id="room-dice" aria-label="สุ่มชื่อห้องใหม่" title="สุ่มชื่ออื่น"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg></button>
+              </div>
+              <p class="room-note" id="room-note" role="status"></p>
+              <button type="submit" class="btn-primary">เปิดห้องแล้วชวนเพื่อน</button>
+            </form>
+          </div>
+        </section>
+        <section class="for-room">
+          <h1 id="room-id"></h1>
+          <p class="room-sub">ทุกคนได้ยินพร้อมกัน และเพิ่มเพลงเข้าคิวได้</p>
+          <div class="pills">
+            <button type="button" class="btn-primary" id="copy-link"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg><span id="copy-hint">คัดลอกลิงก์ชวนเพื่อน</span></button>
+            <button type="button" class="btn-ghost" id="open-chat"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>แชท</button>
+            <button type="button" class="btn-ghost for-phone" id="game-open-phone"><svg class="icon" aria-hidden="true"><use href="#i-game"/></svg>เล่นเกม</button>
       <!-- ฟังตามผม (host): ปิดไว้ก่อนตามที่ Man ขอ 2026-12-18 · จะเปิดกลับ: เอาคอมเมนต์ออกทั้งที่นี่และบรรทัด host-toggle ใน app.js
            เครื่องที่กดเป็น host ห้องเล่นตาม YouTube Music ของเครื่องนั้น (ต้องมี extension)
       <button class="room-btn host-btn" id="host-toggle" type="button" aria-pressed="false">
@@ -158,51 +272,29 @@
         <span id="host-toggle-label">ฟังตามผม</span>
       </button>
       -->
-      <a class="room-btn home-btn" href="/">
-        <svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>
-        <span>ห้องอื่น</span>
-      </a>
-      <!-- สลับธีม (theme.js): คริสต์มาส → ตามเครื่อง → สว่าง → มืด · ไอคอนบอกโหมดที่ใช้อยู่ -->
-      <button class="room-btn theme-btn" id="theme-toggle" type="button" data-mode="system" aria-label="เปลี่ยนธีม">
-        <svg class="icon icon-theme icon-christmas" aria-hidden="true"><use href="#i-theme-christmas"/></svg>
-        <svg class="icon icon-theme icon-system" aria-hidden="true"><use href="#i-theme-auto"/></svg>
-        <svg class="icon icon-theme icon-light" aria-hidden="true"><use href="#i-sun"/></svg>
-        <svg class="icon icon-theme icon-dark" aria-hidden="true"><use href="#i-moon"/></svg>
-      </button>
-      <span class="topbar-sep" aria-hidden="true"></span>
-      <span class="sync" id="sync" data-state="off" role="status">
-        <span class="sync-dot" aria-hidden="true"></span>
-        <span id="sync-text">กำลังเชื่อมต่อ…</span>
-      </span>
-      <div class="people">
-        <button class="people-btn" id="people-btn" type="button" aria-expanded="false" aria-controls="people-pop">
-          <span class="avatars" id="avatars" aria-hidden="true"></span>
-          <span class="people-names" id="people-names"></span>
-        </button>
-        <div class="people-pop" id="people-pop" hidden>
-          <p class="people-pop-head" id="people-count"></p>
+            <button type="button" class="btn-ghost" id="leave-room"><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg>ออกไปฟังคนเดียว</button>
+          </div>
+          <h2 id="people-count"></h2>
           <ul class="people-list" id="people-list"></ul>
-        </div>
+        </section>
+        <section>
+          <h2 id="lobby-title">ห้องที่เปิดอยู่ตอนนี้</h2>
+          <ul class="lobby" id="lobby"></ul>
+          <p class="lobby-empty" id="lobby-empty">ยังไม่มีห้องเปิดอยู่ เปิดห้องแรกได้เลย</p>
+        </section>
       </div>
-      <button class="room-btn invite-btn" id="copy-link" type="button">
-        <svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>
-        <span class="invite-room">ห้อง <strong id="room-id"></strong></span>
-        <span class="room-btn-hint" id="copy-hint">ชวนเพื่อน</span>
-      </button>
-      <div class="people account-menu" id="account-menu" hidden>
-        <button class="account-btn" id="account-btn" type="button" aria-haspopup="dialog" aria-label="โปรไฟล์ของฉัน" title="โปรไฟล์ของฉัน"></button>
-      </div>
-    </div>
-  </header>
 
-  <main class="layout">
     <section class="stage" aria-labelledby="now-title">
       <div class="player-card">
+      <div class="sheet-bar">
+        <button type="button" class="icon-btn" id="sheet-down" aria-label="ย่อลง" title="ย่อลง"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+        <span class="sheet-room for-room" id="sheet-room"></span>
+        <button type="button" class="icon-btn" data-go="friends" aria-label="ฟังกับเพื่อน" title="ฟังกับเพื่อน"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg></button>
+      </div>
       <div class="screen">
         <div id="player"></div>
         <!-- บังไม่ให้คลิกตัวเล่นตรงๆ: ทุกคำสั่งต้องผ่านปุ่มของห้อง จะได้ sync ทุกคน -->
         <div class="screen-shield" aria-hidden="true"></div>
-        <button type="button" class="screen-full-btn" id="screen-full" aria-label="ดูจอเต็มจอ" aria-pressed="false" title="ดูจอเต็มจอ (Esc ออก)"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg></button>
         <!-- บังวิดีโอด้วยปก/เนื้อเพลง (ตัวเล่นยังเล่นอยู่ข้างหลัง) · --cover ตั้งจาก stage-view.js -->
         <div class="screen-art" id="screen-art" hidden>
           <div class="art-bg" aria-hidden="true"></div>
@@ -243,37 +335,10 @@
         <div class="screen-empty" id="screen-empty">
           <img class="screen-mark" src="/img/logo.svg" alt="" width="120" height="120" />
         </div>
-        <!-- ลากย่อ/ขยายจอ (mv-size.js) · อยู่เหนือ screen-shield จึงจับได้ -->
-        <div class="mv-resize" id="mv-resize" role="slider" tabindex="0" aria-label="ขนาดจอ (ลากมุม หรือกดลูกศร)" aria-valuemin="35" aria-valuemax="100" aria-valuenow="100" title="ลากเพื่อย่อ/ขยายจอ · ดับเบิลคลิก = ขนาดเต็ม"></div>
         <!-- โผล่เฉพาะตอนเต็มจอ (screen-full.js) · อยู่เหนือ screen-shield จึงกดได้ -->
         <button type="button" class="screen-exit" id="screen-exit" aria-label="ออกจากเต็มจอ" title="ออกจากเต็มจอ (Esc)" hidden>
           <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
         </button>
-      </div>
-
-      <div class="view-bar">
-        <div class="segmented view-switch" role="radiogroup" aria-label="แสดงอะไรบนจอ (เฉพาะเครื่องนี้)">
-          <button type="button" role="radio" data-view="video" aria-checked="true">
-            <svg class="icon" aria-hidden="true"><use href="#i-video"/></svg>MV
-          </button>
-          <button type="button" role="radio" data-view="cover" aria-checked="false">
-            <svg class="icon" aria-hidden="true"><use href="#i-disc"/></svg>ฟังอย่างเดียว
-          </button>
-          <button type="button" role="radio" data-view="lyrics" aria-checked="false">
-            <svg class="icon" aria-hidden="true"><use href="#i-lyrics"/></svg>เนื้อเพลง
-          </button>
-        </div>
-        <!-- โหมดโรงหนัง (mv-size.js) · เฉพาะเครื่องนี้ · ย่อ/ขยายอิสระใช้มุมขวาล่างของจอ -->
-        <button type="button" class="room-btn mv-theater" id="mv-theater" aria-pressed="false" title="โหมดโรงหนัง: จอกว้างเต็มหน้า คิว/แชทย้ายลงข้างล่าง">
-          <svg class="icon" aria-hidden="true"><use href="#i-theater"/></svg>โรงหนัง
-        </button>
-        <!-- ปุ่ม "จอไม่ดับ" (Wake Lock) ปิดไว้ก่อน (2026-11-24): ยังออกจากแอปแล้วฟังต่อแบบ Spotify ไม่ได้อยู่ดี (YouTube embed หยุดเมื่อไม่อยู่บนจอ)
-             จะเปิดกลับ: เอาคอมเมนต์ออกทั้งที่นี่ และบรรทัด createWakeLock ใน app.js
-        <button type="button" class="room-btn wake-btn" id="wake-toggle" aria-pressed="false" title="กันหน้าจอดับเอง (มือถือจอดับแล้วเพลงหยุด)" hidden>
-          <svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg>
-          <span>จอไม่ดับ</span>
-        </button>
-        -->
       </div>
 
       <div class="now">
@@ -281,45 +346,72 @@
           <svg class="icon" aria-hidden="true"><use href="#i-headphones"/></svg>
           <span id="host-banner-text"></span>
         </p>
-        <p class="eyebrow" id="now-eyebrow">ยังไม่มีเพลง</p>
         <div class="now-row">
           <div class="now-text">
-            <h1 id="now-title" class="now-title">ห้องยังเงียบอยู่</h1>
+            <p class="eyebrow" id="now-eyebrow">ยังไม่มีเพลง</p>
+            <h1 id="now-title" class="now-title">ยังไม่มีเพลง</h1>
             <p id="now-sub" class="now-sub">ค้นเพลงแล้วกด + เพื่อเริ่ม</p>
+            <span class="sync" id="sync" data-state="off" role="status">
+              <span class="sync-dot" aria-hidden="true"></span>
+              <span id="sync-text">กำลังเชื่อมต่อ…</span>
+            </span>
+          </div>
+          <div class="view-switch" role="radiogroup" aria-label="แสดงอะไรบนจอ (เฉพาะเครื่องนี้)">
+            <button type="button" role="radio" data-view="video" aria-checked="true" aria-label="MV" title="MV"><svg class="icon" aria-hidden="true"><use href="#i-video"/></svg></button>
+            <button type="button" role="radio" data-view="cover" aria-checked="false" aria-label="ฟังอย่างเดียว" title="ฟังอย่างเดียว"><svg class="icon" aria-hidden="true"><use href="#i-disc"/></svg></button>
+            <button type="button" role="radio" data-view="lyrics" aria-checked="false" aria-label="เนื้อเพลง" title="เนื้อเพลง"><svg class="icon" aria-hidden="true"><use href="#i-lyrics"/></svg></button>
           </div>
           <button type="button" class="now-btn like-btn" id="like-btn" aria-label="ถูกใจ" title="ถูกใจ" aria-pressed="false" disabled>
             <svg class="icon icon-off" aria-hidden="true"><use href="#i-heart"/></svg>
             <svg class="icon icon-on" aria-hidden="true"><use href="#i-heart-on"/></svg>
           </button>
           <button type="button" class="now-btn" id="keep-btn" aria-label="เพิ่มลงเพลย์ลิสต์" title="เพิ่มลงเพลย์ลิสต์" aria-haspopup="menu" disabled><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+          <!-- เต็มจอ ขนาดจอ และโรงหนัง รวมไว้ในเมนูเดียว (mv-size.js) -->
+          <button type="button" class="now-btn" id="screen-more" aria-label="ตัวเลือกของจอ" aria-haspopup="menu" title="เต็มจอ / ขนาดจอ"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
         </div>
-        <!-- โผล่เฉพาะตอนห้องว่าง: ทางลัดไปช่องค้น (ปุ่มเล่นยังไม่มีอะไรให้เล่น เลยไม่ควรเด่นกว่านี้) -->
-        <button type="button" class="btn-primary now-cta" id="now-cta">
-          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>ค้นเพลงแรก
+        <!-- ปุ่ม "จอไม่ดับ" (Wake Lock) ปิดไว้ก่อน (2026-11-24): ยังออกจากแอปแล้วฟังต่อแบบ Spotify ไม่ได้อยู่ดี (YouTube embed หยุดเมื่อไม่อยู่บนจอ)
+             จะเปิดกลับ: เอาคอมเมนต์ออกทั้งที่นี่ และบรรทัด createWakeLock ใน app.js
+        <button type="button" class="room-btn wake-btn" id="wake-toggle" aria-pressed="false" title="กันหน้าจอดับเอง (มือถือจอดับแล้วเพลงหยุด)" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg>
+          <span>จอไม่ดับ</span>
         </button>
+        -->
+        <!-- โผล่เฉพาะตอนยังไม่มีเพลง: ทางลัดไปหน้าค้นหา -->
+        <button type="button" class="btn-primary now-cta" id="now-cta"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>ค้นเพลงแรก</button>
       </div>
 
-      <div class="transport">
+      <!-- แถบเล่น ชุดเดียวใช้ทุกหน้า: ลอยอยู่ล่างจอ · มือถือหน้ากำลังเล่นกลายเป็นปุ่มใหญ่ใต้ปก (shell.css) -->
+      <div class="transport" role="group" aria-label="แถบเล่นเพลง">
+        <!-- สุ่มกับวนเพลงเดียวมีเฉพาะฟังคนเดียว เพราะในห้องกระทบคิวของทุกคน -->
+        <div class="controls">
+          <button class="ctrl ctrl-side" id="btn-shuffle" type="button" aria-label="สุ่มลำดับคิว" title="สุ่มลำดับคิว"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg></button>
+          <button class="ctrl ctrl-prev" id="btn-prev" type="button" aria-label="เพลงก่อนหน้า" title="เพลงก่อนหน้า"><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></button>
+          <button class="ctrl ctrl-main" id="btn-play" type="button" aria-label="เล่น">
+            <svg class="icon icon-play" aria-hidden="true"><use href="#i-play"/></svg>
+            <svg class="icon icon-pause" aria-hidden="true"><use href="#i-pause"/></svg>
+          </button>
+          <button class="ctrl" id="btn-next" type="button" aria-label="เพลงถัดไป" title="เพลงถัดไป"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
+          <button class="ctrl ctrl-side" id="btn-repeat" type="button" aria-label="วนเพลงเดียว" title="วนเพลงเดียว" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-repeat1"/></svg></button>
+        </div>
+        <button type="button" class="float-song" id="float-open" aria-label="เปิดหน้ากำลังเล่น">
+          <img class="mini-thumb" id="mini-thumb" alt="" width="46" height="46" hidden />
+          <span class="mini-text">
+            <span class="mini-title" id="mini-title"></span>
+            <span class="mini-sub" id="mini-sub"></span>
+          </span>
+        </button>
         <div class="progress">
           <span id="t-now" class="time">0:00</span>
           <input id="seek" type="range" min="0" max="1000" value="0" aria-label="ตำแหน่งเพลง" />
           <span id="t-total" class="time time-end">0:00</span>
         </div>
-        <!-- สุ่มกับวนเพลงเดียวมีเฉพาะฟังคนเดียว (กระทบคิวของทุกคน) · ในห้องเพื่อนเหลือสามปุ่มกลาง -->
-        <div class="controls">
-          <button class="ctrl ctrl-side" id="btn-shuffle" type="button" aria-label="สุ่มลำดับคิว" title="สุ่มลำดับคิว"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg></button>
-          <button class="ctrl" id="btn-prev" type="button" aria-label="เพลงก่อนหน้า"><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></button>
-          <button class="ctrl ctrl-main" id="btn-play" type="button" aria-label="เล่น">
-            <svg class="icon icon-play" aria-hidden="true"><use href="#i-play"/></svg>
-            <svg class="icon icon-pause" aria-hidden="true"><use href="#i-pause"/></svg>
-          </button>
-          <button class="ctrl" id="btn-next" type="button" aria-label="เพลงถัดไป"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
-          <button class="ctrl ctrl-side" id="btn-repeat" type="button" aria-label="วนเพลงเดียว" title="วนเพลงเดียว" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-repeat1"/></svg></button>
-        </div>
-        <!-- เสียงของเครื่องนี้เท่านั้น ไม่กระทบคนอื่นในห้อง (เลยไม่ล็อกตอนมี host เหมือนปุ่มคุมเพลงอื่น) -->
-        <div class="volume-line" role="group" aria-label="เสียงเพลง (เฉพาะเครื่องนี้)">
-          <button class="volume-btn" id="vol-btn" type="button" aria-label="ปิดเสียงเพลง" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg></button>
-          <input class="volume-slider" id="vol-slider" type="range" min="0" max="100" step="1" value="80" aria-label="ระดับเสียงเพลง" />
+        <div class="float-end">
+          <button type="button" class="ctrl" id="panel-toggle" aria-controls="panel"><svg class="icon" aria-hidden="true"><use href="#i-queue"/></svg><span class="num" id="queue-num" hidden></span></button>
+          <!-- เสียงของเครื่องนี้เท่านั้น ไม่กระทบคนอื่นในห้อง -->
+          <div class="volume-line" role="group" aria-label="เสียงเพลง (เฉพาะเครื่องนี้)">
+            <button class="volume-btn" id="vol-btn" type="button" aria-label="ปิดเสียงเพลง" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg></button>
+            <input class="volume-slider" id="vol-slider" type="range" min="0" max="100" step="1" value="80" aria-label="ระดับเสียงเพลง" />
+          </div>
         </div>
       </div>
       </div><!-- /player-card -->
@@ -350,6 +442,7 @@
         <div class="lounge-view" id="lounge" tabindex="0" aria-label="ห้อง 3D — คลิกพื้นเพื่อเดิน คลิกโซฟาเพื่อนั่ง ลูกศรหรือ WASD เดิน กด Shift ค้างเพื่อวิ่ง Space กระโดด · เมื่อสวมปีกในล็อบบี้ Space ค้างบินขึ้น Shift ลง F ต่อย E นั่ง (ยืนริมสระ/ปลายสะพาน E = ตกปลา กด E อีกทีตอนทุ่นจม) ลากเพื่อหมุนกล้อง R กลับมุมเดิม P แสดง FPS">
           <canvas></canvas>
           <div class="lounge-layer" aria-hidden="true"></div>
+          <p class="game-loading" id="game-loading" role="status">กำลังเปิดลาน…</p>
           <section class="lounge-panel" id="guide-panel" role="dialog" aria-labelledby="guide-title" hidden>
             <header class="panel-head"><h3 id="guide-title">วิธีเล่น</h3><button type="button" class="icon-btn panel-close" aria-label="ปิดวิธีเล่น"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></header>
             <div class="guide-body" id="guide-body"></div>
@@ -404,21 +497,21 @@
             <button type="button" class="act" data-gesture="punch" title="ต่อย (F)"><svg class="icon" aria-hidden="true"><use href="#i-punch"/></svg><span>ต่อย</span></button>
             <button type="button" class="act" data-act="sit" title="นั่ง/ลุก (E)"><svg class="icon" aria-hidden="true"><use href="#i-sit"/></svg><span>นั่ง</span></button>
             <button type="button" class="act" data-act="duel" aria-haspopup="dialog" aria-expanded="false" title="ประลอง (คอมเท่านั้น): หาคู่ · สู้กับ NPC · ลองอาชีพ"><svg class="icon" aria-hidden="true"><use href="#i-sword"/></svg><span>ประลอง</span></button>
-            <span class="emotes" role="group" aria-label="อีโมต">
-              <button type="button" class="emo" data-rest="sit" aria-pressed="false" aria-label="นั่งพื้น (C) กดอีกทีลุก" title="นั่งพื้นตรงนี้ (C) · กดอีกทีลุก"><svg class="icon" aria-hidden="true"><use href="#i-floor-sit"/></svg></button>
-              <button type="button" class="emo" data-rest="lie" aria-pressed="false" aria-label="นอน (Z) กดอีกทีลุก" title="นอนตรงนี้ (Z) · กดอีกทีลุก"><svg class="icon" aria-hidden="true"><use href="#i-lie"/></svg></button>
-              <button type="button" class="emo" data-rest="hello" aria-pressed="false" aria-label="โบกมือทักทาย (H) กดอีกทีเลิก" title="โบกมือทักทาย (H) · กดอีกทีเลิก"><svg class="icon" aria-hidden="true"><use href="#i-hello"/></svg></button>
-              <span class="emo-sep" aria-hidden="true"></span>
-              <button type="button" class="emo emote-toggle" id="emote-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="emote-pop" aria-label="อีโมต" title="อีโมต: โบกมือ เต้น หัวเราะ …"><svg class="icon" aria-hidden="true"><use href="#i-laugh"/></svg></button>
-              <span class="emote-pop" id="emote-pop" role="group" aria-label="เลือกอีโมต" hidden>
-              <button type="button" class="emo" data-gesture="wave" aria-label="โบกมือ"><svg class="icon" aria-hidden="true"><use href="#i-wave"/></svg></button>
-              <button type="button" class="emo" data-gesture="dance" aria-label="เต้น"><svg class="icon" aria-hidden="true"><use href="#i-note"/></svg></button>
-              <button type="button" class="emo" data-gesture="laugh" aria-label="หัวเราะ"><svg class="icon" aria-hidden="true"><use href="#i-laugh"/></svg></button>
-              <button type="button" class="emo" data-gesture="love" aria-label="รัก"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg></button>
-              <button type="button" class="emo" data-gesture="party" aria-label="ปาร์ตี้"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg></button>
-              <button type="button" class="emo" data-gesture="clap" aria-label="ปรบมือ"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></button>
-              <button type="button" class="emo" data-gesture="cry" aria-label="ร้องไห้"><svg class="icon" aria-hidden="true"><use href="#i-sad"/></svg></button>
-              <button type="button" class="emo" data-gesture="angry" aria-label="โกรธ"><svg class="icon" aria-hidden="true"><use href="#i-angry"/></svg></button>
+            <!-- ท่าทางทั้งหมดอยู่ในปุ่มเดียว · คอมกดเลขตามป้ายได้เลยไม่ต้องเปิดแผง (app.js) -->
+            <span class="emotes">
+              <button type="button" class="act emote-toggle" id="emote-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="emote-pop" title="ท่าทาง (กดเลข 1–0)"><svg class="icon" aria-hidden="true"><use href="#i-laugh"/></svg><span>ท่าทาง</span></button>
+              <span class="emote-pop" id="emote-pop" role="group" aria-label="เลือกท่าทาง" hidden>
+                <button type="button" class="emo" data-gesture="wave" data-num="1" title="โบกมือ (1)"><svg class="icon" aria-hidden="true"><use href="#i-wave"/></svg><span>โบกมือ</span><kbd>1</kbd></button>
+                <button type="button" class="emo" data-gesture="dance" data-num="2" title="เต้น (2)"><svg class="icon" aria-hidden="true"><use href="#i-note"/></svg><span>เต้น</span><kbd>2</kbd></button>
+                <button type="button" class="emo" data-gesture="laugh" data-num="3" title="หัวเราะ (3)"><svg class="icon" aria-hidden="true"><use href="#i-laugh"/></svg><span>หัวเราะ</span><kbd>3</kbd></button>
+                <button type="button" class="emo" data-gesture="love" data-num="4" title="รัก (4)"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg><span>รัก</span><kbd>4</kbd></button>
+                <button type="button" class="emo" data-gesture="party" data-num="5" title="ปาร์ตี้ (5)"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><span>ปาร์ตี้</span><kbd>5</kbd></button>
+                <button type="button" class="emo" data-gesture="clap" data-num="6" title="ปรบมือ (6)"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg><span>ปรบมือ</span><kbd>6</kbd></button>
+                <button type="button" class="emo" data-gesture="cry" data-num="7" title="ร้องไห้ (7)"><svg class="icon" aria-hidden="true"><use href="#i-sad"/></svg><span>ร้องไห้</span><kbd>7</kbd></button>
+                <button type="button" class="emo" data-gesture="angry" data-num="8" title="โกรธ (8)"><svg class="icon" aria-hidden="true"><use href="#i-angry"/></svg><span>โกรธ</span><kbd>8</kbd></button>
+                <button type="button" class="emo" data-rest="sit" aria-pressed="false" data-num="9" title="นั่งพื้น (9)"><svg class="icon" aria-hidden="true"><use href="#i-floor-sit"/></svg><span>นั่งพื้น</span><kbd>9</kbd></button>
+                <button type="button" class="emo" data-rest="lie" aria-pressed="false" data-num="0" title="นอน (0)"><svg class="icon" aria-hidden="true"><use href="#i-lie"/></svg><span>นอน</span><kbd>0</kbd></button>
+                <button type="button" class="emo" data-rest="hello" aria-pressed="false" title="ทักค้าง (H)"><svg class="icon" aria-hidden="true"><use href="#i-hello"/></svg><span>ทักค้าง</span><kbd>H</kbd></button>
               </span>
             </span>
             <span class="lounge-zoom" role="group" aria-label="ซูมกล้อง">
@@ -440,85 +533,40 @@
       </div>
     </section>
 
-    <aside class="panel" aria-label="ค้นเพลง คิว และแชท">
-      <div class="search-wrap">
-        <form class="search" id="search-form" autocomplete="off" role="search">
-          <svg class="icon search-icon" aria-hidden="true"><use href="#i-search"/></svg>
-          <input id="search-input" type="search" placeholder="ชื่อเพลง ศิลปิน หรือวางลิงก์" maxlength="300" aria-label="ค้นเพลง" />
-          <button type="submit" class="search-go">ค้น</button>
-        </form>
-        <!-- ชาร์ตเพลงมาแรงของ YouTube (1 หน่วยโควตา ได้ 50 เพลง · server cache 3 ชม.) -->
-        <button type="button" class="chart-open" id="chart-open" hidden>
-          <svg class="icon" aria-hidden="true"><use href="#i-flame"/></svg>
-          Top 50 เพลงมาแรง
-        </button>
-        <div class="popover" id="results-pop" hidden>
-          <div class="popover-head">
-            <span id="results-label">ผลการค้นหา</span>
-            <button class="icon-btn" id="results-close" type="button" aria-label="ปิดผลการค้นหา">
-              <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
-            </button>
-          </div>
-          <div class="chart-bar" id="chart-bar" role="group" aria-label="เลือกประเทศของชาร์ต" hidden></div>
-          <ul class="list" id="results"></ul>
-        </div>
-        <p class="hint" id="search-hint" role="status"></p>
-      </div>
+    </main>
 
-      <div class="tabs-row">
-      <div class="tabs" role="tablist" aria-label="คิว คลังเพลง หรือแชท">
-        <button type="button" role="tab" class="tab" id="tab-queue" data-tab="queue" aria-selected="true" aria-controls="pane-queue">
-          คิวเพลง <span id="queue-count" class="count"></span>
+    <aside class="panel" id="panel" aria-label="คิวเพลงและแชท">
+      <div class="pin">
+      <!-- ที่ว่างให้จอเล็กลอยมาทับตอนไม่ได้อยู่หน้ากำลังเล่น (จอจริงห้ามย้าย เพลงจะสะดุด) -->
+      <div class="mini-slot" aria-hidden="true"></div>
+      <div class="panel-top">
+        <div class="tabs" role="tablist" aria-label="คิวหรือแชท">
+          <button type="button" role="tab" class="tab" id="tab-queue" data-tab="queue" aria-selected="true" aria-controls="pane-queue">คิวเพลง</button>
+          <button type="button" role="tab" class="tab for-room" id="tab-chat" data-tab="chat" aria-selected="false" aria-controls="pane-chat" tabindex="-1">แชท <span class="badge" id="chat-badge" hidden></span></button>
+        </div>
+        <!-- เปิด/ปิดเสียงเตือนแชท (ดังเฉพาะตอนอยู่แท็บอื่น) -->
+        <button type="button" class="icon-btn chat-sound for-room" id="chat-sound" aria-pressed="true" title="เสียงเตือนแชทตอนอยู่แท็บอื่น">
+          <svg class="icon icon-on" aria-hidden="true"><use href="#i-bell"/></svg>
+          <svg class="icon icon-off" aria-hidden="true"><use href="#i-bell-off"/></svg>
+          <span class="sr-only">เสียงเตือนแชท</span>
         </button>
-        <button type="button" role="tab" class="tab" id="tab-library" data-tab="library" aria-selected="false" aria-controls="pane-library" tabindex="-1">คลัง</button>
-        <button type="button" role="tab" class="tab" id="tab-chat" data-tab="chat" aria-selected="false" aria-controls="pane-chat" tabindex="-1">
-          แชท <span class="badge" id="chat-badge" hidden></span>
-        </button>
-      </div>
-      <!-- เปิด/ปิดเสียงเตือนแชท (ดังเฉพาะตอนอยู่แท็บอื่น) -->
-      <button type="button" class="icon-btn chat-sound" id="chat-sound" aria-pressed="true" title="เสียงเตือนแชทตอนอยู่แท็บอื่น">
-        <svg class="icon icon-on" aria-hidden="true"><use href="#i-bell"/></svg>
-        <svg class="icon icon-off" aria-hidden="true"><use href="#i-bell-off"/></svg>
-        <span class="sr-only">เสียงเตือนแชท</span>
-      </button>
+        <button type="button" class="icon-btn panel-close-btn" id="panel-close" aria-label="หุบคิว" title="หุบคิว"><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
       </div>
 
       <div class="pane" id="pane-queue" role="tabpanel" aria-labelledby="tab-queue">
-
-      <div class="when-empty">
-        <span class="when-empty-label" id="mode-label">เมื่อคิวหมด</span>
-        <div class="segmented" role="radiogroup" aria-labelledby="mode-label">
-          <button type="button" role="radio" data-mode="similar" aria-checked="true">
-            <svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg>แนวเดียวกัน
-          </button>
-          <button type="button" role="radio" data-mode="loop" aria-checked="false">
-            <svg class="icon" aria-hidden="true"><use href="#i-repeat"/></svg>วนคิว
-          </button>
-          <button type="button" role="radio" data-mode="stop" aria-checked="false">
-            <svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg>หยุด
-          </button>
+        <div class="queue-bar">
+          <span class="queue-count" id="queue-count" role="status"></span>
+          <button type="button" class="text-btn" id="queue-all" hidden>เลือกหมด</button>
+          <button type="button" class="text-btn" id="queue-pick" aria-pressed="false">เลือก</button>
+          <button type="button" class="text-btn is-red" id="queue-clear" title="เอาเพลงที่รอเล่นออกทั้งหมด">ล้าง</button>
         </div>
-      </div>
-
-      <ol class="list queue" id="queue"></ol>
-      </div>
-
-      <!-- คลังเพลง (library-panel.js) · แตะแถว = เล่น (ในห้องเพื่อน = เพิ่มเข้าคิว) · เรื่องอื่นอยู่ในปุ่มจุดสามจุด -->
-      <div class="pane pane-library" id="pane-library" role="tabpanel" aria-labelledby="tab-library" hidden>
-        <div class="lib-head">
-          <h2>คลังของฉัน</h2>
-          <button type="button" class="icon-btn" id="lib-find" aria-label="ค้นในคลัง" title="ค้นในคลัง" aria-expanded="false" aria-controls="lib-filter"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
-          <button type="button" class="icon-btn" id="lib-more" aria-label="ตัวเลือกของคลัง" title="ตัวเลือกของคลัง" aria-haspopup="menu"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+        <ol class="list queue" id="queue"></ol>
+        <div class="queue-act" id="queue-act" hidden>
+          <button type="button" class="btn-red" id="queue-drop" disabled></button>
         </div>
-        <input type="search" class="lib-filter" id="lib-filter" placeholder="ชื่อเพลงหรือศิลปิน" aria-label="ค้นในรายการนี้" hidden>
-        <div class="lib-chips" id="lib-chips" role="group" aria-label="รายการในคลัง"></div>
-        <div class="lib-go" id="lib-go">
-          <button type="button" class="btn-primary" id="lib-play"></button>
-          <button type="button" class="lib-shuffle" id="lib-shuffle" aria-label="สุ่มเล่น" title="สุ่มเล่น"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg></button>
-        </div>
-        <ol class="list lib-songs" id="lib-songs"></ol>
-        <p class="lib-sync" id="lib-sync" role="status">เก็บในเบราว์เซอร์นี้</p>
-        <input type="file" id="lib-import" accept=".json" hidden>
+        <button type="button" class="mode-btn" id="mode-btn" aria-haspopup="menu" title="เมื่อคิวหมด">
+          <svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg><span id="mode-text">ต่อเพลงแนวเดียวกัน</span><svg class="icon icon-caret" aria-hidden="true"><use href="#i-down"/></svg>
+        </button>
       </div>
 
       <div class="pane pane-chat" id="pane-chat" role="tabpanel" aria-labelledby="tab-chat" hidden>
@@ -540,32 +588,16 @@
           </button>
         </form>
       </div>
+      </div>
     </aside>
-  </main>
-
-  <!-- มือถือเท่านั้น (mobile-nav.js): mini-player โผล่ตอนเลื่อนการ์ดเพลงพ้นจอ + แท็บล่าง เพลง/คิว/แชท -->
-  <div class="mnav" id="mnav">
-    <div class="mini" id="mini" hidden>
-      <button type="button" class="mini-meta" id="mini-open" aria-label="กลับไปที่การ์ดเพลง">
-        <img class="mini-thumb" id="mini-thumb" alt="" width="40" height="40" />
-        <span class="mini-text">
-          <span class="mini-title" id="mini-title"></span>
-          <span class="mini-sub" id="mini-sub"></span>
-        </span>
-      </button>
-      <button type="button" class="mini-play" id="mini-play" aria-label="เล่น/หยุดเพลง">
-        <svg class="icon icon-play" aria-hidden="true"><use href="#i-play"/></svg>
-        <svg class="icon icon-pause" aria-hidden="true"><use href="#i-pause"/></svg>
-      </button>
-      <span class="mini-bar" id="mini-bar" aria-hidden="true"></span>
-    </div>
-    <nav class="tabbar" aria-label="ไปยังส่วนต่างๆ">
-      <button type="button" data-go="stage" aria-current="true"><svg class="icon" aria-hidden="true"><use href="#i-disc"/></svg>เพลง</button>
-      <button type="button" data-go="queue"><svg class="icon" aria-hidden="true"><use href="#i-note"/></svg>คิว</button>
-      <button type="button" data-go="library"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg>คลัง</button>
-      <button type="button" data-go="chat"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>แชท<span class="tabbar-dot" id="tabbar-dot" hidden></span></button>
-    </nav>
   </div>
+
+  <nav class="botnav" aria-label="เมนูหลัก">
+    <button type="button" data-go="home"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>หน้าแรก</button>
+    <button type="button" data-go="find"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>ค้นหา</button>
+    <button type="button" class="for-member" data-go="lib"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg>คลัง</button>
+    <button type="button" data-go="friends"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><span id="nav-friends">เพื่อน</span><span class="tabbar-dot" id="tabbar-dot" hidden></span></button>
+  </nav>
 
   <ol class="toasts" id="toasts" aria-live="polite"></ol>
 
@@ -584,16 +616,33 @@
     </form>
   </dialog>
 
-  <!-- ชวนล็อกอินตอนอยู่ในห้อง (account.js askLogin) · หน้าเข้าห้องมีปุ่ม Google อยู่แล้ว ไม่ใช้กล่องนี้ -->
-  <dialog class="sheet" id="login" aria-labelledby="login-title">
+  <!-- นำเข้ารสนิยม (library.js importTaste): อ่านไฟล์ในเครื่อง เก็บแค่ชื่อศิลปินกับจำนวนครั้ง -->
+  <dialog class="sheet" id="taste-dialog" aria-labelledby="taste-title">
     <form method="dialog">
       <div class="sheet-head">
-        <h2 id="login-title">ล็อกอินก่อน</h2>
+        <h2 id="taste-title">นำเข้ารสนิยม</h2>
         <button class="icon-btn" aria-label="ปิด"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
-      <p class="sheet-note">ล็อกอินแล้วจะพากลับมาห้องเดิม</p>
+      <p class="sheet-note">เลือกไฟล์ที่แอปเดิมให้มา เว็บจะนับว่าฟังศิลปินไหนบ่อย แล้วใช้ช่วยแนะนำเพลง ไฟล์ไม่ถูกส่งออกจากเครื่อง</p>
+      <ul class="taste-list">
+        <li><strong>Spotify</strong> หน้าความเป็นส่วนตัวของบัญชี ขอดาวน์โหลดข้อมูล แล้วเลือกไฟล์ StreamingHistory</li>
+        <li><strong>YouTube Music</strong> Google Takeout ประวัติการดูแบบ JSON</li>
+        <li><strong>แอปอื่น</strong> เพลย์ลิสต์ CSV ที่มีคอลัมน์ Artist</li>
+      </ul>
+      <div class="sheet-actions"><button type="button" class="btn-primary" id="taste-pick">เลือกไฟล์</button></div>
+    </form>
+  </dialog>
+
+  <!-- ชวนล็อกอิน (account.js askLogin): เด้งเมื่อคนที่ยังไม่ล็อกอินกดของที่ต้องเก็บกับบัญชี -->
+  <dialog class="sheet login-sheet" id="login" aria-labelledby="login-title">
+    <form method="dialog">
+      <button class="icon-btn login-close" aria-label="ปิด"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+      <img class="login-logo" src="/img/logo.svg" alt="" width="56" height="56" />
+      <h2 id="login-title">ล็อกอิน</h2>
+      <p class="login-lead">เก็บเพลงที่ชอบกับเพลย์ลิสต์ไว้ แล้วเปิดฟังต่อได้ทุกเครื่อง</p>
       <div class="login-google" id="login-google"></div>
       <p class="sheet-note" id="login-note" role="status"></p>
+      <button class="btn-ghost">ฟังต่อโดยไม่ล็อกอิน</button>
     </form>
   </dialog>
 
@@ -663,10 +712,23 @@
     </form>
   </dialog>
 
+  <!-- หน้าเข้าเว็บ: ต้องมีการกดหนึ่งครั้งก่อน เบราว์เซอร์ถึงยอมให้เล่นเสียง -->
   <div class="gate" id="gate">
-    <form class="gate-card" id="gate-form">
-      <img class="gate-logo" src="/img/logo.svg" alt="" width="80" height="80" />
-      <h2 id="gate-title">ฟังเพลงกับ chok</h2>
+    <div class="wall" id="gate-wall" aria-hidden="true"></div>
+    <form class="door" id="gate-form">
+      <img class="gate-logo" src="/img/logo.svg" alt="" width="56" height="56" />
+      <div class="gate-song" id="gate-song" hidden>
+        <img id="gate-cover" alt="" width="112" height="112" />
+        <p><span id="gate-people"></span><strong id="gate-playing"></strong></p>
+      </div>
+      <h1 id="gate-title">ฟังเพลงกับ chok</h1>
+      <p class="gate-lead" id="gate-lead">เปิดเพลงได้เลย ไม่ต้องสมัคร ล็อกอินเมื่ออยากเก็บเพลงที่ชอบ</p>
+      <div class="gate-name-field" id="gate-name-field" hidden>
+        <label for="gate-name" id="gate-name-label">ชื่อที่เพื่อนจะเห็น</label>
+        <input class="field" id="gate-name" maxlength="24" placeholder="เช่น chok" autocomplete="nickname" />
+      </div>
+      <button class="btn-primary" type="button" id="solo-start">เริ่มฟังเลย</button>
+      <button class="btn-primary" type="submit" id="gate-submit" hidden>เข้าฟังด้วยกัน</button>
       <div class="gate-account" id="gate-account" hidden>
         <div id="google-button" hidden></div>
         <div class="member-card" id="member-card" hidden>
@@ -677,23 +739,6 @@
         </div>
         <p id="account-note" role="status"></p>
       </div>
-      <div class="gate-name-field" id="gate-name-field">
-        <label for="gate-name" id="gate-name-label">ชื่อที่เพื่อนจะเห็น</label>
-        <input id="gate-name" maxlength="24" placeholder="เช่น chok" required autocomplete="nickname" />
-      </div>
-      <button class="btn-ghost" type="button" id="solo-start" hidden>ฟังคนเดียว</button>
-
-      <!-- โชว์เฉพาะหน้าหลัก (เปิดเว็บโดยไม่มีลิงก์ห้อง) -->
-      <div class="gate-room" id="gate-room-field" hidden>
-        <p class="lobby-label">ห้องที่เปิดอยู่</p>
-        <ul class="lobby" id="lobby"></ul>
-        <p class="lobby-empty" id="lobby-empty">ยังไม่มีห้องเปิดอยู่ สร้างห้องแรกได้เลย</p>
-        <p class="lobby-label">หรือสร้างห้องใหม่</p>
-        <input id="gate-room-input" maxlength="40" autocomplete="off" spellcheck="false" aria-label="ชื่อห้องใหม่" />
-        <p class="gate-link" id="gate-link" role="status"></p>
-      </div>
-
-      <button type="submit" class="btn-primary" id="gate-submit">เข้าร่วมฟัง</button>
     </form>
   </div>
 

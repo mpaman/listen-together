@@ -41,15 +41,37 @@ function curve2(points) {
 export const TABLE = { x: -7.5, z: 15.5, r: 4.5 };
 // 84 × 66 ม. = พื้นที่ 2 เท่าของแมพเดิม 60 × 46 ม.
 export const HALF_X = 42, HALF_Z = 33;
-export const SWIM = 0.5; // น้ำลึกกว่านี้ตัวลอย เหลือหัวกับไหล่พ้นน้ำ
+export const SWIM = 0.85; // น้ำลึกเกินอกตัวลอย · ลำธารลึก 0.6 ม. จึงยังเดินลุยได้เหมือนเดิม
 export const WATER_Y = -0.45; // ผิวน้ำระดับเดียวทั้งแมพ: ลำธาร อ่าว ทะเล
 export const STAGE = { x0: -8, x1: 8, z0: -7, z1: 5 }; // เวทีอยู่ที่เดิม
+// ---------- ลานเวที: ที่นั่งไล่ระดับรูปพัด ทุกที่หันหาจุดเดียวกันหน้าจอ ----------
+// ใกล้เวที = ฟลอร์เต้น · ถัดมาโซฟากับบีนแบ็ก · ม้านั่งโค้งสองแถว แถวหลังยกพื้นให้มองข้ามหัวแถวหน้า · ทางเดินกลางกว้าง 4 ม.
+export const FAN = { x: 0, z: -5, edge: 12.7, open: 46 * Math.PI / 180 };
+export const RISER = { r0: 11.2, r1: 12.55, a0: 14 * Math.PI / 180, a1: 45 * Math.PI / 180, h: 0.3 };
+export const BENCHES = [{ r: 10.2, a0: 17.5, a1: 42, y: 0, seats: [20.5, 26.6, 32.7, 38.8] }, { r: 11.95, a0: 16, a1: 43, y: RISER.h, seats: [19, 26, 33, 40] }];
+export const PLATFORM = { hx: 5.2, z0: -7.1, z1: -3.9, bow: 0.8, h: 0.3 }; // พื้นเวที ขอบหน้าโค้งออกหาคนดู
+export const fan = (r, deg) => {
+  const a = deg * Math.PI / 180, x = FAN.x + Math.sin(a) * r, z = FAN.z + Math.cos(a) * r;
+  return { x, z, ry: Math.atan2(FAN.x - x, FAN.z - z) };
+};
+const fanAt = (x, z) => [Math.hypot(x - FAN.x, z - FAN.z), Math.abs(Math.atan2(x - FAN.x, z - FAN.z))];
+export const onRiser = (x, z) => { const [r, a] = fanAt(x, z); return r >= RISER.r0 && r <= RISER.r1 && a >= RISER.a0 && a <= RISER.a1; };
+export const platformEdge = (x) => PLATFORM.z1 + PLATFORM.bow * (1 - (x / PLATFORM.hx) ** 2);
+function stageDeckAt(x, z) {
+  if (onRiser(x, z)) return RISER.h;
+  if (Math.abs(x) > PLATFORM.hx || z < PLATFORM.z0) return -Infinity;
+  const edge = platformEdge(x);
+  if (z <= edge) return PLATFORM.h;
+  return Math.abs(x) <= 1.3 && z <= edge + 0.36 ? PLATFORM.h / 2 : -Infinity; // ขั้นบันไดกลางเวที
+}
 export const CAMP = { x: -16.5, z: -2.5, r: 4.6, dirt: 3.3 }, GIANT = { x: -25, z: 8 }, MILL = { x: -19, z: 27 }, RUINS = { x: 7, z: 24.5 }, GROVE = { // ใต้ต้นซากุระ ทิศตะวันออก
   x: 29, z: -4, r: 5.2,
   tree: { x: 29.4, z: -5.9 },
   rug: { x: 27.6, z: -2.7, r: 2.1 },
   cushions: [0.4, 1.9, 3.5, 5.0].map((a) => ({ x: 27.6 + Math.cos(a) * 1.35, z: -2.7 + Math.sin(a) * 1.35 })),
 }, VIEW = { x: 7, z: -27.5 }, PEAK = { x: -31, z: -25.5 }, POOL = { x: -20.5, z: -16.5 }, PLAZA = { x: 0, z: 10, r: 2.4 };
+// โต๊ะช่างทำปีก: ข้างทางเข้าซากหิน ห่างเสาแรกของทางกระโดดกว่า 4 ม. ทางเดินและแท่นจึงโล่ง · gate = จุดยืนคุย
+export const WINGWRIGHT = { x: 4.1, z: 25.7, r: 2.1, gate: { x: 5.3, z: 24.7 } };
 export const PIER = { x0: 24.6, x1: 35, z: 18.6, w: 2, z0: 17.6, z1: 19.6 };
 export const SPOTS = {
   plaza: { name: "ลานแผ่นเสียง", ...PLAZA },
@@ -82,7 +104,11 @@ export const FLATS = [[TABLE.x, TABLE.z, TABLE.r + 0.8], [CAMP.x, CAMP.z, 5.4], 
 export const FOREST = [[-23, -10.5, 8, 4.5, 0.9], [-36, -5, 7, 9, 0.9], [-7, -23, 10, 7, 1], [21, -23, 9, 8, 1], [GROVE.x, GROVE.z - 1, 9, 8, 0.8], [-36, 22, 6, 10, 0.8], [-5, 30, 10, 4, 0.8], [38, -15, 5, 13, 0.9], [15, 30, 6, 4, 0.6]];
 
 export const oceanK = (x, z) => Math.max((1 - Math.hypot((x - 35) / 14, (z - 25.5) / 10)) * 11, x * 0.75 + z * 0.66 - 46) + (fbm(x * 0.11 + 5, z * 0.11) - 0.5) * 4;
-export const stageDist = (x, z) => Math.hypot(Math.max(STAGE.x0 - x, 0, x - STAGE.x1), Math.max(STAGE.z0 - z, 0, z - STAGE.z1));
+export function stageDist(x, z) {
+  const [r, a] = fanAt(x, z);
+  const rect = Math.hypot(Math.max(STAGE.x0 - x, 0, x - STAGE.x1), Math.max(STAGE.z0 - z, 0, z - STAGE.z1));
+  return Math.min(rect, Math.hypot(Math.max(0, r - FAN.edge), Math.max(0, a - FAN.open) * r));
+}
 function heightFn(x, z) {
   let h = 0.35 + Math.max(0, fbm(x * 0.045 + 3, z * 0.045) - 0.36) * 5.4 + noise(x * 0.16, z * 0.16) * 0.3 + noise(x * 0.7, z * 0.7) * 0.06;
   const dome = (c, r, p) => p * ss(0, 1, 1 - Math.hypot(x - c.x, z - c.z) / r);
@@ -103,9 +129,13 @@ function heightFn(x, z) {
   flat(Math.hypot(Math.max(8 - x, 0, x - 13), Math.max(21 - z, 0, z - 32)), 0.8);
   flat(stageDist(x, z), 1.4);
   for (const [cx, cz, r] of FLATS) flat(Math.hypot(x - cx, z - cz), r);
-  h = lerp(h, 0.12 - Math.min(16, Math.max(-9, w)) * 0.25, ss(-8, 0, w));
+  // ชายหาดลาดเท่าเดิมให้เดินขึ้นได้ แล้วค่อยชันลงเป็นแอ่งลึกราว 4 ม. ให้มีที่ดำน้ำจริง
+  h = lerp(h, 0.12 - Math.min(12, Math.max(-9, w)) * 0.25 - Math.min(2.2, Math.max(0, w - 1.5) * 0.35), ss(-8, 0, w));
+  h -= 1.3 * (1 - ss(1, 4.5, Math.hypot(x - 36, z - 19.6))) * ss(0, 2, w); // ร่องน้ำปลายสะพานปลา ลอดใต้สะพานได้
   const ds = Math.min(polyDist(STREAM, x, z), Math.hypot(x - POOL.x, z - POOL.z) - 2.2);
   h = lerp(Math.min(h, -1.05), h, ss(1, 3.6, ds + (noise(x * 0.5, z * 0.5) - 0.5) * 0.9));
+  // แอ่งใต้น้ำตกโดนน้ำเซาะลึก ขอบแอ่งยังตื้นให้เดินขึ้น
+  h -= 1.7 * (1 - ss(0.5, 2.5, Math.hypot(x - POOL.x, z - POOL.z)));
   // ไล่ดินเข้าหาปลายสะพาน ป้องกันขอบสูงเกินก้าวและดินทะลุไม้
   for (const b of BRIDGES) {
     const dx = x - b.x, dz = z - b.z;
@@ -136,7 +166,7 @@ export const BODY_RADIUS = 0.28;
 
 export const inRect = (x, z, r, pad = 0) => x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad;
 
-export const HAMMOCK = { post: { x: 33.2, z: -3.9 } };
+export const HAMMOCK = { post: { x: 33.2, z: -3.9 }, mid: { x: (GROVE.tree.x + 33.2) / 2, z: (GROVE.tree.z - 3.9) / 2 }, top: 0.42 };
 const face = (x, z, to) => Math.atan2(to.x - x, to.z - z);
 // ม้านั่งซุง 3 ตัวล้อมกองไฟ (เว้นฝั่งตะวันออกเป็นทางเข้า) · ry = หันหน้าเข้าหาไฟ
 export const LOGS = [Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => {
@@ -144,11 +174,27 @@ export const LOGS = [Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => {
   const z = CAMP.z + Math.sin(a) * 2.3;
   return { x, z, ry: face(x, z, CAMP) };
 });
-// ที่นั่งเพิ่มจาก 8 ที่บนเวที: ซุงตัวละ 2 · หมอน 4 · เปล 1
+// ---------- ที่นั่ง ----------
+// kind = ท่านั่ง · y = พื้นใต้ที่นั่ง · h = ความสูงข้อสะโพกจากพื้นนั้น = ผิวเบาะ + HIP (ตัวจึงวางบนเบาะพอดี ไม่จมไม่ลอย)
+// ry = ทิศที่หันหน้า · exit = จุดลุก (ไม่ใส่ = ก้าวไปข้างหน้า)
+export const HIP = 0.1;
+const seat = (kind, spot, top, more) => ({ kind, x: spot.x, z: spot.z, ry: spot.ry, y: 0, h: top + HIP, ...more });
+const ahead = (spot, d) => ({ ...spot, x: spot.x + Math.sin(spot.ry) * d, z: spot.z + Math.cos(spot.ry) * d });
+export const SOFAS = [-1, 1].map((side) => ({ side, ...fan(7.7, side * 50) }));
+export const SOFA_TOP = 0.36, BENCH_TOP = 0.34, LOG_TOP = 0.4, BEANBAG_TOP = 0.3, CUSHION_TOP = 0.2;
+export const BEANBAGS = [-1, 1].map((side) => ({ side, ...fan(8.6, side * 16) }));
+export const STAGE_SEATS = [
+  ...SOFAS.flatMap((s) => [-1.2, 0, 1.2].map((k) => seat('sofa', ahead({ x: s.x + Math.cos(s.ry) * k, z: s.z - Math.sin(s.ry) * k, ry: s.ry }, -0.1), SOFA_TOP))),
+  ...BEANBAGS.map((b) => seat('beanbag', b, BEANBAG_TOP)),
+];
+// ม้านั่งโค้งต่อท้ายรายการ เลขที่นั่งเดิมจึงไม่เลื่อน
+export const BENCH_SEATS = BENCHES.flatMap((b) => [-1, 1].flatMap((side) => b.seats.map((deg) => seat('bench', fan(b.r - 0.05, side * deg), BENCH_TOP, { y: b.y }))));
+// ที่นั่งนอกเวที: ซุงตัวละ 2 · หมอน 4 · เปล 1
 export const CHILL_SEATS = [
-  ...LOGS.flatMap((l) => [-0.55, 0.55].map((s) => ({ x: l.x + Math.cos(l.ry) * s, z: l.z - Math.sin(l.ry) * s, ry: l.ry, h: 0.46 }))),
-  ...GROVE.cushions.map((c) => ({ ...c, ry: face(c.x, c.z, GROVE.rug), h: 0.24 })),
-  { x: (GROVE.tree.x + HAMMOCK.post.x) / 2, z: (GROVE.tree.z + HAMMOCK.post.z) / 2, ry: face(0, 0, { x: -2, z: 3.8 }), h: 0.5 },
+  ...LOGS.flatMap((l) => [-0.55, 0.55].map((s) => ({ x: l.x + Math.cos(l.ry) * s, z: l.z - Math.sin(l.ry) * s, ry: l.ry }))).map((l) => seat('bench', ahead(l, 0.05), LOG_TOP)),
+  ...GROVE.cushions.map((c) => seat('floor', { ...c, ry: face(c.x, c.z, GROVE.rug) }, CUSHION_TOP, { exit: { x: GROVE.rug.x + (c.x - GROVE.rug.x) * 1.75, z: GROVE.rug.z + (c.z - GROVE.rug.z) * 1.75 } })),
+  // เปล: นอนตามแนวผ้า หัวอยู่ฝั่งต้นไม้ ลุกออกด้านข้างฝั่งผ้าปู
+  seat('hammock', { ...HAMMOCK.mid, ry: face(GROVE.tree.x, GROVE.tree.z, HAMMOCK.post) }, HAMMOCK.top, { exit: { x: HAMMOCK.mid.x - 0.42, z: HAMMOCK.mid.z + 0.8 } }),
 ];
 
 export const POND_SHAPE = { x: 34, z: 24, a: 3.6, b: 2.65, n: 2.4 };
@@ -213,6 +259,8 @@ export function cellAt(i, j) {
   return { level, kind: level > 15 ? 'mountain' : level > 0 ? 'hill' : 'ground' };
 }
 export function deckAt(x, z) {
+  const stage = stageDeckAt(x, z);
+  if (stage > 0) return stage;
   if (inRect(x, z, PIER)) return 0.27;
   for (const b of BRIDGES) {
     const dx = x - b.x, dz = z - b.z, c = Math.cos(b.ry), s = Math.sin(b.ry);

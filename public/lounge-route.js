@@ -1,4 +1,4 @@
-import { blockedAt, deckAt, terrainY, WATER_Y, HALF_X, HALF_Z, supportAt, TABLE, inRect, STAGE } from './lounge-terrain.js';
+import { blockedAt, deckAt, terrainY, WATER_Y, HALF_X, HALF_Z, supportAt, TABLE, stageDist } from './lounge-terrain.js';
 import { pushOutOfBlocks } from './lounge-world.js';
 
 // ค้นกริดครึ่งเมตร เฉพาะเมื่อเลือกหมุด ต้นทุนพื้นนอกทางสูงกว่าเพื่อให้เดินตามทางและข้ามสะพาน
@@ -32,7 +32,7 @@ export function createRouter(blocks, road) {
   function cost(id, x, z) {
     if (costs[id]) return costs[id];
     if (!clear(x, z, supportAt(x, z))) return costs[id] = 255;
-    const paved = road(x, z) || deckAt(x, z) > -Infinity || inRect(x, z, STAGE);
+    const paved = road(x, z) || deckAt(x, z) > -Infinity || stageDist(x, z) <= 0;
     return costs[id] = paved ? 1 : 5;
   }
   // ตรวจช่วงกลางด้วย เพราะความสูงยอดเขาและขอบสะพานเปลี่ยนในระยะสั้น

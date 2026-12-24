@@ -1,9 +1,9 @@
-import { chosenColor, pickGear } from './gear-slots.js';
+import { chosenColor, chosenGear, pickGear } from './gear-slots.js';
 // แท็บ "ตัวละคร" ในหน้าโปรไฟล์: เลือกทีละหมวด แตะแล้วตัวละครเปลี่ยนทันที
 // เป็นแบบร่างจนกว่าจะกดบันทึก เพื่อนในห้องยังไม่เห็น
 import { randomLook } from './lounge-avatar.js';
 import { createCharacterStage } from './character-stage.js';
-import { colorSwatch, COLOR_NAMES, EDITOR_OPTIONS as LOOK_OPTIONS } from './look-options.js';
+import { COLOR_NAMES, colorPreview, colorTitle, EDITOR_OPTIONS as LOOK_OPTIONS } from './look-options.js';
 
 const $ = id => document.getElementById(id);
 
@@ -55,11 +55,7 @@ export function createCharacterEditor() {
     const button = document.createElement('button');
     button.type = 'button';
     if (swatch) {
-      const color = colorSwatch(index);
-      button.title = name;
-      button.setAttribute('aria-label', name);
-      if (color) button.style.backgroundColor = color;
-      else button.classList.add('is-original');
+      if (!index) button.classList.add('is-original');
     } else button.textContent = name;
     button.onclick = () => wear(pickGear(look, swatch ? part.color : part.key, index));
     return button;
@@ -73,17 +69,23 @@ export function createCharacterEditor() {
   }
 
   function paint() {
-    const style = look[part.key] ?? 0;
+    const style = chosenGear(look, part.key);
     const color = chosenColor(look, part.color);
     tabButtons.forEach((button, index) => button.setAttribute('aria-pressed', String(LOOK_OPTIONS[index] === part)));
     [...choices.children].forEach((button, index) => button.setAttribute('aria-pressed', String(index === style)));
     section.hidden = !part.color || style === part.hideColorAt;
-    caption.textContent = part.color ? 'สี' + part.label + ' · ' + (COLOR_NAMES[color] ?? 'สีแยกตามชิ้น') : '';
+    caption.textContent = part.color ? 'สี' + part.label + ' · ' + (colorTitle(part, look, color) ?? 'สีแยกตามชิ้น') : '';
     $('char-gear-note').hidden = part.key !== 'wing';
-    [...palette.children].forEach((button, index) => button.setAttribute('aria-pressed', String(index === color)));
+    [...palette.children].forEach((button, index) => {
+      const name = colorTitle(part, look, index);
+      button.title = name;
+      button.setAttribute('aria-label', name);
+      button.setAttribute('aria-pressed', String(index === color));
+      button.style.backgroundImage = colorPreview(part, look, index) ?? ''; // โครงสีเปลี่ยนตามอาชีพของชิ้นที่ใส่อยู่
+    });
   }
 
-  $('char-random').onclick = () => wear({ ...randomLook(), hat: 0, back: 0, wing: look.wing, wingColor: look.wingColor });
+  $('char-random').onclick = () => wear({ ...randomLook(), hat: 0, back: 0, wing: look.wing, wingColor: look.wingColor, mood: look.mood, glasses: look.glasses });
 
   return {
     open(current) {

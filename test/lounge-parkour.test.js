@@ -1,194 +1,200 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Scene, Vector3 } from 'three';
-import { SKY_ROUTE, groundAt } from '../public/lounge-terrain.js';
-import { islands, islandAt, skyLand, climbs, climbStep, ladderAt } from '../public/sky-land.js';
-import { bridgeZ, gatePhase, heatLimits, jumpSpeed, landingLocked, pulses, shutters, springs, trapHit } from '../public/sky-trials.js';
-import { createParkour } from '../public/lounge-parkour.js';
+import { Vector3 } from 'three';
+import { SKY_ROUTE, WINGWRIGHT, groundAt, PATHS, polyDist } from '../public/lounge-terrain.js';
+import { aim, beatOf, climbs, climbStep, fans, islands, islandAt, ladderAt, minStepMs, posOf, SAVES, setClock, skyLand } from '../public/sky-land.js';
+import { ARM, armAngle, forces, gustOf, jumpSpeed, obstacleHint, pendulums, shutters, gateOf, springs, trapHit } from '../public/sky-trials.js';
+import { earliest, finished, startRun, stepRun } from '../server/parkour.js';
+import { G, openGame, playThrough, standing, windows } from './sky-bot.js';
 
-test('พื้นเกาะตรงกับภาพ สะพานเดินได้ ข้างสะพานตก และช่องกระโดดเผื่อระยะที่ 30 FPS', () => {
-  for (const [i, p] of islands.entries()) {
-    assert.equal(islandAt(p.x, p.z), i);
-    assert.equal(skyLand.supportAt(p.x, p.z), p.y);
-    if (!i || i === 4 || climbs.some(c => c.index === i)) continue;
-    const prev = islands[i - 1];
-    const gap = Math.hypot(p.x - prev.x, p.z - prev.z) - prev.r - p.r;
-    let y = prev.y, v = jumpSpeed(i-1,7.6), distance = 0;
-    do {
-      v -= 22 / 30;
-      y += v / 30;
-      distance += 5.2 / 30;
-    } while (v > 0 || y > p.y);
-    assert.ok(gap > 0 && gap + .4 < distance);
+const FINISH = islands.length - 1;
+const LAST_JUMP_MS = 200;
+
+function begin(opened) {
+  const { x, z } = WINGWRIGHT.gate;
+  opened.p.pos.set(x, groundAt(x, z), z);
+  opened.game.tick(opened.p, false, performance.now());
+  assert.ok(opened.game.enter());
+}
+
+test('ทุกช่วงผ่านได้จริง: ยืนนิ่งกลางแท่นแล้วออกตัว มีจังหวะที่รอดยาวพอให้คนกดทัน ทั้ง 60 และ 30 เฟรม', () => {
+  for (let i = 0; i < FINISH; i += 1) {
+    const limit = islands[i].fall ? islands[i].fall - LAST_JUMP_MS : 6000;
+    for (const dt of [1 / 60, 1 / 30]) {
+      // แท่นจังหวะที่ยืนอยู่อาจหายก่อน จึงดูว่าอย่างน้อยหนึ่งในสามจังหวะเริ่มมีช่องกว้างพอ
+      const widest = Math.max(...[0, 1700, 4300].map(t => Math.max(0, ...windows(i, standing(i, t), t, 0, { dt, limit, step: 100 }).map(([a, b]) => b - a))));
+      assert.ok(widest >= 300, `แท่น ${i + 1} → ${i + 2} มีจังหวะแค่ ${widest} ms`);
+    }
   }
-  assert.equal(skyLand.supportAt(.15, -14), islands[3].y);
-  assert.ok(skyLand.supportAt(1.2, -14) < -2);
 });
 
-test('หลังเซฟมีทางซิกแซกสามช่วงที่ต้องวิ่งกระโดดและมีพื้นที่ลงเท้า', () => {
-  for (const i of [6, 7, 8]) {
-    const a = islands[i - 1], b = islands[i];
-    const gap = Math.hypot(b.x - a.x, b.z - a.z) - a.r - b.r;
-    assert.ok(gap > 2.2 && gap < 2.6);
-    assert.ok(b.r >= .75);
-    if (i > 6) assert.ok((a.x - islands[i - 2].x) * (b.x - a.x) < 0);
+test('บอทที่กดได้แค่วิ่งกับกระโดดเล่นด่านจริงจนถึงยอด และเซิร์ฟเวอร์ยอมรับผลรอบนั้น', () => {
+  for (const dt of [1 / 60, 1 / 30]) {
+    let run = startRun(0), clock = 0;
+    const socket = {
+      connected: false, on() {}, timeout() { return this; },
+      emit(type, step) { if (type === 'parkour:step') run = stepRun(run, step, clock); },
+    };
+    const opened = openGame(socket);
+    begin(opened);
+    const tick = opened.game.tick;
+    opened.game.tick = (...args) => { clock = opened.game.trial.elapsed; tick(...args); };
+    const played = playThrough(opened, { dt });
+    assert.equal(opened.game.active(), false, JSON.stringify(played));
+    assert.ok(played.falls <= 3, `ตก ${played.falls} ครั้ง`); // บอทตอบสนองแบบคน พลาดได้บ้างแต่ต้องกลับมาจบได้
+    assert.match(opened.panel.children[0].textContent, new RegExp(`${islands.length}/${islands.length}`));
+    assert.ok(finished(run), 'เซิร์ฟเวอร์ต้องไม่ตัดสิทธิ์คนที่เล่นจริง');
+    assert.ok(played.time > earliest[FINISH] * 1.3, 'เกณฑ์เวลาขั้นต่ำต้องต่ำกว่าคนเก่งพอสมควร');
   }
+});
+
+test('กระโดดปกติขึ้นช่องลม กลอง และหน้าผาไม่ได้ ต้องใช้กลไกของช่วงนั้น', () => {
+  const reach = G.JUMP_SPEED ** 2 / (2 * G.GRAVITY);
+  for (const i of springs) {
+    const h = islands[i + 1].y - islands[i].y;
+    assert.ok(h > reach && jumpSpeed(i, G.JUMP_SPEED) ** 2 / (2 * G.GRAVITY) > h);
+    assert.equal(jumpSpeed(i + 1, G.JUMP_SPEED), G.JUMP_SPEED);
+  }
+  const flight = 2 * G.JUMP_SPEED / G.GRAVITY * G.RUN_SPEED;
+  for (const f of fans) {
+    const a = islands[f.index - 1], b = islands[f.index];
+    const gap = Math.hypot(a.x - b.x, a.z - b.z) - a.r - b.r;
+    assert.ok(b.y - a.y > reach || gap > flight);
+  }
+});
+
+test('แท่นเว้นห่างกันพอไม่ให้ลัดข้าม และจุดเซฟไม่ห่างกันเกินหกแท่น', () => {
+  for (let i = 0; i < FINISH - 1; i += 1) {
+    const a = islands[i], b = islands[i + 2];
+    assert.ok(Math.hypot(a.x - b.x, a.z - b.z) - a.r - b.r > 4, `ข้ามแท่น ${i + 2} ได้`);
+  }
+  for (const [n, s] of SAVES.entries()) assert.ok((SAVES[n + 1] ?? FINISH) - s <= 6);
+  for (const s of SAVES) assert.ok(['garden', 'deck'].includes(islands[s].kind) && !islands[s].sway); // จุดพักต้องนิ่งและไม่มีกับดัก
+});
+
+test('แท่นที่เห็นคือแท่นที่เหยียบ: กระเช้าขยับพาคนไป แผ่นเสียงหมุนพาคนเลื่อน แท่นหายแล้วเหยียบไม่ได้', () => {
+  const g = islands.findIndex(p => p.sway?.[0]);
+  setClock(1000, g, 0);
+  const p = standing(g, 1000);
+  const f = forces(p, 1000, 1100);
+  assert.ok(Math.abs(f.dx - (posOf(g, 1100).x - posOf(g, 1000).x)) < 1e-9 && f.dx !== 0);
+  const r = islands.findIndex(q => q.spin);
+  setClock(0, r, 0);
+  const rider = { ...standing(r, 0), pos: new Vector3(islands[r].x + 1, islands[r].y, islands[r].z) };
+  assert.ok(Math.abs(forces(rider, 0, 100).dz) > 0.01);
+  const b = islands.findIndex(q => q.kind === 'beat');
+  for (const t of [0, 1000, 2000, 2399]) {
+    setClock(t, b - 1, 0);
+    assert.equal(islandAt(islands[b].x, islands[b].z) === b, beatOf(b, t).on);
+  }
+  const w = islands.findIndex(q => q.fall);
+  setClock(0, w, islands[w].fall - 1);
+  assert.equal(islandAt(islands[w].x, islands[w].z), w);
+  setClock(0, w, islands[w].fall);
+  assert.equal(islandAt(islands[w].x, islands[w].z), -1);
+});
+
+test('กับดักโดนเฉพาะตอนที่ภาพโดน: ลูกตุ้ม ก้านเข็ม บานเกล็ด', () => {
+  const [ball] = pendulums;
+  const pos = { x: ball.x, y: ball.bridge.a.y, z: ball.z };
+  assert.ok(trapHit(ball.index, pos, 0), 'ลูกตุ้มอยู่กลางสะพาน');
+  assert.equal(trapHit(ball.index, pos, 750), '', 'แกว่งสุดข้างแล้วเดินผ่านได้');
+  const r = islands.findIndex(p => p.kind === 'record');
+  const at = a => ({ x: islands[r].x + Math.cos(a) * 1.4, y: islands[r].y, z: islands[r].z + Math.sin(a) * 1.4 });
+  const a = armAngle(islands[r], 500);
+  assert.ok(trapHit(r, at(a), 500));
+  assert.equal(trapHit(r, at(a + 1), 500), '');
+  assert.equal(trapHit(r, { ...at(a), y: islands[r].y + ARM.height + 0.01 }, 500), '', 'โดดข้ามได้');
+  for (const s of shutters) {
+    const times = Array.from({ length: 34 }, (_, k) => k * 100);
+    for (const t of times) assert.equal(Boolean(trapHit(s.index, s, t)), gateOf(s, t).locked);
+    assert.ok(times.some(t => gateOf(s, t).locked) && times.some(t => !gateOf(s, t).locked));
+  }
+});
+
+test('ลมขวางสลับทิศ มีช่วงลมนิ่ง และเดินต้านได้', () => {
+  const sides = [100, 3300].map(t => gustOf(t + 300));
+  assert.notEqual(sides[0].side, sides[1].side);
+  assert.equal(gustOf(2500).force, 0);
+  assert.ok(gustOf(600).force > 0.9);
 });
 
 test('ปีนแนวซี่ทองได้ที่ 10 และ 60 FPS ก้าวออกข้างแล้วตก', () => {
-  assert.equal(climbs.length, 3);
   for (const c of climbs) {
-    for (const dt of [.1,1/60]) {
-      const p = {x:c.x,y:c.bottom,z:c.start+.03};
-      for (let frame=0;frame<5/dt && p.z>c.end;frame++) {
-        const [,dz] = climbStep(p,0,-5.2,dt);
-        p.z += dz;
-        assert.ok(!skyLand.blockedAt(p.x,p.z,p.y,.55));
-        p.y = skyLand.supportAt(p.x,p.z);
+    for (const dt of [0.1, 1 / 60]) {
+      const p = { x: c.x, y: c.bottom, z: c.start + 0.03 };
+      for (let n = 0; n < 5 / dt && p.z > c.end; n += 1) {
+        p.z += climbStep(p, 0, -5.2, dt)[1];
+        assert.ok(!skyLand.blockedAt(p.x, p.z, p.y, 0.55));
+        p.y = skyLand.supportAt(p.x, p.z);
       }
-      assert.equal(p.y,c.top);
+      assert.equal(p.y, c.top);
     }
-    const mid=(c.start+c.end)/2;
-    assert.equal(ladderAt(c.x,mid),c);
-    assert.ok(skyLand.supportAt(c.x+.6,mid)<0);
+    const mid = (c.start + c.end) / 2;
+    assert.equal(ladderAt(c.x, mid), c);
+    assert.ok(skyLand.supportAt(c.x + 0.6, mid) < 0);
   }
 });
 
-test('คานเลื่อนชนเฉพาะความสูงที่ขวาง และแท่นร้อนให้กระโดดหนีได้', () => {
-  const pos = {x:.15, y:1.3, z:bridgeZ(675)};
-  assert.ok(trapHit(3,pos,675,0));
-  assert.equal(trapHit(3,pos,2025,0),'');
-  assert.equal(trapHit(3,{...pos,y:2.25},675,0),'');
-  for (const [i,limit] of heatLimits) {
-    assert.equal(trapHit(i,islands[i],0,limit-1),'');
-    assert.ok(trapHit(i,islands[i],0,limit));
-    assert.equal(trapHit(i,{...islands[i],y:islands[i].y+1},0,limit),'');
+test('ทุกแท่นบอกใบ้ได้โดยไม่พัง และจุดนำทางชี้ไปข้างหน้าเสมอ', () => {
+  for (let i = 0; i < FINISH; i += 1) {
+    assert.equal(typeof obstacleHint(i, 1234, 500, islands[i]), 'string');
+    assert.ok(aim(i, islands[i]).z < islands[i].z);
+    assert.ok(minStepMs(i + 1) >= 0);
   }
 });
 
-test('ประตูปีนตรวจชนตามสถานะที่เห็นและเปิดซ้ำทุกรอบ', () => {
-  for(const gate of shutters) {
-    const t=gate.period-gate.open;
-    assert.ok(trapHit(gate.index,gate,0,t-1));
-    assert.equal(trapHit(gate.index,gate,0,t),'');
-    assert.equal(gatePhase(gate,t+gate.period).left,gate.open);
-    assert.ok(trapHit(gate.index,gate,0,gate.period));
-  }
-});
-
-test('ต้องใช้สปริงเพื่อขึ้นเกาะสูงและไม่ส่งแรงไปถึงเกาะถัดไป', () => {
-  for(const i of springs) {
-    const h=islands[i+1].y-islands[i].y;
-    assert.ok(7.6**2/44 < h && jumpSpeed(i,7.6)**2/44 > h);
-    assert.equal(jumpSpeed(i+1,7.6),7.6);
-  }
-});
-
-test('แท่นจังหวะเปิดตามเวลาจริงและปิดทันทีที่หมดช่วงปลอดภัย', () => {
-  for(const [i,pulse] of pulses) {
-    const start=pulse.period-pulse.open;
-    assert.ok(landingLocked(i,start-1));
-    assert.equal(landingLocked(i,start),false);
-    assert.equal(landingLocked(i,pulse.period-1),false);
-    assert.ok(landingLocked(i,pulse.period));
-  }
-});
-
-function point(i) {
+const pillar = i => {
   const [x, z] = SKY_ROUTE[i];
   return new Vector3(x + 0.5, groundAt(x + 0.5, z + 0.5), z + 0.5);
-}
-
-test('ระยะกระโดดอยู่ในช่วงวิ่งข้ามได้และความสูงตรงพื้นจริง', () => {
+};
+test('ทางกระโดดในลานยังข้ามได้ และช่างทำปีกไม่บังทั้งทางเดินและเสาแรก', () => {
   for (let i = 1; i < SKY_ROUTE.length; i++) {
-    const delta = point(i).sub(point(i - 1));
+    const delta = pillar(i).sub(pillar(i - 1));
     assert.equal(delta.y, 0.5);
     assert.ok(Math.hypot(delta.x, delta.z) < 5.2 * 0.59);
   }
+  const first = pillar(0);
+  assert.ok(Math.hypot(first.x - WINGWRIGHT.x, first.z - WINGWRIGHT.z) - WINGWRIGHT.r > 2);
+  assert.ok(Math.min(...PATHS.map(p => polyDist(p, WINGWRIGHT.x, WINGWRIGHT.z))) > 1.6);
 });
 
-test('คุยกับนกฮูก ตกกลับจุดเซฟ จบแล้วออกข้าง NPC', t => {
-  const point = i => new Vector3(islands[i].x, islands[i].y, islands[i].z);
-  const panel = { children: [{}, {}, { hidden: true }] };
-  globalThis.document = { createElement: tag => tag === 'canvas'
-    ? { getContext: () => ({ fillRect() {}, fillText() {} }) } : panel };
-  t.after(() => { delete globalThis.document; });
-  const player = { pos: new Vector3(), grounded: true };
-  const game = createParkour(new Scene(), { append() {}, focus() {} }, p => player.pos.copy(p));
+test('คุยกับช่างทำปีก ตกแล้วกลับจุดเซฟ ออกแล้วยืนหน้าโต๊ะช่าง', () => {
+  const opened = openGame();
+  const { game, p, panel } = opened;
   let now = performance.now() + 1000;
-  function tick(blocked = false) {
-    now += 500;
-    game.tick(player, blocked, now);
-  }
+  const tick = (blocked = false) => game.tick(p, blocked, now += 200);
   tick();
   assert.ok(panel.hidden);
   assert.equal(game.enter(), false);
-  player.pos.set(7, 0, 24.5);
+  p.pos.set(WINGWRIGHT.gate.x, groundAt(WINGWRIGHT.gate.x, WINGWRIGHT.gate.z), WINGWRIGHT.gate.z);
   tick(true);
   assert.equal(game.enter(), false);
   tick();
-  assert.equal(panel.hidden, false);
-  assert.equal(game.active(), false);
-  player.pos.set(0, 0, 0);
-  tick();
-  assert.ok(panel.hidden);
-  player.pos.set(7, 0, 24.5);
-  tick();
   assert.ok(game.enter());
-  assert.deepEqual(player.pos, point(0));
-  player.pos.copy(point(3));
-  tick();
-  assert.deepEqual(player.pos, point(0));
-  for (let i = 1; i < islands.length; i++) {
-    if (pulses.has(i)) now += 2000;
-    player.pos.copy(point(i));
-    tick();
+  assert.deepEqual({ ...p.pos }, { ...new Vector3().copy(islands[0]) });
+  for (let i = 1; i <= 7; i += 1) {
+    p.pos.copy(posOf(i));
+    p.grounded = true;
+    now = Math.max(now, performance.now());
+    game.tick(p, false, now += 20);
     if (i === 3) {
-      player.pos.set(.15, 1.3, -12.9);
+      p.pos.y -= 4;
       tick();
-      assert.equal(player.pos.z, -12.9);
-    }
-    if ([3,7,13,17,20].includes(i)) {
-      const checkpoint = i<4 ? 0 : i<9 ? 4 : i<15 ? 9 : 15;
-      if (i===3) player.pos.set(.15,1.3,bridgeZ(game.trial.elapsed+500));
-      else if (i===7) now += heatLimits.get(i);
-      else if (i===20) player.pos.copy(point(21));
-      else player.pos.copy(shutters.find(g=>g.index===i));
-      tick();
-      assert.deepEqual(player.pos,point(checkpoint));
-      assert.equal(game.trial.index,checkpoint);
-      assert.equal(game.trial.age,0);
-      if (i===20) {
-        tick();
-        assert.match(panel.children[0].textContent,/ลงตอนแท่นปิด/);
-        assert.equal(game.trial.age,500);
-      }
-      for(let j=checkpoint+1;j<=i;j++){
-        player.pos.copy(point(j));
-        tick();
-      }
-    }
-    if (i === 9 || i === 15) {
-      player.pos.y -= 4;
-      tick();
-      assert.deepEqual(player.pos, point(i));
-    }
-    if (i === 6) {
-      player.grounded = false;
-      player.pos.set(2, -3, -25);
-      tick();
-      player.grounded = true;
-      tick();
-      assert.deepEqual(player.pos, point(4));
-      player.pos.copy(point(5));
-      tick();
-      player.pos.copy(point(6));
-      tick();
+      assert.equal(game.trial.index, 0, 'ยังไม่ถึงจุดเซฟแรก กลับจุดเริ่ม');
+      for (let j = 1; j <= 3; j += 1) { p.pos.copy(posOf(j)); game.tick(p, false, now += 20); }
     }
   }
-  assert.equal(game.active(), false);
-  assert.match(panel.children[0].textContent, /26\/26/);
+  assert.equal(game.trial.index, 7);
+  p.pos.y -= 4;
+  tick();
+  assert.equal(game.trial.index, 4);
+  assert.deepEqual({ ...p.pos }, { ...new Vector3().copy(islands[4]) });
+  p.pos.copy(posOf(6));
+  p.grounded = true;
+  tick();
+  assert.equal(game.trial.index, 4, 'ข้ามแท่นไม่นับ');
   panel.children[2].onclick();
-  assert.equal(player.pos.x, 7);
-  assert.equal(player.pos.z, 25.8);
+  assert.equal(p.pos.x, WINGWRIGHT.gate.x);
+  assert.equal(game.inside(), false);
 });

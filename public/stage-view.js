@@ -4,25 +4,27 @@
 //   lyrics = เนื้อเพลงวิ่งตามเพลง บนพื้นเบลอจากปก
 // ตัวเล่น YouTube ยังอยู่ข้างหลังเสมอ (แค่ถูกบัง) — ถ้าเอาออกจากหน้า เพลงจะหยุดและหลุด sync
 const VIEW_KEY = 'listen-together:view';
+const SOLO_KEY = 'listen-together:view-solo'; // ฟังคนเดียวจำแยก เริ่มที่ปกเพลงเพราะ MV กินแรมกับเน็ต
 const VIEWS = new Set(['video', 'cover', 'lyrics']);
 const $ = (id) => document.getElementById(id);
 
 // hqdefault = 480×360 มีขอบดำบนล่าง (ภาพจริง 480×270 ตรงกลาง) → CSS ขยาย 4/3 เท่าแล้วตัดกลางให้ขอบดำหลุดกรอบ
 const coverUrl = (videoId) => `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 
-function loadView() {
+function loadView(key, fallback) {
   try {
-    const saved = localStorage.getItem(VIEW_KEY);
-    return VIEWS.has(saved) ? saved : 'video';
+    const saved = localStorage.getItem(key);
+    return VIEWS.has(saved) ? saved : fallback;
   } catch {
-    return 'video';
+    return fallback;
   }
 }
 
 export function createStageView({ onChange }) {
   const stage = document.querySelector('.stage');
   const buttons = [...document.querySelectorAll('.view-switch [data-view]')];
-  let view = loadView();
+  let key = VIEW_KEY;
+  let view = loadView(key, 'video');
   let videoId = null;
 
   function apply() {
@@ -38,7 +40,7 @@ export function createStageView({ onChange }) {
     if (!VIEWS.has(next) || next === view) return;
     view = next;
     try {
-      localStorage.setItem(VIEW_KEY, view);
+      localStorage.setItem(key, view);
     } catch {
       // จำไม่ได้ก็แค่กลับเป็น MV ตอนเปิดใหม่
     }
@@ -58,6 +60,11 @@ export function createStageView({ onChange }) {
 
   return {
     view: () => view,
+    useSolo() {
+      key = SOLO_KEY;
+      view = loadView(key, 'cover');
+      apply();
+    },
     setItem(item) {
       const next = item?.videoId ?? null;
       if (next === videoId) return;

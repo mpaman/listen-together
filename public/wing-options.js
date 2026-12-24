@@ -1,14 +1,15 @@
 export const WARDROBE_WINGS = [
-  { id: 'solar', name: 'สุริยันสิงโตทอง', trail: 0xffc462 },
-  { id: 'drake', name: 'มังกรไวกิ้ง', trail: 0xe48444 },
-  { id: 'spectral', name: 'กระดูกวิญญาณ', trail: 0xc170ff },
-  { id: 'verdant', name: 'พฤกษาเอลฟ์', trail: 0xb1f189 },
-  { id: 'shadow', name: 'คมเงา', trail: 0xa670f6 },
+  { id: 'seraph', name: 'เทวทูตสี่ปีก', trail: 0xffe2a0 },
+  { id: 'raven', name: 'ราชันปีกดำ', trail: 0x8fa4ff },
+  { id: 'aurora', name: 'หงส์แสงเหนือ', trail: 0x86f4ff },
 ];
 
-// เมื่อเปิดระบบรางวัลภายหลัง ให้รับผลผ่านด่านจากโปรไฟล์ที่เซิร์ฟเวอร์ยืนยัน
-export const WINGS_UNLOCKED_BY_DEFAULT = true;
-export const canEquipWings = (parkourPassed = false) => WINGS_UNLOCKED_BY_DEFAULT || parkourPassed === true;
+// ช่วงนี้ทุกคนสวมปีกได้เลย (Man สั่ง 2026-12-24) · อยากให้ต้องผ่านด่านก่อน เปลี่ยนเป็น false ที่เดียวพอ
+export const WINGS_FOR_ALL = true;
+
+// เมื่อปิดค่านี้ ปีกเป็นรางวัลผ่านด่าน เซิร์ฟเวอร์เป็นคนถอดออกจากหน้าตาที่ส่งให้ทุกคนถ้ายังไม่ผ่าน (server/parkour.js)
+// ฝั่งหน้าเว็บจึงวาดตามที่ได้รับ และให้ลองปีกในตู้เสื้อผ้าได้เสมอ
+export const canEquipWings = (parkourPassed = true) => parkourPassed === true;
 
 export function equippedWing(look, allowed = canEquipWings()) {
   const index = look?.wing;

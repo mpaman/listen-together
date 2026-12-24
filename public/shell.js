@@ -1,0 +1,140 @@
+// โครงหน้าเว็บ: เมนูซ้าย หน้ากลาง แผงคิวขวา และแผ่น "กำลังเล่น" บนมือถือ
+// ตัวเล่น YouTube ห้ามถูกย้ายใน DOM (เพลงสะดุด) การเปลี่ยนหน้าจึงแค่สลับ data-page บน body แล้วให้ CSS ย้ายตำแหน่ง
+import { move } from './motion.js';
+
+const $ = (id) => document.getElementById(id);
+const PHONE = matchMedia('(max-width: 700px)');
+const WIDE = matchMedia('(min-width: 1081px)');
+const SIDE_KEY = 'listen-together:side';
+const PANEL_KEY = 'listen-together:panel';
+const EDGE_PX = 40;
+
+const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const write = (key, value) => { try { localStorage.setItem(key, value); } catch { /* โหมดส่วนตัว: จำได้แค่รอบนี้ */ } };
+
+/** ไม่มีแถบเลื่อน ใช้ขอบจางบอกว่ายังมีต่อ · ความจางลดเหลือศูนย์เมื่อสุดทาง */
+export function fadeEdges(box) {
+  const mark = () => {
+    const rest = box.scrollHeight - box.clientHeight - box.scrollTop;
+    box.style.setProperty('--ft', `${Math.min(EDGE_PX, box.scrollTop)}px`);
+    box.style.setProperty('--fb', `${Math.max(0, Math.min(EDGE_PX, rest))}px`);
+  };
+  box.classList.add('fade-scroll');
+  box.addEventListener('scroll', mark, { passive: true });
+  new ResizeObserver(mark).observe(box);
+  new MutationObserver(mark).observe(box, { childList: true });
+  return mark;
+}
+
+/** ชั้นเพลงที่เลื่อนซ้ายขวา ใช้ขอบจางแบบเดียวกัน */
+export function fadeSides(line) {
+  const mark = () => {
+    line.style.setProperty('--fl', `${Math.min(EDGE_PX, line.scrollLeft)}px`);
+    line.style.setProperty('--fr', `${Math.max(0, Math.min(EDGE_PX, line.scrollWidth - line.clientWidth - line.scrollLeft))}px`);
+  };
+  line.classList.add('fade-sides');
+  line.addEventListener('scroll', mark, { passive: true });
+  new ResizeObserver(mark).observe(line);
+}
+
+export function createShell({ onPage, onPanel }) {
+  const { body } = document;
+  const pages = [...document.querySelectorAll('.page')];
+  let page = body.dataset.page;
+  let back = 'home'; // หน้าที่จะกลับไปเมื่อย่อแผ่นกำลังเล่น
+  let turn = 0;
+
+  function show(next) {
+    page = next;
+    body.dataset.page = next;
+    for (const node of pages) node.hidden = node.dataset.page !== next;
+    markLinks();
+    onPage(next);
+  }
+
+  // สามแถวของคลังไปหน้าเดียวกัน แยกด้วย data-lib
+  function markLinks() {
+    for (const link of document.querySelectorAll('[data-go]')) {
+      const here = link.dataset.go === page && (!link.dataset.lib || link.dataset.lib === body.dataset.lib);
+      if (here) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+  }
+
+  async function go(next, { instant = false } = {}) {
+    if (next === page) {
+      pages.find((node) => !node.hidden)?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const mine = (turn += 1);
+    const was = page;
+    if (next !== 'play') back = next;
+    const app = $('app');
+    if (PHONE.matches && was === 'play' && !instant) {
+      await move(app, [{ transform: 'none' }, { transform: 'translateY(100%)' }], { ms: 260 });
+      if (mine !== turn) return;
+    }
+    show(next);
+    app.scrollTop = 0;
+    if (instant) return;
+    if (PHONE.matches && next === 'play') await move(app, [{ transform: 'translateY(100%)' }, { transform: 'none' }]);
+    else {
+      // ขยับเฉพาะเนื้อใน ห้ามขยับกล่องที่ครอบตัวเล่น เพราะจอลอยจะหลุดตำแหน่งระหว่างเคลื่อน
+      const target = next === 'play' ? document.querySelector('.now') : pages.find((node) => !node.hidden);
+      move(target, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }]);
+    }
+  }
+
+  // ---------- หุบ/กางเมนูซ้ายและแผงขวา ----------
+  let side = read(SIDE_KEY);
+  let panel = read(PANEL_KEY) ?? 'on';
+  function paint() {
+    const open = (side ?? (WIDE.matches ? 'on' : 'off')) === 'on';
+    body.dataset.side = open ? 'on' : 'off';
+    body.dataset.panel = panel;
+    const sideLabel = open ? 'หุบเมนู' : 'กางเมนู';
+    $('side-toggle').title = sideLabel;
+    $('side-toggle').querySelector('.lab').textContent = sideLabel;
+    $('side-toggle').setAttribute('aria-expanded', String(open));
+    const panelLabel = panel === 'on' ? 'หุบคิว' : 'กางคิว';
+    $('panel-toggle').title = panelLabel;
+    $('panel-toggle').setAttribute('aria-label', panelLabel);
+    $('panel-toggle').setAttribute('aria-expanded', String(panel === 'on'));
+  }
+  function setPanel(next) {
+    panel = next;
+    write(PANEL_KEY, next);
+    paint();
+    onPanel();
+  }
+  $('side-toggle').addEventListener('click', () => {
+    side = body.dataset.side === 'on' ? 'off' : 'on';
+    write(SIDE_KEY, side);
+    paint();
+  });
+  $('panel-toggle').addEventListener('click', () => setPanel(panel === 'on' ? 'off' : 'on'));
+  $('panel-close').addEventListener('click', () => setPanel('off'));
+  WIDE.addEventListener('change', paint);
+
+  for (const link of document.querySelectorAll('[data-go]')) link.addEventListener('click', () => go(link.dataset.go));
+  $('float-open').addEventListener('click', () => go('play'));
+  $('sheet-down').addEventListener('click', () => go(back));
+  for (const node of pages) fadeEdges(node);
+  fadeEdges($('queue'));
+  fadeEdges($('chat-log'));
+  paint();
+  show(page);
+
+  return {
+    go,
+    markLinks,
+    page: () => page,
+    panelShown: () => (PHONE.matches ? page === 'play' : panel === 'on'),
+    /** พาไปเห็นแผงขวา · มือถือแผงอยู่ใต้หน้ากำลังเล่น */
+    async openPanel() {
+      if (!PHONE.matches) return setPanel('on');
+      await go('play');
+      $('panel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    },
+  };
+}

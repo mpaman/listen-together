@@ -167,7 +167,7 @@ export function cleanTitle(title) {
     .trim();
 }
 
-async function durationsOf(videoIds, apiKey) {
+export async function videoLengths(videoIds, apiKey) {
   const params = new URLSearchParams({ part: 'contentDetails', id: videoIds.join(','), key: apiKey });
   const data = await fetchJson(`https://www.googleapis.com/youtube/v3/videos?${params}`);
   return new Map((data.items ?? []).map((v) => [v.id, parseIsoDuration(v.contentDetails?.duration)]));
@@ -183,11 +183,10 @@ export async function suggestCandidates(query, excludeVideoIds, apiKey) {
 // เหลือเฉพาะคลิปที่ยาวแบบเพลงปกติ (ถามความยาวทีเดียวทั้งชุด = 1 หน่วยโควตา)
 export async function keepSongLength(items, apiKey) {
   if (items.length === 0) return [];
-  const durations = await durationsOf(items.map((r) => r.videoId), apiKey);
-  return items.filter((r) => {
-    const sec = durations.get(r.videoId) ?? 0;
-    return sec >= SONG_MIN_SEC && sec <= SONG_MAX_SEC;
-  });
+  const durations = await videoLengths(items.map((r) => r.videoId), apiKey);
+  return items
+    .map((r) => ({ ...r, sec: durations.get(r.videoId) ?? 0 }))
+    .filter(({ sec }) => sec >= SONG_MIN_SEC && sec <= SONG_MAX_SEC);
 }
 
 export async function search(query, apiKey) {
@@ -235,9 +234,17 @@ export function mapChartItems(items, isJunk = () => false) {
     const title = decodeEntities(v?.snippet?.title);
     if (!isVideoId(v?.id) || v?.status?.embeddable === false) continue;
     if (sec < SONG_MIN_SEC || sec > SONG_MAX_SEC || isJunk(title)) continue;
-    songs.push({ videoId: v.id, title, channel: decodeEntities(v.snippet?.channelTitle), thumb: thumbnailFor(v.id) });
+    songs.push({ videoId: v.id, title, channel: decodeEntities(v.snippet?.channelTitle), thumb: thumbnailFor(v.id), sec });
   }
   return songs;
+}
+
+// รหัสคลิป (ไม่เกิน 50) → เพลงพร้อมชื่อ เรียงตามที่ขอ · 1 หน่วยต่อครั้ง
+export async function describeVideos(videoIds, apiKey, isJunk) {
+  const params = new URLSearchParams({ part: 'snippet,contentDetails,status', id: videoIds.join(','), maxResults: '50', key: apiKey });
+  const data = await fetchJson(`https://www.googleapis.com/youtube/v3/videos?${params}`);
+  const byId = new Map(mapChartItems(data.items, isJunk).map((song) => [song.videoId, song]));
+  return videoIds.map((id) => byId.get(id)).filter(Boolean);
 }
 
 async function loadChart(region, apiKey, isJunk) {

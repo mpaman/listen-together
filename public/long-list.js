@@ -1,0 +1,44 @@
+// รายการยาว: วาดทีละช่วง แล้วมีแถวท้ายให้กดดูต่อหรือย่อกลับ หน้าจึงไม่ยาวไม่รู้จบ
+import { svgIcon } from './library-menu.js';
+
+// first = จำนวนที่เห็นตอนเปิด · step = เพิ่มครั้งละเท่าไร · redraw = วาดรายการใหม่
+export function createLongList({ first, step, redraw }) {
+  let limit = first;
+  const change = (next) => {
+    limit = next;
+    redraw();
+  };
+
+  function button(icon, label, action) {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.append(svgIcon(icon), label);
+    node.onclick = action;
+    return node;
+  }
+
+  return {
+    get limit() { return limit; },
+    reset: () => { limit = first; },
+    // คืน null เมื่อรายการสั้นพอที่จะเห็นครบอยู่แล้ว
+    footer(total) {
+      if (total <= first) return null;
+      const row = document.createElement('li');
+      row.className = 'long-list-row';
+      const left = total - limit;
+      if (left > 0) row.append(button('down', `ดูอีก ${Math.min(step, left)} เพลง (เหลือ ${left})`, () => change(limit + step)));
+      if (limit > first) row.append(button('up', 'ย่อรายการ', () => change(first)));
+      return row;
+    },
+  };
+}
+
+// หัววันของ "ฟังล่าสุด"
+export function dayLabel(at, now = Date.now()) {
+  if (!at) return 'ก่อนหน้านี้';
+  const midnight = (time) => new Date(time).setHours(0, 0, 0, 0);
+  const days = Math.round((midnight(now) - midnight(at)) / 86_400_000);
+  if (days <= 0) return 'วันนี้';
+  if (days === 1) return 'เมื่อวาน';
+  return days < 7 ? 'สัปดาห์นี้' : days < 31 ? 'เดือนนี้' : 'ก่อนหน้านี้';
+}

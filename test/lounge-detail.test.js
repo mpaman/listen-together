@@ -1,3 +1,4 @@
+import { SEAT_COUNT } from '../server/avatar.js';
 import { createRouter } from '../public/lounge-route.js';
 import { SPOTS, PLAZA } from '../public/lounge-terrain.js';
 import { test } from 'node:test';
@@ -37,10 +38,15 @@ test('ลานจริงทุกระดับใช้ทางชนเ�
   for (const b of map.blocks) assert.ok(b.y1 < 22, 'ต้องบินข้ามได้ ' + b.x + ',' + b.z);
   map.landscape.adopt(root);
   const count = root.children.length;
-  assert.equal(SEATS.length, 19);
-  for (const { x, z } of SEATS) {
+  assert.equal(SEATS.length, SEAT_COUNT);
+  for (const { x, z, y, h, ry, kind, exit } of SEATS) {
     assert.ok(Math.abs(x) <= HALF_X && Math.abs(z) <= HALF_Z);
-    assert.equal(groundAt(x, z), 0);
+    assert.equal(groundAt(x, z), y);
+    assert.ok(['sofa', 'bench', 'beanbag', 'hammock', 'floor'].includes(kind) && h > 0.25 && h < 0.6);
+    // ลุกแล้วต้องยืนบนที่โล่ง ไม่โผล่ในเฟอร์นิเจอร์หรือลอย
+    const ex = exit?.x ?? x + Math.sin(ry) * 0.9, ez = exit?.z ?? z + Math.cos(ry) * 0.9;
+    assert.deepEqual(pushOutOfBlocks(map.blocks, ex, ez, supportAt(ex, ez)), [ex, ez], `จุดลุก ${kind} ${x},${z}`);
+    assert.ok(Math.abs(supportAt(ex, ez) - y) < 0.55 && find({ x: ex, z: ez }, PLAZA), `เดินออกจาก ${kind} ${x},${z}`);
   }
   for (const b of map.blocks) assert.ok(!nearTable(b.x, b.z, b.r ?? 0));
   for (const tier of TIERS) {

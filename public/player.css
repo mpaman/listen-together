@@ -1,0 +1,266 @@
+/* หน้ากำลังเล่น แถบเล่น และแถวเพลง · หน้าตานุ่มแบบที่ Man เลือก 2026-12-24
+   ห้ามใส่ transform / filter / contain / mask ให้กล่องที่ครอบ .screen กับ .game
+   เพราะจอเต็มจอและจอบนเวทีในเกมใช้ position: fixed จะหลุดตำแหน่งทันที */
+
+/* ---------- จอ ---------- */
+.stage { min-width: 0; }
+body[data-page='play'] .stage { display: grid; height: 100%; padding: 28px 30px 116px; overflow: hidden auto; align-content: safe center; scrollbar-width: none; }
+body[data-page='play'] .player-card { width: 100%; max-width: min(900px, calc((100dvh - 285px) * 1.78)); margin: 0 auto; }
+body[data-page='play'][data-mv-theater] .player-card { max-width: min(1400px, calc((100dvh - 285px) * 1.78)); }
+.sheet-bar { display: none; }
+
+.screen:not(.is-full):not(.is-on-stage) { box-shadow: none; }
+body[data-page='play'] .screen:not(.is-full):not(.is-on-stage) { width: calc(var(--mv-scale, 1) * 100%); margin-inline: auto; border-radius: 14px; }
+body[data-page='play'] .stage[data-view='lyrics'] .screen:not(.is-full):not(.is-on-stage) { height: clamp(320px, calc(100dvh - 285px), 620px); }
+
+/* ฟังอย่างเดียว: ปกจัตุรัสเต็มความสูง ไม่มีกรอบ · ตัวเล่นย่อส่วนซ่อนอยู่หลังปกพอดี */
+body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-on-stage) { overflow: visible; background: none; }
+body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-on-stage) :is(.screen-art, .screen-empty) { background: none; overflow: visible; }
+body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-on-stage) .art-bg { display: none; }
+body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-on-stage) .cover-art { height: 100%; box-shadow: 0 18px 44px #0004; }
+body:not(.needs-tap)[data-page='play'] .stage[data-view='cover'] .screen:not(.is-on-stage) #player { top: calc(50% - 100px); left: calc(50% - 100px); }
+body.is-empty .screen #player { visibility: hidden; }
+body.is-empty .screen-art { display: none; }
+body.is-empty .screen:not(.is-full):not(.is-on-stage) .screen-empty { background: var(--soft); }
+.screen-mark { width: 120px; height: 120px; border-radius: 26px; outline: none; }
+
+/* หน้าอื่น: จอเล็กลอยอยู่บนหัวแผงคิว (จอจริงตัวเดิม แค่ย้ายตำแหน่งด้วย CSS เพลงไม่สะดุด) */
+body:not([data-page='play']) .player-card > :is(.sheet-bar, .now) { display: none; }
+body:not([data-page='play']) .screen:not(.is-full):not(.is-on-stage) {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 4;
+  width: calc(var(--panel-w) - 26px);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  transition: opacity 200ms ease-out;
+}
+body:not([data-page='play']) .screen:not(.is-full):not(.is-on-stage) .cover-art { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; background-size: cover; box-shadow: none; animation: none; }
+body:not([data-page='play']) .screen:not(.is-full):not(.is-on-stage) :is(.lyrics-tools, .screen-mark) { display: none; }
+body:not([data-page='play']) .screen:not(.is-full):not(.is-on-stage) .lyric-line { font-size: 1rem; }
+body:not([data-page='play'])[data-panel='off'] .screen:not(.is-full):not(.is-on-stage) { opacity: 0; pointer-events: none; }
+
+/* ---------- ชื่อเพลงใต้จอ ---------- */
+.now { margin-top: 20px; }
+.now-row { display: flex; align-items: center; gap: 8px; }
+.now-text { flex: 1; min-width: 0; }
+.eyebrow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.now-title { margin: 0; overflow: hidden; font-size: 1.65rem; font-weight: 700; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
+.now-sub { margin: 0; overflow: hidden; color: var(--muted); font-size: 0.95rem; white-space: nowrap; text-overflow: ellipsis; }
+.now-title.is-full, .song-title.is-full { white-space: normal; overflow-wrap: anywhere; }
+.now-btn { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 50%; transition: background-color var(--t-fast), transform var(--t-fast); }
+.now-btn:hover:not(:disabled) { background: var(--soft); }
+.now-btn:active:not(:disabled) { transform: scale(0.88); }
+.now-btn .icon { width: 22px; height: 22px; }
+.like-btn .icon-on, .like-btn[aria-pressed='true'] .icon-off { display: none; }
+.like-btn[aria-pressed='true'] .icon-on { display: block; }
+.like-btn[aria-pressed='true'], .now-btn.is-kept { color: var(--accent-text); }
+.view-switch { display: flex; flex: none; border-radius: 22px; background: var(--soft); }
+.view-switch button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; transition: background-color var(--t-fast); }
+.view-switch button:hover { background: var(--soft); }
+.view-switch button[aria-checked='true'] { background: var(--soft-2); color: var(--accent-text); }
+.view-switch .icon { width: 20px; height: 20px; }
+body:not(.is-empty) .now-cta { display: none; }
+body.is-empty .now { text-align: center; }
+body.is-empty .now-row > :not(.now-text) { display: none; }
+body.is-empty .now-cta { margin-top: 16px; }
+
+.sync { display: inline-flex; align-items: center; gap: 7px; margin-top: 4px; color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+body.is-solo .sync { display: none; }
+.sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.sync[data-state='live'] .sync-dot { background: var(--mint); }
+.sync[data-state='catching'] .sync-dot { background: var(--accent-text); animation: pulse 1s ease-in-out infinite; }
+.sync[data-state='off'] .sync-dot { background: var(--red); }
+
+.host-banner { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--soft); font-size: 0.88rem; }
+.host-banner .icon { width: 18px; height: 18px; }
+
+/* ---------- แถบเล่น ---------- */
+.transport {
+  position: fixed;
+  z-index: 5;
+  bottom: 18px;
+  left: calc(var(--l) + (100vw - var(--l) - var(--r)) / 2);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'keys song end' 'keys bar end';
+  column-gap: 14px;
+  align-items: center;
+  width: min(760px, calc(100vw - var(--l) - var(--r) - 40px));
+  height: 68px;
+  padding: 6px 14px;
+  border-radius: 34px;
+  background: color-mix(in srgb, var(--side) 84%, transparent);
+  box-shadow: 0 6px 24px #0003, inset 0 0 0 1px var(--rule);
+  backdrop-filter: blur(18px) saturate(1.6);
+  translate: -50% 0;
+}
+.controls { display: flex; grid-area: keys; align-items: center; }
+.ctrl { position: relative; display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+.ctrl:hover:not(:disabled) { background: var(--soft); }
+.ctrl:disabled { opacity: 0.4; }
+.ctrl .icon { width: 21px; height: 21px; }
+.ctrl-main .icon { position: absolute; width: 26px; height: 26px; transition: opacity var(--t-med), transform var(--t-med) var(--ease-out); }
+.ctrl-main .icon-pause, body.is-playing .ctrl-main .icon-play { opacity: 0; transform: scale(0.6); }
+body.is-playing .ctrl-main .icon-pause { opacity: 1; transform: none; }
+.ctrl-side { color: var(--muted); }
+.ctrl-side[aria-pressed='true'] { background: var(--soft-2); color: var(--accent-text); }
+/* สุ่มกับวนเพลงเดียวเปลี่ยนคิวของทุกคน ในห้องเพื่อนจึงไม่มี */
+body:not(.is-solo) .ctrl-side { display: none; }
+
+.float-song { display: grid; grid-area: song; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; min-width: 0; text-align: left; }
+.mini-thumb { width: 34px; height: 34px; border-radius: 6px; object-fit: cover; }
+.mini-text { display: grid; grid-column: 2; min-width: 0; line-height: 1.3; }
+.mini-text > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mini-title { font-size: 0.88rem; font-weight: 500; }
+.mini-sub { color: var(--muted); font-size: 0.78rem; }
+.progress { display: grid; grid-area: bar; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; height: 16px; }
+.time { color: var(--muted); font-size: 0.74rem; font-variant-numeric: tabular-nums; line-height: 1; }
+.float-end { display: flex; grid-area: end; align-items: center; }
+.volume-line { display: flex; align-items: center; }
+.volume-line .volume-btn { color: var(--text); }
+.volume-line .volume-slider { width: 84px; }
+.num { position: absolute; top: 0; right: -2px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--accent-text); color: var(--bg); font-size: 0.72rem; font-weight: 600; line-height: 19px; }
+
+.transport input[type='range'] { --pct: 0%; -webkit-appearance: none; appearance: none; width: 100%; height: 16px; margin: 0; background: none; cursor: pointer; }
+.transport .volume-slider { width: 84px !important; height: 24px !important; }
+.transport input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--text) var(--pct), var(--soft-3) var(--pct)); }
+.transport input[type='range']::-moz-range-track { height: 4px; border-radius: 4px; background: var(--soft-3); }
+.transport input[type='range']::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--text); }
+.transport input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: var(--text); box-shadow: none; opacity: 0; transition: opacity var(--t-fast); }
+.transport input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--text); }
+.transport input[type='range']:is(:hover, :focus-visible, :active)::-webkit-slider-thumb { opacity: 1; }
+body.is-following .queue-bar { opacity: 0.4; }
+
+/* ---------- แถวเพลง: ในคิว และผลค้น ---------- */
+.song { position: relative; border-radius: 10px; }
+.song-in, .song.is-flat { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 58px; padding: 0 4px 0 8px; border-radius: 10px; transition: background-color var(--t-fast); }
+.song.is-flat { grid-template-columns: 44px minmax(0, 1fr) auto auto; padding-left: 8px; }
+.song.is-ranked { grid-template-columns: 24px 44px minmax(0, 1fr) auto auto; }
+.song[hidden] { display: none; }
+.song-in { position: relative; touch-action: pan-y; }
+:is(.song-in, .song.is-flat):hover { background: var(--soft); }
+.thumb, .lib-art { display: block; width: 44px; height: 44px; border-radius: 6px; background: var(--soft-2); object-fit: cover; }
+.thumb-blank { display: grid; place-items: center; color: var(--muted); }
+.song-meta { display: grid; min-width: 0; border-radius: 6px; line-height: 1.4; }
+.is-clickable :is(.song-meta, .thumb), .queue .song:not(.is-current) .song-in { cursor: pointer; }
+.song-title { overflow: hidden; font-size: 0.94rem; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.song-sub { overflow: hidden; color: var(--muted); font-size: 0.83rem; white-space: nowrap; text-overflow: ellipsis; }
+.song-len { color: var(--muted); font-size: 0.83rem; font-variant-numeric: tabular-nums; }
+.song.is-blocked { opacity: 0.5; }
+.song.is-blocked .song-title { text-decoration: line-through; }
+.seed-chip { margin-right: 6px; color: var(--accent-text); font-weight: 600; }
+.rank { color: var(--muted); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.add { width: 44px; height: 44px; border-radius: 50%; color: var(--accent-text); }
+.add.is-done { color: var(--mint); }
+.add[aria-busy='true'] { opacity: 0.5; cursor: progress; }
+
+/* เพลงที่เล่นอยู่: พื้นจาง ชื่อสีเน้น และแท่งเสียง */
+.song.is-current .song-in, .lib-song.is-current { background: var(--now-soft); }
+.song.is-current .song-title, .lib-song.is-current .lib-name { color: var(--accent-text); font-weight: 600; }
+.song.is-playing .song-title::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 11px;
+  margin-right: 7px;
+  vertical-align: -1px;
+  background: linear-gradient(currentColor, currentColor) 0 100% / 2px 60% no-repeat, linear-gradient(currentColor, currentColor) 4px 100% / 2px 100% no-repeat, linear-gradient(currentColor, currentColor) 8px 100% / 2px 40% no-repeat;
+  animation: eq 900ms ease-in-out infinite alternate;
+}
+
+/* ชี้แถวแล้วค่อยเห็นปุ่มลบที่มุมปก กับจุดสามจุดแทนเวลา (Man ส่งแบบ Apple Music มา 2026-12-24) */
+.row-end { display: grid; place-items: center; min-width: 44px; height: 48px; }
+.row-end > * { grid-area: 1 / 1; }
+.row-more { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--text); opacity: 0; }
+.row-more .icon { width: 20px; height: 20px; }
+.row-more:hover { background: var(--soft); }
+.song-in:hover .row-more, .row-more:focus-visible, .row-more[aria-expanded='true'] { opacity: 1; }
+.song-in:hover .song-len, .row-end:has(.row-more:focus-visible) .song-len { opacity: 0; }
+.row-cut { position: absolute; top: -3px; left: -2px; z-index: 1; display: none; place-items: center; width: 28px; height: 28px; }
+.row-cut::before { content: ''; position: absolute; width: 20px; height: 20px; border-radius: 50%; background: var(--red); box-shadow: 0 1px 4px #0005; }
+.row-cut .icon { position: relative; width: 14px; height: 14px; color: #fff; }
+.row-cut:hover::before { background: #8f1d17; }
+.song:is(.is-next, .is-blocked) .row-cut { display: grid; opacity: 0; transform: scale(0.6); transition: opacity 120ms, transform 160ms var(--ease-out); }
+.song:is(.is-next, .is-blocked) .song-in:hover .row-cut, .song .row-cut:focus-visible { opacity: 1; transform: none; }
+.song-under { position: absolute; inset: 0; display: none; align-items: center; justify-content: flex-end; gap: 8px; padding-right: 20px; border-radius: 10px; background: var(--red); color: #fff; font-size: 0.88rem; font-weight: 600; }
+.song.is-swiping .song-under { display: flex; }
+.song.is-swiping .song-in { background: var(--side); }
+/* จอสัมผัสไม่มีการชี้: ลบด้วยการปัดซ้ายหรือเมนู จุดสามจุดอยู่ข้างเวลาเสมอ */
+@media (hover: none) {
+  .row-end { grid-template-columns: auto auto; }
+  .row-end > * { grid-area: auto; }
+  .row-more, .song-in:hover .song-len { opacity: 1; }
+  .row-more { color: var(--muted); }
+  .song:is(.is-next, .is-blocked) .row-cut { display: none; }
+}
+body.is-following .queue :is(.row-cut, .row-more) { visibility: hidden; }
+body.is-following .queue .song-in { pointer-events: none; }
+
+/* เลือกหลายเพลง */
+.row-tick { display: none; place-items: center; width: 24px; height: 24px; border-radius: 7px; box-shadow: inset 0 0 0 2px var(--muted); color: transparent; }
+.row-tick .icon { width: 16px; height: 16px; }
+.is-picking .row-cut { display: none !important; }
+.is-picking :is(.row-more, .song-len) { display: none; }
+.is-picking .song.is-next .row-tick { display: grid; }
+.is-picking .song.is-picked .row-tick { background: var(--accent-text); box-shadow: none; color: var(--bg); }
+.is-picking .song.is-picked .song-in { background: var(--soft); }
+.is-picking .song.is-current { opacity: 0.5; }
+
+/* ลากเรียงคิว: แถวอื่นเลื่อนหลบ แถวที่ถืออยู่ตามมือทันที */
+.queue.is-sorting .song { user-select: none; transition: transform var(--t-med) var(--ease-out); }
+.queue.is-sorting .song.is-dragging { z-index: 2; transition: none; cursor: grabbing; }
+.queue.is-sorting .song.is-dragging .song-in { background: var(--side); box-shadow: 0 8px 24px #0003, inset 0 0 0 1px var(--rule); }
+
+@media (max-width: 1240px) and (min-width: 701px) {
+  .transport .volume-slider { display: none; }
+}
+@media (max-width: 1080px) and (min-width: 701px) {
+  .transport .ctrl-side { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .song.is-playing .song-title::before { animation: none; }
+}
+
+/* ---------- มือถือ: แถบเล็กเหนือเมนูล่าง · กำลังเล่นเป็นแผ่นเต็มจอ ---------- */
+@media (max-width: 700px) {
+  body:not([data-page='play']) .screen:not(.is-full):not(.is-on-stage) { width: 200px; opacity: 0; pointer-events: none; z-index: -1; }
+  body:not([data-page='play']) .transport {
+    left: 10px;
+    right: 10px;
+    bottom: calc(70px + env(safe-area-inset-bottom));
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'song keys' 'bar bar';
+    width: auto;
+    height: 58px;
+    padding: 5px 6px 0 10px;
+    border-radius: 16px;
+    translate: none;
+  }
+  body:not([data-page='play']) .transport :is(.float-end, .time, .ctrl-side, .ctrl-prev) { display: none; }
+  body:not([data-page='play']) .progress { grid-template-columns: 1fr; height: 5px; pointer-events: none; }
+  body:not([data-page='play']) .progress input { height: 5px; }
+  body:not([data-page='play']) .progress input::-webkit-slider-runnable-track { height: 3px; }
+  .mini-thumb { width: 40px; height: 40px; }
+
+  body[data-page='play'] .stage { display: block; height: auto; padding: 0 16px; overflow: visible; }
+  body[data-page='play'] .player-card { max-width: none; }
+  body[data-page='play'] .sheet-bar { display: flex; align-items: center; justify-content: space-between; min-height: 52px; margin: 0 -8px; }
+  .sheet-bar .icon-btn { width: 44px; height: 44px; border-radius: 50%; color: var(--text); }
+  .sheet-room { overflow: hidden; font-size: 0.9rem; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+  body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-on-stage) { aspect-ratio: 1.12; }
+  body[data-page='play'] .stage[data-view='lyrics'] .screen:not(.is-full):not(.is-on-stage) { height: 52dvh; }
+  .now-row { flex-wrap: wrap; }
+  .now-text { flex: 1 0 calc(100% - 160px); }
+  .now-title { font-size: 1.3rem; }
+  .view-switch { order: 3; justify-content: space-around; width: 100%; }
+
+  body[data-page='play'] .transport { position: static; grid-template-columns: 1fr; grid-template-areas: 'bar' 'keys'; gap: 10px; width: auto; height: auto; margin-top: 16px; padding: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; translate: none; }
+  body[data-page='play'] .transport :is(.float-song, .float-end) { display: none; }
+  body[data-page='play'] .progress { height: 28px; }
+  body[data-page='play'] .controls { justify-content: center; gap: 12px; }
+  body[data-page='play'] .ctrl-main { width: 64px; height: 64px; background: var(--text); color: var(--bg); }
+  body[data-page='play'] .ctrl-main:hover:not(:disabled) { background: var(--text); }
+}

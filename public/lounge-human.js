@@ -1,8 +1,11 @@
 import { CLASS_WEAPONS, forge } from './lounge-arsenal.js';
-import { costumeMaterial, surfaceFor } from './lounge-fabric.js';
+import { costumeMaterial, paintCostume, surfaceFor } from './lounge-fabric.js';
+import { capeTones, colorway, hairway, toneOf } from './lounge-palette.js';
+import { bottoms, sleeves, top } from './lounge-fashion.js';
+import { FASHION_START } from './lounge-fashion-tones.js';
+import { glasses, mood } from './lounge-face.js';
 import * as T from 'three';
-import { GEAR_COLOR_KEYS } from './gear-slots.js';
-import { BODY_COLORS } from './lounge-avatar.js';
+import { GEAR_COLOR_KEYS, hidesFace } from './gear-slots.js';
 
 const V = T.Vector3;
 const tau = Math.PI * 2;
@@ -20,12 +23,13 @@ function workshop(slot,id) {
   const bins = new Map();
   let bin;
   function joint(name) {
-    if (!bins.has(name)) bins.set(name, { p: [], c: [], i: [], n: [], finish: [] });
+    if (!bins.has(name)) bins.set(name, { p: [], c: [], i: [], n: [], finish: [], tone: [] });
     bin = bins.get(name);
   }
   function add(g, color) {
     const col = new T.Color(color);
     const spec=surfaceFor(slot,id,color);
+    const tone=toneOf(slot,id,color);
     const start = bin.p.length / 3;
     const {position,normal} = g.attributes;
     for (let i=0; i<position.count; i++) {
@@ -33,6 +37,7 @@ function workshop(slot,id) {
       bin.n.push(normal.getX(i),normal.getY(i),normal.getZ(i));
       bin.c.push(col.r,col.g,col.b);
       bin.finish.push(...spec);
+      bin.tone.push(...tone);
     }
     if(g.index) {
       for(const index of g.index.array) bin.i.push(start+index);
@@ -72,6 +77,7 @@ function workshop(slot,id) {
       const j=i%10;
       const light=j===3 || j===7?1.42:j===1 || j===5?.58:1;
       for(let k=0;k<3;k++) bin.c[first+i*3+k]*=light;
+      bin.tone[first/3*2+i*2+1]*=light;
     }
   }
   function spike(c,r,a,b,end=.002) {
@@ -79,6 +85,68 @@ function workshop(slot,id) {
     const g = new T.CylinderGeometry(end,r,axis.length(),10);
     g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new V(0,1,0),axis.normalize()));
     add(g.translate(...from.lerp(to,.5).toArray()),c);
+  }
+  // หน้าตัดวงรีเรียงตามแกน เกลี่ยโค้งระหว่างวง ใช้ปั้นแขนขาและลำตัวให้มีกล้ามเนื้อ ไม่ใช่ลูกบอลต่อกัน
+  // แกน y: [y,cx,cz,rx,rz] · แกน x: [x,cy,cz,ry,rz] · แกน z: [z,cx,cy,rx,ry] · path: [x,y,z,r]
+  function loft(c,axis,rows) {
+    const path=axis==='path', count=path?8:16, per=3, p=[],i=[];
+    const at=(k)=>rows[Math.min(rows.length-1,Math.max(0,k))];
+    const spline=(k,t,n)=>{
+      const a=at(k-1)[n],b=at(k)[n],d=at(k+1)[n],e=at(k+2)[n];
+      return b+.5*t*(d-a+t*(2*a-5*b+4*d-e+t*(3*(b-d)+e-a)));
+    };
+    const rings=[];
+    for(let k=0;k<rows.length-1;k++) for(let q=0;q<per;q++) rings.push(rows[0].map((_,n)=>spline(k,q/per,n)));
+    rings.push(rows.at(-1));
+    const side=new V(),up=new V(),dir=new V();
+    const point=(ring,k,angle)=>{
+      const ca=Math.cos(angle),sa=Math.sin(angle);
+      if(path) {
+        const next=rings[Math.min(k+1,rings.length-1)],last=rings[Math.max(0,k-1)];
+        dir.set(next[0]-last[0],next[1]-last[1],next[2]-last[2]).normalize();
+        side.set(0,0,1).addScaledVector(dir,-dir.z).normalize();
+        up.crossVectors(dir,side);
+        const r=ring[3];
+        return [ring[0]+r*(ca*side.x+sa*up.x),ring[1]+r*(ca*side.y+sa*up.y),ring[2]+r*(ca*side.z+sa*up.z)];
+      }
+      const [t,a,b,ra,rb]=ring;
+      if(axis==='y') return [a+ra*sa,t,b+rb*ca];
+      if(axis==='x') return [t,a+ra*ca,b+rb*sa];
+      return [a+ra*ca,b+rb*sa,t];
+    };
+    rings.forEach((ring,k)=>{for(let q=0;q<count;q++) p.push(...point(ring,k,tau*q/count));});
+    // ฝาโค้งปิดหัวท้าย
+    const lids=[rings[0],rings.at(-1)].map((ring,k)=>{
+      const tip=path?[ring[0],ring[1],ring[2]]:axis==='y'?[ring[1],ring[0],ring[2]]:axis==='x'?[ring[0],ring[1],ring[2]]:[ring[1],ring[2],ring[0]];
+      if(path&&k) { const last=rings.at(-2),r=ring[3]*.75,len=Math.hypot(ring[0]-last[0],ring[1]-last[1],ring[2]-last[2])||1; for(let n=0;n<3;n++) tip[n]+=(ring[n]-last[n])/len*r; }
+      p.push(...tip);
+      return p.length/3-1;
+    });
+    // ทิศหน้าขึ้นกับแกนและทิศที่ไล่วง วัดจากปริมาตรจริงแล้วกลับด้านถ้าจำเป็น
+    for(let k=0;k<rings.length-1;k++) for(let q=0;q<count;q++) {
+      const a=k*count+q,b=k*count+(q+1)%count,d=a+count,e=b+count;
+      i.push(a,b,d,b,e,d);
+    }
+    // ฝาแบนใช้จุดของตัวเอง ไม่งั้นแสงที่ขอบแขนเสื้อและชายเสื้อจะเฉลี่ยกับฝาจนเป็นเส้นดำ
+    const own=(start)=>{
+      if(path) return start;
+      const first=p.length/3;
+      for(let q=0;q<count*3;q++) p.push(p[start*3+q]);
+      return first;
+    };
+    const end=own((rings.length-1)*count),begin=own(0);
+    for(let q=0;q<count;q++) i.push(lids[0],begin+(q+1)%count,begin+q,lids[1],end+q,end+(q+1)%count);
+    let volume=0;
+    for(let k=0;k<i.length;k+=3) {
+      const [a,b,d]=[i[k]*3,i[k+1]*3,i[k+2]*3];
+      volume+=p[a]*(p[b+1]*p[d+2]-p[b+2]*p[d+1])-p[a+1]*(p[b]*p[d+2]-p[b+2]*p[d])+p[a+2]*(p[b]*p[d+1]-p[b+1]*p[d]);
+    }
+    if(volume<0) for(let k=0;k<i.length;k+=3) [i[k+1],i[k+2]]=[i[k+2],i[k+1]];
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+    g.setIndex(i);
+    g.computeVertexNormals();
+    add(g,c);
   }
   // วงตัดรีปรับความลึกและความสูงของขอบด้านหน้าได้ เช่น คาง เกราะ และชายฮู้ด
   function shell(c,rows,arc=Math.PI,offset=0) {
@@ -101,61 +169,106 @@ function workshop(slot,id) {
     shell(c,[[y-h,w*.96,d*.96,z,dip],[y-h*.75,w,d,z,dip],[y+h*.75,w,d,z,dip],[y+h,w*.96,d*.96,z,dip]]);
   }
   function finish() {
-    return [...bins].map(([name,{p,c,i,n,finish}])=>{
+    return [...bins].map(([name,{p,c,i,n,finish,tone}])=>{
       const g=new T.BufferGeometry();
       for(const [key,data] of Object.entries({position:p,color:c,normal:n,finish})) g.setAttribute(key,new T.Float32BufferAttribute(data,3));
+      g.setAttribute('tone',new T.Float32BufferAttribute(tone,2));
       g.setIndex(i);
       fitGeometry(g,name,slot,id);
       return [name,g];
     });
   }
-  return {joint,add,oval,line,lock,spike,shell,band,finish};
+  return {joint,add,oval,line,lock,spike,shell,band,loft,finish};
 }
 const sides=[-1,1];
-function person({joint,oval,line,shell,band,spike}) {
+const tee=0xe6dfcf, sleeve=0x33425f, jogger=0x3a4152, seam=0x272c3a, stripe=0xc9563f;
+const shoe=0xf0ebdf, rubber=0xd8d0c0, blush=0xe99d6c, shade=0xd98a62;
+// คนตอนถอดชุด: เสื้อยืดแขนแร็กแลน กางเกงวอร์ม รองเท้าผ้าใบ · ทุกชิ้นเล็กกว่าเกราะจึงไม่โผล่ตอนสวมทับ
+function person(w) {
+  torso(w);
+  for(const s of sides) {
+    const f=s>0?'l':'r';
+    leg(w,s,f);
+    arm(w,s,f);
+  }
+  face(w);
+}
+function torso({joint,loft,line,oval}) {
   joint('hips');
-  oval(0x29283a,0,.515,0,.288,.17,.186);
+  loft(jogger,'y',[[.405,0,0,.10,.10],[.44,0,0,.235,.165],[.50,0,-.008,.255,.178],[.57,0,-.004,.245,.166],[.64,0,0,.228,.155]]);
+  loft(seam,'y',[[.585,0,0,.247,.168],[.60,0,0,.252,.173],[.63,0,0,.246,.168]]);
+  for(const s of sides) line(shoe,.006,[s*.014,.608,.172],[s*.026,.575,.180],[s*.030,.53,.186]);
   joint('spine');
-  oval(0x394050,0,.75,0,.26,.265,.18);
-  band(hide,.654,.269,.192,.037);
+  // เอวคอดเล็กน้อย ชายเสื้อทับขอบกางเกงและมีรอยย่นตามแรงดึง
+  loft(tee,'y',[[.592,0,.002,.262,.182],[.606,0,.002,.268,.187],[.66,0,0,.250,.172],[.74,0,.002,.240,.165],[.83,0,.004,.256,.176],[.90,0,.005,.270,.186],[.925,0,.005,.262,.178]]);
+  line(rubber,.006,...Array.from({length:17},(_,k)=>[.268*Math.sin(tau*k/16),.603,.187*Math.cos(tau*k/16)+.002]));
+  for(const s of sides) line(rubber,.007,[s*.232,.69,.055],[s*.19,.712,.122],[s*.12,.70,.158]);
   joint('chest');
-  oval(0x394050,0,1,0,.305,.213,.207);
-  oval(skin,0,1.22,0,.146,.18,.135);
-  band(ink,1.158,.227,.164,.023);
+  loft(tee,'y',[[.868,0,.005,.2645,.182],[.91,0,.006,.275,.190],[1.0,0,.010,.292,.200],[1.07,0,.004,.286,.190],[1.13,0,-.008,.236,.158],[1.172,0,-.012,.150,.122],[1.188,0,-.010,.118,.108]]);
+  loft(sleeve,'y',[[1.166,0,-.010,.134,.122],[1.186,0,-.008,.124,.116],[1.200,0,-.008,.112,.106]]);
+  // คอเรียวต่อจากบ่า มีเส้นกล้ามเนื้อคอและไหปลาร้าอ่อน ๆ
+  loft(skin,'y',[[1.12,0,-.012,.098,.092],[1.18,0,-.012,.090,.085],[1.24,0,-.004,.083,.080],[1.33,0,.006,.092,.088]]);
   for(const s of sides) {
-    const f=s>0?'l':'r',x=.171*s;
-    joint('upperleg'+f);
-    oval(0x323042,x,.415,0,.137,.206,.145);
-    joint('lowerleg'+f);
-    oval(0x292739,x,.22,0,.11,.16,.107);
-    joint('foot'+f);
-    oval(hide,x,.102,.046,.126,.104,.18);
-    oval(ink,x,.038,.052,.128,.038,.181);
-    joint('upperarm'+f);
-    oval(0x40475a,s*.326,1.107,0,.213,.119,.12);
-    joint('lowerarm'+f);
-    oval(skin,s*.572,1.107,-.007,.196,.089,.09);
-    joint('hand'+f);
-    oval(skin,s*.819,1.107,0,.138,.082,.093);
-    oval(0xe99d6c,s*.813,1.055,.081,.073,.046,.048);
-    for(let i=0;i<4;i++) oval(skin,s*.909,1.083,(i-1.5)*.041,.075-.006*Math.abs(i-1),.051,.025);
+    line(blush,.010,[s*.074,1.262,.004],[s*.050,1.222,.052],[s*.020,1.186,.080]);
+    line(rubber,.006,[s*.075,1.166,.108],[s*.150,1.085,.158],[s*.205,.985,.146]);
+    line(rubber,.006,[s*.075,1.166,-.118],[s*.150,1.085,-.158],[s*.205,.985,-.136]);
   }
+  // ตราแผ่นเสียงเล็กบนอก เข้ากับห้องฟังเพลง
+  oval(sleeve,.112,1.03,.188,.036,.036,.010,0,.36);
+  oval(stripe,.113,1.03,.196,.013,.013,.006,0,.36);
+}
+function leg({joint,loft,line,oval},s,f) {
+  const x=.171*s;
+  joint('upperleg'+f);
+  loft(jogger,'y',[[.268,x,.004,.092,.094],[.30,x,.006,.100,.104],[.37,x,.004,.114,.118],[.45,x,0,.128,.134],[.53,x*.94,-.004,.126,.138],[.565,x*.86,-.004,.098,.110]]);
+  line(shoe,.007,[x+s*.108,.53,0],[x+s*.127,.44,0],[x+s*.112,.35,.004],[x+s*.096,.28,.004]);
+  joint('lowerleg'+f);
+  loft(jogger,'y',[[.150,x,0,.064,.066],[.172,x,-.004,.078,.082],[.215,x,-.010,.090,.098],[.262,x,-.004,.092,.096],[.31,x,.004,.092,.094],[.33,x,.004,.070,.072]]);
+  line(shoe,.007,[x+s*.094,.31,.002],[x+s*.094,.24,-.006],[x+s*.080,.175,-.004]);
+  for(const y of [.148,.157,.166]) loft(seam,'y',[[y-.006,x,0,.060,.062],[y,x,0,.068,.070],[y+.006,x,0,.060,.062]]);
+  joint('foot'+f);
+  // ถุงเท้า ตัวรองเท้า ลิ้น เชือก และพื้นยาง
+  loft(shoe,'y',[[.095,x,-.012,.058,.062],[.135,x,-.010,.056,.060],[.165,x,-.006,.055,.058]]);
+  loft(shoe,'z',[[-.108,x,.060,.052,.044],[-.080,x,.074,.074,.062],[-.010,x,.080,.082,.064],[.060,x+s*.004,.066,.090,.050],[.130,x+s*.006,.054,.092,.038],[.185,x+s*.002,.046,.070,.028],[.208,x,.040,.036,.016]]);
+  loft(rubber,'z',[[-.122,x,.024,.044,.018],[-.090,x,.024,.080,.022],[.0,x,.024,.090,.022],[.110,x+s*.006,.024,.104,.022],[.188,x+s*.002,.025,.080,.021],[.222,x,.027,.036,.016]]);
+  line(stripe,.008,[x+s*.084,.052,-.03],[x+s*.086,.088,.010],[x+s*.078,.100,.034]);
+  line(stripe,.008,[x-s*.080,.052,-.03],[x-s*.080,.088,.010],[x-s*.070,.100,.034]);
+  oval(stripe,x,.092,-.098,.030,.036,.018);
+  for(let k=0;k<4;k++) line(k%2?rubber:sleeve,.0065,[x-.046,.112-k*.011,.040+k*.025],[x,.124-k*.013,.048+k*.026],[x+.046,.112-k*.011,.040+k*.025]);
+}
+function arm({joint,loft,line},s,f) {
+  joint('upperarm'+f);
+  // ไหล่กลมมีมุมลาด ต้นแขนเรียวลงศอก แขนเสื้อจบกลางต้นแขน
+  loft(skin,'x',[[s*.34,1.107,0,.070,.072],[s*.385,1.107,0,.067,.069],[s*.412,1.107,0,.060,.061]]);
+  loft(sleeve,'x',[[s*.120,1.084,-.004,.050,.070],[s*.160,1.088,-.004,.080,.098],[s*.212,1.096,-.002,.097,.108],[s*.270,1.103,0,.098,.103],[s*.340,1.107,0,.093,.096],[s*.378,1.106,0,.090,.094],[s*.384,1.106,0,.080,.084]]);
+  loft(stripe,'x',[[s*.360,1.106,0,.088,.092],[s*.366,1.106,0,.095,.099],[s*.373,1.106,0,.088,.092]]);
+  joint('lowerarm'+f);
+  // ปลายแขนป่องใกล้ศอกแล้วแบนลงที่ข้อมือ
+  loft(skin,'x',[[s*.402,1.107,0,.034,.034],[s*.414,1.107,0,.054,.054],[s*.434,1.107,-.001,.065,.066],[s*.520,1.106,-.002,.069,.070],[s*.600,1.107,0,.060,.064],[s*.680,1.108,0,.047,.056],[s*.735,1.108,0,.043,.054],[s*.770,1.108,0,.040,.050]]);
+  joint('hand'+f);
+  loft(skin,'x',[[s*.730,1.108,0,.038,.048],[s*.772,1.110,0,.044,.066],[s*.825,1.110,-.002,.050,.090],[s*.870,1.108,-.004,.047,.094],[s*.895,1.104,-.004,.030,.082]]);
+  // นิ้วแยกสี่นิ้วงอรอบด้ามอาวุธ (ด้ามอยู่แนว z ใต้ฝ่ามือ) มือเปล่าจึงดูเป็นมือผ่อนคลาย
+  const fingers=[[.070,.030,1],[.024,.032,1.10],[-.022,.031,1.05],[-.066,.027,.88]];
+  for(const [z,r,k] of fingers) finger(loft,r,[[s*.872,1.112,z],[s*(.872+.062*k),1.102,z],[s*(.872+.074*k),1.050,z*.98],[s*(.872+.036*k),1.018,z*.95]]);
+  finger(loft,.034,[[s*.785,1.092,.066],[s*.822,1.062,.112],[s*.868,1.028,.112],[s*.902,1.010,.082]]);
+  for(const [z,,k] of fingers) line(blush,.006,[s*(.872+.030*k),1.139,z-.014],[s*(.872+.032*k),1.142,z],[s*(.872+.030*k),1.139,z+.014]);
+}
+function finger(loft,r,points) {
+  loft(skin,'path',points.map((p,k)=>[...p,r*[1,.98,.92,.80][k]]));
+}
+// หัวเปล่า: ตา คิ้ว และปากอยู่ใน lounge-face.js เพราะเปลี่ยนตามสีหน้าที่เลือก
+function face({joint,oval,shell,spike}) {
   joint('head');
-  shell(skin,[[1.276,.01,.02,.074],[1.312,.135,.197,.079],[1.398,.277,.292,.054],[1.526,.381,.357,.014],[1.738,.416,.373],[1.923,.38,.35],[2.06,.252,.241],[2.119,.001,.001]]);
+  // กรามและคางชัดขึ้น ขมับกับโหนกแก้มมีมุม แต่กรอบนอกเท่าเดิม หมวกทุกใบจึงใช้ต่อได้
+  shell(skin,[[1.268,.01,.02,.086],[1.300,.110,.165,.098],[1.352,.205,.245,.080],[1.430,.300,.306,.050],[1.526,.372,.352,.018],[1.630,.402,.366,.004],[1.738,.416,.373],[1.923,.38,.35],[2.06,.252,.241],[2.119,.001,.001]]);
   for(const s of sides) {
-    oval(0xffebdb,s*.162,1.601,.342,.124,.083,.028,s*.232,s*.37);
-    oval(0x321b21,s*.151,1.614,.365,.069,.074,.021,0,s*.36);
-    oval(0x739434,s*.15,1.603,.38,.051,.061,.012,0,s*.36);
-    oval(ink,s*.148,1.615,.39,.031,.042,.009);
-    oval(0xfff9ef,s*.146-.013,1.634,.398,.014,.016,.006);
-    line(0x502319,.012,[s*.065,1.631,.38],[s*.152,1.675,.366],[s*.276,1.686,.305]);
-    spike(0x381918,.023,[s*.042,1.682,.382],[s*.209,1.768,.345],.022);
-    spike(0x442019,.022,[s*.209,1.768,.345],[s*.307,1.751,.264]);
-    oval(0xe58d68,s*.218,1.512,.31,.055,.022,.013,0,s*.55);
+    // ปีกจมูกกับร่องแก้ม
+    oval(blush,s*.026,1.520,.374,.019,.015,.018);
+    oval(shade,s*.014,1.511,.385,.008,.006,.008);
   }
-  spike(0xf2ac79,.025,[0,1.628,.342],[0,1.527,.393],.035);
-  oval(0xe89769,0,1.522,.381,.035,.025,.027);
-  line(0x8b423b,.008,[-.071,1.438,.354],[0,1.447,.364],[.071,1.438,.354]);
+  spike(skin,.026,[0,1.655,.350],[0,1.532,.388],.034);
+  oval(0xf6b98b,0,1.528,.392,.027,.022,.020);
+  oval(blush,0,1.385,.330,.034,.007,.010);
 }
 // ปอยผมใช้หน้าตัดรีที่ค่อย ๆ เรียวตามเส้นโค้ง จึงยังเห็นแนวปอยจากด้านข้าง
 function hair({joint,oval,spike,lock,line},id) {
@@ -371,7 +484,9 @@ function helm(w,id) {
     } else line(light,.009,[0,1.325,.403],[s*.115,1.471,.438],[s*.342,1.574,.328]);
   }
 }
-function armor({joint,oval,line,band,spike},id) {
+function armor(w,id) {
+  if(id>=FASHION_START) return top(w,id-FASHION_START);
+  const {joint,oval,line,band,spike}=w;
   const [base,trim,cloth,light]=palettes[id];
   joint('spine');
   oval(base,0,.777,0,.284,.285,.208);
@@ -468,7 +583,9 @@ function armor({joint,oval,line,band,spike},id) {
     spike(trim,.024,[.071*Math.sin(a),1.02+.071*Math.cos(a),.277],[.125*Math.sin(a),1.02+.125*Math.cos(a),.258]);
   }
 }
-function arms({joint,oval,spike,line},id) {
+function arms(w,id) {
+  if(id>=FASHION_START) return sleeves(w,id-FASHION_START);
+  const {joint,oval,spike,line}=w;
   const [base,trim,,light]=palettes[id];
   for(const s of sides) {
     const side=s>0?'l':'r';
@@ -516,6 +633,8 @@ function arms({joint,oval,spike,line},id) {
       oval(light,s*.813,1.055,.081,.081,.056,.055);
     }
     joint('lowerarm'+side);
+    // ข้อศอกหุ้มเต็มทรง งอสุดแล้วจึงไม่เห็นผิวหรือรูระหว่างปลอกแขนสองท่อน
+    if(id!==1) oval(base,s*.452,1.107,0,.092,.104,.106);
     const r=id===2?.176:.111;
     const cuff=id===2?.637:.706;
     spike(base,.111,[s*.449,1.107,-.012],[s*cuff,1.107,0],r);
@@ -529,7 +648,9 @@ function arms({joint,oval,spike,line},id) {
     }
   }
 }
-function legs({joint,oval,band,spike,line,shell},id) {
+function legs(w,id) {
+  if(id>=FASHION_START) return bottoms(w,id-FASHION_START);
+  const {joint,oval,band,spike,line,shell}=w;
   const [base,trim,cloth,light]=palettes[id];
   joint('hips');
   band(base,.557,.327,.219,.058);
@@ -608,7 +729,7 @@ function embroidery(id,color) {
   if(patterns.has(key)) return patterns.get(key);
   const [,trim,cloth,light]=palettes[id];
   const size=256,data=new Uint8Array(size*size*4);
-  const dyes=[BODY_COLORS[color-1]??cloth,trim,light,0xffe2a4,0x211724];
+  const dyes=capeTones(color)??[cloth,trim,light,0xffe2a4,0x211724];
   for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
     const u=Math.abs(x-127.5)/128,v=(y-127.5)/128;
     const r=Math.hypot(u,v),theta=Math.atan2(v,u);
@@ -732,13 +853,21 @@ function cape(model,mounts,material) {
     u=>.073*Math.sin(8*u)**2,
     u=>.147*(1-Math.abs(u)),
   ];
-  function update(dt,time,move,sit,lean,air) {
+  const flow={prone:0,wet:0,wing:0,tuck:0};
+  // env มาจากท่าของตัว: ตัวราบ = ลมกดผ้าแนบหลัง · มีปีก = เก็บผ้าให้อยู่ระหว่างปีก · ในน้ำ = ลอยช้า
+  function update(dt,time,move,sit,lean,air,env=null) {
     if(!mesh.visible) return;
+    const ease=1-Math.exp(-5*dt);
+    flow.prone+=(Math.min(1,Math.abs(env?.pitch??0)/1.1)-flow.prone)*ease;
+    flow.wet+=((env?.swim?1:0)-flow.wet)*ease;
+    flow.wing=env?.fly?.on??0;
+    flow.tuck+=((env?.tuck?1:0)-flow.tuck)*ease;
+    const {prone,wet,wing,tuck}=flow;
     speed+=((air?1:Math.min(1,move/1.65))-speed)*(1-Math.exp(-7*dt));
     chest.updateWorldMatrix(true,false);
     mat.copy(model.matrixWorld).invert().multiply(chest.matrixWorld);
     bounds.refresh();
-    const length=[.867,.512,.82,.671,.734][id]*(1-.56*sit);
+    const length=[.867,.512,.82,.671,.734][id]*(1-.30*sit)*(1-.62*tuck); // นอนเปล = ผ้าถูกทับอยู่ใต้หลัง
     for(let j=0;j<=rows;j++) {
       const t=j/rows, wave=Math.sin(time*7-5*t);
       for(let i=0;i<=cols;i++) {
@@ -746,8 +875,10 @@ function cape(model,mounts,material) {
         const fold=Math.cos(u*12+.45*Math.sin(4*t-time*3))*(.007+.041*t);
         v.set(u*(.188+.228*t)+lean*t*t*.122,1.163-.038*u*u,-.218+.051*u*u);
         v.applyMatrix4(mat);
-        const trail=.20+.18*t+speed*(.37+.34*t)+sit*.64+wave*.113*speed;
-        const flutter=t*t*(.019+.043*speed)*Math.sin(time*5.5-6*t+u*3);
+        const wind=(.20+.18*t)*(1-.35*prone)+speed*(.37+.34*t)*(1-.85*prone)*(1-.62*wing)+wave*.113*speed*(1-.4*prone);
+        const drift=.24+.50*(1-prone)+(.10+.22*t)*Math.sin(time*1.5-3.2*t);
+        const trail=(wind+(drift-wind)*wet)*(1-.75*sit); // นั่งแล้วผ้าทิ้งตัวแนบหลัง ไม่กางทะลุพนัก
+        const flutter=t*t*(.019+.043*speed)*Math.sin(time*5.5-6*t+u*3)*(1-.8*wet);
         v.x+=t*t*speed*.047*Math.sin(4*time-3*t);
         v.z+=flutter*.56;
         v.y+=flutter;
@@ -762,9 +893,11 @@ function cape(model,mounts,material) {
     pos.needsUpdate=true;
     g.computeVertexNormals();
   }
-  return {dress,update};
+  return {dress,update,dispose:()=>g.dispose()};
 }
-const builders={person,helm,armor,arms,legs};
+const builders={person,helm,armor,arms,legs,mood,glasses};
+// สีหน้าและแว่นไม่ย้อมสี ใช้วัสดุเดียวกับร่าง ไม่ต้องเพิ่มวัสดุต่อคน
+const materialOf={mood:'person',glasses:'person'};
 // ขยายช่วงต้นขาและหน้าแข้งจากจุดหมุนเดิม รักษาตำแหน่งข้อเท้าในท่าลงน้ำหนัก
 const thigh=1.49, shin=1.62;
 function fitGeometry(g,bone,slot,id) {
@@ -783,7 +916,7 @@ function fitGeometry(g,bone,slot,id) {
       g.computeVertexNormals();
     }
   } else if(bone.startsWith('upperleg')) {
-    const sy=slot==='legs'?1.28:thigh;
+    const sy=slot==='legs' && id<FASHION_START?1.28:thigh;
     pivot(side*.171,.519,id===1?1:.89,sy,.95);
   } else if(bone.startsWith('lowerleg')) {
     pivot(side*.171,.292,id===1?1:.87,shin,.96);
@@ -811,10 +944,15 @@ function longerLegs(model) {
     knee:model.getObjectByName('lowerleg'+side),
     foot:model.getObjectByName('foot'+side),
   }));
+  const STAND=.2035;
+  let set=false;
   const local=new T.Matrix4(),point=new V();
   const height=bone=>point.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(local).y;
-  function pose(sit=0) {
+  // clip = น้ำหนักท่าจากไฟล์ทั้งตัว ซึ่งวางเท้าไว้สำหรับขาเดิม จึงต้องวัดระยะยืดใหม่ทุกเฟรม
+  function pose(clip=0) {
     for(const [bone,position] of arms) bone.position.copy(position);
+    if(clip<=0 && set) {model.position.y=STAND*model.scale.y;return;}
+    set=true;
     model.updateWorldMatrix(true,false);
     local.copy(model.matrixWorld).invert();
     let offset=0;
@@ -826,7 +964,7 @@ function longerLegs(model) {
       const extension=(height(hip)-height(knee))*(1-1/thigh)+(height(knee)-height(foot))*(1-1/shin);
       offset=Math.max(offset,extension);
     }
-    model.position.y=offset*model.scale.y*(1-sit);
+    model.position.y=(STAND+(offset-STAND)*clip)*model.scale.y;
   }
   return pose;
 }
@@ -863,7 +1001,7 @@ export function createHuman(model) {
     mounts.set(b.name,anchor);
   });
   for(const [name,anchor] of mounts) model.getObjectByName(name).add(anchor);
-  for(const key of [...Object.keys(builders),'mantle']) materials[key]=costumeMaterial(key==='mantle');
+  for(const key of [...Object.keys(builders).filter(slot=>!materialOf[slot]),'mantle']) materials[key]=costumeMaterial(key==='mantle');
   const mantle=cape(model,mounts,materials.mantle);
   function equip(slot,id) {
     if(worn.get(slot)?.id===id) return;
@@ -872,7 +1010,7 @@ export function createHuman(model) {
     worn.set(slot,{id,items});
     if(id<0 && slot!=='helm') return;
     for(const [bone,g] of parts(slot,id)) {
-      const obj=new T.Mesh(g,materials[slot]);
+      const obj=new T.Mesh(g,materials[materialOf[slot]??slot]);
       obj.name=slot+'-'+bone;
       obj.castShadow=obj.receiveShadow=true;
       mounts.get(bone).add(obj);
@@ -887,13 +1025,21 @@ export function createHuman(model) {
     const helmId=look.hat?-1:pick('helm');
     equip('helm',helmId);
     // ซ่อนผิวด้านในเฉพาะหมวกปิดเต็มใบ ถอดแล้วใบหน้าเดิมกลับมา
-    model.getObjectByName('person-head').visible=![0,2,4].includes(helmId);
+    const bareFace=!hidesFace(helmId);
+    model.getObjectByName('person-head').visible=bareFace;
+    equip('mood',look.mood??0);
+    equip('glasses',(look.glasses??0)-1);
+    for(const slot of ['mood','glasses']) for(const obj of worn.get(slot).items) obj.visible=bareFace;
     for(const slot of ['armor','arms','legs']) equip(slot,pick(slot));
+    // ส่วนที่ชุดคลุมมิดไม่ต้องวาด: ประหยัดสามเหลี่ยมและผ้าข้างในไม่ทะลุเกราะตอนขยับแรง
+    const gloved=[0,4].includes(pick('arms'));
+    for(const [name,covered] of [['spine',pick('armor')>=0],['upperarm',pick('arms')>=0],['hand',gloved],['lowerarm',gloved],['hips',pick('legs')>=FASHION_START],['upperleg',pick('legs')>=FASHION_START],['lowerleg',pick('legs')>=0],['foot',pick('legs')>=0]])
+      for(const tail of ['spine','hips'].includes(name)?['']:['l','r']) model.getObjectByName('person-'+name+tail).visible=!covered;
     for (const [slot, key] of Object.entries(GEAR_COLOR_KEYS)) {
       if (slot === 'mantle') continue; // ผ้าคลุมย้อมตอนสร้างลายเพื่อเก็บสีขอบเดิม
-      const tint = BODY_COLORS[look[key] - 1];
-      materials[slot].userData.dye.value.setHex(tint ?? 0xffffff);
-      materials[slot].userData.dyeMix.value = tint === undefined ? 0 : .76;
+      const id=slot==='helm'?helmId:pick(slot);
+      const bare=slot==='helm' && (id===3 || id<0);
+      paintCostume(materials[slot],bare?hairway(look[key]):colorway(id,look[key],slot));
     }
     mantle.dress(look.back?-1:pick('mantle'),look.outfit);
   }
@@ -901,8 +1047,8 @@ export function createHuman(model) {
   const feet=[mounts.get('footl'),mounts.get('footr')];
   const inv=new T.Matrix4(),local=new T.Matrix4();
   function lift() {
-    const boots=worn.get('legs').id>=0;
-    const [w,h,d,z]=boots?[.15,.036,.205,.06]:[.128,.038,.181,.052];
+    const boots=worn.get('legs').id>=0 && worn.get('legs').id<FASHION_START;
+    const [w,h,d,z]=boots?[.15,.036,.205,.06]:[.104,.024,.17,.05];
     model.parent.updateWorldMatrix(true,false);
     inv.copy(model.parent.parent.matrixWorld).invert();
     let low=0;
@@ -916,5 +1062,10 @@ export function createHuman(model) {
     }
     return Math.min(.075,-low);
   }
-  return {dress,pose,lift,update:mantle.update,mats:Object.values(materials)};
+  // รูปทรงชุดอยู่ใน cache ร่วม คืนได้แค่วัสดุและผืนผ้าคลุมของตัวนี้
+  function dispose() {
+    for(const mat of Object.values(materials)) mat.dispose();
+    mantle.dispose();
+  }
+  return {dress,pose,lift,dispose,update:mantle.update,mats:Object.values(materials)};
 }

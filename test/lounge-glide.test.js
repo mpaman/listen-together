@@ -39,8 +39,8 @@ test('ร่อนได้ต้องถือปีก · แชมป์/ค
 });
 
 test('บินได้เฉพาะในล็อบบี้เมื่อสวมปีก ไม่ได้สิทธิ์จากการอยู่คนเดียว', () => {
-  assert.equal(canFly({ wing: { id: 'solar' }, inLobby: true }), true);
-  assert.equal(canFly({ wing: { id: 'solar' }, inLobby: false }), false);
+  assert.equal(canFly({ wing: { id: 'seraph' }, inLobby: true }), true);
+  assert.equal(canFly({ wing: { id: 'seraph' }, inLobby: false }), false);
   assert.equal(canFly({ wing: null, inLobby: true, alone: true }), false);
 });
 test('flyVy: กดขึ้น = ค่อยๆ เร่งถึง rise · ปล่อย = ลอยนิ่ง · ติดเพดานไม่ขึ้นต่อ', () => {

@@ -1,6 +1,8 @@
 // หน้าตาของคลังเพลงในแผงขวา: แถบรายการ เพลงแต่ละแถว และเมนูจุดสามจุด
 // ข้อมูลกับการบันทึกอยู่ที่ library.js ไฟล์นี้ขอผ่าน lib เท่านั้น
 import { menuItem, openMenu, svgIcon } from './library-menu.js';
+import { createLongList, dayLabel } from './long-list.js';
+import { lengthCell } from './song-length.js';
 
 const $ = id => document.getElementById(id);
 const ROOM_ADD_LIMIT = 50; // เพิ่มเข้าคิวห้องเพื่อนต่อครั้ง กันคิวของทุกคนโดนถม
@@ -14,7 +16,8 @@ function element(tag, className, text) {
 }
 
 export function createLibraryPanel(lib) {
-  let view = 'liked'; // 'liked' | 'history' | { list: ชื่อเพลย์ลิสต์ }
+  let view = 'liked'; // 'liked' | 'history' | 'lists' (ยังไม่มีเพลย์ลิสต์) | { list: ชื่อเพลย์ลิสต์ }
+  const longList = createLongList({ first: 15, step: 30, redraw: () => render() });
   const list = () => (typeof view === 'object' ? lib.data().lists.find(item => item.name === view.list) : null);
 
   function source() {
@@ -22,6 +25,12 @@ export function createLibraryPanel(lib) {
     if (view === 'history') return lib.data().history;
     return list()?.items ?? [];
   }
+
+  const isLists = () => view === 'lists' || typeof view === 'object';
+  const title = () => {
+    if (view === 'liked') return 'ถูกใจ';
+    return view === 'history' ? 'ฟังล่าสุด' : list()?.name ?? 'เพลย์ลิสต์';
+  };
 
   function shown() {
     const query = $('lib-filter').value.trim().toLowerCase();
@@ -36,9 +45,12 @@ export function createLibraryPanel(lib) {
   }
 
   function show(next) {
-    view = next;
+    const firstList = lib.data().lists[0];
+    view = next === 'lists' && firstList ? { list: firstList.name } : next;
+    longList.reset();
     $('lib-filter').value = '';
     render();
+    $('pane-library').scrollTop = 0;
   }
 
   // ---------- เพลย์ลิสต์ ----------
@@ -98,7 +110,8 @@ export function createLibraryPanel(lib) {
       menuItem('plus', 'เพิ่มลงเพลย์ลิสต์', () => pickList(anchor, song)),
       ...orderItems(owner, song),
     ];
-    if (view === 'liked') items.push(menuItem('x', 'เลิกถูกใจ', () => lib.toggleLike(song)));
+    const liked = lib.isLiked(song);
+    items.push(menuItem(liked ? 'heart-on' : 'heart', liked ? 'เลิกถูกใจ' : 'ถูกใจ', () => lib.toggleLike(song)));
     if (owner) items.push(menuItem('x', 'เอาออกจากรายการ', () => lib.removeFrom(owner, song)));
     openMenu(anchor, items);
   }
@@ -113,13 +126,23 @@ export function createLibraryPanel(lib) {
       items.push(menuItem('note', 'เปลี่ยนชื่อเพลย์ลิสต์', () => nameList({ rename: owner })));
       items.push(menuItem('x', 'ลบเพลย์ลิสต์', () => confirm(`ลบเพลย์ลิสต์ ${owner.name}?`) && lib.removeList(owner)));
     }
+    items.push(menuItem('spark', 'นำเข้ารสนิยมจากแอปอื่น', askImport));
     items.push(menuItem('down', 'สำรองคลังเป็นไฟล์', lib.backup), menuItem('up', 'นำเข้าจากไฟล์', () => $('lib-import').click()));
     openMenu(anchor, items);
   }
 
+  // บอกก่อนว่าใช้ไฟล์ไหน เพราะต้องไปขอจากแอปนั้นเอง
+  function askImport() {
+    $('taste-pick').onclick = () => {
+      $('taste-dialog').close();
+      $('taste-import').click();
+    };
+    $('taste-dialog').showModal();
+  }
+
   // ---------- วาด ----------
   function chip(label, id, icon) {
-    const node = element('button', 'lib-chip');
+    const node = element('button', typeof id === 'object' ? 'lib-chip' : 'lib-chip is-main');
     node.type = 'button';
     if (icon) node.append(svgIcon(icon));
     node.append(element('span', '', label));
@@ -145,57 +168,75 @@ export function createLibraryPanel(lib) {
     main.type = 'button';
     main.title = song.title;
     const art = element('img', 'lib-art');
-    Object.assign(art, { src: `https://i.ytimg.com/vi/${song.videoId}/mqdefault.jpg`, alt: '', loading: 'lazy', width: 48, height: 48 });
+    Object.assign(art, { src: `https://i.ytimg.com/vi/${song.videoId}/mqdefault.jpg`, alt: '', loading: 'lazy', width: 44, height: 44 });
     const text = element('span', 'lib-text');
     text.append(element('span', 'lib-name', song.title), element('small', '', song.channel || 'YouTube'));
     // ฟังคนเดียวแตะแล้วเล่นทั้งรายการ ทุกเพลงจะอยู่ในคิวหมด จึงบอกเฉพาะในห้องเพื่อน
     if (!lib.isSolo() && lib.isQueued(song)) text.lastChild.replaceChildren(svgIcon('check'), 'อยู่ในคิวแล้ว');
     main.append(art, text);
-    main.onclick = () => (lib.isSolo() ? play(items, index) : lib.enqueue([song]));
+    main.onclick = () => {
+      if (!lib.isSolo()) return lib.enqueue([song]);
+      // ฟังล่าสุดเรียงตามเวลา เล่นทั้งรายการต่อก็คือฟังของเดิมซ้ำ → เล่นเพลงเดียวแล้วให้ระบบต่อแนวให้
+      return view === 'history' ? lib.send({ type: 'playNow', item: song }) : play(items, index);
+    };
     const more = element('button', 'icon-btn');
     more.type = 'button';
     more.setAttribute('aria-label', `ตัวเลือกของ ${song.title}`);
     more.setAttribute('aria-haspopup', 'menu');
     more.append(svgIcon('more'));
     more.onclick = () => songMenu(more, song);
-    node.append(main, more);
+    node.append(main, lengthCell(song), more);
     return node;
+  }
+
+  function songRows(items) {
+    const nodes = [];
+    let day = '';
+    items.slice(0, longList.limit).forEach((song, index) => {
+      const label = view === 'history' ? dayLabel(song.at) : '';
+      if (label !== day) nodes.push(element('li', 'lib-day', label));
+      day = label;
+      nodes.push(row(song, index, items));
+    });
+    const footer = longList.footer(items.length);
+    return footer ? [...nodes, footer] : nodes;
   }
 
   function emptyText() {
     if ($('lib-filter').value.trim()) return 'ไม่พบเพลงที่ค้น';
-    if (view === 'liked') return 'กดหัวใจข้างชื่อเพลง แล้วเพลงจะมาอยู่ตรงนี้';
+    if (view === 'liked') return 'กดหัวใจที่เพลงที่กำลังเล่น แล้วเพลงจะมาอยู่ตรงนี้';
     if (view === 'history') return 'ยังไม่ได้ฟังเพลงไหน';
+    if (view === 'lists') return 'ยังไม่มีเพลย์ลิสต์ กด “สร้าง” ด้านบนเพื่อเริ่มรายการแรก';
     return 'กดเครื่องหมายบวกข้างชื่อเพลง เพื่อเพิ่มเพลงลงรายการนี้';
   }
 
-  function loginRow() {
-    const node = element('li', 'lib-login');
-    const button = element('button', 'btn-primary', 'ล็อกอินด้วย Google');
-    button.type = 'button';
-    button.onclick = () => lib.askLogin('ใช้คลังเพลง');
-    node.append(element('p', '', 'ล็อกอินก่อน แล้วเก็บเพลงที่ชอบกับเพลย์ลิสต์ไว้ที่นี่ได้'), button);
-    return node;
+  function covers(items) {
+    const four = items.slice(0, 4);
+    return (four.length === 4 ? four : four.slice(0, 1)).map(song => {
+      const img = element('img');
+      return Object.assign(img, { src: `https://i.ytimg.com/vi/${song.videoId}/mqdefault.jpg`, alt: '', width: 105, height: 105 });
+    });
   }
 
   function render() {
-    const locked = lib.locked();
-    for (const id of ['lib-chips', 'lib-find', 'lib-more', 'lib-sync']) $(id).hidden = locked;
-    if (locked) {
-      $('lib-go').hidden = $('lib-filter').hidden = true;
-      $('lib-songs').replaceChildren(loginRow());
-      return;
-    }
+    if (lib.locked()) return; // หน้านี้ไม่มีทางเข้าสำหรับคนที่ยังไม่ล็อกอิน
     if (typeof view === 'object' && !list()) view = 'liked'; // ถูกลบ หรืออีกเครื่องเปลี่ยนชื่อไปแล้ว
     $('lib-chips').replaceChildren(chip('ถูกใจ', 'liked', 'heart-on'), chip('ฟังล่าสุด', 'history'),
       ...lib.data().lists.map(item => chip(item.name, { list: item.name })), createChip());
     const items = shown();
+    document.body.dataset.lib = isLists() ? 'lists' : view;
+    $('pane-library').classList.toggle('is-lists', isLists());
+    $('lib-title').textContent = title();
+    $('lib-count').textContent = source().length ? `${source().length} เพลง` : '';
+    $('lib-cover').replaceChildren(...covers(source()));
+    $('lib-cover').classList.toggle('is-four', source().length >= 4);
+    lib.onView?.();
     const solo = lib.isSolo();
     $('lib-go').hidden = !items.length;
     $('lib-shuffle').hidden = !solo;
     $('lib-play').replaceChildren(svgIcon(solo ? 'play' : 'plus'),
       element('span', '', solo ? 'เล่นทั้งหมด' : `เพิ่ม ${Math.min(items.length, ROOM_ADD_LIMIT)} เพลงเข้าคิว`));
-    $('lib-songs').replaceChildren(...(items.length ? items.map(row) : [element('li', 'empty', emptyText())]));
+    $('lib-songs').replaceChildren(...(items.length ? songRows(items) : [element('li', 'empty', emptyText())]));
   }
 
   $('lib-find').onclick = () => {
@@ -210,5 +251,5 @@ export function createLibraryPanel(lib) {
   $('lib-more').onclick = () => moreMenu($('lib-more'));
   $('lib-play').onclick = () => play(shown());
   $('lib-shuffle').onclick = () => play(lib.shuffle(shown()));
-  return { pickList, refresh: () => !$('pane-library').hidden && render(), reset: () => show('liked') };
+  return { pickList, refresh: () => !$('pane-library').hidden && render(), reset: () => show('liked'), show };
 }
