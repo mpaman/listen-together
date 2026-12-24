@@ -108,7 +108,7 @@ def gown(sex):
     b = shirt_base(sex)
     w.add(cloth(b, .014, above(.62), sleeve(.10), mirror(lambda p: p[:, 1] - 1.125), holes=[ball((0, 1.165, .06), (.120, .110, .15))]), 0, 2400)
     rows = [(.680, WAIST[sex] + .014, .134), (.60, .235, .170), (.45, .300, .225), (.25, .365, .285), (.02, .430, .340), (-.10, .455, .360)]
-    w.add(skirt(rows, 11, .045, sex=sex), 1, 4200, (-.55, -.16, -.45), (.55, .72, .45), .0105, weigh=skirt_weights(.66, -.10))
+    w.add(skirt(rows, 11, .045, sex=sex, bare=.38), 1, 4200, (-.55, -.16, -.45), (.55, .72, .45), .0105, weigh=skirt_weights(.66, -.10))
     w.add(band(trunk(sex), .026, .655, .715), 2, 700)
     w.add(union(*[ball(front(grow(b, .014), .034 * i, 1.052 - .007 * abs(i) ** 1.5) + [0, 0, .006], .011) for i in range(-3, 4)]), 3, 420, h=.006)
     w.add(mirror(union(tube([(.0, .70, -.150), (.075, .745, -.175), (.110, .695, -.170), (.04, .675, -.160), (0, .70, -.150)], [.018, .036, .034, .020, .018]), tube([(0, .69, -.160), (.050, .58, -.215), (.075, .47, -.262)], [.018, .026, .030]), k=.012)), 1, 900, (-.2, .4, -.36), (.2, .82, -.08), weigh=skirt_weights(.66, -.1))
@@ -170,7 +170,7 @@ def sword(sex):
     b = shirt_base(sex)
     w.add(shirt(sex, .016, None, .60, (.110, .080, .14), .0), 5, 2000)
     rows = [(.690, WAIST[sex] + .024, .146), (.58, .232, .172), (.44, .262, .200), (.30, .285, .222)]
-    w.add(cut(skirt(rows, 6, .020, sex=sex), lambda p: .030 + .10 * ease(.62, .30, p[:, 1]) * 0 - np.abs(p[:, 0]) * np.where(p[:, 2] > 0, 1, 9)), 0, 2200, weigh=skirt_weights(.66, .30))
+    w.add(cut(skirt(rows, 6, .020, sex=sex), lambda p: np.where(p[:, 2] > 0, .030 - np.abs(p[:, 0]), -1)), 0, 2200, weigh=skirt_weights(.66, .30))
     plate = cut(shell(trunk(sex), .010, lambda p: .036 + .014 * np.exp(-(p[:, 0] / .05) ** 2) * (p[:, 2] > 0)), above(.735), below(1.120), mirror(lambda p: p[:, 0] - .205), k=.014)
     plate = minus(plate, ball((0, 1.20, .05), (.110, .115, .15)), k=.012); w.add(plate, 1, 2200)
     w.add(band(trunk(sex), .046, .722, .752), 2, 700); w.add(collar(sex, .018, 1.140), 2, 500)

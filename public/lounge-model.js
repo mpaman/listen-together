@@ -8,6 +8,7 @@ import { createClear } from './lounge-motion-clear.js';
 // - ทุกท่าคำนวณใน lounge-motion-body.js แล้ววางลงกระดูกด้วย IK ไม่มีคลิปในไฟล์
 import * as THREE from 'three';
 import { createPerson } from './people.js';
+import { FITS, LONG_FITS } from './people-catalog.js';
 import { CLASS_WEAPONS, classWeapon } from './people-arms.js';
 import { buildBottle, buildCrown, crownTier, createAvatar as createBoxAvatar } from './lounge-avatar.js';
 import { isWing } from './lounge-glide.js';
@@ -306,6 +307,7 @@ export function createAvatar(look) {
     const pose = body.step(dt, {
       speed, lean, air, rest, glide, fly, groove, table, seated, swim, sitK, lieK, gesture,
       seat: opts.seat, seatHeight: opts.seatHeight, guard: guardOn, fishing: Boolean(rod?.parent),
+      longHem: LONG_FITS.includes(arenaClass < 0 ? FITS[curLook.fit]?.id : CLASS_WEAPONS[arenaClass]),
       local: readHeading(dt), wing: wingRig?.id ?? null, kind: stowed ? null : kind,
       item: hand && !kind && !stowed ? { aim: ITEM_AIM[hand] ?? UPRIGHT, both: hand === 'shield' } : null,
     });

@@ -16,6 +16,8 @@ export const FITS = [
   { id: 'songkran', name: 'สงกรานต์', group: 'เทศกาลและชุดนอน' },
   { id: 'pajama', name: 'ชุดนอนลายดาว', group: 'เทศกาลและชุดนอน' },
 ];
+// ชุดที่ชายถึงข้อเท้า ตัวละครก้าวเตี้ยลงไม่ให้ขาเตะทะลุผ้า · staff = เสื้อคลุมจอมเวทในลานประลอง
+export const LONG_FITS = ['gown', 'staff'];
 export const HAIRS = [
   { id: 'short', name: 'สั้นปัดข้าง' }, { id: 'spiky', name: 'ตั้งแหลม' }, { id: 'curly', name: 'หยิก' }, { id: 'middle', name: 'แสกกลาง' },
   { id: 'bob', name: 'บ๊อบหน้าม้า' }, { id: 'long', name: 'ยาวตรง' }, { id: 'pony', name: 'หางม้า' }, { id: 'buns', name: 'มวยคู่' },

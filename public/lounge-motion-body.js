@@ -1,7 +1,7 @@
 // รวมทุกท่าเป็นท่าเดียวต่อเฟรม: ยืน → ก้าว → ถือของ → ลอย → บิน → ว่าย → นั่ง → กัน → ตี → ท่ามือ
 // แต่ละชั้นมีน้ำหนักของตัวเองและไหลเข้าออก จึงเปลี่ยนท่ากลางทางได้โดยไม่กระตุก
 import { P, blend, blendRange, clamp, makePose, mix, smooth, spring, springState } from './lounge-motion-pose.js';
-import { addLanding, addSneak, airPose, createGait, idlePose } from './lounge-motion-gait.js';
+import { ANKLE_H, BALL, addLanding, addSneak, airPose, createGait, idlePose } from './lounge-motion-gait.js';
 import { addRecoil, applyCarry, guardPose, hasGuard, isMelee, hasStrike, slidePose, spinTurn, strikePose, strikeWeight } from './lounge-strike.js';
 import { EMOTES } from './lounge-motion-emote.js';
 import { createFlight, flyPose } from './lounge-motion-flight.js';
@@ -94,6 +94,16 @@ export function createBody() {
     if (both) {
       setHand(pose, P.Lx, .40, .84, .34 - .05 * sway, -aim[0], aim[1], aim[2]);
       pose[P.Lex] = 1; pose[P.Ley] = 0; pose[P.Lez] = 0;
+    }
+  }
+  // กระโปรงยาว: ยกเท้าและตวัดส้นเตี้ยลง น่องจึงไม่ดันทะลุผ้า ปลายเท้ายังแตะพื้นที่เดิม
+  function longHem() {
+    const tip = (a) => Math.max(0, BALL * Math.sin(a) + ANKLE_H * (Math.cos(a) - 1));
+    for (const [y, pitch] of [[P.ly, P.lpitch], [P.ry, P.rpitch]]) {
+      const old = Math.max(0, pose[pitch]), low = old * .72;
+      const lift = Math.max(0, pose[y] - tip(old));
+      if (pose[pitch] > 0) pose[pitch] = low;
+      pose[y] = Math.min(pose[y], tip(low) + lift * .40);
     }
   }
   function inAir(dt, s) {
@@ -242,6 +252,7 @@ export function createBody() {
       ground(dt, s);
       addSneak(pose, smooth(w.sneak), gait.phase(), w.going, clock, Boolean(s.kind || s.item));
       inAir(dt, s);
+      if (s.longHem && !s.sitK) longHem();
       addLanding(pose, clamp(Math.max(addLater, spring(crouch, 0, dt, 2.3, .82)), 0, 1.1) * (1 - s.sitK));
       fly(dt, s);
       const pool = water(dt, s);

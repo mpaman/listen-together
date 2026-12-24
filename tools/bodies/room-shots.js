@@ -79,3 +79,32 @@ window.enterDuel = async (card) => {
   window.__lounge.debugFrames(240);
   return window.__lounge.debugDuel();
 };
+// ถ่ายตัวเราระหว่างกดปุ่มจริง · steps = [[ชื่อ, ['KeyW', ...], เฟรม, yaw, ก่อนกด()], ...]
+window.keySheet = async (steps, { cols = 4, w = 256, h = 256, d = 3.4, up = 1.2 } = {}) => {
+  const L = window.__lounge, { camera, renderer, render } = L.debugScene(), gl = renderer.domElement, notes = [];
+  const out = document.createElement('canvas');
+  out.width = cols * w; out.height = Math.ceil(steps.length / cols) * h;
+  const g = out.getContext('2d'), send = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, key: { Space: ' ', ShiftLeft: 'Shift' }[code] ?? code.replace('Key', '').toLowerCase(), bubbles: true }));
+  let held = [];
+  for (const [i, [name, keys, frames = 40, yaw = 60, before]] of steps.entries()) {
+    await before?.();
+    held.filter((c) => !keys.includes(c)).forEach((c) => send('keyup', c));
+    keys.filter((c) => !held.includes(c)).forEach((c) => send('keydown', c));
+    held = keys;
+    L.debugFrames(frames);
+    const av = L.debugAv(), at = av.root.position, a = av.root.rotation.y + yaw * Math.PI / 180;
+    camera.position.set(at.x + Math.sin(a) * d, at.y + up, at.z + Math.cos(a) * d);
+    camera.lookAt(at.x, at.y + .75, at.z); camera.updateMatrixWorld(); render();
+    const k = Math.min(gl.width / w, gl.height / h);
+    g.drawImage(gl, (gl.width - w * k) / 2, (gl.height - h * k) / 2, w * k, h * k, (i % cols) * w, Math.floor(i / cols) * h, w, h);
+    g.fillStyle = '#fff'; g.font = '14px sans-serif'; g.fillText(name, (i % cols) * w + 6, Math.floor(i / cols) * h + 16);
+    const me = L.debug().find((x) => x.me);
+    notes.push([name, me.x, me.y, me.z]);
+  }
+  held.forEach((c) => send('keyup', c));
+  document.getElementById('room-sheet')?.remove();
+  out.id = 'room-sheet';
+  out.style.cssText = 'position:fixed;inset:0;margin:auto;z-index:99999;max-width:100vw;max-height:100vh';
+  document.body.append(out);
+  return notes;
+};

@@ -76,22 +76,24 @@ def gloves(w, sex, slot, r=.009, end=None):
         w.add(g, slot, 1000, (-.86, .36, -.20), (-.36, .86, .22), .0085, sym=False, name='gripr' if grip else 'openr')
 
 # ---------- ผ้าห้อย ----------
-def skirt_weights(top, hem, legs=.97):
+def skirt_weights(top, hem, legs=1.0):
+    """ผ้าหนึ่งจุดผูกได้ 4 กระดูก: บน = สะโพกกับต้นขาสองข้าง ล่าง = ต้นขากับหน้าแข้งสองข้าง (เกินแล้วโดนตัดทิ้ง ผ้าจะฉีกตรงรอยต่อ)"""
     def f(p):
-        w = np.zeros((len(p), len(H.BONES))); t = ease(top, top - .15, p[:, 1]) * legs; s = ease(-.10, .10, p[:, 0]); low = ease(.27, .06, p[:, 1]) * .92  # ชายผ้าใต้เข่าตามหน้าแข้ง นั่งแล้วผ้าจึงทิ้งลง ไม่บานออก
+        w = np.zeros((len(p), len(H.BONES))); y = p[:, 1]; t = ease(top, .40, y) * legs
+        wide = .10 + .22 * ease(.36, .06, y); s = ease(-wide, wide, p[:, 0]); low = ease(.36, .08, y) * .86  # ชายผ้าใต้เข่าตามหน้าแข้ง นั่งแล้วผ้าจึงทิ้งลง ไม่บานออก
         w[:, H.IDX['hips']] = 1 - t
         for side, k in (('l', s), ('r', 1 - s)):
-            w[:, H.IDX['hiphalf' + side]] = t * k * .45 * (1 - low); w[:, H.IDX['upperleg' + side]] = t * k * .55 * (1 - low); w[:, H.IDX['kneehalf' + side]] = t * k * low * .4; w[:, H.IDX['lowerleg' + side]] = t * k * low * .6
+            w[:, H.IDX['upperleg' + side]] = t * k * (1 - low); w[:, H.IDX['lowerleg' + side]] = t * k * low
         return w
     return f
-def skirt(rows, folds=9, deep=.05, thick=.011, sex='m', gap=.034):
+def skirt(rows, folds=9, deep=.05, thick=.011, sex='m', gap=.034, bare=-1):
     """กระโปรงจีบ: rows = (สูง กว้างครึ่ง ลึกครึ่ง) บนลงล่าง จีบลึกขึ้นตรงชาย"""
     rows = sorted(rows); ys = [r[0] for r in rows]; lo, hi = ys[0], ys[-1]; cone_, legs = slices([(y, 0, -.004, w, d) for y, w, d in rows], 2.05), pants_base(sex)
     f = lambda p: smin2(cone_(p), legs(p) - gap, .06)  # ห่างจากสะโพกและต้นขาเสมอ กางเกงข้างในจึงไม่โผล่
     def g(p):
         a = np.arctan2(p[:, 0], p[:, 2] + .004); k = ease(hi - .04, lo, p[:, 1])
         return f(p) - deep * k * .5 * np.cos(a * folds)
-    out = cut(lambda p: np.abs(g(p) + thick) - thick, below(hi), above(lo), k=.008); out.solid = cut(lambda p: g(p) + .004, below(hi), above(lo + .02)); return out
+    out = cut(lambda p: np.abs(g(p) + thick) - thick, below(hi), above(lo), k=.008); out.solid = cut(lambda p: g(p) + .004, below(hi), above(max(lo + .02, bare))); return out  # bare = ขาเปล่าใต้ความสูงนี้ไม่ซ่อน ก้าวยาวแล้วขาจะได้ไม่ขาดท่อน
 def cape_weights(p):
     w = np.zeros((len(p), len(H.BONES))); y = p[:, 1]; a, b, c = ease(1.12, 1.03, y), ease(.88, .72, y), ease(.58, .42, y)
     w[:, H.IDX['chest']] = 1 - a; w[:, H.IDX['cape1']] = a * (1 - b); w[:, H.IDX['cape2']] = a * b * (1 - c); w[:, H.IDX['cape3']] = a * b * c; return w

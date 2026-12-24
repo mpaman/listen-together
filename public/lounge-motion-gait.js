@@ -7,9 +7,9 @@ const TAU = Math.PI * 2;
 const METRES = 3 / .72; // speed 1 = 3 ม./วิ แปลงเป็นหน่วยก่อนย่อโมเดล
 // ตัวหัวโตขาสั้น ถ้าให้เท้าตรงพื้นเต็มร้อยจะซอยเท้าถี่เกินคน ยอมให้ลื่น 12% ซึ่งมองไม่เห็นที่ระยะกล้องเกม
 const PLANT = .88;
-const BALL = .15; // ระยะจากข้อเท้าถึงอุ้งเท้า
+export const BALL = .15; // ระยะจากข้อเท้าถึงอุ้งเท้า
 const HEEL = .09;
-const ANKLE_H = .145;
+export const ANKLE_H = .145;
 
 export function gaitShape(speed) {
   const pace = clamp(speed / 1), run = smooth((speed - 1.05) / .5);
