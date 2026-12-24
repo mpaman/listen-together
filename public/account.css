@@ -4,7 +4,7 @@
 .wall img { display:block; width:100%; height:100%; min-height:0; object-fit:cover; }
 .door { display:flex; flex-direction:column; justify-content:safe center; gap:12px; padding:32px clamp(24px,5vw,72px); overflow-y:auto; background:var(--bg); scrollbar-width:none; }
 .door > * { width:100%; max-width:380px; }
-.door > .gate-logo { width:56px; height:56px; border-radius:14px; }
+.door > .gate-logo { width:56px; height:56px; }
 .door h1 { margin:0; font-size:clamp(1.7rem,2.6vw,2.4rem); font-weight:700; line-height:1.3; overflow-wrap:anywhere; }
 .gate-lead { margin:0 0 6px; color:var(--muted); }
 .door .btn-primary { min-height:50px; }
@@ -17,7 +17,6 @@
 .gate-name-field label { color:var(--muted); font-size:.86rem; }
 /* เปิดประตูแล้ว: ฉากหลังต้องโปร่ง เห็นหน้าเว็บที่รออยู่ */
 .gate.is-leaving { pointer-events:none; }
-:root[data-theme='christmas'] .door::before { content:''; flex:none; width:100%; max-width:380px; height:3.75rem; background:url('/img/christmas-garland.svg') left center / contain no-repeat; }
 @media (max-width:700px) {
   .gate { grid-template:32% minmax(0,1fr) / 1fr; }
   .wall { grid-template-rows:repeat(3,minmax(0,1fr)); }
@@ -25,7 +24,6 @@
   .door { justify-content:flex-start; padding:20px 22px; }
   .door > * { max-width:none; }
   .door > .gate-logo { width:44px; height:44px; }
-  :root[data-theme='christmas'] .door::before { height:2.25rem; }
 }
 
 
@@ -35,20 +33,22 @@
 #account-note { margin:0; color:var(--muted); font-size:.82rem; text-align:center; line-height:1.5; }
 #account-note:empty { display:none; }
 
-.member-card { display:grid; grid-template-columns:auto 1fr auto; align-items:center; column-gap:12px; padding:10px 12px; border:2px solid var(--edge); border-radius:14px; background:var(--surface); }
+.member-card { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; column-gap:14px; padding:12px 16px 12px 12px; border-radius:16px; background:var(--soft); }
 #member-avatar { grid-row:span 2; }
 #member-avatar .avatar { width:52px; height:52px; margin:0; box-shadow:none; }
-#member-name { grid-column:2 / -1; font-family:var(--font-display); font-size:1.15rem; line-height:1.3; overflow-wrap:anywhere; }
+#member-name { grid-column:2; align-self:end; overflow:hidden; font-size:1.05rem; font-weight:600; line-height:1.4; text-overflow:ellipsis; white-space:nowrap; }
+.member-card .account-link { min-height:44px; text-decoration:none; }
+#member-edit { grid-column:2; align-self:start; min-height:28px; }
 .account-link { justify-self:start; min-height:44px; color:var(--muted); font-size:.86rem; text-decoration:underline; text-underline-offset:3px; }
 .account-link:hover { color:var(--text); }
-#gate-logout { grid-column:3; }
+#gate-logout { grid-area:1 / 3 / 3; }
 
 .account-menu[hidden] { display:none; }
 .account-link:disabled { opacity:.6; }
 
 .profile-top { display:flex; align-items:center; gap:16px; }
 .profile-top > div { display:grid; flex:1; gap:6px; min-width:0; }
-#profile-preview .avatar { width:92px; height:92px; margin:0; border-radius:24px; box-shadow:0 0 0 2px var(--edge),5px 5px 0 1px var(--edge); }
+#profile-preview .avatar { width:92px; height:92px; margin:0; border-radius:24px; box-shadow:none; }
 #profile-preview .avatar svg { width:80px; height:80px; }
 .profile-animals { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; }
 .profile-animals button { aspect-ratio:1; padding:4px; border:2px solid transparent; border-radius:12px; background:var(--surface-2); }
@@ -63,11 +63,11 @@
 .pick-tabs[hidden], .profile-pane[hidden] { display:none; }
 .pick-tabs button { flex:1; min-height:44px; padding:0 4px; border-radius:10px; color:var(--muted); font-size:.86rem; font-weight:600; white-space:nowrap; }
 .pick-tabs button:hover { color:var(--text); }
-.pick-tabs button[aria-pressed='true'] { background:var(--surface); color:var(--text); box-shadow:0 0 0 2px var(--edge); }
+.pick-tabs button[aria-pressed='true'] { background:var(--surface); color:var(--text); }
 .profile-pane { display:grid; gap:12px; }
 .profile-side { display:grid; align-content:start; gap:12px; min-width:0; }
 /* 455px = ความสูงของทุกอย่างที่เหลือในหน้านี้ จอเตี้ยจะได้ยังเห็นปุ่มบันทึกโดยไม่ต้องเลื่อน */
-.char-stage { position:relative; height:clamp(170px,94dvh - 455px,340px); overflow:hidden; border:2px solid var(--edge); border-radius:16px; background:var(--surface-3); }
+.char-stage { position:relative; height:clamp(170px,94dvh - 455px,340px); overflow:hidden; border-radius:16px; background:var(--surface-3); }
 .char-stage canvas { display:block; width:100%; height:100%; cursor:grab; touch-action:none; }
 .char-stage canvas:active { cursor:grabbing; }
 .char-stage canvas:focus-visible { outline:3px solid var(--amber); outline-offset:-3px; border-radius:14px; }
@@ -102,4 +102,9 @@
   /* ฟังคนเดียวปุ่มน้อย อยู่บรรทัดเดียวกันได้ ไม่ต้องลอย */
   body:not(.is-solo) .account-menu { position:absolute; top:6px; right:14px; }
 }
-#solo-start { overflow:hidden; text-overflow:ellipsis; }
+/* มีเพลงค้าง: ปกกับชื่อเพลงอยู่ในปุ่ม ชื่อยาวจางท้ายแทนการถูกตัดกลางคำ */
+#solo-start.has-song { display:grid; grid-template-columns:48px minmax(0,1fr) 24px; gap:14px; min-height:68px; padding:10px 18px 10px 10px; border-radius:16px; text-align:left; }
+#solo-start.has-song img { display:block; width:48px; height:48px; border-radius:8px; object-fit:cover; }
+.resume-text { display:grid; line-height:1.4; }
+.resume-text small { font-size:.8rem; font-weight:400; opacity:.75; }
+.resume-text span { overflow:hidden; white-space:nowrap; -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),#0000); mask-image:linear-gradient(90deg,#000 calc(100% - 28px),#0000); }

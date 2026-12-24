@@ -118,3 +118,76 @@ test('เล่นไปแล้วเน็ตกระตุกนาน (BUF
   });
   assert.deepEqual(seen, []);
 });
+
+// ---------- ไม่ให้เพลงสะดุด ----------
+function soloRun(player, seconds, onTick) {
+  let now = 1_000_000;
+  const reports = [];
+  let room = { isPlaying: true, position: 20, refTime: now, currentId: 'a', queue: [{ id: 'a', videoId: 'v' }] };
+  const set = (patch) => { room = { ...room, ...patch }; };
+  const syncer = createSyncer(player, {
+    now: () => now,
+    onDrift: (id, position) => {
+      reports.push(position);
+      set({ position, refTime: now });
+    },
+  });
+  syncer.setFree(true);
+  for (let ms = 0; ms < seconds * 1000; ms += 100) {
+    now += 100;
+    player.advance(100);
+    onTick?.(ms, set, () => now);
+    if (ms % 400 === 0) syncer.reconcile(room, now);
+  }
+  return { reports, drift: player.truePos() - (room.position + (now - room.refTime) / 1000) };
+}
+
+test('ฟังคนเดียว: โหลดช้าหรือเน็ตกระตุกก็ไม่กรอ ให้เวลาของห้องตามตัวเล่นแทน', () => {
+  const p = fakePlayer({ seekMs: 900 });
+  const { reports, drift } = soloRun(p, 40, (ms) => ms === 15_000 && p.stall(4000));
+  assert.equal(p.log.seeks, 0);
+  assert.equal(p.log.loads, 1);
+  assert.ok(reports.length >= 1 && reports.length <= 4, `รายงาน ${reports.length}`);
+  assert.ok(Math.abs(drift) < 0.35, `คลาด ${drift}`);
+});
+
+test('ฟังคนเดียว: ลากแถบเวลาแล้วต้องไปตามที่ลาก', () => {
+  const p = fakePlayer({ seekMs: 200 });
+  soloRun(p, 20, (ms, set, now) => ms === 10_000 && set({ position: 100, refTime: now() }));
+  assert.equal(p.log.seeks, 1);
+  assert.ok(p.truePos() > 105, `อยู่ที่ ${p.truePos()}`);
+});
+
+test('คิวถูกออกรหัสใหม่ (ต่อเน็ตใหม่) แต่เป็นเพลงเดิมที่ตำแหน่งเดิม → เล่นต่อ ไม่โหลดซ้ำ', () => {
+  const p = fakePlayer({ seekMs: 100 });
+  run(p, 20, {
+    onTick(ms, _s, room) {
+      if (ms === 10_000) Object.assign(room, { currentId: 'b', queue: [{ id: 'b', videoId: 'v' }] });
+    },
+  });
+  assert.equal(p.log.loads, 1);
+});
+
+test('เพลงเดียวกันอยู่ในคิวสองครั้ง ถึงรอบที่สองต้องเริ่มใหม่ตั้งแต่ต้น', () => {
+  const p = fakePlayer({ seekMs: 100 });
+  run(p, 20, {
+    onTick(ms, _s, room, now) {
+      if (ms === 10_000) Object.assign(room, { currentId: 'b', position: 0, refTime: now, queue: [{ id: 'b', videoId: 'v' }] });
+    },
+  });
+  assert.equal(p.log.loads, 2);
+});
+
+test('ในห้อง: เพลงใหม่ที่โหลดช้าครึ่งวินาทีเล่นต่อได้เลย ไม่กรอให้สะดุด', () => {
+  const p = fakePlayer({ seekMs: 450 });
+  let before = 0;
+  const { drift } = run(p, 40, {
+    onTick(ms, _s, room, now) {
+      if (ms !== 20_000) return;
+      before = p.log.seeks;
+      Object.assign(room, { currentId: 'b', position: 0, refTime: now, queue: [{ id: 'b', videoId: 'w' }] });
+    },
+  });
+  assert.equal(p.log.seeks, before);
+  assert.ok(Math.abs(drift) <= 0.6, `คลาด ${drift}`);
+});

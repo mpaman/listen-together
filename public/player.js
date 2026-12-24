@@ -18,6 +18,12 @@ function requestApi() {
   });
 }
 
+// ค่าของผู้ชมใน YouTube อาจเปิดคำบรรยายไว้เอง และพารามิเตอร์ cc_load_policy สั่งได้แค่ให้เปิด
+// จึงเอาโมดูลคำบรรยายออกทุกครั้งที่มันโหลดขึ้นมา · unloadModule ไม่มีในเอกสารของ YouTube จึงต้องเช็กก่อนเรียก
+function hideCaptions(player) {
+  player.unloadModule?.('captions');
+}
+
 export async function createPlayer(elementId, { onEnded, onBlocked }) {
   const YT = await loadApi();
   let loadedVideoId = null;
@@ -29,7 +35,11 @@ export async function createPlayer(elementId, { onEnded, onBlocked }) {
       playerVars: { controls: 0, disablekb: 1, rel: 0, playsinline: 1, iv_load_policy: 3, fs: 0 },
       events: {
         onReady: () => resolve(instance),
-        onStateChange: (e) => e.data === YT.PlayerState.ENDED && onEnded(),
+        onStateChange: (e) => {
+          if (e.data === YT.PlayerState.PLAYING) hideCaptions(instance);
+          if (e.data === YT.PlayerState.ENDED) onEnded();
+        },
+        onApiChange: () => hideCaptions(instance),
         onError: (e) => BLOCKED_ERRORS.has(e.data) && onBlocked(),
       },
     });
@@ -44,6 +54,8 @@ export async function createPlayer(elementId, { onEnded, onBlocked }) {
       if (autoplay) yt.loadVideoById(args);
       else yt.cueVideoById(args);
     },
+    // getVideoData ไม่มีในเอกสารของ YouTube จึงต้องยอมให้ไม่มีค่า
+    author: () => yt.getVideoData?.()?.author ?? '',
     unload() {
       loadedVideoId = null;
       yt.stopVideo();

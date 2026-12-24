@@ -58,15 +58,45 @@ export function createVolume({ getPlayer, forcedMute, storage = globalThis.local
     for (const view of views) render(view);
   }
 
-  function render({ button, slider }) {
+  const isOpen = (box) => box.classList.contains('is-open');
+
+  function setOpen(view, on) {
+    if (isOpen(view.box) === on) return;
+    view.box.classList.toggle('is-open', on);
+    view.slider.tabIndex = on ? 0 : -1;
+    render(view);
+  }
+
+  // เมาส์ออกแล้วหุบ · จอสัมผัสไม่มีเมาส์ออก จึงหุบเมื่อแตะที่อื่น · ลากแถบค้างอยู่ห้ามหุบใส่มือ
+  function foldAway(view) {
+    const close = () => setOpen(view, false);
+    let dragging = false;
+    view.slider.tabIndex = -1;
+    view.slider.addEventListener('pointerdown', () => { dragging = true; });
+    view.box.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !dragging && close());
+    view.box.addEventListener('focusout', (e) => e.relatedTarget && !view.box.contains(e.relatedTarget) && close());
+    view.box.addEventListener('keydown', (e) => e.key === 'Escape' && close());
+    document.addEventListener('pointerdown', (e) => !view.box.contains(e.target) && close());
+    document.addEventListener('pointerup', (e) => {
+      if (dragging && !view.box.contains(e.target)) close();
+      dragging = false;
+    });
+  }
+
+  function render({ button, slider, box }) {
     const silent = state.muted || state.level === 0;
     const shown = silent ? 0 : state.level;
     slider.value = String(shown);
     slider.style.setProperty('--pct', `${shown}%`);
     slider.setAttribute('aria-valuetext', silent ? 'ปิดเสียง' : `เสียง ${state.level}%`);
     button.querySelector('use')?.setAttribute('href', `#${iconFor(state.level, state.muted)}`);
-    button.setAttribute('aria-label', silent ? 'เปิดเสียงเพลง' : 'ปิดเสียงเพลง');
-    button.setAttribute('aria-pressed', String(silent));
+    const closed = box && !isOpen(box);
+    const muteLabel = silent ? 'เปิดเสียงเพลง' : 'ปิดเสียงเพลง';
+    const label = closed ? 'ปรับเสียงเพลง' : muteLabel;
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    if (box) button.setAttribute('aria-expanded', String(!closed));
+    else button.setAttribute('aria-pressed', String(silent));
   }
 
   function set(next) {
@@ -81,12 +111,13 @@ export function createVolume({ getPlayer, forcedMute, storage = globalThis.local
     else set({ muted: !state.muted });
   }
 
-  // ผูกปุ่ม + แถบเลื่อนหนึ่งชุด (เรียกได้หลายชุด)
-  function bind(button, slider) {
-    const view = { button, slider };
+  // ผูกปุ่ม + แถบเลื่อนหนึ่งชุด (เรียกได้หลายชุด) · box = เห็นแค่ลำโพง กดแล้วแถบค่อยกางออก กดซ้ำตอนกางอยู่ = ปิดเสียง
+  function bind(button, slider, box = null) {
+    const view = { button, slider, box };
     views.push(view);
     slider.addEventListener('input', () => set({ level: Number(slider.value), muted: false }));
-    button.addEventListener('click', toggleMute);
+    button.addEventListener('click', () => (box && !isOpen(box) ? setOpen(view, true) : toggleMute()));
+    if (box) foldAway(view);
     // ลูกศรบนปุ่มลำโพงก็ปรับได้ (คีย์บอร์ดไม่ต้องแท็บไปหาแถบ)
     button.addEventListener('keydown', (e) => {
       const d = { ArrowUp: STEP, ArrowRight: STEP, ArrowDown: -STEP, ArrowLeft: -STEP }[e.key];

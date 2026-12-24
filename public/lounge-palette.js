@@ -158,7 +158,7 @@ const REFS = [
 ];
 // คืน [หน้าที่, ความสว่างเทียบสีหลักของหน้าที่นั้น] · 0 = สีคงที่ เช่น ผิว กระดูก เครา
 export function toneOf(slot, id, hex) {
-  if (['person', 'weapon', 'mood', 'glasses'].includes(slot)) return [FIXED, 1];
+  if (['person', 'weapon', 'mood', 'glasses', 'santa'].includes(slot)) return [FIXED, 1];
   if (id >= FASHION_START) {
     const ink = inkOf(hex);
     return ink ? [ROLES.indexOf(ink[0]), ink[1]] : [FIXED, 1];

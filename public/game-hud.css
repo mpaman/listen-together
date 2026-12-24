@@ -1,8 +1,9 @@
-/* กรอบ "การ์ตูนหมึก" (Man เลือกแบบ B 2026-11-30): หลอดเลือด/สถานะ/ป้ายผลในลานประลอง + ป้ายชื่อ/ฟองคำพูดในลานฟังเพลง
-   กระดาษ #fffdf8 + หมึก #15182a ตายตัว (ไม่ตามธีมเว็บ) เพราะลอยอยู่บนฉาก 3D ต้องอ่านออกทุกฉาก */
+/* หลอดเลือด สถานะ ป้ายผล ป้ายชื่อ และฟองคำพูดในเกม · แผ่นเรียบ เงานุ่ม แบบเดียวกับหน้าเว็บ (แทนกรอบการ์ตูนหมึก Man สั่ง 2026-12-24)
+   สีตายตัว ไม่ตามธีมเว็บ เพราะลอยอยู่บนฉาก 3D ต้องอ่านออกทั้งกลางวันกลางคืน */
 .lounge-view, .duel-hud, .duel-banner, .duel-kit, .lounge-tag {
-  --ink: #15182a;
-  --paper: #fffdf8;
+  --ink: #1c1c1e;
+  --paper: rgb(255 255 255 / 0.94);
+  --lift: 0 2px 10px rgb(0 0 0 / 0.2);
 }
 
 /* ---------- หลอดเลือดในลาน ---------- */
@@ -12,48 +13,48 @@
 .duel-side[data-side="1"] .duel-member { padding: 0 26px 0 0; }
 .duel-face {
   position: absolute; top: 4px; left: 0; z-index: 1; display: grid; place-items: center; width: 46px; height: 46px;
-  border: 3px solid var(--ink); border-radius: 50%; background: var(--c, #c0cbdc); color: var(--ink);
+  border-radius: 50%; background: var(--c, #c0cbdc); color: var(--ink);
 }
 .duel-side[data-side="1"] .duel-face { right: 0; left: auto; }
 .duel-face .gi { width: 26px; height: 26px; }
 .duel-card {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; align-items: baseline; padding: 4px 8px 6px 28px;
-  border: 3px solid var(--ink); border-radius: 12px 12px 12px 3px; background: var(--paper); box-shadow: 4px 4px 0 var(--ink);
+  border-radius: 14px; background: var(--paper); box-shadow: var(--lift);
 }
-.duel-side[data-side="1"] .duel-card { padding: 4px 28px 6px 8px; border-radius: 12px 12px 3px 12px; box-shadow: -4px 4px 0 var(--ink); }
+.duel-side[data-side="1"] .duel-card { padding: 4px 28px 6px 8px; border-radius: 14px; box-shadow: var(--lift); }
 .duel-side[data-side="1"] .duel-name { grid-column: 2; grid-row: 1; }
 .duel-side[data-side="1"] .duel-info { grid-column: 1; grid-row: 1; text-align: left; }
 .duel-side[data-side="1"] .duel-card { grid-template-columns: auto minmax(0, 1fr); }
 .duel-name { color: var(--ink); font-weight: 700; }
 .duel-info { color: #4a4f68; white-space: nowrap; }
 .duel-bar {
-  position: relative; grid-column: 1 / -1; height: 16px; border-radius: 8px; background: #3b2030; box-shadow: 0 0 0 2px var(--ink);
+  position: relative; grid-column: 1 / -1; height: 16px; border-radius: 8px; background: rgb(0 0 0 / 0.22);
 }
 /* s = เลือดที่เพิ่งเสีย: ค้างแล้วค่อยไหลตาม เห็นว่าโดนหนักแค่ไหน */
 .duel-bar s { position: absolute; inset: 0; background: #ffb3a7; transform-origin: left; transition: transform 500ms 260ms var(--ease-out); }
-.duel-bar i { position: absolute; inset: 0; height: auto; background: linear-gradient(#5fe08f 0 45%, #2fb565 45%); transition: transform 140ms var(--ease-out); }
+.duel-bar i { position: absolute; inset: 0; height: auto; background: #2fb565; transition: transform 140ms var(--ease-out); }
 .duel-side[data-side="1"] .duel-bar s { transform-origin: right; }
-.duel-side[data-side="1"] .duel-bar i { background: linear-gradient(#ff8a84 0 45%, #d8323c 45%); }
+.duel-side[data-side="1"] .duel-bar i { background: #d8323c; }
 /* ขีดแบ่งทุก 10% */
-.duel-bar::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1.5px), rgb(21 24 42 / 0.4) calc(10% - 1.5px) 10%); }
-.duel-hud .duel-member.is-low .duel-bar i { background: linear-gradient(#ffe066 0 45%, #f59e0b 45%); }
-.duel-hud .duel-member.is-poison .duel-bar i { background: linear-gradient(#b5e550 0 45%, #7fb52a 45%); }
-.duel-stam { height: 10px; margin: 0 10px 0 22px; border: 3px solid var(--ink); border-top: 0; border-radius: 0 0 8px 8px; background: #3a3010; }
+.duel-bar::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1.5px), rgb(0 0 0 / 0.18) calc(10% - 1.5px) 10%); }
+.duel-hud .duel-member.is-low .duel-bar i { background: #f59e0b; }
+.duel-hud .duel-member.is-poison .duel-bar i { background: #7fb52a; }
+.duel-stam { height: 10px; margin: 0 10px 0 22px; border-radius: 0 0 8px 8px; background: rgb(0 0 0 / 0.3); }
 .duel-side[data-side="1"] .duel-stam { margin: 0 22px 0 10px; }
-.duel-stam i { background: #fecb2e; }
+.duel-stam i { background: #e9b949; }
 .duel-member.is-down { opacity: 0.75; }
 .duel-member.is-down .duel-name { color: #6b7088; }
 .duel-member.is-down .duel-info { color: #a3261f; }
 .duel-clock {
-  min-width: 70px; padding: 8px 10px; border: 3px solid var(--ink); border-radius: 10px; background: #fecb2e; box-shadow: 3px 3px 0 var(--ink);
-  color: var(--ink); font: 800 1.2rem/1 var(--font-display);
+  min-width: 70px; padding: 8px 10px; border-radius: 10px; background: var(--paper); box-shadow: var(--lift);
+  color: var(--ink); font: 700 1.2rem/1 var(--font-display);
 }
 
 /* ---------- สถานะ: ไอคอน + ชื่อ + วินาที + หลอดเวลา ---------- */
 .duel-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 0 22px; }
 .duel-side[data-side="1"] .duel-chips { justify-content: flex-end; margin: 6px 22px 0 0; }
 .duel-chip {
-  overflow: hidden; width: 104px; border: 2px solid var(--k); border-radius: 6px; background: #10121c; box-shadow: 0 0 0 2px var(--ink); color: #fff;
+  overflow: hidden; width: 104px; border: 2px solid var(--k); border-radius: 6px; background: rgb(28 28 30 / 0.9); color: #fff;
   animation: duel-chip-in 200ms var(--ease-out);
 }
 .duel-chip-in { display: flex; align-items: center; gap: 4px; padding: 2px 5px; }
@@ -78,20 +79,20 @@
 
 /* ---------- คำแนะนำในลาน: สั้น ปุ่มละบรรทัด ---------- */
 .duel-tip {
-  --ink: #15182a;
-  display: grid; gap: 4px; padding: 6px 12px; border: 3px solid var(--ink); border-radius: 10px; background: #fffdf8; box-shadow: 3px 3px 0 var(--ink);
+  --ink: #1c1c1e;
+  display: grid; gap: 4px; padding: 10px 14px; border-radius: 14px; background: rgb(255 255 255 / 0.94); box-shadow: 0 2px 10px rgb(0 0 0 / 0.2);
   color: var(--ink); font: 600 0.82rem/1.35 var(--font-ui); text-align: left;
 }
 .duel-tip div { display: flex; align-items: center; gap: 8px; }
-.duel-tip kbd { min-width: 34px; background: var(--ink); box-shadow: none; color: #fffdf8; }
+.duel-tip kbd { min-width: 34px; background: var(--ink); box-shadow: none; color: #fff; }
 /* ป้ายปล่อยคลิกทะลุไปที่ลาน ยกเว้นปุ่มปิด */
 .duel-tip .tip-close {
   display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; margin-top: 2px; padding: 3px 10px;
-  border: 2px solid var(--ink); border-radius: 8px; background: #fecb2e; color: var(--ink); font: 700 0.78rem/1.2 var(--font-ui); cursor: pointer; pointer-events: auto;
+  border-radius: 16px; background: var(--ink); color: #fff; font: 600 0.78rem/1.2 var(--font-ui); cursor: pointer; pointer-events: auto;
 }
-.duel-tip .tip-close:hover { background: #ffdd6b; }
+.duel-tip .tip-close:hover { background: #3a3a3d; }
 .duel-tip .tip-close:active { transform: translateY(1px); }
-.duel-tip .tip-close:focus-visible { outline: 2px solid #fecb2e; outline-offset: 3px; }
+.duel-tip .tip-close:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 @media (pointer: coarse) { .duel-tip .tip-close { min-height: 44px; } }
 /* หลายบรรทัด = มุมซ้ายล่าง ไม่บังตัวละคร · จอแคบไม่มีที่ข้างแถบสกิล กลับไปอยู่เหนือแถบ */
 @media (min-width: 900px) {
@@ -101,78 +102,70 @@
 /* ---------- ป้ายกลางจอ ---------- */
 .duel-banner {
   padding: 0; border-radius: 0; background: none; box-shadow: none; color: var(--paper);
-  font-weight: 800; letter-spacing: 0.02em; -webkit-text-stroke: 8px var(--ink); paint-order: stroke fill; text-shadow: 5px 5px 0 var(--ink);
+  font-weight: 700; text-shadow: 0 2px 4px rgb(0 0 0 / 0.45), 0 4px 24px rgb(0 0 0 / 0.45);
 }
 .duel-banner.is-count { color: #fecb2e; }
 .duel-banner.is-go { color: #5fe08f; }
 /* ป้ายผลใบเดียว: ตรามุม (K.O.) + แพ้ชนะ + จำนวนชนะ */
 .duel-banner.is-result {
-  top: 132px; display: grid; justify-items: center; gap: 2px; padding: 16px 34px 12px; border: 4px solid var(--ink); border-radius: 18px 18px 18px 4px;
-  background: var(--paper); box-shadow: 7px 7px 0 var(--ink); color: var(--ink); letter-spacing: 0;
-  -webkit-text-stroke: 0; text-shadow: none; animation: duel-slam 320ms var(--ease-out);
-  translate: 0 0; rotate: -2deg;
+  top: 132px; display: grid; justify-items: center; gap: 2px; padding: 16px 34px 12px; border-radius: 14px;
+  background: var(--paper); box-shadow: var(--lift); color: var(--ink); letter-spacing: 0;
+  text-shadow: none; animation: duel-slam 320ms var(--ease-out);
+  translate: 0 0;
 }
 .duel-banner.is-result[hidden] { display: none; }
-.duel-banner.is-result::before {
-  content: ''; position: absolute; inset: 0; border-radius: 12px 12px 12px 1px; z-index: -1;
-  background: radial-gradient(circle, rgb(21 24 42 / 0.16) 22%, transparent 24%) 0 0 / 10px 10px;
-  mask-image: linear-gradient(105deg, transparent 45%, #000);
-}
 .duel-banner.is-result { isolation: isolate; }
-.duel-banner.is-result.is-win { background: #fecb2e; }
-.duel-banner.is-result.is-lose { background: #d5d9e6; }
 .duel-stamp {
-  position: absolute; top: -18px; right: -16px; padding: 4px 12px; border: 3px solid var(--ink); border-radius: 8px; background: #c8202f; box-shadow: 3px 3px 0 var(--ink);
-  color: #fff; font: 800 1rem/1.2 var(--font-display); rotate: 8deg; white-space: nowrap;
+  position: absolute; top: -18px; right: -16px; padding: 4px 12px; border-radius: 8px; background: #c8202f; box-shadow: var(--lift);
+  color: #fff; font: 700 1rem/1.2 var(--font-display); white-space: nowrap;
 }
-.duel-verdict { font: 800 clamp(1.9rem, 5vw, 3rem)/1.1 var(--font-display); white-space: nowrap; }
-.is-win > .duel-verdict { color: #c8202f; -webkit-text-stroke: 7px #fffdf8; paint-order: stroke fill; }
+.duel-verdict { font: 700 clamp(1.9rem, 5vw, 3rem)/1.1 var(--font-display); white-space: nowrap; }
+.is-win > .duel-verdict { color: #c8202f; }
 .is-lose > .duel-verdict { color: #3a4163; }
 .duel-banner.is-result .duel-wins { margin: 0; color: var(--ink); font: 700 0.8rem/1.3 var(--font-ui); }
-.duel-banner.is-result.is-win, .duel-banner.is-result.is-lose { box-shadow: 7px 7px 0 var(--ink); }
 .duel-hud.is-teams ~ .duel-banner.is-result { top: 200px; }
 @keyframes duel-slam { 0% { opacity: 0; scale: 1.5; } 60% { scale: 0.95; } }
 
 /* ตัวเลข/คำลอยของสถานะ */
-.duel-dmg.is-status { font-size: 1rem; margin-top: -32px; text-shadow: 0 2px 0 #15182a, 0 0 4px #15182a; }
-.duel-dmg.is-dot { font-size: 0.95rem; text-shadow: 0 2px 0 #15182a, 0 0 4px #15182a; }
+.duel-dmg.is-status { font-size: 1rem; margin-top: -32px; text-shadow: 0 2px 0 #1c1c1e, 0 0 4px #1c1c1e; }
+.duel-dmg.is-dot { font-size: 0.95rem; text-shadow: 0 2px 0 #1c1c1e, 0 0 4px #1c1c1e; }
 .duel-dmg.is-stun { color: #fee761; }
 .duel-dmg.is-launch { color: #ff9d57; }
 .duel-dmg.is-root { color: #a6e6ff; }
 .duel-dmg.is-slow { color: #8fb6ff; }
 .duel-dmg.is-poison { color: #a8ee5a; }
 .duel-dmg.is-bleed { color: #ff7a84; }
-.duel-dmg.is-miss { color: #c0cbdc; font-size: 0.9rem; text-shadow: 0 2px 0 #15182a; }
+.duel-dmg.is-miss { color: #c0cbdc; font-size: 0.9rem; text-shadow: 0 2px 0 #1c1c1e; }
 
 /* ---------- ช่องอาวุธ/สกิล/ยา ---------- */
-.duel-kit-stam { height: 14px; border-radius: 8px; background: #3a3010; box-shadow: inset 0 0 0 2px var(--ink), 2px 2px 0 var(--ink); }
-.duel-kit-stam i { background: linear-gradient(#ffe27a 0 45%, #fecb2e 45%); }
-.duel-slot, .duel-slot.is-skill, .duel-potion { border: 2px solid var(--ink); border-radius: 10px; background: #1b1f36; box-shadow: 2px 2px 0 var(--ink); }
-.duel-slot.is-skill { box-shadow: inset 0 0 0 2px var(--cls, var(--ink)), 2px 2px 0 var(--ink); }
+.duel-kit-stam { height: 14px; border-radius: 8px; background: rgb(0 0 0 / 0.3); box-shadow: var(--lift); }
+.duel-kit-stam i { background: #e9b949; }
+.duel-slot, .duel-slot.is-skill, .duel-potion { border-radius: 10px; background: rgb(28 28 30 / 0.86); box-shadow: var(--lift); }
+.duel-slot.is-skill { box-shadow: inset 0 0 0 2px var(--cls, transparent), var(--lift); }
 
 /* ---------- ป้ายชื่อบนหัว ---------- */
 .lounge-name {
-  display: flex; align-items: center; gap: 4px; padding: 1px 10px; border: 2px solid var(--ink); border-radius: 99px;
-  background: var(--paper); box-shadow: 2px 2px 0 var(--ink); color: var(--ink); font-weight: 600;
+  display: flex; align-items: center; gap: 4px; padding: 1px 10px; border-radius: 99px;
+  background: var(--paper); box-shadow: var(--lift); color: var(--ink); font-weight: 600;
 }
-.lounge-tag.is-me .lounge-name { background: #fecb2e; color: var(--ink); }
+.lounge-tag.is-me .lounge-name { background: var(--ink); color: #fff; }
 .lounge-crown { margin: 0; color: #a3261f; }
 .lounge-crown[hidden] { display: none; }
 .lounge-bot-ico { margin: 0; color: #0b6f86; }
-.lounge-face { display: grid; place-items: center; flex: none; width: 20px; height: 20px; margin-left: -7px; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--c); color: var(--ink); }
+.lounge-face { display: grid; place-items: center; flex: none; width: 20px; height: 20px; margin-left: -7px; border-radius: 50%; background: var(--c); color: var(--ink); }
 .lounge-face .gi { width: 13px; height: 13px; }
 .lounge-face[hidden], .lounge-mini[hidden], .lounge-states[hidden] { display: none; }
-.lounge-mini { overflow: hidden; flex: none; width: 52px; height: 8px; border: 1.5px solid var(--ink); border-radius: 5px; background: #3b2030; }
+.lounge-mini { overflow: hidden; flex: none; width: 52px; height: 8px; border-radius: 5px; background: rgb(0 0 0 / 0.22); }
 .lounge-mini i { display: block; height: 100%; background: #2fb565; transform-origin: left; }
 .lounge-mini.is-low i { background: #d8323c; }
 .lounge-states { display: flex; gap: 4px; }
-.lounge-states i { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--k); border-radius: 7px; background: #10121c; box-shadow: 0 0 0 1.5px var(--ink); }
+.lounge-states i { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--k); border-radius: 7px; background: rgb(28 28 30 / 0.9); }
 .lounge-states svg { width: 18px; height: 18px; }
 .lounge-bubble {
-  padding: 7px 12px; border: 2.5px solid var(--ink); border-radius: 16px 16px 16px 3px; background: var(--paper); box-shadow: 3px 3px 0 var(--ink); color: var(--ink);
+  padding: 7px 12px; border-radius: 14px; background: var(--paper); box-shadow: var(--lift); color: var(--ink);
 }
-.lounge-bubble::after { bottom: -7px; border: solid var(--ink); border-width: 0 2.5px 2.5px 0; }
-.lounge-emote { box-shadow: 0 0 0 2.5px var(--ink), 3px 4px 0 var(--ink); background: var(--paper); }
+.lounge-bubble::after { bottom: -5px; border: 0; }
+.lounge-emote { box-shadow: var(--lift); background: var(--paper); }
 
 /* ---------- จอแคบ ---------- */
 @media (max-width: 720px) {
@@ -199,19 +192,19 @@
 
 /* มุมขวาบนเว้นพื้นที่ให้จอยล่างและป้ายอากาศด้านซ้าย */
 .world-mini, .world-chart, .world-chart button {
-  background: var(--paper); color: var(--ink); border: 3px solid var(--ink);
-  border-radius: 12px; box-shadow: 3px 3px 0 var(--ink); font: 700 15px/1.35 var(--font-ui);
+  background: var(--paper); color: var(--ink); border: 0;
+  border-radius: 14px; box-shadow: var(--lift); font: 700 15px/1.35 var(--font-ui);
 }
 .world-mini { position: absolute; top: 10px; right: 12px; z-index: 3; width: clamp(76px, 13vw, 142px); aspect-ratio: 14/11; padding: 0; overflow: hidden; }
 .world-mini[hidden] { display: none; }
 .world-chart { width: min(940px, 94vw); max-height: 92dvh; padding: 14px; margin: auto; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .world-chart::backdrop { background: rgb(12 13 20 / 66%); }
 .world-chart header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-size: 21px; }
-.world-chart button { min-height: 46px; min-width: 46px; padding: 5px 10px; border-width: 2px; box-shadow: 2px 2px 0 var(--ink); }
-.world-chart button:hover, .world-chart button:focus-visible { background: #fee761; }
-.world-chart button:active { transform: translate(2px, 2px); box-shadow: none; }
+.world-chart button { min-height: 46px; min-width: 46px; padding: 5px 12px; background: #f1f1f3; box-shadow: none; }
+.world-chart button:hover, .world-chart button:focus-visible { background: #e6e6e9; }
+.world-chart button:active { transform: scale(0.97); }
 .world-grid { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 14px; align-items: start; }
-.lounge-view .world-grid canvas { position: static; width: 100%; height: auto; border: 2px solid var(--ink); border-radius: 8px; }
+.lounge-view .world-grid canvas { position: static; width: 100%; height: auto; border-radius: 8px; }
 .world-spots { display: grid; gap: 8px; max-height: min(52vw, 70dvh); padding: 0 4px 4px 0; overflow: auto; }
 .world-spots button { display: flex; align-items: center; text-align: left; gap: 7px; }
 .world-spots b { flex: 0 0 24px; line-height: 24px; background: var(--ink); color: var(--paper); border-radius: 50%; text-align: center; }
@@ -221,4 +214,29 @@
   .world-chart button { padding: 5px; font-size: 14px; }
   .world-chart { padding: 10px; }
   .lounge-view:has(.world-mini:not([hidden])) .lounge-sky { max-width: calc(100% - 110px); }
+}
+
+/* ---------- แผงแมพและเวลา ---------- */
+.map-panel { left: 10px; right: auto; bottom: auto; gap: 6px; width: min(348px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow-y: auto; overscroll-behavior: contain; }
+.map-panel h3 { margin: 0; font: 700 1rem/1.2 var(--font-display); }
+.map-panel p { margin: -4px 0 2px; color: var(--muted); font-size: 13px; }
+.map-panel button:not(.panel-close) { border: 0; color: inherit; font: 500 13px/1.4 var(--font-ui); cursor: pointer; touch-action: manipulation; }
+.map-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.map-cards[aria-busy] { opacity: 0.6; }
+.map-cards button { padding: 0 0 4px; border-radius: 12px; background: none; text-align: left; }
+.map-cards img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; margin-bottom: 5px; border-radius: 12px; background: var(--surface-3); object-fit: cover; }
+.map-cards button:hover img { filter: brightness(1.08); }
+.map-cards [aria-pressed="true"] img { outline: 3px solid var(--amber); outline-offset: -1px; }
+.map-season { display: grid; gap: 6px; margin-bottom: 8px; }
+.map-season[hidden] { display: none; }
+:is(.map-times, .map-seasons) { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+:is(.map-times, .map-seasons) button { display: grid; justify-items: center; gap: 2px; min-height: 52px; padding: 6px 0; border-radius: 12px; background: var(--surface-3); font-size: 12px; white-space: nowrap; }
+:is(.map-times, .map-seasons) .icon { width: 20px; height: 20px; }
+:is(.map-times, .map-seasons) button:hover { filter: brightness(1.12); }
+.map-panel :is(.map-times, .map-seasons) [aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.map-panel button:active { transform: scale(0.97); }
+.map-panel input { width: 100%; height: 40px; margin: 0; accent-color: var(--amber); }
+.map-clock { display: flex; justify-content: space-between; margin-top: -4px; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .map-panel { inset: auto 8px 8px; width: auto; }
 }

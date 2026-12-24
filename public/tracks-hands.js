@@ -1,35 +1,15 @@
 // ไพ่ในมือของทุกคนบนโต๊ะ: หุบ = กองคว่ำตรงหน้า · เปิด = พัดไพ่ในมือ
 // วาดเป็นหลังไพ่ทั้งสองด้านเสมอ เครื่องเราไม่เคยได้หน้าไพ่ของคนอื่น จึงหมุนไปดูมุมไหนก็ไม่เห็น
 import * as THREE from 'three';
+import { backTexture } from './uno-art.js';
 
 const SHOWN = 8, SEATS = 10, RADIUS = 2.52;
 const lerp = (a,b,k) => a+(b-a)*k;
 const ease = t => t*t*(3-2*t);
 
-function backArt() {
-  const c = document.createElement('canvas');
-  c.width = 96;
-  c.height = 136;
-  const pen = c.getContext('2d');
-  pen.fillStyle = '#ffedba';
-  pen.fillRect(0,0,96,136);
-  pen.fillStyle = '#211c2b';
-  pen.fillRect(6,6,84,124);
-  pen.strokeStyle = '#ffcd56';
-  for (const [r,w] of [[30,3],[23,1.5],[9,7]]) {
-    pen.lineWidth = w;
-    pen.beginPath();
-    pen.arc(48,68,r,0,Math.PI*2);
-    pen.stroke();
-  }
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  return map;
-}
-
 export function createHands(group) {
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(.24,.34,.012),
-    new THREE.MeshStandardMaterial({ map:backArt(), roughness:.6 }),SHOWN*SEATS);
+    new THREE.MeshStandardMaterial({ map:backTexture(), roughness:.6, emissive:0xffffff, emissiveMap:backTexture(), emissiveIntensity:.25 }),SHOWN*SEATS);
   mesh.frustumCulled = false;
   mesh.castShadow = true;
   mesh.count = 0;

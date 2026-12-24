@@ -1,6 +1,9 @@
 // หน้าแรก: เพลงที่ฟังค้าง ฟังล่าสุด และเพลงแนะนำ จากของที่มีอยู่แล้วในเครื่อง ไม่ขอ server เพิ่มนอกจากชาร์ต
+import { heardOnly } from './heard.js';
 import { fadeSides } from './shell.js';
-import { addButton, artistName, coverOf, displayTitle, el, iconButton } from './ui.js';
+import { coverImg } from './cover.js';
+import { songArtist, songName } from './song-name.js';
+import { addButton, el, iconButton, markRow, markAdded, titleNode } from './ui.js';
 
 const SHELF = 12;
 const LIKED_ROWS = 6;
@@ -15,21 +18,23 @@ export function mostPlayed(history, skipId) {
 
 /**
  * ask = { library() → คลังหรือ null, current(), next() → เพลงแนะนำ, chart() → เพลงชาร์ต }
- * on = { play(song), add(song, img), open(), search(term), liked() }
+ * on = { add(song, img), open(), search(term), liked() }
  */
 export function createHome({ ask, on }) {
   const page = document.getElementById('page-home');
   let drawn = '';
 
-  function cover(song) {
-    const img = el('img', 'tile-cover');
-    Object.assign(img, { src: coverOf(song.videoId), alt: '', loading: 'lazy', width: 160, height: 160 });
-    return img;
-  }
+  const cover = (song, side) => coverImg(song.videoId, side, { className: 'tile-cover' });
 
-  function plus(song, img) {
+  // แตะปก ชื่อ หรือปุ่มบวก ได้ผลเดียวกันคือเพิ่มเข้าคิว เพลงที่ฟังอยู่ไม่ถูกเปลี่ยน
+  function adds(song, main, img) {
     const add = addButton(song);
-    add.addEventListener('click', () => on.add(song, img));
+    for (const btn of [main, add]) {
+      btn.addEventListener('click', () => {
+        on.add(song, img);
+        markAdded(add);
+      });
+    }
     return add;
   }
 
@@ -37,11 +42,10 @@ export function createHome({ ask, on }) {
     const box = el('li', 'tile');
     const btn = el('button', 'tile-main');
     btn.type = 'button';
-    const img = cover(song);
-    btn.append(img, el('span', 'tile-title', displayTitle(song.title)), el('span', 'tile-sub', artistName(song)));
-    btn.addEventListener('click', () => on.play(song));
-    box.append(btn, plus(song, img));
-    return box;
+    const img = cover(song, 220);
+    btn.append(img, titleNode('tile-title', song), el('span', 'tile-sub', songArtist(song)));
+    box.append(btn, adds(song, btn, img));
+    return markRow(box, song);
   }
 
   function shelf(title, songs) {
@@ -64,16 +68,16 @@ export function createHome({ ask, on }) {
   function leadCard(label, song, action) {
     const btn = el('button', 'lead-card');
     btn.type = 'button';
-    btn.append(el('span', 'lead-label', label), el('strong', '', displayTitle(song.title)), el('span', 'tile-sub', artistName(song)), cover(song));
-    btn.addEventListener('click', action);
+    btn.append(el('span', 'lead-label', label), el('strong', '', songName(song)), el('span', 'tile-sub', songArtist(song)), cover(song, 360));
+    btn.addEventListener('click', () => action(btn.lastChild));
     return btn;
   }
 
   function lead(current, often, fresh) {
     const cards = [
-      current && leadCard('กำลังเล่น', current, on.open),
-      often && leadCard('ฟังบ่อยช่วงนี้', often, () => on.play(often)),
-      fresh && leadCard('แนวที่คุณน่าจะชอบ', fresh, () => on.play(fresh)),
+      current && leadCard('กำลังเล่น', current, () => on.open()),
+      often && leadCard('ฟังบ่อยช่วงนี้', often, (img) => on.add(often, img)),
+      fresh && leadCard('แนวที่คุณน่าจะชอบ', fresh, (img) => on.add(fresh, img)),
     ].filter(Boolean);
     if (!cards.length) return null;
     const box = el('div', 'lead');
@@ -94,13 +98,12 @@ export function createHome({ ask, on }) {
       const row = el('li', 'liked-row');
       const btn = el('button', 'tile-main');
       btn.type = 'button';
-      const img = cover(song);
+      const img = cover(song, 44);
       const text = el('span', 'liked-text');
-      text.append(el('span', 'tile-title', displayTitle(song.title)), el('span', 'tile-sub', artistName(song)));
+      text.append(titleNode('tile-title', song), el('span', 'tile-sub', songArtist(song)));
       btn.append(img, text);
-      btn.addEventListener('click', () => on.play(song));
-      row.append(btn, plus(song, img));
-      list.append(row);
+      row.append(btn, adds(song, btn, img));
+      list.append(markRow(row, song));
     }
     section.append(head, list);
     return section;
@@ -126,7 +129,7 @@ export function createHome({ ask, on }) {
       const library = ask.library();
       const current = ask.current();
       const next = unique(ask.next());
-      const history = library?.history ?? [];
+      const history = heardOnly(library?.history ?? []);
       const liked = library?.liked ?? [];
       const chart = unique(ask.chart());
       const often = mostPlayed(history, current?.videoId);

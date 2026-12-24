@@ -1,4 +1,4 @@
-import { blockedAt, deckAt, terrainY, WATER_Y, HALF_X, HALF_Z, supportAt, TABLE, stageDist } from './lounge-terrain.js';
+import { blockedAt, deckAt, terrainY, WATER_Y, HALF_X, HALF_Z, supportAt, stageDist } from './lounge-terrain.js';
 import { pushOutOfBlocks } from './lounge-world.js';
 
 // ค้นกริดครึ่งเมตร เฉพาะเมื่อเลือกหมุด ต้นทุนพื้นนอกทางสูงกว่าเพื่อให้เดินตามทางและข้ามสะพาน
@@ -23,7 +23,7 @@ export function createRouter(blocks, road) {
   function clear(x, z, y) {
     // เดินตามแผนที่ใช้สะพาน ไม่พาลุยน้ำ
     if (deckAt(x, z) === -Infinity && terrainY(x, z) < WATER_Y) return false;
-    if (blockedAt(x, z, y) || Math.hypot(x - TABLE.x, z - TABLE.z) < 2.65) return false;
+    if (blockedAt(x, z, y)) return false;
     const group = nearby.get(Math.floor(x) * 256 + Math.floor(z));
     if (!group) return true;
     const [a, b] = pushOutOfBlocks(group, x, z, y);

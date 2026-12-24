@@ -11,7 +11,7 @@ const restoreSong = raw => {
   return { ...song, auto: true, ...((raw.why === 'new' || raw.why === 'known') && { why: raw.why }) };
 };
 
-export const SOLO_ACTIONS = new Set(['replace', 'playNext', 'playNow', 'reroll']);
+export const SOLO_ACTIONS = new Set(['replace', 'playNext', 'playNow', 'reroll', 'shuffle', 'drift', 'swap']);
 export const KEEP_PLAYED = 10; // เหลือไว้ให้ปุ่มย้อนเพลง ที่เก่ากว่านี้ดูได้ใน "ฟังล่าสุด"
 export const SOLO_AHEAD = 4; // เพลงรอเล่นเหลือน้อยกว่านี้ค่อยเติม จะได้เห็นเพลงถัดไปเสมอ
 
@@ -61,12 +61,12 @@ function playNext(state, item, now) {
   return reduce(next, { type: 'move', id: (existing ?? item).id, to: indexOfCurrent(next) + 1 }, now);
 }
 
-// ข้ามไปเพลงที่อยู่ไกลในคิว: ดึงเพลงนั้นขึ้นมา เพลงที่ยังไม่ได้ฟังระหว่างทางไม่ถูกนับว่าเล่นแล้ว
-function jump(state, id, now) {
-  const forward = state.queue.findIndex(x => x.id === id) > indexOfCurrent(state) + 1;
-  const ready = forward && state.whenEmpty !== 'loop'
-    ? reduce(state, { type: 'move', id, to: indexOfCurrent(state) + 1 }, now) : state;
-  return reduce(ready, { type: 'jump', id }, now);
+// เปลี่ยนเพลงนี้เป็นอีกคลิปของเพลงเดียวกัน (เสียงล้วน → MV) โดยไม่แตะเพลงอื่นในคิว
+function swap(state, item, now) {
+  const at = indexOfCurrent(state);
+  if (at < 0 || state.queue[at].videoId === item.videoId) return state;
+  const queue = state.queue.filter((x, i) => i <= at || x.videoId !== item.videoId).with(at, item);
+  return { ...state, queue, currentId: item.id, isPlaying: true, position: 0, refTime: now, finished: false };
 }
 
 // เลือกเพลงใหม่เอง = เปลี่ยนอารมณ์ → ทิ้งชุดที่ระบบเติมไว้ แล้วให้หาใหม่จากเพลงนี้
@@ -77,12 +77,31 @@ function playNow(state, item, now) {
   return state.currentId && target?.videoId === item.videoId ? reduce(ready, { type: 'jump', id: target.id }, now) : ready;
 }
 
-function apply(state, action, now) {
+// สลับเฉพาะเพลงที่รอ · เดิมหน้าเว็บส่งคิวใหม่ทั้งก้อน เพลงที่เล่นอยู่ได้รหัสใหม่แล้วถูกโหลดซ้ำ เสียงจึงขาด
+function shuffleNext(state, rand) {
+  const next = upcoming(state);
+  if (next.length < 2) return state;
+  for (let i = next.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rand() * (i + 1));
+    [next[i], next[j]] = [next[j], next[i]];
+  }
+  return { ...state, queue: [...state.queue.slice(0, indexOfCurrent(state) + 1), ...next] };
+}
+
+// ไม่มีใครให้ฟังพร้อม ตัวเล่นจึงเป็นความจริง: โหลดช้าหรือติดโฆษณาก็เลื่อนเวลาของห้องตาม แทนการกรอเพลง
+function drift(state, action, now) {
+  const clean = sanitizeAction({ type: 'seek', position: action.position }, '');
+  return clean && action.id === state.currentId ? { ...state, position: clean.position, refTime: now } : state;
+}
+
+function apply(state, action, now, rand) {
   if (action.type === 'reroll') return withoutAuto(state);
-  if (action.type === 'jump') return jump(state, action.id, now);
-  if (action.type === 'playNext' || action.type === 'playNow') {
+  if (action.type === 'shuffle') return shuffleNext(state, rand);
+  if (action.type === 'drift') return drift(state, action, now);
+  if (action.type === 'playNext' || action.type === 'playNow' || action.type === 'swap') {
     const item = cleanSong(action.item);
     if (!item) return state;
+    if (action.type === 'swap') return swap(state, item, now);
     return action.type === 'playNow' ? playNow(state, item, now) : playNext(state, item, now);
   }
   const next = reduce(state, action, now);
@@ -90,9 +109,9 @@ function apply(state, action, now) {
 }
 
 /** reducer ของห้องฟังคนเดียว · ไม่มีผล = คืน object เดิม เหมือน reduce ของห้องปกติ */
-export function soloAction(state, action, now) {
+export function soloAction(state, action, now, rand = Math.random) {
   if (action.type === 'replace') return restoreSolo(action, now, state.version + 1);
-  const next = apply(state, action, now);
+  const next = apply(state, action, now, rand);
   return next === state ? state : { ...trimPlayed(next), version: state.version + 1 };
 }
 

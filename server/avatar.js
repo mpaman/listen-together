@@ -1,6 +1,8 @@
 import { equippedWing } from '../public/wing-options.js';
 import { FACE_PARTS, WARDROBE_COLOR_KEYS, GEAR_COLOR_STEPS, GEAR_SLOTS, gearCount } from '../public/gear-slots.js';
+import { DEFAULT_MAP, SEATS } from '../public/lounge-maps.js';
 import { HALF_X, HALF_Z, PLAZA } from '../public/lounge-terrain.js';
+import { roofSpawn } from '../public/roof-land.js';
 // ตัวละครในห้อง 3D: server ไม่คำนวณฟิสิกส์ — แต่ละเครื่องคุมตัวเอง แล้วส่งท่าทาง/ตำแหน่งมา
 // หน้าที่ของไฟล์นี้ = กรองข้อมูลที่ client ส่งมาให้อยู่ในกรอบ (กันส่งค่าแปลกๆ ไปพังเครื่องคนอื่น)
 
@@ -12,7 +14,7 @@ export const LOOK_PARTS = { body: 11, skin: 6, hat: 8, face: 4, back: 9, outfit:
 // ลานทั้งหมด (เวทีฟังเพลงอยู่ตรงกลาง) — ต้องตรงกับ HALF_X/HALF_Z ใน public/lounge-terrain.js
 export const ROOM_HALF_X = HALF_X;
 export const ROOM_HALF_Z = HALF_Z;
-export const SEAT_COUNT = 35; // = SEATS ใน public/lounge-world.js (โซฟา 6 + บีนแบ็ก 2 + มุมนั่งเล่น 11 + ม้านั่งหน้าเวที 16)
+export const SEAT_COUNT = SEATS.length;
 // สูงสุดที่ลอยได้ = FLY.ceiling ใน public/lounge-glide.js เผื่อไว้นิดหน่อย (ยอดเขาสูงราว 12 m)
 export const MAX_Y = 24;
 export const MIN_Y = -6; // ดำน้ำถึงก้นอ่าวได้ (ลึกสุดราว -5.1)
@@ -70,12 +72,13 @@ export function cleanPose(raw) {
   };
 }
 
-export const RESTS = ['sit', 'lie', 'hello'];
+export const RESTS = ['sit', 'lie', 'hello', 'sneak']; // sneak = ย่อง (เดินขณะนั่งพื้น)
 
 export const cleanGesture = (raw) => (GESTURES.includes(raw) ? raw : null);
 
 // จุดเกิด: กระจายรอบกลางห้อง ไม่ให้ทุกคนทับกันที่จุดเดียว
-export function spawnPose(rand = Math.random) {
+export function spawnPose(rand = Math.random, map = DEFAULT_MAP) {
+  if (map === 'roof') return cleanPose(roofSpawn(rand));
   const angle = rand() * 2 * Math.PI;
   const r = 1 + rand() * 1.5;
   return cleanPose({ x: PLAZA.x + Math.cos(angle) * r, z: PLAZA.z + Math.sin(angle) * r * 0.6, ry: Math.PI });

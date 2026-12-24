@@ -146,7 +146,7 @@ function play(t, p, a) {
 function move(t, p, a) {
   if (a.type === 'call' && t.exposed === p.id) {
     t.exposed = null;
-    t.notice = p.name + ' • LAST TRACK!';
+    t.notice = p.name + ' • UNO!';
     return true;
   }
   if (a.type === 'catch' && t.exposed && t.exposed !== p.id) {

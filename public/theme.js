@@ -1,80 +1,64 @@
-// เก็บธีมเทศกาลแยกจากธีมประจำ เพื่อคืนค่าเดิมเมื่อถึงวันสิ้นสุด
+// ธีมของหน้าเว็บ (ตามเครื่อง/สว่าง/มืด) · เทศกาลเปลี่ยนแค่ฉากในเกมผ่าน data-scene-theme
 const KEY = 'listen-together:theme';
-const SEASON_KEY = 'listen-together:season';
 const ORDER = ['system', 'light', 'dark'];
 const LABEL = { system: 'ธีม: ตามเครื่อง', light: 'ธีม: สว่าง', dark: 'ธีม: มืด' };
-const BAR_COLOR = { light: '#f4efe6', dark: '#1a1817' };
+const BAR_COLOR = { light: '#ffffff', dark: '#1f1f1f' };
+const MAX_WAIT_MS = 2_147_483_647; // setTimeout รับได้ไม่เกินนี้
 
-function readPreference(key) {
+function readMode() {
   try {
-    return localStorage.getItem(key);
+    const saved = localStorage.getItem(KEY);
+    return ORDER.includes(saved) ? saved : 'system';
   } catch {
-    return null;
+    return 'system';
   }
 }
 
 export function createThemeToggle(button) {
-  const schedule = JSON.parse(document.getElementById('seasonal-themes').textContent).map((season) => ({
-    ...season,
-    start: Date.parse(season.start),
-    end: Date.parse(season.end),
-  }));
+  const root = document.documentElement;
+  const schedule = JSON.parse(document.getElementById('seasonal-themes').textContent)
+    .map(({ scene, start, end }) => ({ scene, start: Date.parse(start), end: Date.parse(end) }));
   const media = window.matchMedia('(prefers-color-scheme: dark)');
-  let base = readPreference(KEY);
-  let override;
-  let seasonKey;
+  let mode = readMode();
   let timer;
 
-  function refresh(advance = false) {
-    clearTimeout(timer);
-    const now = Date.now();
-    const season = schedule.find(({ start, end }) => start <= now && now < end);
-    const key = season ? `${SEASON_KEY}:${season.id}:${season.start}` : null;
-    if (seasonKey !== key) {
-      seasonKey = key;
-      override = key ? readPreference(key) : null;
-    }
-    const normal = season ? override : base;
-    const choices = season ? [season.id, ...ORDER] : ORDER;
-    let mode = ORDER.includes(normal) ? normal : season?.id ?? 'system';
-
-    if (advance) {
-      mode = choices[(choices.indexOf(mode) + 1) % choices.length];
-      if (season) override = mode;
-      else base = mode;
-      try {
-        localStorage.setItem(seasonKey ?? KEY, mode);
-      } catch {
-        // โหมดส่วนตัวยังสลับธีมได้ในแท็บนี้
-      }
-    }
-
-    const active = mode === season?.id;
+  function paint() {
     const resolved = mode === 'system' ? (media.matches ? 'dark' : 'light') : mode;
-    document.documentElement.dataset.theme = resolved;
-    document.documentElement.dataset.sceneTheme = active ? season.scene : '';
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', active ? season.barColor : BAR_COLOR[resolved]);
-    const label = active ? season.label : LABEL[mode];
+    root.dataset.theme = resolved;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR_COLOR[resolved]);
     button.dataset.mode = mode;
-    button.setAttribute('aria-label', `${label} (กดเพื่อเปลี่ยน)`);
-    button.title = label;
-
-    // ปลุกแท็บเมื่อถึงรอยต่อของฤดูกาล โดยจำกัดเวลาตามขนาดที่ setTimeout รับได้
-    const next = Math.min(...schedule.flatMap(({ start, end }) => [start, end]).filter((date) => date > now));
-    if (Number.isFinite(next)) timer = setTimeout(refresh, Math.min(next - now, 2_147_483_647));
+    button.setAttribute('aria-label', `${LABEL[mode]} (กดเพื่อเปลี่ยน)`);
+    button.title = LABEL[mode];
   }
 
-  button.addEventListener('click', () => refresh(true));
-  media.addEventListener('change', () => refresh());
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-  refresh();
+  function setScene() {
+    clearTimeout(timer);
+    const now = Date.now();
+    root.dataset.sceneTheme = schedule.find(({ start, end }) => start <= now && now < end)?.scene ?? '';
+    // ปลุกแท็บเมื่อถึงรอยต่อของฤดูกาล
+    const next = Math.min(...schedule.flatMap(({ start, end }) => [start, end]).filter((date) => date > now));
+    if (Number.isFinite(next)) timer = setTimeout(setScene, Math.min(next - now, MAX_WAIT_MS));
+  }
+
+  button.addEventListener('click', () => {
+    mode = ORDER[(ORDER.indexOf(mode) + 1) % ORDER.length];
+    try {
+      localStorage.setItem(KEY, mode);
+    } catch {
+      // โหมดส่วนตัวยังสลับธีมได้ในแท็บนี้
+    }
+    paint();
+  });
+  media.addEventListener('change', paint);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setScene(); });
+  paint();
+  setScene();
 
   return {
-    // ค่าจากบัญชีมาถึงหลังหน้าโหลดแล้ว → อ่านใหม่ทั้งธีมประจำและธีมเทศกาล
+    // ค่าจากบัญชีมาถึงหลังหน้าโหลดแล้ว → อ่านใหม่
     reload() {
-      base = readPreference(KEY);
-      seasonKey = undefined;
-      refresh();
+      mode = readMode();
+      paint();
     },
   };
 }

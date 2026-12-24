@@ -4,7 +4,8 @@ import { icon } from './icons.js';
 import { menuItem, openMenu } from './library-menu.js';
 import { canMove, move } from './motion.js';
 import { lengthCell } from './song-length.js';
-import { addButton, artistName, displayTitle, el, iconButton, queueSub, soloSub } from './ui.js';
+import { songArtist } from './song-name.js';
+import { addButton, el, iconButton, markAdded, queueSub, soloSub, titleNode } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const PLAYED_SHOWN = 20; // เปิดดูแล้วเห็นแค่ชุดท้าย ที่เก่ากว่านั้นยังอยู่ในคิว
@@ -38,7 +39,7 @@ export function createQueueView(on) {
       const pinned = room.seedId === item.id;
       items.push(menuItem('target', pinned ? 'เลิกต่อแนวจากเพลงนี้' : 'ต่อแนวจากเพลงนี้', () => on.seed(pinned ? null : item.id)));
     }
-    if (item.auto && item.id !== room.currentId) items.push(menuItem('ban', `ไม่เอาเพลงของ ${artistName(item)}`, () => on.dislike(item.id)));
+    if (item.auto && item.id !== room.currentId) items.push(menuItem('ban', `ไม่เอาเพลงของ ${songArtist(item)}`, () => on.dislike(item.id)));
     items.push(menuItem('minus', 'เอาออกจากคิว', () => drop([item.id])));
     return items;
   }
@@ -60,7 +61,7 @@ export function createQueueView(on) {
     Object.assign(img, { src: item.thumb, alt: '', loading: 'lazy', width: 44, height: 44 });
     art.append(img);
     const meta = el('div', 'song-meta');
-    meta.append(el('span', 'song-title', displayTitle(item.title)), el('span', 'song-sub'));
+    meta.append(titleNode('song-title', item), el('span', 'song-sub'));
     const cut = iconButton('minus', `เอา ${item.title} ออกจากคิว`, 'row-cut');
     cut.title = 'เอาออกจากคิว';
     cut.addEventListener('click', () => drop([item.id]));
@@ -179,15 +180,18 @@ export function createQueueView(on) {
       art.append(icon('note'));
     }
     const meta = el('div', 'song-meta');
-    meta.append(el('span', 'song-title', displayTitle(item.title)), el('span', 'song-sub', item.channel || 'YouTube'));
+    meta.append(titleNode('song-title', item), el('span', 'song-sub', songArtist(item)));
     const add = addButton(item);
     // เพลงที่ต้องค้นหาคลิปก่อนใช้เวลา → ปิดปุ่มไว้ระหว่างรอ กันกดซ้ำ
-    add.addEventListener('click', async () => {
+    row.classList.add('is-clickable');
+    row.addEventListener('click', async () => {
+      if (add.disabled) return;
       add.disabled = true;
       add.setAttribute('aria-busy', 'true');
       const ok = await onAdd(item, art.querySelector('img'));
       add.removeAttribute('aria-busy');
-      if (ok === false) add.disabled = false;
+      add.disabled = false;
+      if (ok !== false) markAdded(add);
     });
     box.append(art, meta, add);
     row.append(box);
@@ -260,8 +264,6 @@ export function createQueueView(on) {
     const locked = Boolean(room.host);
     list.classList.toggle('is-picking', Boolean(picked));
     $('queue-count').textContent = picked ? `เลือกไว้ ${picked.size} เพลง` : left ? `ต่อไป ${left} เพลง` : '';
-    $('queue-num').textContent = left > 99 ? '99+' : String(left);
-    $('queue-num').hidden = left === 0;
     $('queue-pick').textContent = picked ? 'เสร็จ' : 'เลือก';
     $('queue-pick').setAttribute('aria-pressed', String(Boolean(picked)));
     $('queue-pick').hidden = !picked && (left === 0 || locked);

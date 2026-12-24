@@ -1,7 +1,7 @@
 // ค้นเพลงจาก YouTube Music: แกะผล รวมแท็บเพลงกับวิดีโอ และพักแหล่งเมื่อโดนบล็อก
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMusicSearch, mergeResults, parseSearch, parseTerms } from '../server/ytm-search.js';
+import { createMusicSearch, mergeResults, parseSearch, parseTerms, pickMv } from '../server/ytm-search.js';
 import { callMusic, fetchUpNext, resetSourceOrder } from '../server/ytmusic.js';
 
 const id = (s) => s.padEnd(11, 'x');
@@ -20,6 +20,30 @@ test('mergeResults: เพลงมาก่อนวิดีโอ ไม่�
   const videos = [{ videoId: id('a'), title: 'A' }, { videoId: id('b'), title: 'A คาราโอเกะ' }, { videoId: id('c'), title: 'A live' }];
   assert.deepEqual(mergeResults(songs, videos, 'A').map((s) => s.videoId), [id('a'), id('c')]);
   assert.equal(mergeResults(songs, videos, 'A คาราโอเกะ').length, 3);
+});
+
+test('ผลค้นบอกได้ว่าคลิปไหนเป็น MV และ MV มาก่อนวิดีโอทั่วไป', () => {
+  const mvRow = row(id('m'), 'A', 'B • 3:00');
+  mvRow.musicResponsiveListItemRenderer.flexColumns[0].musicResponsiveListItemFlexColumnRenderer.text.runs[0].navigationEndpoint = {
+    watchEndpoint: { watchEndpointMusicSupportedConfigs: { watchEndpointMusicConfig: { musicVideoType: 'MUSIC_VIDEO_TYPE_OMV' } } },
+  };
+  const videos = parseSearch(page(row(id('u'), 'A แฟนถ่าย', 'C • 3:00'), mvRow));
+  assert.deepEqual(videos.map((v) => Boolean(v.mv)), [false, true]);
+  assert.deepEqual(mergeResults([], videos, 'A').map((v) => v.videoId), [id('m'), id('u')]);
+});
+
+test('หา MV ของเพลง: ต้องตรงทั้งชื่อและศิลปิน ไม่ตรงคือไม่มี', () => {
+  const videos = [
+    { videoId: '1', title: 'วาดไว้ (recall)', channel: 'BOWKYLION', mv: true },
+    { videoId: '2', title: 'ลงใจ (cover)', channel: 'แฟนเพลง', mv: true },
+    { videoId: '3', title: 'BOWKYLION - ลงใจ', channel: 'What The Duck', mv: true },
+    { videoId: '4', title: 'คิดถึงแต่', channel: 'BOWKYLION' },
+  ];
+  const find = (title, artist = 'BOWKYLION') => pickMv(videos, { title, artist })?.videoId ?? null;
+  assert.equal(find('ลงใจ (longjai)'), '3');
+  assert.equal(find('วาดไว้'), '1');
+  assert.equal(find('คิดถึงแต่'), null);
+  assert.equal(find('ลงใจ', ''), null);
 });
 
 test('ค้นคำเดิมไม่ยิงซ้ำ · แท็บวิดีโอพังยังได้เพลง', async () => {

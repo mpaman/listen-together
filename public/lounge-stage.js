@@ -1,13 +1,12 @@
-// ลานเวที: ซุ้มไม้โค้งซ้อนชั้นรับจอ พื้นเวทียก หอลำโพงและไฟ ฟลอร์เต้น แล้วไล่ที่นั่งเป็นรูปพัดหันหาเวที
-// ตำแหน่งทุกอย่างคำนวณจาก lounge-terrain.js (FAN, BENCHES, SOFAS, PLATFORM) จุดนั่งกับของที่เห็นจึงตรงกันเสมอ
+// ลานเวที: ซุ้มไม้โค้งซ้อนชั้นรับจอ พื้นเวทียก ลำโพงไม้ พรมผืนใหญ่ แล้ววงนั่งคุยห่าง ๆ หันหาจอ (Man 12-24: เอาแนวชิว ไม่เอาไฟส่อง)
+// ตำแหน่งทุกอย่างคำนวณจาก lounge-terrain.js (FAN, RUG, SOFAS, NOOKS, PLATFORM) จุดนั่งกับของที่เห็นจึงตรงกันเสมอ
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { withSurface } from './lounge-surface.js';
 import { createContacts } from './lounge-contact.js';
-import { BEANBAGS, BENCH_TOP, BENCHES, FAN, fan, PLATFORM, platformEdge, RISER, SOFA_TOP, SOFAS } from './lounge-terrain.js';
+import { BEANBAGS, FAN, fan, NOOKS, PLATFORM, platformEdge, RUG, SOFA_TOP, SOFAS } from './lounge-terrain.js';
 
-const RAD = Math.PI / 180;
 const LAYER = { curb: 0.005, pave: 0.011, floor: 0.017, contact: 0.021 }; // ซ้อนห่างกันพอไม่ให้ผิวสู้กัน
 const soft = (color) => new THREE.MeshLambertMaterial({ color });
 const cloth = (color) => withSurface(soft(color), 'fabric');
@@ -44,11 +43,6 @@ function sheet(points, height = 0) {
   const g = height ? new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 1 }) : new THREE.ShapeGeometry(shape);
   return g.rotateX(-Math.PI / 2);
 }
-const sector = (r0, r1, a0, a1, steps = 20) => {
-  const at = (r, i) => { const p = fan(r, a0 + (a1 - a0) * i / steps); return [p.x, p.z]; };
-  return [...Array.from({ length: steps + 1 }, (_, i) => at(r1, i)), ...Array.from({ length: steps + 1 }, (_, i) => at(r0, steps - i))];
-};
-
 // ---------- พื้น ----------
 // ขอบลาน: พัดด้านคนดู แล้วสอบเข้าหาข้างเวที
 function terraceEdge(grow) {
@@ -65,21 +59,44 @@ function buildGround(scene, mats, floor) {
   floor.push(
     put(scene, sheet(terraceEdge(0.24)), mats.CURB, 0, LAYER.curb, 0, flat),
     put(scene, sheet(terraceEdge(0)), mats.PAVE, 0, LAYER.pave, 0, flat),
-    put(scene, new THREE.CircleGeometry(3.55, 64).rotateX(-Math.PI / 2), mats.TILE, 0, LAYER.floor, 0.6, flat),
   );
-  // วงขอบฟลอร์กับร่องไฟบอกแนวทางเดินกลาง
-  const ring = (r0, r1) => new THREE.RingGeometry(r0, r1, 72).rotateX(-Math.PI / 2);
-  put(scene, ring(3.55, 3.75), mats.WOOD, 0, LAYER.floor + 0.004, 0.6, flat);
-  for (const side of [-1, 1]) {
-    const points = sector(RISER.r0, RISER.r1, side * RISER.a0 / RAD, side * RISER.a1 / RAD);
-    floor.push(put(scene, sheet(side > 0 ? points : points.toReversed(), RISER.h - 0.05), mats.BRICK, 0, 0, 0));
-    const lip = sector(RISER.r0 - 0.05, RISER.r1 + 0.05, side * (RISER.a0 / RAD - 0.3), side * (RISER.a1 / RAD + 0.3));
-    floor.push(put(scene, sheet(side > 0 ? lip : lip.toReversed(), 0.05), mats.CURB, 0, RISER.h - 0.05, 0));
-  }
+  // พรมหนาพอให้เห็นขอบ แต่เตี้ยกว่าก้าวเดิน จึงไม่ต้องแก้พื้นรับเท้า
+  const rug = (at, r, tones) => {
+    put(scene, new THREE.CylinderGeometry(r, r + 0.01, 0.018, 72), cloth(0xe2cfae), at.x, 0.01, at.z, flat);
+    floor.push(put(scene, new THREE.CircleGeometry(r - 0.02, 72).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: rugTexture(tones) }), at.x, LAYER.floor + 0.003, at.z, flat)); // ต่ำกว่าเงาใต้เท้า (0.025) เงาจึงไม่จมพรม
+  };
+  rug(RUG, RUG.r, ['#a8583c', '#e8d5b3', '#66774a']);
+  for (const n of NOOKS) rug(n, 1.75, n.side < 0 ? ['#66774a', '#e8d5b3', '#c79a4b'] : ['#55707a', '#e8d5b3', '#a8583c']);
+}
+// ลายพรมทอ: วงซ้อนกับลูกคลื่นรอบขอบ แล้วขีดเส้นด้ายบาง ๆ ให้ไม่ดูเป็นแผ่นเรียบ
+export function rugTexture([main, cream, accent]) {
+  const c = Object.assign(document.createElement('canvas'), { width: 1024, height: 1024 }), g = c.getContext('2d');
+  const disc = (r, color) => { g.fillStyle = color; g.beginPath(); g.arc(512, 512, r, 0, 7); g.fill(); };
+  const ring = (n, r, size, color) => { g.fillStyle = color; for (let i = 0; i < n; i += 1) { const a = i / n * Math.PI * 2; g.beginPath(); g.arc(512 + Math.cos(a) * r, 512 + Math.sin(a) * r, size, 0, 7); g.fill(); } };
+  disc(512, cream);
+  disc(484, main);
+  ring(40, 484, 30, cream);
+  disc(396, cream);
+  disc(380, accent);
+  ring(28, 326, 17, cream);
+  disc(272, cream);
+  disc(256, main);
+  ring(16, 196, 24, cream);
+  ring(16, 196, 11, accent);
+  disc(132, cream);
+  disc(116, accent);
+  ring(8, 66, 20, cream);
+  disc(26, cream);
+  g.lineWidth = 2;
+  for (let r = 6; r < 510; r += 7) { g.strokeStyle = r % 2 ? 'rgba(60,35,20,0.10)' : 'rgba(255,248,232,0.10)'; g.beginPath(); g.arc(512, 512, r, 0, 7); g.stroke(); }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return map;
 }
 
 // ---------- เวที ----------
-function buildPlatform(scene, { mats, bulb, floor }) {
+function buildPlatform(scene, { mats, floor }) {
   const front = Array.from({ length: 25 }, (_, i) => { const x = PLATFORM.hx * (1 - i / 12); return [x, platformEdge(x)]; });
   const outline = [[-PLATFORM.hx, PLATFORM.z0], [PLATFORM.hx, PLATFORM.z0], ...front];
   const grow = outline.map(([x, z], i) => [x * 1.012, i < 2 ? z : z + 0.05]);
@@ -88,9 +105,6 @@ function buildPlatform(scene, { mats, bulb, floor }) {
   // ขั้นบันไดกลาง ตรงกับทางเดินจากลานแผ่นเสียง
   const step = Array.from({ length: 9 }, (_, i) => { const x = 1.3 * (1 - i / 4); return [x, platformEdge(x)]; });
   put(scene, sheet([...step.map(([x, z]) => [x, z + 0.36]).toReversed(), ...step].toReversed(), PLATFORM.h / 2), mats.WOODX);
-  // ไฟขอบเวทีซ่อนใต้ขอบพื้น
-  const lights = Array.from({ length: 24 }, (_, i) => { const x = -4.9 + i * 9.8 / 23; return { x, y: 0.19, z: platformEdge(x) + 0.03 }; }).filter((t) => Math.abs(t.x) > 1.4);
-  many(scene, new THREE.SphereGeometry(0.035, 8, 6), bulb, lights, false);
 }
 
 // ซุ้มหลังจอ: วงโค้งไม้ซ้อนสามชั้น ชั้นนอกยื่นหน้ากว่า เสียงจึงพุ่งออกหาคนดูและตัวซุ้มไม่บังจอจากกล้องสูง
@@ -124,7 +138,7 @@ function buildShell(scene, { mats, bulb, blocks }) {
   for (const side of [-1, 1]) blocks.push({ box: true, x: side * 4.1, z: -6.85, hx: 1.7, hz: 0.3, h: 4 });
 }
 
-// ลำโพง: ตู้พื้นหน้าหอ (ดอกเต้นตามเพลง) + ชุดแขวนเรียงโค้งยิงข้ามหัวคนข้างหน้าไปถึงแถวหลัง
+// ลำโพงไม้สองข้างเวที ดอกเต้นตามเพลง
 // cone = group ที่ lounge.js ขยาย x/y ตามจังหวะเพลง ต้องไม่ได้หมุนเอง ไม่งั้นแกนที่ขยายจะเพี้ยน
 function buildSpeaker(side, mats) {
   const g = new THREE.Group();
@@ -146,59 +160,6 @@ function buildSpeaker(side, mats) {
   g.rotation.y = -side * 0.3;
   return { cone, box: g };
 }
-const TOWER = { x: 6.55, z: -6.35, h: 4.9, w: 0.5 };
-function trussGeometry(length) {
-  const parts = [], w = TOWER.w / 2;
-  for (const x of [-w, w]) for (const z of [-w, w]) parts.push(new THREE.CylinderGeometry(0.03, 0.03, length, 7).translate(x, length / 2, z));
-  const bays = Math.round(length / 0.62), rise = length / bays, lean = Math.atan2(TOWER.w, rise), brace = Math.hypot(TOWER.w, rise);
-  for (let i = 0; i < bays; i += 1) for (let k = 0; k < 4; k += 1) {
-    const a = k * Math.PI / 2, g = new THREE.CylinderGeometry(0.014, 0.014, brace, 5).rotateZ(i % 2 ? lean : -lean).translate(0, (i + 0.5) * rise, w).rotateY(a);
-    parts.push(g, new THREE.CylinderGeometry(0.014, 0.014, TOWER.w, 5).rotateZ(Math.PI / 2).translate(0, (i + 1) * rise, w).rotateY(a));
-  }
-  return mergeGeometries(parts);
-}
-function buildTowers(scene, { mats, blocks }) {
-  many(scene, trussGeometry(TOWER.h), mats.METAL, [-1, 1].map((s) => ({ x: s * TOWER.x, y: 0.1, z: TOWER.z })));
-  many(scene, slab(0.95, 0.12, 0.95), mats.CURB, [-1, 1].map((s) => ({ x: s * TOWER.x, y: 0.06, z: TOWER.z })));
-  const hung = [-1, 1].flatMap((s) => Array.from({ length: 5 }, (_, i) => ({ x: s * TOWER.x - s * 0.1, y: 4.5 - i * 0.29, z: TOWER.z + 0.62 - i * i * 0.014, ry: -s * 0.3, rx: 0.05 + i * 0.075 })));
-  many(scene, slab(0.86, 0.27, 0.42, 0.03), withSurface(soft(0x2a2622), 'fabric'), hung);
-  many(scene, new THREE.CylinderGeometry(0.018, 0.018, 0.75, 6).rotateX(Math.PI / 2), mats.METAL, [-1, 1].flatMap((s) => [-0.22, 0.22].map((d) => ({ x: s * (TOWER.x - 0.1) + d, y: 4.72, z: TOWER.z + 0.35 }))));
-  for (const s of [-1, 1]) blocks.push({ box: true, x: s * TOWER.x, z: TOWER.z, hx: 0.42, hz: 0.42, h: 5 }, { box: false, x: s * 6.55, z: -5.45, r: 0.56, h: 1.36 });
-}
-
-// ไฟเวที: โคมส่องสี่ดวงบนหอ ลำแสงติดเฉพาะตอนเพลงเล่น สีชุดเดียวกับไฟฟลอร์
-const BEAM_COLORS = [0x22c55e, 0x2ce8f5, 0xb55088, 0xfee761];
-const BEAM = { len: 7.6, r: 1.15 };
-function buildBeams(scene, mats) {
-  const heads = [-1, 1].flatMap((s) => [[0.12, 2.1, -3.2], [-0.12, 0.8, 0.9]].map(([dx, tx, tz], k) => ({ from: new THREE.Vector3(s * (TOWER.x - 0.32 - k * 0.1), 4.95 - k * 0.42, TOWER.z + 0.38 + dx), to: new THREE.Vector3(s * tx, 0, tz) })));
-  const aim = new THREE.Object3D(), up = new THREE.Vector3(0, -1, 0);
-  const cans = [], cones = [];
-  for (const { from, to } of heads) {
-    aim.quaternion.setFromUnitVectors(up, to.clone().sub(from).normalize());
-    const e = new THREE.Euler().setFromQuaternion(aim.quaternion);
-    cans.push({ x: from.x, y: from.y, z: from.z, rx: e.x, ry: e.y, rz: e.z });
-    cones.push({ ...cans.at(-1), sy: from.distanceTo(to) / BEAM.len });
-  }
-  many(scene, mergeGeometries([new THREE.CylinderGeometry(0.1, 0.15, 0.3, 14), new THREE.TorusGeometry(0.15, 0.02, 6, 16).rotateX(Math.PI / 2).translate(0, -0.15, 0)]), mats.METAL, cans);
-  const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    vertexShader: 'varying float vK; varying vec3 vC; void main(){ vK = uv.y; vC = instanceColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying float vK; varying vec3 vC; void main(){ gl_FragColor = vec4(vC, 0.16 * vK * vK); }',
-  });
-  const rays = many(scene, new THREE.CylinderGeometry(0.12, BEAM.r, BEAM.len, 28, 1, true).translate(0, -BEAM.len / 2, 0), material, cones, false);
-  const color = new THREE.Color(), dark = new THREE.Color(0);
-  rays.renderOrder = 7;
-  return (level, beat, phase) => {
-    rays.visible = level > 0;
-    if (!level) return;
-    for (let i = 0; i < heads.length; i += 1) {
-      const wave = 0.6 + 0.4 * Math.cos((phase - i * 0.25) * Math.PI * 2);
-      rays.setColorAt(i, color.setHex(BEAM_COLORS[(beat + i) % 4]).lerp(dark, 1 - level * wave));
-    }
-    rays.instanceColor.needsUpdate = true;
-  };
-}
-
 // ของบนเวที: โต๊ะดีเจซ้าย มุมนักร้องขวา เว้นช่วงกลางไว้ให้จอ
 function buildInstruments(scene, { mats, blocks }) {
   const y = PLATFORM.h, desk = new THREE.Group(), dark = soft(0x24283a);
@@ -251,28 +212,28 @@ function buildGuitar(mats, y) {
 }
 
 // ---------- ที่นั่ง ----------
-// โซฟาไม้สามที่: หน้าเบาะอยู่ที่ SOFA_TOP พนักเอนรับหลัง
+// โซฟาไม้สองที่: หน้าเบาะอยู่ที่ SOFA_TOP พนักเอนรับหลัง
 function buildSofas(scene, { mats, blocks }) {
   const fabrics = [cloth(LINEN), cloth(MOSS), cloth(CLAY)];
   for (const s of SOFAS) {
     const g = new THREE.Group();
     g.position.set(s.x, 0, s.z);
     g.rotation.y = s.ry;
-    const legs = [-1.75, 0, 1.75].flatMap((x) => [-0.4, 0.36].map((z) => new THREE.BoxGeometry(0.09, 0.2, 0.09).translate(x, 0.1, z)));
+    const legs = [-1.14, 1.14].flatMap((x) => [-0.4, 0.36].map((z) => new THREE.BoxGeometry(0.09, 0.2, 0.09).translate(x, 0.1, z)));
     put(g, mergeGeometries(legs), mats.WOOD);
-    put(g, slab(3.72, 0.1, 0.92, 0.03), mats.WOODX, 0, 0.2, -0.02);
-    for (const x of [-1.86, 1.86]) put(g, slab(0.12, 0.5, 0.94, 0.04), mats.WOOD, x, 0.36, -0.02);
-    put(g, slab(3.72, 0.62, 0.08, 0.03), mats.WOODX, 0, 0.5, -0.47, { rx: -0.12 });
-    [-1.2, 0, 1.2].forEach((x, i) => {
+    put(g, slab(2.5, 0.1, 0.92, 0.03), mats.WOODX, 0, 0.2, -0.02);
+    for (const x of [-1.25, 1.25]) put(g, slab(0.12, 0.5, 0.94, 0.04), mats.WOOD, x, 0.36, -0.02);
+    put(g, slab(2.5, 0.62, 0.08, 0.03), mats.WOODX, 0, 0.5, -0.47, { rx: -0.12 });
+    [-0.6, 0.6].forEach((x, i) => {
       put(g, slab(1.17, 0.14, 0.8, 0.06), fabrics[0], x, SOFA_TOP - 0.065, 0.04);
-      put(g, slab(1.12, 0.46, 0.16, 0.07), fabrics[i === 1 ? 2 : 1], x, 0.58, -0.33, { rx: -0.17 });
+      put(g, slab(1.12, 0.46, 0.16, 0.07), fabrics[i + 1], x, 0.58, -0.33, { rx: -0.17 });
     });
     scene.add(g);
-    for (const x of [-1.55, -0.95, -0.32, 0.32, 0.95, 1.55]) blocks.push({ box: false, x: s.x + Math.cos(s.ry) * x, z: s.z - Math.sin(s.ry) * x, r: 0.42, h: 0.8 });
+    for (const x of [-0.95, -0.32, 0.32, 0.95]) blocks.push({ box: false, x: s.x + Math.cos(s.ry) * x, z: s.z - Math.sin(s.ry) * x, r: 0.42, h: 0.8 });
   }
 }
 // บีนแบ็กทรงหยดน้ำ มีแอ่งตรงที่นั่งและส่วนสูงด้านหลังให้พิง
-function beanbagGeometry() {
+export function beanbagGeometry() {
   const g = new THREE.SphereGeometry(0.56, 30, 20), P = g.attributes.position;
   for (let i = 0; i < P.count; i += 1) {
     const x = P.getX(i), z = P.getZ(i);
@@ -291,22 +252,21 @@ function buildBeanbags(scene, blocks) {
     blocks.push({ box: false, x: b.x, z: b.z, r: 0.45, h: 0.7 });
   }
 }
-// ม้านั่งโค้ง: แผ่นไม้สามซี่บนแท่นหิน
-function buildBenches(scene, { mats, blocks }) {
-  const stands = [], planks = [];
-  for (const b of BENCHES) for (const side of [-1, 1]) {
-    for (const [r0, r1] of [[-0.27, -0.11], [-0.08, 0.08], [0.11, 0.27]]) {
-      const points = sector(b.r + r0, b.r + r1, side * b.a0, side * b.a1, 16);
-      planks.push(sheet(side > 0 ? points : points.toReversed(), 0.06).translate(0, b.y + BENCH_TOP - 0.06, 0));
+// มุมคุย: โต๊ะเตี้ยกับถ้วยสองใบ คนที่นั่งบีนแบ็กเอื้อมถึง
+function buildNooks(scene, { mats, blocks }) {
+  for (const n of NOOKS) {
+    const g = new THREE.Group();
+    g.position.set(n.x, 0, n.z);
+    g.rotation.y = n.ry;
+    put(g, new THREE.CylinderGeometry(0.42, 0.42, 0.05, 40), mats.WOODX, 0, 0.33, 0);
+    put(g, new THREE.CylinderGeometry(0.06, 0.2, 0.3, 16), mats.WOOD, 0, 0.16, 0);
+    for (const [x, z, color] of [[0.17, 0.1, LINEN], [-0.16, -0.08, CLAY]]) {
+      put(g, new THREE.CylinderGeometry(0.052, 0.042, 0.1, 20), soft(color), x, 0.405, z);
+      put(g, new THREE.CylinderGeometry(0.044, 0.044, 0.006, 20), soft(0x4a2f20), x, 0.453, z, { shadow: false });
     }
-    for (let i = 0; i < 4; i += 1) {
-      const p = fan(b.r, side * (b.a0 + 1.6 + (b.a1 - b.a0 - 3.2) * i / 3));
-      stands.push({ x: p.x, y: b.y + (BENCH_TOP - 0.06) / 2, z: p.z, ry: p.ry });
-    }
-    for (let a = b.a0 + 1; a <= b.a1; a += 2.2) blocks.push({ box: false, ...fan(b.r, side * a), r: 0.24, y0: b.y - 0.2, y1: b.y + BENCH_TOP });
+    scene.add(g);
+    blocks.push({ box: false, x: n.x, z: n.z, r: 0.4, h: 0.42 });
   }
-  put(scene, mergeGeometries(planks), mats.WOODX);
-  many(scene, slab(0.24, BENCH_TOP - 0.06, 0.46, 0.03), mats.CURB, stands);
 }
 
 // ---------- รอบลาน ----------
@@ -353,7 +313,9 @@ function buildGateLamps(scene, { mats, blocks, bulb }) {
 
 function addContacts(scene) {
   const c = createContacts(scene), y = LAYER.contact;
-  for (const s of [...SOFAS, ...BEANBAGS]) c.still(s.x, y, s.z, s.side && Math.abs(s.x) > 4 ? 2.6 : 1.8, s.side && Math.abs(s.x) > 4 ? 4 : 1.8, true);
+  for (const s of SOFAS) c.still(s.x, y, s.z, 2.4, 2.9, true);
+  for (const b of BEANBAGS) c.still(b.x, 0.023, b.z, 1.8, 1.8, true); // บางใบวางบนพรม เงาต้องอยู่เหนือพรม
+  for (const n of NOOKS) c.still(n.x, 0.023, n.z, 1.2, 1.2, true);
   for (const side of [-1, 1]) {
     c.still(side * 6.55, y, -5.8, 2, 2.4);
     c.still(side * 2.55, y, 7, 0.9, 0.9, true);
@@ -367,14 +329,12 @@ export function buildStage(scene, { blocks, seats, mats, shrub, floor }) {
   buildGround(scene, mats, floor);
   buildPlatform(scene, kit);
   buildShell(scene, kit);
-  buildTowers(scene, kit);
   buildInstruments(scene, kit);
   buildSofas(scene, kit);
   buildBeanbags(scene, blocks);
-  buildBenches(scene, kit);
+  buildNooks(scene, kit);
   buildSoundDesk(scene, kit);
   buildPlanters(scene, kit);
-  const beams = buildBeams(scene, mats);
   const lamps = buildGateLamps(scene, kit);
   const speakers = [-1, 1].map((side) => {
     const speaker = buildSpeaker(side, mats);
@@ -392,5 +352,5 @@ export function buildStage(scene, { blocks, seats, mats, shrub, floor }) {
     scene.add(mesh);
     return mesh;
   });
-  return { speakers, seatHits, lamps, beams };
+  return { speakers, seatHits, lamps };
 }

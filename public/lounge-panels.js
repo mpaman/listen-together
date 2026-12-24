@@ -31,6 +31,7 @@ function desktopGuide() {
       ['i-jump', [k('jump')], 'กระโดด'],
       ['i-punch', [k('attack')], 'ต่อย'],
       ['i-sit', ['E'], 'นั่ง / ลุก'],
+      ['i-floor-sit', ['C'], 'นั่งพื้น · เดินต่อ = ย่อง'],
       ['i-laugh', ['1', '–', '0'], 'ท่าทาง ดูเลขในปุ่มท่าทาง'],
       ['i-jump', [k('jump'), 'Shift'], 'สวมปีกเพื่อบินในล็อบบี้ · กดค้างขึ้นหรือลง'],
     ]],
@@ -54,6 +55,7 @@ function desktopGuide() {
 const TOUCH_GUIDE = [
   ['เดิน', [
     ['i-locate', ['แตะพื้น'], 'เดินไปตรงนั้น · แตะโซฟา = นั่ง'],
+    ['i-floor-sit', ['ท่าทาง'], 'นั่งพื้น แล้วเดิน = ย่อง'],
     ['i-plus', ['ถ่างนิ้ว'], 'ซูม'],
     ['i-drop', [], 'เดินทับของ = เก็บ'],
     ['i-sword', [], 'ลานประลองเล่นได้บนคอม'],
@@ -255,6 +257,7 @@ export function createPanels() {
     guide: { el: document.getElementById('guide-panel'), trigger: document.getElementById('guide-btn') },
     duel: { el: document.getElementById('duel-panel'), trigger: document.querySelector('.lounge-actions [data-act="duel"]') },
     keys: { el: document.getElementById('keys-panel'), trigger: document.getElementById('keys-btn') },
+    map: { el: document.getElementById('map-panel'), trigger: document.getElementById('map-btn') },
   };
   let openName = null;
   const classPicker = createClassPicker();
@@ -287,6 +290,7 @@ export function createPanels() {
   for (const p of Object.values(panels)) p.el.querySelector('.panel-close').addEventListener('click', () => close());
   panels.guide.trigger.addEventListener('click', () => open('guide'));
   panels.keys.trigger.addEventListener('click', () => open('keys'));
+  panels.map.trigger.addEventListener('click', () => open('map'));
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && openName) {
       e.preventDefault(); // บอกตัวอื่นว่า Esc ครั้งนี้ใช้ปิดแผงแล้ว

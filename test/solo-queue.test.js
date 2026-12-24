@@ -47,6 +47,20 @@ test('ข้ามไปเพลงไกล ๆ เพลงระหว่า
   assert.equal(next.currentId, state.queue[3].id);
 });
 
+test('โหมดวนคิวก็เหมือนกัน เพลงระหว่างทางไม่หายไปกับเพลงที่เล่นแล้ว', () => {
+  const state = { ...start(['a', 'b', 'c', 'd']), whenEmpty: 'loop' };
+  const next = soloAction(state, { type: 'jump', id: state.queue[3].id }, 2);
+  assert.deepEqual(titles(upcoming(next)), ['b', 'c']);
+});
+
+test('เปลี่ยนเป็น MV: แทนที่เพลงนี้ที่เดิม เริ่มต้นเพลง เพลงอื่นในคิวไม่ขยับ', () => {
+  const state = soloAction(start(['a', 'b', 'c']), { type: 'drift', id: null, position: 1 }, 1);
+  const next = soloAction(state, { type: 'swap', item: song('mv') }, 2);
+  assert.deepEqual(titles(next.queue), ['mv', 'b', 'c']);
+  assert.deepEqual([next.currentId, next.position, next.isPlaying], [next.queue[0].id, 0, true]);
+  assert.equal(soloAction(next, { type: 'swap', item: song('mv') }, 3), next);
+});
+
 test('เปลี่ยนชุด: เอาเฉพาะเพลงที่ระบบเติมออก · ไม่มีอะไรให้เอาออก = ไม่เปลี่ยน', () => {
   const state = fill(start(['a', 'b']), 'x');
   const next = soloAction(state, { type: 'reroll' }, 2);
@@ -66,4 +80,24 @@ test('ความยาวเพลงติดไปกับรายกา�
   const item = (sec) => makeQueueItem({ videoId: 'DiTd771WumE', title: 'APT.', channel: 'ROSÉ', sec }, 'Man');
   assert.equal(item(169.6).sec, 170);
   for (const bad of [undefined, 0, -5, NaN, Infinity, '170', 1e9]) assert.equal('sec' in item(bad), false, String(bad));
+});
+
+test('สุ่มคิว: เพลงที่เล่นอยู่ไม่ถูกแตะ (รหัส ตำแหน่ง เวลาอ้างอิง) เปลี่ยนแค่ลำดับเพลงที่รอ', () => {
+  const state = { ...start(many(12), { index: 1, position: 40 }), refTime: 5 };
+  const next = soloAction(state, { type: 'shuffle' }, 9000, () => 0);
+  for (const key of ['currentId', 'position', 'refTime', 'isPlaying']) assert.equal(next[key], state[key], key);
+  assert.deepEqual(next.queue.slice(0, 2), state.queue.slice(0, 2));
+  assert.notDeepEqual(titles(upcoming(next)), titles(upcoming(state)));
+  assert.deepEqual(titles(upcoming(next)).toSorted(), titles(upcoming(state)).toSorted());
+  const last = start(['a']);
+  assert.equal(soloAction(last, { type: 'shuffle' }, 1), last);
+});
+
+test('ฟังคนเดียว: ตำแหน่งในห้องขยับตามตัวเล่นจริง เฉพาะเพลงที่เล่นอยู่', () => {
+  const state = start(['a', 'b'], { position: 10 });
+  const next = soloAction(state, { type: 'drift', id: state.currentId, position: 12 }, 5000);
+  assert.deepEqual([next.position, next.refTime, next.currentId], [12, 5000, state.currentId]);
+  for (const bad of [{ id: state.queue[1].id, position: 12 }, { id: state.currentId, position: -1 }, { id: state.currentId, position: 'x' }]) {
+    assert.equal(soloAction(state, { type: 'drift', ...bad }, 5000), state);
+  }
 });

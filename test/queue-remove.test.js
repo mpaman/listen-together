@@ -37,7 +37,7 @@ test('เอากลับมาหลังเพลงเดินไปแ�
   const s = roomWith(['a', 'b', 'c', 'd']);
   const removed = reduce(s, { type: 'remove', id: 'b' }, 1);
   const moved = reduce(removed, { type: 'jump', id: 'd' }, 2);
-  assert.deepEqual(ids(reduce(moved, { type: 'restore', entries: takenOut(s, removed, ['b']) }, 3)), ['a', 'c', 'd', 'b']);
+  assert.deepEqual(ids(reduce(moved, { type: 'restore', entries: takenOut(s, removed, ['b']) }, 3)), ['a', 'd', 'b', 'c']);
 });
 
 test('เอากลับมา: เพลงที่มีคนเพิ่มใหม่แล้วไม่ซ้ำ คิวเต็มไม่ล้น คิวว่างเล่นต่อได้', () => {

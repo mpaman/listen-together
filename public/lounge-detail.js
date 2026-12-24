@@ -6,9 +6,9 @@ import { buildSeabed } from './lounge-seabed.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  BENCHES, FAN, HAMMOCK, WINGWRIGHT, PLATFORM, EX, EZ, NX, NZ, HR, H, HALF_X, HALF_Z, WATER_Y, PEAK, PIER, BRIDGES, STREAM,
+  FAN, RUG, NOOKS, HAMMOCK, WINGWRIGHT, PLATFORM, EX, EZ, NX, NZ, HR, H, HALF_X, HALF_Z, WATER_Y, PEAK, PIER, BRIDGES, STREAM,
   PATHS, FOREST, GIANT, MILL, VIEW, RUINS, CAMP, PLAZA, GROVE, POOL, PILLARS, LEVEL,
-  rng, noise, hash, fbm, lerp, ss, terrainY, slope, pathK, stageDist, oceanK, polyDist, nearTable,
+  rng, noise, hash, fbm, lerp, ss, terrainY, slope, pathK, stageDist, oceanK, polyDist, nearLawn,
 } from './lounge-terrain.js';
 
 const col = h => new THREE.Color(h);
@@ -20,6 +20,7 @@ const TIMES = {
 };
 const GROUND = {
   green: { a: 0x4d6b24, b: 0x7c8f38, c: 0x2f4f1f, tip: 0xb2c25e },
+  spring: { a: 0x57802c, b: 0x92ab4a, c: 0x3a6428, tip: 0xcbd97c },
   autumn: { a: 0x8a7434, b: 0xb3934a, c: 0x66602c, tip: 0xd9bd74 },
   snow: { a: 0x8f9a86, b: 0xb5bba8, c: 0x78866f, tip: 0xe6ecf0 },
 };
@@ -40,7 +41,7 @@ for (let j = 0; j < SZ; j += 1) {
     const clump = ss(0.25, 0.55, fbm(x * 0.16 + 50, z * 0.16));
     const k = (j * SX + i) * 4;
     splat[k] = path * 255;
-    splat[k + 1] = nearTable(x, z, 0.8) ? 0 :  Math.max(0, (0.45 + clump * 0.55) * (1 - path * 1.3) * (1 - sand * 1.4) * (1 - rock) * (1 - ss(7.6, 9.4, y))) * 255;
+    splat[k + 1] = Math.max(0, (0.45 + clump * 0.55) * (1 - path * 1.3) * (1 - sand * 1.4) * (1 - rock) * (1 - ss(7.6, 9.4, y))) * 255;
     splat[k + 2] = sand * 255;
     splat[k + 3] = rock * 255;
   }
@@ -589,7 +590,7 @@ for (const b of BRIDGES) {
 
 const polyDistMin = (x, z) => Math.min(...PATHS.map(p => polyDist(p, x, z)));
 function reserved(x, z, pad) {
-  return nearTable(x, z, pad)
+  return nearLawn(x, z, pad)
     || Math.hypot(x - GROVE.x, z - GROVE.z) < 5 + pad || Math.hypot(x - CAMP.x, z - CAMP.z) < 4.7 + pad
     || Math.hypot(x - MILL.x, z - MILL.z) < 2 + pad || Math.hypot(x - VIEW.x, z - VIEW.z) < 3 + pad
     || (x >= 5 - pad && x <= 14 + pad && z > 20 - pad)
@@ -643,6 +644,7 @@ const LEAF = {
   green: [[0x1c3312, 0x3d5e20, 0x7c9440], [0x1f3814, 0x486827, 0x8a9d49], [0x26381a, 0x556c2c, 0x98a352]],
   autumn: [[0x5c210f, 0xa54a1a, 0xd98a34], [0x6b3a10, 0xb9772a, 0xe0b04e], [0x51190f, 0x93331d, 0xc86636]],
   snow: [[0x1f3226, 0x3f5a42, 0x7c9078], [0x213528, 0x456047, 0x84977f], [0x1f3024, 0x3c5640, 0x788c74]],
+  spring: [[0x3f6a22, 0x7fa83c, 0xc3dc78], [0x8f5268, 0xd493a9, 0xf6d3dc], [0x9a5d72, 0xdda3b5, 0xfbe2e7]],
   sakura: [[0x8f5268, 0xd493a9, 0xf6d3dc], [0x9a5d72, 0xdda3b5, 0xfbe2e7], [0x874a62, 0xcb849d, 0xf1c5d2]],
   pine: [[0x12261c, 0x27452f, 0x567048], [0x14291e, 0x2b4a32, 0x5d764c], [0x10241a, 0x24402c, 0x506a44]],
 };
@@ -966,10 +968,9 @@ function paintBase() {
     g.fillStyle = `#${col(pal[1]).getHexString()}`; g.beginPath(); g.arc(sx(t.x), sz(t.z), rr, 0, 7); g.fill();
   }
   { // เวที: ลานหินรูปพัด ฟลอร์ไม้ แถวม้านั่ง
-    const cx = sx(FAN.x), cy = sz(FAN.z), px = (sx(10) - sx(0)) / 10, band = (r, deg, width, color) => { g.strokeStyle = color; g.lineWidth = width * px; for (const side of [0, Math.PI]) { const mid = side ? 90 + deg[1] - (deg[1] - deg[0]) / 2 : 90 - deg[1] + (deg[1] - deg[0]) / 2, half = (deg[1] - deg[0]) / 2; g.beginPath(); g.arc(cx, cy, r * px, (mid - half) * Math.PI / 180, (mid + half) * Math.PI / 180); g.stroke(); } };
+    const cx = sx(FAN.x), cy = sz(FAN.z), px = (sx(10) - sx(0)) / 10;
     g.fillStyle = '#cbb592'; g.beginPath(); g.moveTo(sx(-8), sz(-7)); g.lineTo(sx(-8.2), sz(2)); g.arc(cx, cy, FAN.edge * px, Math.PI * 0.75, Math.PI * 0.25, true); g.lineTo(sx(8), sz(-7)); g.fill();
-    g.fillStyle = '#b06f44'; g.beginPath(); g.arc(sx(0), sz(0.6), 3.5 * px, 0, 7); g.fill();
-    for (const b of BENCHES) band(b.r, [b.a0, b.a1], 0.7, '#7a4b2f');
+    for (const [spot, r, color] of [[RUG, RUG.r, '#a8583c'], ...NOOKS.map((n) => [n, 1.75, '#66774a'])]) { g.fillStyle = color; g.beginPath(); g.arc(sx(spot.x), sz(spot.z), r * px, 0, 7); g.fill(); }
     g.fillStyle = '#8f5a38'; g.fillRect(sx(-PLATFORM.hx), sz(PLATFORM.z0), sx(PLATFORM.hx) - sx(-PLATFORM.hx), sz(-3.4) - sz(PLATFORM.z0)); g.fillStyle = '#d92b3a'; g.fillRect(sx(-4.2), sz(-7), sx(4.2) - sx(-4.2), 8);
   }
   g.fillStyle = '#8a5a3c'; g.fillRect(sx(PIER.x0), sz(PIER.z - 1), sx(PIER.x1) - sx(PIER.x0), 16);
@@ -984,9 +985,9 @@ function setSeason(season) {
   U.uSnow.value = Number(season === 'snow');
   flowers.visible = !U.uSnow.value;
   palette(season);
-  drift.uC.value.set({ green: 0xf4e3e6, autumn: 0xc8792c, snow: 0xffffff }[season]);
+  drift.uC.value.set({ green: 0xf4e3e6, spring: 0xf7bfd0, autumn: 0xc8792c, snow: 0xffffff }[season]);
   drift.uFall.value = U.uSnow.value ? 1.2 : 0.25;
-  drift.uAmt.value = U.uSnow.value ? 1 : season === 'autumn' ? 0.5 : 0.1;
+  drift.uAmt.value = { snow: 1, spring: 0.7, autumn: 0.5 }[season] ?? 0.1;
 }
 setSeason('green');
 waterU.uW1.value.set(0x3f9d98); waterU.uW2.value.set(0x0b4564);
@@ -1062,7 +1063,7 @@ return {
     const top = 5.6 + rng(seed)() * 1.2;
     return { y, top: y + top * scale, at: (k) => ({ y: y + lerp(1.15, top, k) * scale, r: lerp(1.5, 0.2, k ** 0.9) * scale }) };
   },
-  coverWithSnow(snow) { setSeason(snow ? 'snow' : 'green'); },
+  setSeason,
   quality(q) {
     schedule(q.shadow ? 1024 : 512);
     U.uBump.value = softwareGpu ? 0 : q.bump;

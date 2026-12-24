@@ -1,8 +1,12 @@
 // หน้าตาของคลังเพลงในแผงขวา: แถบรายการ เพลงแต่ละแถว และเมนูจุดสามจุด
 // ข้อมูลกับการบันทึกอยู่ที่ library.js ไฟล์นี้ขอผ่าน lib เท่านั้น
+import { heardOnly } from './heard.js';
 import { menuItem, openMenu, svgIcon } from './library-menu.js';
 import { createLongList, dayLabel } from './long-list.js';
+import { coverImg } from './cover.js';
 import { lengthCell } from './song-length.js';
+import { songArtist } from './song-name.js';
+import { addButton, markAdded, markRow, titleNode } from './ui.js';
 
 const $ = id => document.getElementById(id);
 const ROOM_ADD_LIMIT = 50; // เพิ่มเข้าคิวห้องเพื่อนต่อครั้ง กันคิวของทุกคนโดนถม
@@ -22,7 +26,7 @@ export function createLibraryPanel(lib) {
 
   function source() {
     if (view === 'liked') return lib.data().liked;
-    if (view === 'history') return lib.data().history;
+    if (view === 'history') return heardOnly(lib.data().history);
     return list()?.items ?? [];
   }
 
@@ -37,11 +41,10 @@ export function createLibraryPanel(lib) {
     return source().filter(song => `${song.title} ${song.channel}`.toLowerCase().includes(query));
   }
 
-  function play(items, index = 0) {
+  function play(items) {
     if (!items.length) return;
     if (!lib.isSolo()) return lib.enqueue(items.slice(0, ROOM_ADD_LIMIT));
-    const startAt = Math.max(0, index - PLAY_LIMIT + 1);
-    lib.send({ type: 'replace', queue: items.slice(startAt, startAt + PLAY_LIMIT), index: index - startAt, playing: true });
+    lib.send({ type: 'replace', queue: items.slice(0, PLAY_LIMIT), index: 0, playing: true });
   }
 
   function show(next) {
@@ -104,9 +107,7 @@ export function createLibraryPanel(lib) {
   function songMenu(anchor, song) {
     const owner = list();
     const items = [
-      lib.isSolo()
-        ? menuItem('next', 'เล่นถัดไป', () => lib.playNext(song))
-        : menuItem('next', 'เพิ่มเข้าคิว', () => lib.enqueue([song])),
+      menuItem('queue', 'เพิ่มเข้าคิว', () => lib.enqueue([song])),
       menuItem('plus', 'เพิ่มลงเพลย์ลิสต์', () => pickList(anchor, song)),
       ...orderItems(owner, song),
     ];
@@ -161,23 +162,20 @@ export function createLibraryPanel(lib) {
     return node;
   }
 
-  function row(song, index, items) {
-    const node = element('li', 'lib-song');
-    node.classList.toggle('is-current', song.videoId === lib.current()?.videoId);
+  function row(song) {
+    const node = markRow(element('li', 'lib-song'), song);
     const main = element('button', 'lib-song-main');
     main.type = 'button';
     main.title = song.title;
-    const art = element('img', 'lib-art');
-    Object.assign(art, { src: `https://i.ytimg.com/vi/${song.videoId}/mqdefault.jpg`, alt: '', loading: 'lazy', width: 44, height: 44 });
+    const art = coverImg(song.videoId, 44, { className: 'lib-art' });
     const text = element('span', 'lib-text');
-    text.append(element('span', 'lib-name', song.title), element('small', '', song.channel || 'YouTube'));
-    // ฟังคนเดียวแตะแล้วเล่นทั้งรายการ ทุกเพลงจะอยู่ในคิวหมด จึงบอกเฉพาะในห้องเพื่อน
-    if (!lib.isSolo() && lib.isQueued(song)) text.lastChild.replaceChildren(svgIcon('check'), 'อยู่ในคิวแล้ว');
+    text.append(titleNode('lib-name', song), element('small', '', songArtist(song)));
     main.append(art, text);
-    main.onclick = () => {
-      if (!lib.isSolo()) return lib.enqueue([song]);
-      // ฟังล่าสุดเรียงตามเวลา เล่นทั้งรายการต่อก็คือฟังของเดิมซ้ำ → เล่นเพลงเดียวแล้วให้ระบบต่อแนวให้
-      return view === 'history' ? lib.send({ type: 'playNow', item: song }) : play(items, index);
+    // แตะเพลง = เพิ่มเข้าคิว เพลงที่ฟังอยู่ไม่ถูกเปลี่ยน · อยากฟังทั้งรายการมีปุ่มเล่นทั้งหมดด้านบน
+    const add = addButton(song);
+    main.onclick = add.onclick = () => {
+      lib.enqueue([song], art);
+      markAdded(add);
     };
     const more = element('button', 'icon-btn');
     more.type = 'button';
@@ -185,18 +183,18 @@ export function createLibraryPanel(lib) {
     more.setAttribute('aria-haspopup', 'menu');
     more.append(svgIcon('more'));
     more.onclick = () => songMenu(more, song);
-    node.append(main, lengthCell(song), more);
+    node.append(main, lengthCell(song), add, more);
     return node;
   }
 
   function songRows(items) {
     const nodes = [];
     let day = '';
-    items.slice(0, longList.limit).forEach((song, index) => {
+    items.slice(0, longList.limit).forEach((song) => {
       const label = view === 'history' ? dayLabel(song.at) : '';
       if (label !== day) nodes.push(element('li', 'lib-day', label));
       day = label;
-      nodes.push(row(song, index, items));
+      nodes.push(row(song));
     });
     const footer = longList.footer(items.length);
     return footer ? [...nodes, footer] : nodes;
@@ -212,10 +210,8 @@ export function createLibraryPanel(lib) {
 
   function covers(items) {
     const four = items.slice(0, 4);
-    return (four.length === 4 ? four : four.slice(0, 1)).map(song => {
-      const img = element('img');
-      return Object.assign(img, { src: `https://i.ytimg.com/vi/${song.videoId}/mqdefault.jpg`, alt: '', width: 105, height: 105 });
-    });
+    const side = four.length === 4 ? 105 : 210;
+    return (four.length === 4 ? four : four.slice(0, 1)).map(song => coverImg(song.videoId, side));
   }
 
   function render() {

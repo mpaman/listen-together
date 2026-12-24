@@ -200,6 +200,31 @@ export function airPose(up, moving = 0, time = 0) {
   return jump;
 }
 
+const low = makePose();
+// ย่อง: ย่อเข่าต่ำ หลังโน้ม เงยหน้ามองทาง ยกเท้าสูงแล้ววางเบา มือยกอยู่หน้าอก · busy = มือถือของอยู่
+export function addSneak(out, k, phase, moving, time, busy) {
+  if (k <= .001) return out;
+  low.set(out);
+  const step = Math.cos(phase * TAU) * moving, breath = Math.sin(time * 1.5);
+  low[P.py] = -.29 + .022 * Math.cos(phase * 2 * TAU) * moving + .006 * breath;
+  low[P.pz] = -.07;
+  low[P.ppitch] = .34; low[P.cpitch] = .30 + .02 * breath; low[P.hpitch] = -.03; // หัวเทียบโลก สายตาจึงมองตรงแม้หลังโน้ม
+  low[P.pyaw] *= 1.3; low[P.croll] += .05 * step;
+  // เท้ากว้างขึ้นให้เข่ากางรับน้ำหนัก และยกสูงกว่าเดินปกติ
+  low[P.lx] = .20 + (low[P.lx] - .165) * .5; low[P.rx] = -.20 + (low[P.rx] + .165) * .5;
+  low[P.ly] *= 1.7; low[P.ry] *= 1.7;
+  if (moving < .5) { low[P.lz] += .10 * (1 - 2 * moving); low[P.rz] -= .10 * (1 - 2 * moving); }
+  low[P.knee] += .20;
+  if (busy) for (const at of [P.Rx, P.Lx]) low[at + 1] -= .22;
+  else for (const [at, side] of [[P.Rx, -1], [P.Lx, 1]]) {
+    const reach = side * step;
+    low[at] = side * (.27 + .03 * reach); low[at + 1] = .64 + .05 * reach + .01 * breath; low[at + 2] = .40 + .09 * reach;
+    low[at + 3] = side * -.45; low[at + 4] = .55; low[at + 5] = .70;
+  }
+  low[P.elbowR] = low[P.elbowL] = .9;
+  return blend(out, low, k);
+}
+
 const crouch = makePose();
 // ย่อรับแรงด้วยเข่าและสะโพก (k = ความลึก) ใช้ตอนลงพื้นแทนการบีบทั้งโมเดล
 export function addLanding(out, k) {

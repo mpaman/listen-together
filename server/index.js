@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import { cleanGesture, cleanLook, cleanPose, createPerSecondLimiter, randomLook, spawnPose } from './avatar.js';
 import { startBotMatch, tickBot } from './duel-bot.js';
+import { DEFAULT_MAP, isMap } from '../public/lounge-maps.js';
 import { createItemState, drop, groundList, pickUp } from './items.js';
 import {
   act as duelAct, allWins, attack as duelAttack, charge as duelCharge, createArena, forfeit, isFighter, joinQueue, leaveQueue, matchOf, setPracticeWeapon, useSkill,
@@ -133,6 +134,18 @@ app.get('/api/search', async (req, res) => {
     console.error('[search]', err.message);
     const quota = Boolean(API_KEY) && err.status === 403;
     return res.status(quota ? 429 : 502).json({ error: quota ? 'โควต้าค้นหาวันนี้หมดแล้ว — วางลิงก์เพลงแทนได้' : 'ค้นหาไม่สำเร็จ วางลิงก์เพลงแทนได้' });
+  }
+});
+
+// MV ของเพลงที่กำลังเล่น · null = ไม่มี MV ทางการ
+app.get('/api/mv', async (req, res) => {
+  const [title, artist] = [req.query.title, req.query.artist].map((text) => String(text ?? '').trim().slice(0, MAX_QUERY_LEN));
+  if (!title || !artist) return res.status(400).json({ error: 'ต้องมีชื่อเพลงและศิลปิน' });
+  try {
+    return res.json({ item: await music.mv({ title, artist }) });
+  } catch (err) {
+    console.error('[mv]', err.message);
+    return res.status(502).json({ error: 'หา MV ไม่สำเร็จ' });
   }
 });
 
@@ -649,7 +662,7 @@ function getOrCreateRoom(roomId) {
   let room = rooms.get(roomId);
   if (!room) {
     if (rooms.size >= MAX_ROOMS) return null;
-    room = { state: createRoomState(Date.now()), users: new Map(), items: createItemState(), arena: createArena(), cleanupTimer: null, chat: [], chatSeq: 0, voices: new Map(), undo: createUndo() };
+    room = { state: createRoomState(Date.now()), users: new Map(), items: createItemState(), arena: createArena(), cleanupTimer: null, chat: [], chatSeq: 0, voices: new Map(), undo: createUndo(), map: DEFAULT_MAP };
     rooms.set(roomId, room);
   }
   clearTimeout(room.cleanupTimer);
@@ -708,6 +721,7 @@ io.on('connection', (socket) => {
   // ทุกอย่างที่ลาน 3D ต้องใช้วาด · duels = แมตช์ที่กำลังสู้ (ซ่อนตัวคนที่อยู่ในลาน) · duelWins = มงกุฎ
   const loungeView = (room) => ({
     you: socket.id,
+    map: room.map,
     avatars: avatarList(room),
     items: groundList(room.items),
     duels: [...room.arena.matches.values()].map((m) => publicMatch(m, Date.now())),
@@ -735,7 +749,7 @@ io.on('connection', (socket) => {
     }
     userName = cleanName(payload?.name);
     const wish = cleanLook(payload?.look);
-    const user = { name: userName, wish, look: wornLook(wish, wingPasses.allowed(socket)), pose: spawnPose(), held: null, face: socket.data.account?.avatar ?? null };
+    const user = { name: userName, wish, look: wornLook(wish, wingPasses.allowed(socket)), pose: spawnPose(Math.random, room.map), held: null, face: socket.data.account?.avatar ?? null };
     room.users.set(socket.id, user);
     socket.join(roomId);
     socket.data.onProfile = (profile) => {
@@ -758,6 +772,22 @@ io.on('connection', (socket) => {
   socket.on('lounge:sync', (_payload, ack) => {
     const room = roomId && rooms.get(roomId);
     if (room && typeof ack === 'function' && allow()) ack(loungeView(room));
+  });
+
+  // เปลี่ยนแมพให้ทั้งห้อง: พิกัดเดิมใช้กับแมพใหม่ไม่ได้ จึงแจกจุดเกิดใหม่ทุกคนไปพร้อมกัน
+  socket.on('lounge:map', (map, ack) => {
+    const room = roomId && rooms.get(roomId);
+    if (!room || typeof ack !== 'function' || !allow()) return;
+    if (!isMap(map)) return ack({ error: 'ไม่มีแมพนี้' });
+    if (map === room.map) return ack({ map });
+    room.map = map;
+    room.items = createItemState();
+    const poses = [...room.users].map(([id, user]) => {
+      user.pose = spawnPose(Math.random, map);
+      return { id, pose: user.pose };
+    });
+    io.to(roomId).emit('lounge:map', { map, poses, by: userName });
+    ack({ map });
   });
 
   socket.on('action', (raw) => {

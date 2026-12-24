@@ -99,7 +99,7 @@ export function createProfileSheet({ current, save, backup, guest = false, onTog
     if (character) character.open(now.look);
     else loadCharacter().catch(() => { $('profile-note').textContent = 'โหลดตัวละครไม่ได้ ปิดแล้วลองเปิดใหม่'; });
     dialog.showModal();
-    showPane('character');
+    showPane(guest ? 'character' : 'identity'); // คนไม่ล็อกอินมีแค่ตัวละครให้แต่ง
     onToggle(true);
   }
 

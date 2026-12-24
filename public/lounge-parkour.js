@@ -152,7 +152,7 @@ export function createParkour(scene, container, move, { socket = null, guide = n
     panel.hidden = !nearGate();
     guide?.greet(!panel.hidden);
     if (panel.hidden || label.textContent) return;
-    label.textContent = hasPass ? 'ช่างทำปีก · ผ่านด่านแล้ว วิ่งทำเวลาได้อีก' : WINGS_FOR_ALL ? 'ช่างทำปีก · ปีกหยิบไปสวมได้เลย หรือขึ้นไปลองด่านบนเมฆ' : 'ช่างทำปีก · ผ่านด่านบนเมฆแล้วรับปีกไปสวม';
+    label.textContent = hasPass ? 'โรงช่างปีก · ผ่านด่านแล้ว วิ่งทำเวลาได้อีก' : WINGS_FOR_ALL ? 'โรงช่างปีก · ปีกหยิบไปสวมได้เลย หรือขึ้นไปลองด่านบนเมฆ' : 'โรงช่างปีก · ผ่านด่านบนเมฆแล้วรับปีกไปสวม';
     const action = actionOf('KeyF');
     start.textContent = !action || action === 'attack' ? 'F · ขึ้นไปลอง' : 'ขึ้นไปลอง';
   }

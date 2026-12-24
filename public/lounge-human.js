@@ -4,6 +4,7 @@ import { capeTones, colorway, hairway, toneOf } from './lounge-palette.js';
 import { bottoms, sleeves, top } from './lounge-fashion.js';
 import { FASHION_START } from './lounge-fashion-tones.js';
 import { glasses, mood } from './lounge-face.js';
+import { santaSuit as santa } from './lounge-santa-suit.js';
 import * as T from 'three';
 import { GEAR_COLOR_KEYS, hidesFace } from './gear-slots.js';
 
@@ -895,9 +896,9 @@ function cape(model,mounts,material) {
   }
   return {dress,update,dispose:()=>g.dispose()};
 }
-const builders={person,helm,armor,arms,legs,mood,glasses};
+const builders={person,helm,armor,arms,legs,mood,glasses,santa};
 // สีหน้าและแว่นไม่ย้อมสี ใช้วัสดุเดียวกับร่าง ไม่ต้องเพิ่มวัสดุต่อคน
-const materialOf={mood:'person',glasses:'person'};
+const materialOf={mood:'person',glasses:'person',santa:'person'};
 // ขยายช่วงต้นขาและหน้าแข้งจากจุดหมุนเดิม รักษาตำแหน่งข้อเท้าในท่าลงน้ำหนัก
 const thigh=1.49, shin=1.62;
 function fitGeometry(g,bone,slot,id) {
@@ -1020,7 +1021,15 @@ export function createHuman(model) {
   equip('person',0);
   const pose=longerLegs(model);
   pose();
+  // ชุดเต็มตัวของซานต้าในฉาก · คนในห้องเลือกไม่ได้ เพราะ server ไม่ส่งค่านี้ต่อ
+  function dressSanta() {
+    equip('santa',0);
+    equip('mood',0);
+    for(const obj of worn.get('person').items) obj.visible=obj.name==='person-head';
+    mantle.dress(-1,0);
+  }
   function dress(look) {
+    if(look.santa) return dressSanta();
     const pick=key=>look[key]?look[key]-2:look.cls??0;
     const helmId=look.hat?-1:pick('helm');
     equip('helm',helmId);

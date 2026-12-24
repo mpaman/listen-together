@@ -243,7 +243,10 @@ function dislike(state, { id, artist, removeIds }, now) {
 function jumpTo(state, id, now) {
   const item = state.queue.find((q) => q.id === id);
   if (!item || item.blocked) return state;
-  return startItem(state, id, now);
+  // ข้ามไปเพลงไกลในคิว: ดึงเพลงนั้นขึ้นมาต่อจากเพลงนี้ เพลงระหว่างทางยังไม่ได้ฟังจึงต้องยังรออยู่
+  const next = state.queue.findIndex((q) => q.id === state.currentId) + 1;
+  const isFar = next > 0 && state.queue.indexOf(item) > next;
+  return startItem(isFar ? moveItem(state, id, next) : state, id, now);
 }
 
 // คืน state ใหม่ ถ้า action ไม่มีผลจะคืน object เดิม (ใช้ === เช็คว่าต้อง broadcast ไหม)

@@ -8,6 +8,11 @@ const RAD = Math.PI / 180;
 const DAY_MS = 86_400_000;
 const J2000 = Date.UTC(2000, 0, 1, 12);
 
+// ชั่วโมงของกรุงเทพฯ (ทศนิยม) และเวลาจริงของวันนี้ที่ชั่วโมงนั้น · ไทยไม่มีเวลาออมแสง บวก 7 ตรง ๆ ได้
+const ZONE_MS = 7 * 3_600_000;
+export const hourOf = (now) => ((now + ZONE_MS) % DAY_MS) / 3_600_000;
+export const atHour = (now, hour) => now - ((now + ZONE_MS) % DAY_MS) + hour * 3_600_000;
+
 // มุมเงยดวงอาทิตย์ (องศา) + ด้านตะวันออก (+1 เช้า .. -1 เย็น) · สูตรย่อของ Astronomical Almanac คลาด < 0.1°
 export function sunAt(now, { lat, lon } = PLACE) {
   const d = (now - J2000) / DAY_MS;
@@ -55,14 +60,15 @@ export function weatherIcon(kind, alt) {
 // ---------- สีตามมุมเงยดวงอาทิตย์ ----------
 // top = ฟ้าเหนือหัว · low = ขอบฟ้า/หมอก · key = แสงหลัก (แดดหรือจันทร์) · amb = แสงรอบตัว
 // กลางคืนยังเห็นทางเดินชัด (amb ไม่ต่ำกว่า ~1.15) เพราะเป็นที่นั่งคุย ไม่ใช่เกมมืด
+// แดดเช้าและกลางวันลดลงจาก 2 / 2.3 เพราะฉากสว่างจ้าและดูร้อน (Man 12-24)
 const KEYS = [
   { alt: -18, top: 0x070b1e, low: 0x18203f, amb: 0x93a6e6, ambI: 1.15, key: 0x9fb6ff, keyI: 0.75, star: 1, lamp: 1 },
   { alt: -10, top: 0x10153a, low: 0x2b2747, amb: 0x9ba6e0, ambI: 1.15, key: 0x9fb6ff, keyI: 0.6, star: 0.8, lamp: 1 },
   { alt: -4, top: 0x27306b, low: 0x7a4a72, amb: 0xb4acd8, ambI: 1.18, key: 0x9fb6ff, keyI: 0, star: 0.2, lamp: 1 },
   { alt: -1, top: 0x3b4d92, low: 0xd9745f, amb: 0xcab4cc, ambI: 1.2, key: 0xff8f52, keyI: 0.2, star: 0, lamp: 0.8 },
   { alt: 3, top: 0x4b78bd, low: 0xf6a667, amb: 0xd8c6d0, ambI: 1.3, key: 0xff9f5c, keyI: 1.3, star: 0, lamp: 0.4 },
-  { alt: 12, top: 0x4388d6, low: 0xf3d3a5, amb: 0xd6dcf6, ambI: 1.45, key: 0xffd197, keyI: 2, star: 0, lamp: 0.1 },
-  { alt: 30, top: 0x3784dc, low: 0xb9dcf4, amb: 0xd8e8ff, ambI: 1.55, key: 0xfff0d2, keyI: 2.3, star: 0, lamp: 0 },
+  { alt: 12, top: 0x4388d6, low: 0xf3d3a5, amb: 0xd6dcf6, ambI: 1.45, key: 0xffd9a8, keyI: 1.7, star: 0, lamp: 0.1 },
+  { alt: 30, top: 0x3784dc, low: 0xb9dcf4, amb: 0xd8e8ff, ambI: 1.55, key: 0xfff0d2, keyI: 1.95, star: 0, lamp: 0 },
 ];
 export const rgb = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
 export const hexOf = (c) => (Math.round(c[0]) << 16) | (Math.round(c[1]) << 8) | Math.round(c[2]);

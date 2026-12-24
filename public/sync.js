@@ -10,6 +10,7 @@
 
 const DRIFT_TOLERANCE_SEC = 0.3;
 const MAX_TOLERANCE_SEC = 1.2;
+const HOLD_TOLERANCE_SEC = 0.6; // ตรงกันแล้วครั้งหนึ่ง คลาดนิดเดียวไม่คุ้มกับเสียงสะดุดจากการกรอกลางเพลง
 const SEEK_COOLDOWN_MS = 2500;
 const MAX_COOLDOWN_MS = 10_000;
 const SETTLE_MS = 1200; // เพิ่งเริ่มเล่น/เพิ่งกรอเสร็จ เวลาที่ตัวเล่นรายงานยังไม่นิ่ง อย่าเพิ่งตัดสิน
@@ -18,6 +19,9 @@ const MAX_LEAD_SEC = 2.5;
 const CONFIRM_TICKS = 2; // คลาดติดกันกี่รอบถึงกรอ (กันค่ากระโดดครั้งเดียว)
 const TAP_AFTER_MS = 4500; // สั่งเล่นแล้วไม่เริ่มนานเท่านี้ = เบราว์เซอร์ไม่ยอมให้เริ่มเสียงเอง (iPhone) ต้องให้ผู้ใช้แตะวิดีโอ
 const PAUSED_DRIFT_SEC = 1;
+const JUMP_SEC = 0.5; // เวลาของห้องกระโดดเกินนี้ = มีคนเลื่อนเพลงจริง
+const SAME_SONG_SEC = 3; // รหัสเปลี่ยนแต่เพลงเดิมและห่างไม่เกินนี้ = เล่นต่อได้เลย
+const SAME_SONG_FREE_SEC = 20; // ฟังคนเดียวเก็บตำแหน่งทุก 15 วิ ต่อเน็ตใหม่จึงห่างได้มากกว่า
 
 export function expectedPosition(room, serverNow) {
   if (!room.isPlaying) return room.position;
@@ -28,7 +32,11 @@ export function currentItem(room) {
   return room.queue.find((item) => item.id === room.currentId) ?? null;
 }
 
-export function createSyncer(player, { now: clockNow = Date.now } = {}) {
+/** onDrift(id, position) = ฟังคนเดียวแล้วตัวเล่นคลาดจากห้อง ให้ห้องขยับตาม */
+export function createSyncer(player, { now: clockNow = Date.now, onDrift = () => {} } = {}) {
+  let free = false; // ฟังคนเดียว: ไม่ต้องตรงกับใคร จึงไม่กรอเพื่อไล่เวลา
+  let lastRoom = null;
+  let loadedVideoId = null;
   let lastSeekAt = 0;
   // จำ "รายการในคิว" ที่โหลดอยู่ ไม่ใช่แค่ videoId — เพลงเดียวกันอยู่ในคิว 2 ครั้งต้องโหลดใหม่ได้
   let loadedItemId = null;
@@ -38,11 +46,12 @@ export function createSyncer(player, { now: clockNow = Date.now } = {}) {
   let offTicks = 0;
   let playingSince = null; // เริ่มเล่นต่อเนื่องเมื่อไหร่
   let silentSince = null; // ห้องเล่นอยู่แต่เครื่องนี้ไม่เริ่มสักที ตั้งแต่เมื่อไหร่
+  let held = false; // เพลงนี้เคยตรงกับห้องแล้ว
   let started = false; // เพลงนี้เคยเล่นได้จริงแล้วหรือยัง (แยก "เล่นไม่ได้เลย" ออกจาก "เน็ตกระตุกกลางเพลง")
   let anchor = { pos: null, at: 0 }; // เวลาล่าสุดที่ตัวเล่นรายงาน (มือถืออัปเดตเป็นช่วงๆ)
   const S = player.states;
 
-  const tolerance = () => Math.min(MAX_TOLERANCE_SEC, DRIFT_TOLERANCE_SEC * 1.5 ** fails);
+  const tolerance = () => Math.max(held ? HOLD_TOLERANCE_SEC : 0, Math.min(MAX_TOLERANCE_SEC, DRIFT_TOLERANCE_SEC * 1.5 ** fails));
   const cooldown = () => Math.min(MAX_COOLDOWN_MS, SEEK_COOLDOWN_MS * 1.5 ** fails);
 
   // ตำแหน่งจริงโดยประมาณ: ระหว่างที่ตัวเล่นยังไม่รายงานค่าใหม่ เดินเวลาต่อเอง
@@ -59,6 +68,7 @@ export function createSyncer(player, { now: clockNow = Date.now } = {}) {
     playingSince = null;
     offTicks = 0;
     awaiting = true;
+    held = false;
     seek(target);
   }
 
@@ -70,10 +80,17 @@ export function createSyncer(player, { now: clockNow = Date.now } = {}) {
     if (Math.abs(drift) <= tolerance()) {
       offTicks = 0;
       awaiting = false;
+      held = true;
       return;
     }
     offTicks += 1;
     if (offTicks < CONFIRM_TICKS || at - lastSeekAt < cooldown()) return;
+    if (free) {
+      lastSeekAt = at;
+      offTicks = 0;
+      onDrift(loadedItemId, position());
+      return;
+    }
     if (awaiting && Math.abs(drift) < MAX_LEAD_SEC) {
       // กรอครั้งก่อนลงไม่ตรง: ที่เหลือคือความช้าของเครื่องนี้ → เผื่อเพิ่ม (เผื่อเกินไป drift เป็นบวก ก็ลดลงเอง)
       // คลาดเยอะผิดปกติ (ติดโฆษณา / คนในห้องเลื่อนเพลง) ไม่เอามานับ
@@ -85,26 +102,49 @@ export function createSyncer(player, { now: clockNow = Date.now } = {}) {
     jumpTo(expected + lead, player.seek);
   }
 
+  // เพลงเดิมที่แค่ได้รหัสใหม่ (ต่อเน็ตใหม่ คิวถูกสร้างใหม่) เล่นต่อได้โดยไม่โหลดซ้ำ
+  function sameSong(item, expected) {
+    if (item.videoId !== loadedVideoId || ![S.PLAYING, S.BUFFERING, S.PAUSED].includes(player.state())) return false;
+    return Math.abs(position() - expected) < (free ? SAME_SONG_FREE_SEC : SAME_SONG_SEC);
+  }
+
+  // ฟังคนเดียวไม่ไล่เวลา จึงต้องแยกเองว่าผู้ใช้ลากแถบเวลาหรือกดย้อนต้นเพลง
+  function userJumped(before, room, serverNow) {
+    if (!free || !before || before === room || before.currentId !== room.currentId || player.state() === S.ENDED) return false;
+    const expected = expectedPosition(room, serverNow);
+    return Math.abs(expected - expectedPosition(before, serverNow)) > JUMP_SEC && Math.abs(expected - position()) > JUMP_SEC;
+  }
+
   function reconcile(room, serverNow) {
     const item = currentItem(room);
+    const before = lastRoom;
+    lastRoom = room;
     if (!item) {
       if (loadedItemId) player.unload();
       loadedItemId = null;
+      loadedVideoId = null;
       silentSince = null;
       return;
     }
 
     const expected = expectedPosition(room, serverNow);
+    if (loadedItemId !== item.id && sameSong(item, expected)) loadedItemId = item.id;
+    else if (loadedItemId === item.id && userJumped(before, room, serverNow)) {
+      jumpTo(expected, player.seek);
+      return;
+    }
 
     // เปลี่ยนเพลง → โหลดใหม่โดยเริ่มที่ตำแหน่งที่ห้องเล่นอยู่ (คนเข้ามากลางเพลงจะไม่ได้เริ่มจาก 0)
     if (loadedItemId !== item.id) {
       loadedItemId = item.id;
+      loadedVideoId = item.videoId;
       fails = 0;
       silentSince = null;
       started = false;
       // ต้นเพลงไม่เผื่อ ไม่งั้นหัวเพลงโดนตัด
       jumpTo(expected > 3 ? expected + lead : expected, (to) => player.load(item.videoId, to, room.isPlaying));
       awaiting = expected > 3;
+      held = !awaiting; // ต้นเพลงทุกเครื่องโหลดช้าใกล้กัน กรอตามแค่เสี้ยววินาทีทำให้สะดุดทุกเพลง
       return;
     }
 
@@ -137,7 +177,7 @@ export function createSyncer(player, { now: clockNow = Date.now } = {}) {
     silentSince = null;
     playingSince = null;
     if (state === S.PLAYING || state === S.BUFFERING) player.pause();
-    if (state === S.PAUSED && Math.abs(player.currentTime() - expected) > PAUSED_DRIFT_SEC && clockNow() - lastSeekAt >= SEEK_COOLDOWN_MS) {
+    if (!free && state === S.PAUSED && Math.abs(player.currentTime() - expected) > PAUSED_DRIFT_SEC && clockNow() - lastSeekAt >= SEEK_COOLDOWN_MS) {
       lastSeekAt = clockNow();
       player.seek(expected);
     }
@@ -145,6 +185,7 @@ export function createSyncer(player, { now: clockNow = Date.now } = {}) {
 
   return {
     reconcile,
+    setFree(on) { free = on; },
     loadedItemId: () => loadedItemId,
     position,
     tolerance,

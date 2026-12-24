@@ -1,5 +1,5 @@
 // กล้องโต๊ะไพ่: ลากหมุนรอบโต๊ะ ล้อเมาส์/สองนิ้วซูม · คืนค่าเป็นมุมเทียบกับที่นั่งของเรา
-const PITCH = Math.atan2(.69,.724), LOW = .16, HIGH = 1.4;
+const PITCH = .6, LOW = .16, HIGH = 1.4; // เงยพอให้เห็นดาวเคราะห์หลังโต๊ะ แต่ยังอ่านไพ่กลางโต๊ะได้
 const NEAR = .58, FAR = 1.2;
 const wrap = a => Math.atan2(Math.sin(a),Math.cos(a));
 const clamp = (v,a,b) => Math.min(b,Math.max(a,v));

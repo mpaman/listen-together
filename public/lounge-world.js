@@ -1,16 +1,15 @@
 import { createLandscape } from './lounge-detail.js';
+import { createSanta } from './lounge-santa.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { withSurface } from './lounge-surface.js';
 import { buildChill } from './lounge-chill.js';
 import { createContacts } from './lounge-contact.js';
 import { buildStage } from './lounge-stage.js';
-import { BENCH_SEATS, BODY_RADIUS, CHILL_SEATS, groundAt, rng, STAGE_SEATS } from './lounge-terrain.js';
+import { PARK_SEATS } from './lounge-maps.js';
+import { BODY_RADIUS, groundAt, rng } from './lounge-terrain.js';
 
 export { HALF_X, HALF_Z } from './lounge-terrain.js';
-
-// ที่นั่งทั้งหมด (จำนวน = SEAT_COUNT ใน server) · ตำแหน่ง ความสูง และท่าอยู่ใน lounge-terrain.js ชุดเดียวกับที่ใช้ปั้นเฟอร์นิเจอร์
-export const SEATS = [...STAGE_SEATS, ...CHILL_SEATS, ...BENCH_SEATS];
 
 // จานสี ENDESGA 32 (ชุดเดียวกับหน้าเว็บ)
 const C = {
@@ -19,10 +18,6 @@ const C = {
   clay: 0xa8583c,
   dark: 0x262b44,
 };
-
-export const DANCE_FLOOR = { x: 0, z: 0.6, r: 3 };
-export const onDanceFloor = (x, z) => Math.hypot(x - DANCE_FLOOR.x, z - DANCE_FLOOR.z) <= DANCE_FLOOR.r;
-
 
 // ผิวเรียบ (ไม่ flatShading) → ทรงโค้งดูนุ่ม · หินใช้ flat ให้เห็นเหลี่ยมหินตามธรรมชาติ
 const soft = (color) => new THREE.MeshLambertMaterial({ color });
@@ -71,9 +66,10 @@ function instanced(scene, geometry, items, { shadow = true, receive = true, flat
   return inst;
 }
 
+const SNOW_FIGURE = { x: 7.9, z: -4.4 }; // ซานต้าฝั่งซ้าย ตุ๊กตาหิมะฝั่งขวา
 function buildWinterFigures(decor) {
   const contacts = createContacts(decor);
-  for (const side of [-1, 1]) contacts.still(side * 7.9, 0.019, -4.4, 1.7, 1.5, true);
+  for (const side of [-1, 1]) contacts.still(side * SNOW_FIGURE.x, 0.019, SNOW_FIGURE.z, 1.7, 1.5, true);
   const white = 0xf9f8ef;
   const coal = 0x242b35;
   const red = 0xa82f35;
@@ -87,27 +83,8 @@ function buildWinterFigures(decor) {
     mesh(group, sphere, paint(color), x, y, z).scale.set(sx, sy, sz);
   };
 
-  const santa = new THREE.Group();
-  santa.position.set(-7.9, 0, -4.4);
-  ball(santa, red, 0, 0.63, 0, 0.49, 0.55, 0.37);
-  ball(santa, coal, 0, 0.55, 0, 0.49, 0.095, 0.38);
-  block(santa, 0.2, 0.16, 0.06, 0xffca67, 0, 0.55, 0.37);
-  for (const side of [-1, 1]) {
-    ball(santa, coal, side * 0.23, 0.13, 0.16, 0.19, 0.13, 0.27);
-    ball(santa, red, side * 0.48, 0.76, 0.11, 0.17, 0.28, 0.17);
-    ball(santa, white, side * 0.51, 0.57, 0.16, 0.13);
-    ball(santa, coal, side * 0.115, 1.33, 0.278, 0.032);
-  }
-  ball(santa, 0xf0b78f, 0, 1.24, 0, 0.31);
-  ball(santa, 0xf0b78f, 0, 1.24, 0.36, 0.077);
-  ball(santa, white, 0, 1.06, 0.24, 0.29, 0.25, 0.18);
-  ball(santa, white, 0, 1.49, 0, 0.34, 0.08, 0.33);
-  const hat = mesh(santa, new THREE.ConeGeometry(0.32, 0.5, 14), red, 0.08, 1.69, 0);
-  hat.rotation.z = -0.36;
-  ball(santa, white, 0.17, 1.93, 0, 0.095);
-
   const snowman = new THREE.Group();
-  snowman.position.set(7.9, 0, -4.4);
+  snowman.position.set(SNOW_FIGURE.x, 0, SNOW_FIGURE.z);
   ball(snowman, white, 0, 0.43, 0, 0.51, 0.43, 0.51);
   ball(snowman, white, 0, 0.98, 0, 0.36);
   ball(snowman, white, 0, 1.44, 0, 0.29);
@@ -118,7 +95,7 @@ function buildWinterFigures(decor) {
   mesh(snowman, new THREE.ConeGeometry(0.065, 0.27, 10), 0xed873e, 0, 1.4, 0.39).rotation.x = Math.PI / 2;
   mesh(snowman, new THREE.CylinderGeometry(0.34, 0.34, 0.06, 16), coal, 0, 1.67, 0);
   mesh(snowman, new THREE.CylinderGeometry(0.2, 0.23, 0.29, 16), coal, 0, 1.83, 0);
-  decor.add(santa, snowman);
+  decor.add(snowman);
 }
 
 function buildSnowfall(decor) {
@@ -146,7 +123,7 @@ function buildSnowfall(decor) {
   };
 }
 
-function buildChristmasStage(scene, { coverWithSnow, fir }, blocks) {
+function buildChristmasStage(scene, { setSeason, fir }, blocks) {
   const decor = new THREE.Group();
   const gold = new THREE.MeshBasicMaterial({ color: 0xffcf6b });
   const red = new THREE.MeshBasicMaterial({ color: 0xe84d55 });
@@ -186,76 +163,49 @@ function buildChristmasStage(scene, { coverWithSnow, fir }, blocks) {
   buildWinterFigures(decor);
   const snowfall = buildSnowfall(decor);
   scene.add(decor);
-  let enabled;
-  return (snow, dt, calm) => {
-    if (snow !== enabled) {
-      enabled = snow;
+  const standing = { x: -SNOW_FIGURE.x, z: SNOW_FIGURE.z, r: 0.5, y0: 0, y1: 0, top: 2 };
+  const snowman = { x: SNOW_FIGURE.x, z: SNOW_FIGURE.z, r: 0.5, y0: 0, y1: 0, top: 2 };
+  trunks.push(standing, snowman);
+  blocks.push(standing, snowman);
+  let santa = null; // โหลดร่างเมื่อถึงฤดูหิมะครั้งแรก
+  let current;
+  return (season, dt, calm) => {
+    const snow = season === 'snow';
+    if (season !== current) {
+      current = season;
       decor.visible = snow;
-      for (const t of trunks) t.y1 = snow ? 5 : -10; // ไม่มีต้นให้เห็นก็ต้องไม่ชน
-      coverWithSnow(snow);
+      for (const t of trunks) t.y1 = snow ? t.top ?? 5 : -10; // ไม่มีต้นให้เห็นก็ต้องไม่ชน
+      setSeason(season);
     }
-    if (snow) snowfall(dt, calm);
+    if (!snow) return;
+    santa ??= createSanta(decor, -SNOW_FIGURE.x, SNOW_FIGURE.z, 0.35);
+    santa.update(dt, calm);
+    snowfall(dt, calm);
   };
-}
-
-// ไฟฟลอร์: แผ่นเรืองแสงบางๆ วางทับพรมทีละช่อง (แยกจากพื้นจริง จะได้เปลี่ยนสีทุกเฟรมได้โดยไม่แตะพื้นทั้งลาน)
-// แสงแบบบวก (additive) → พรมสว่างขึ้นเป็นจังหวะ · ปิดเพลง = ดับ
-const FLOOR_COLORS = [0x22c55e, 0x2ce8f5, 0xb55088, 0xfee761]; // เขียว action ของเว็บ + สีจาก ENDESGA
-function buildFloorLights(scene) {
-  const tiles = [];
-  for (let x = -4; x < 4; x += 1) {
-    for (let z = -3; z < 4; z += 1) {
-      if (onDanceFloor(x + 0.5, z + 0.5)) tiles.push({ x: x + 0.5, z: z + 0.5 });
-    }
-  }
-  const mat = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-  const geo = new THREE.PlaneGeometry(0.92, 0.92);
-  geo.rotateX(-Math.PI / 2);
-  const mesh = new THREE.InstancedMesh(geo, mat, tiles.length);
-  const m = new THREE.Matrix4();
-  tiles.forEach((t, i) => mesh.setMatrixAt(i, m.makeTranslation(t.x, 0.026, t.z)));
-  const color = new THREE.Color();
-  const black = new THREE.Color(0x000000);
-  mesh.renderOrder = 1;
-  scene.add(mesh);
-
-  // level 0..1 = ความแรงของแสง · beat = นับจังหวะ (เลขจำนวนเต็มเปลี่ยนทุกบีต ใช้สลับลายสี)
-  // ลาย: วงคลื่นกระจายจากกลางฟลอร์ + สีเลื่อนไปทีละบีต · ไม่กะพริบดำ-ขาวสุดขั้ว (กันคนแพ้แสงกะพริบ)
-  function update(level, beat, phase) {
-    tiles.forEach((t, i) => {
-      const ring = Math.floor(Math.hypot(t.x - DANCE_FLOOR.x, t.z - DANCE_FLOOR.z));
-      const hue = FLOOR_COLORS[(ring + beat) % FLOOR_COLORS.length];
-      const wave = 0.55 + 0.45 * Math.cos((phase - ring * 0.18) * Math.PI * 2);
-      mesh.setColorAt(i, color.setHex(hue).lerp(black, 1 - level * wave * 0.5));
-    });
-    mesh.instanceColor.needsUpdate = true;
-  }
-  update(0, 0, 0);
-  return update;
 }
 
 export function buildWorld(scene, options) {
   const blocks = [];
   const landscape = createLandscape(scene, { ...options, blocks });
   const { floor } = landscape;
-  const { speakers, seatHits, lamps, beams } = buildStage(scene, { blocks, seats: SEATS, mats: landscape.materials, shrub: landscape.shrub, floor });
+  const { speakers, seatHits, lamps } = buildStage(scene, { blocks, seats: PARK_SEATS, mats: landscape.materials, shrub: landscape.shrub, floor });
   const chill = buildChill(scene, { blocks, instanced });
   const updateSeason = buildChristmasStage(scene, landscape, blocks);
-  const tiles = buildFloorLights(scene);
-  const floorLights = (level, beat, phase) => { tiles(level, beat, phase); beams(level, beat, phase); };
   // ทุกชิ้นมียอด คนบินหรือร่อนอยู่สูงกว่าจึงผ่านได้ · ค่าเริ่มต้นสูงเกินกระโดด
   for (const b of blocks) b.y1 ??= groundAt(b.x, b.z) + (b.h ?? 2.8);
-  return { landscape, updateSeason, floor, speakers, seatHits, blocks, floorLights, lamps: [...lamps, ...chill.lamps], chill };
+  return { landscape, updateSeason, floor, speakers, seatHits, blocks, lamps: [...lamps, ...chill.lamps], chill };
 }
 
 // ผลักวงกลมของตัวละคร (x, z) ออกจากสิ่งกีดขวาง · คืนตำแหน่งใหม่
 // y = ระดับเท้า: ของที่มีช่วงความสูง (y0..y1) จะชนเฉพาะตอนตัวซ้อนกับช่วงนั้น → กระโดดข้ามก้อนหินได้
 const BODY_HEIGHT = 1.6;
-export function pushOutOfBlocks(blocks, x, z, y = 0) {
+// skip = ชิ้นที่ตัวอยู่สูงพอจะเหยียบได้แล้ว (climb-core.js)
+export function pushOutOfBlocks(blocks, x, z, y = 0, skip = null) {
   let nx = x;
   let nz = z;
   for (const b of blocks) {
     if (b.y1 !== undefined && (y >= b.y1 || y + BODY_HEIGHT <= b.y0)) continue;
+    if (skip?.(b, nx, nz)) continue;
     if (b.box) {
       const cx = Math.max(b.x - b.hx, Math.min(b.x + b.hx, nx));
       const cz = Math.max(b.z - b.hz, Math.min(b.z + b.hz, nz));

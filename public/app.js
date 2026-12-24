@@ -4,6 +4,7 @@
 import { createClock } from './clock.js';
 import { createPlayer } from './player.js';
 import { isRoomId, normalizeRoomId } from './room-name.js';
+import { createMvFinder } from './mv-find.js';
 import { createMvSize } from './mv-size.js';
 import { createSyncer, currentItem, expectedPosition } from './sync.js';
 import { createQueueDrag } from './queue-drag.js';
@@ -25,12 +26,16 @@ import { createQueueView } from './queue-view.js';
 import { createHome } from './home.js';
 import { createFriends } from './friends.js';
 import { createCoverColor } from './cover-color.js';
+import { createCoverFlow } from './cover-flow.js';
+import { setCover } from './cover.js';
+import { songName } from './song-name.js';
 import { drawWall } from './gate-wall.js';
 import { fly, move } from './motion.js';
 import { createThemeToggle } from './theme.js';
 import * as ui from './ui.js';
 import { learnLength } from './song-length.js';
 import { quadInside, quadMatrix } from './lounge-screen.js';
+import { createMapMenu } from './map-menu.js';
 
 const TICK_MS = 400;
 const CARRY_MAX = 100;
@@ -77,6 +82,7 @@ let myLook = loadLook();
 let lyrics = null;
 let panels = null; // แผงวิธีเล่น / เมนูประลอง
 let stageView = null;
+let mvFinder = null;
 let screenFull = null; // ดูจอเต็มจอ (screen-full.js)
 // เสียงเพลงเครื่องนี้ · host ฟังจาก YouTube Music อยู่แล้ว → บังคับปิดเสียงเว็บ (ไม่ทับค่าที่ผู้ใช้ตั้ง)
 // autoMuted: เบราว์เซอร์ไม่ยอมเริ่มเสียงเอง (iPad/iPhone) → เล่นแบบปิดเสียงไปก่อนจนกว่าจะแตะปุ่มเปิดเสียง
@@ -89,6 +95,7 @@ let home = null;
 let friends = null;
 let queueView = null;
 const paintCover = createCoverColor();
+const flowCover = createCoverFlow($('flow'));
 
 function loadLook() {
   try {
@@ -136,7 +143,7 @@ function setRoomId(id) {
 function setSolo(on) {
   solo = on;
   document.body.classList.toggle('is-solo', on);
-  if (on) stageView.useSolo();
+  syncer?.setFree(on);
 }
 
 const send = (action) => joined && socket.emit('action', action);
@@ -364,6 +371,10 @@ socket.on('pose', (pose) => lounge?.pose(pose));
 socket.on('gesture', ({ id, type }) => lounge?.remoteGesture(id, type));
 socket.on('weather', (w) => lounge?.setWeather(w));
 socket.on('items', (items) => lounge?.setItems(items));
+socket.on('lounge:map', (ev) => {
+  lounge?.setMap(ev);
+  mapMenu?.setMap(ev.map);
+});
 socket.on('avatar:held', ({ id, kind }) => lounge?.setHeld(id, kind));
 
 // ---------- ลานประลอง 1v1 / 2v2 ----------
@@ -610,6 +621,7 @@ function renderStage() {
   lyrics?.setSong(item);
   mediaSession?.update(item, room.isPlaying);
   paintCover(item?.videoId ?? null);
+  flowCover(item?.videoId ?? null);
 }
 
 // ---------- จอ (MV / ฟังอย่างเดียว / เนื้อเพลง) + เปิดค้างแบบแอป ----------
@@ -621,7 +633,15 @@ function initStage() {
     canSeek: () => joined && !room?.host,
   });
   stageView = createStageView({ onChange: (view) => lyrics.setVisible(view === 'lyrics') });
-  volume.bind($('vol-btn'), $('vol-slider'));
+  mvFinder = createMvFinder({
+    button: $('mv-open'),
+    note: $('mv-note'),
+    author: () => player?.author() ?? '',
+    search: async ({ title, artist }) => (await getJson(`/api/mv?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}`)).item,
+    // ในห้องเพื่อนเปลี่ยนเพลงที่ทุกคนฟังอยู่ไม่ได้ จึงเข้าคิวแทน
+    onPick: (item) => (solo ? send({ type: 'swap', item: songOf(item) }) : addToQueue(item)),
+  });
+  volume.bind($('vol-btn'), $('vol-slider'), $('vol-line'));
   volume.bind($('game-vol-btn'), $('game-vol-slider'));
   screenFull = createScreenFull({
     screen: document.querySelector('.screen'),
@@ -853,6 +873,7 @@ function bindGame() {
 // ---------- ห้อง 3D ----------
 // โหลดเมื่อเปิดเกมครั้งแรกเท่านั้น (three.js กับโมเดลหลาย MB) คนที่มาฟังเพลงอย่างเดียวไม่ต้องแบก
 // ถ้า WebGL/Three.js พัง เว็บฟังเพลงยังใช้ได้ปกติ
+let mapMenu = null;
 let loungeJob = null;
 let loungeSynced = false;
 function loadLounge() {
@@ -870,12 +891,23 @@ async function syncLounge() {
   }
 }
 function resetLounge(view) {
-  lounge?.reset(view.avatars ?? [], view.you, view.items ?? [], view.duels ?? [], view.duelWins ?? {}, view.champion ?? null);
+  lounge?.reset(view.avatars ?? [], view.you, view.items ?? [], view.duels ?? [], view.duelWins ?? {}, view.champion ?? null, view.map);
+  mapMenu?.setMap(view.map);
   lounge?.setWeather(view.weather);
   loungeSynced = Boolean(lounge);
   // reset ปิดลานประลองเสมอ → ถ้าเรากำลังมีแมตช์อยู่ เข้าใหม่จากข้อมูลล่าสุดของ server
   const mine = view.duels?.find((match) => match.fighters.some((f) => f.id === view.you));
   if (mine) lounge?.duel.start(mine);
+}
+
+// server ตอบทุกคนพร้อมกันผ่าน lounge:map ที่นี่จึงแค่ขอ และบอกเหตุผลถ้าเปลี่ยนไม่ได้
+async function changeMap(map) {
+  try {
+    const res = await socket.timeout(5000).emitWithAck('lounge:map', map);
+    if (res?.error) ui.toast(res.error);
+  } catch {
+    ui.toast('เปลี่ยนแมพไม่สำเร็จ ลองอีกครั้ง');
+  }
 }
 
 async function initLounge() {
@@ -900,9 +932,10 @@ async function initLounge() {
       serverNow: () => clock.serverNow(),
       // ท่าค้างเปลี่ยน (กดเอง หรือเดินแล้วเลิกเอง) → ปุ่มที่ค้างอยู่ติดสีตาม
       onRest: (kind) => {
-        for (const btn of document.querySelectorAll('.lounge-actions [data-rest]')) btn.setAttribute('aria-pressed', String(btn.dataset.rest === kind));
+        for (const btn of document.querySelectorAll('.lounge-actions [data-rest]')) btn.setAttribute('aria-pressed', String(btn.dataset.rest === (kind === 'sneak' ? 'sit' : kind)));
       },
     });
+    mapMenu = createMapMenu($('map-panel'), { onMap: changeMap, onHour: (hour) => lounge.setHour(hour), onSeason: (season) => lounge.setSeason(season), serverNow: () => clock.serverNow() });
     if (new URLSearchParams(location.search).has('debug')) window.__lounge = lounge;
   } catch (err) {
     console.error('[lounge]', err);
@@ -1005,7 +1038,8 @@ const startPlayer = () => (playerJob ??= initPlayer());
 
 async function initPlayer() {
   player = await createPlayer('player', { onEnded: reportEnd, onBlocked: reportBlocked });
-  syncer = createSyncer(player);
+  syncer = createSyncer(player, { onDrift: (id, position) => send({ type: 'drift', id, position }) });
+  syncer.setFree(solo);
   volume.apply(); // ระดับเสียงที่จำไว้ + ปิดเสียงถ้ากดเป็น host ก่อนตัวเล่นโหลดเสร็จ
   // เปิด ?debug=1 แล้วพิมพ์ __lt.drift() ใน console เพื่อดูว่าเครื่องนี้คลาดจากห้องกี่วินาที
   if (new URLSearchParams(location.search).has('debug')) {
@@ -1067,11 +1101,14 @@ function tick() {
   handleBlockedAudio();
   // กันกรณีพลาด event ENDED (เช่นแท็บอยู่เบื้องหลัง) → ดูจากเวลาที่ควรจะเล่นถึงแทน
   const duration = player.duration();
-  if (room.isPlaying && duration > 0 && expectedPosition(room, now) > duration + 1) reportEnd();
+  // ฟังคนเดียวเวลาของห้องล้ำตัวเล่นได้ (โฆษณา โหลดช้า) จึงถามตัวเล่นตรง ๆ ไม่งั้นท้ายเพลงโดนตัด
+  const ended = solo ? player.state() === player.states.ENDED : expectedPosition(room, now) > duration + 1;
+  if (room.isPlaying && duration > 0 && ended) reportEnd();
   ui.renderProgress(room, duration, now, isDragging);
   const playingId = currentItem(room)?.videoId;
   if (duration > 0 && playingId && player.isLoaded(playingId)) learnLength(playingId, duration);
-  if (solo) library.checkpoint(expectedPosition(room, now));
+  library.checkpoint(expectedPosition(room, now));
+  mvFinder?.update(playingId && player.isLoaded(playingId) ? currentItem(room) : null, stageView.view() === 'video');
   if (solo && socket.connected) ui.renderSync('idle', 'ฟังคนเดียว');
   else updateSyncBadge(now);
   // แท็บ YouTube Music เงียบไป (ปิดแท็บ) / กลับมาส่ง → เปลี่ยนข้อความบนป้าย host
@@ -1149,7 +1186,9 @@ function upcomingVideoIds() {
 
 function addToQueue(item, img) {
   if (upcomingVideoIds().has(item.videoId)) return ui.toast('เพลงนี้อยู่ในคิวแล้ว');
-  if (img) fly(img, $('panel-toggle')); // ปกลอยไปที่ปุ่มคิว บอกว่าเพลงไปอยู่ที่ไหน
+  // ปกลอยไปที่ปุ่มคิว บอกว่าเพลงไปอยู่ที่ไหน · มือถือไม่มีปุ่มคิวให้ลอยไปหา จึงบอกเป็นข้อความ
+  if ($('panel-toggle').clientWidth) fly(img, $('panel-toggle'));
+  else ui.toast(`เพิ่ม ${songName(item)} เข้าคิวแล้ว`);
   send({ type: 'add', item: songOf(item) });
 }
 
@@ -1178,11 +1217,6 @@ async function showPlaylist(q) {
   }
 }
 
-// ฟังคนเดียวแตะแถวเพลง = เล่นเลย · ห้องเพื่อนต้องกด + เพราะเปลี่ยนเพลงของทุกคน
-const onPlay = () => (solo ? (item) => {
-  send({ type: 'playNow', item: songOf(item) });
-} : null);
-const playSong = (song) => (solo ? send({ type: 'playNow', item: songOf(song) }) : addToQueue(song));
 function searchFor(term) {
   $('search-input').value = term;
   shell.go('find');
@@ -1220,10 +1254,10 @@ async function runSearch(text) {
       return ui.setHint(await showPlaylist(q));
     } else if (looksLikeLink(q)) {
       const { item } = await getJson(`/api/resolve?u=${encodeURIComponent(q)}`);
-      ui.renderResults([item], 'จากลิงก์', addToQueue, { onPlay: onPlay() });
+      ui.renderResults([item], 'จากลิงก์', addToQueue);
     } else if (searchEnabled) {
       const { results } = await getJson(`/api/search?q=${encodeURIComponent(q)}`);
-      ui.renderResults(results, `ผลการค้นหา “${q}”`, addToQueue, { onPlay: onPlay() });
+      ui.renderResults(results, `ผลการค้นหา “${q}”`, addToQueue, { kinds: true });
     } else {
       throw new Error('ระบบค้นหายังไม่เปิด — คัดลอกลิงก์เพลงจาก YouTube Music มาวางแทน');
     }
@@ -1247,7 +1281,7 @@ const CHART_CLIENT_TTL_MS = 10 * 60 * 1000;
 const chartCache = new Map();
 let chartRegion = CHART_REGIONS.some((r) => r.id === localStorage.getItem(CHART_STORE_KEY)) ? localStorage.getItem(CHART_STORE_KEY) : 'TH';
 
-const chartHandlers = { onAdd: addToQueue, onAddMany: addAllToQueue, onRegion: (id) => showChart(id), get onPlay() { return onPlay(); } };
+const chartHandlers = { onAdd: addToQueue, onAddMany: addAllToQueue, onRegion: (id) => showChart(id) };
 
 async function showChart(region = chartRegion) {
   chartRegion = region;
@@ -1354,7 +1388,7 @@ async function showInvite() {
   const { rooms } = await getJson('/api/rooms').catch(() => ({ rooms: [] }));
   const now = rooms.find((r) => r.id === roomId);
   if (!now?.videoId) return;
-  $('gate-cover').src = ui.coverOf(now.videoId);
+  setCover($('gate-cover'), now.videoId, 112);
   $('gate-people').textContent = `กำลังฟังอยู่ ${now.listeners} คน`;
   $('gate-playing').textContent = now.nowPlaying;
   $('gate-song').hidden = false;
@@ -1453,7 +1487,7 @@ function setupPages() {
   });
   home = createHome({
     ask: { library: library.songs, current: () => room && currentItem(room), next: homeNext, chart: () => chartCache.get('TH')?.items ?? [] },
-    on: { play: playSong, add: addToQueue, open: () => shell.go('play'), search: searchFor, liked: () => openLibrary('liked') },
+    on: { add: addToQueue, open: () => shell.go('play'), search: searchFor, liked: () => openLibrary('liked') },
   });
   friends = createFriends({
     ask: { rooms: () => getJson('/api/rooms'), roomId: () => roomId, name: () => $('gate-name').value.trim() },
@@ -1480,14 +1514,13 @@ async function main() {
   library = createLibrary({ send, toast: message => ui.toast(message), start: startSolo, ready: () => accountReady.promise, isSolo: () => solo, askLogin,
     onView: () => shell?.markLinks(),
     onTaste: (taste) => joined && solo && socket.emit('taste', taste),
-    isQueued: (song) => upcomingVideoIds().has(song.videoId),
-    enqueue(items) {
+    enqueue(items, img) {
       if (!joined) return;
+      if (items.length === 1) return addToQueue(items[0], img);
       const upcoming = upcomingVideoIds();
-      if (items.length > 1) addAllToQueue(items);
-      else addToQueue(items[0]);
+      addAllToQueue(items);
       const added = items.filter((item) => !upcoming.has(item.videoId)).length;
-      if (added) ui.toast(added > 1 ? `เพิ่มเข้าคิว ${added} เพลง` : 'เพิ่มเข้าคิวแล้ว');
+      if (added) ui.toast(`เพิ่มเข้าคิว ${added} เพลง`);
     },
   });
   library.connect();
@@ -1586,7 +1619,7 @@ function bindEmotePop() {
   });
 }
 
-// เลข 1–0 = ท่าทางตามเลขบนปุ่มในแผงเดียวกัน · ในลานประลอง/โต๊ะไพ่/ตอนเปิดแผง เลขไม่ทำอะไร
+// เลข 1–0 = ท่าทางตามเลขบนปุ่มในแผงเดียวกัน · ในลานประลอง/ห้อง UNO/ตอนเปิดแผง เลขไม่ทำอะไร
 // ผู้เล่นตั้งเลขให้ท่าอื่นไว้เอง (keybinds.js) → ให้ปุ่มที่ตั้งเองชนะ
 document.addEventListener('keydown', (e) => {
   const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1];

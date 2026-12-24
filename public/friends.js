@@ -1,7 +1,9 @@
 // หน้า "ฟังกับเพื่อน": เปิดห้องจากเพลงที่ฟังอยู่ เข้าห้องที่เปิดอยู่ ชวนเพื่อน และออกกลับไปฟังคนเดียว
 import { isRoomId, normalizeRoomId, suggestRoomName } from './room-name.js';
 import { move, pop } from './motion.js';
-import { coverOf, displayTitle, renderLobby } from './ui.js';
+import { setCover } from './cover.js';
+import { songName } from './song-name.js';
+import { renderLobby } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const REFRESH_MS = 15_000;
@@ -88,9 +90,9 @@ export function createFriends({ ask, on }) {
       $('start-cover').hidden = !item;
       if (item && $('start-cover').dataset.video !== item.videoId) {
         $('start-cover').dataset.video = item.videoId;
-        $('start-cover').src = coverOf(item.videoId);
+        setCover($('start-cover'), item.videoId, 176);
       }
-      $('start-title').textContent = item ? displayTitle(item.title) : 'เปิดห้องฟังด้วยกัน';
+      $('start-title').textContent = item ? songName(item) : 'เปิดห้องฟังด้วยกัน';
       $('start-note').textContent = item ? 'เปิดห้องจากเพลงนี้ คิวของคุณตามเข้าไปด้วย' : 'ทุกคนได้ยินพร้อมกัน และช่วยกันเพิ่มเพลงได้';
     },
     refresh: () => open && refresh(),

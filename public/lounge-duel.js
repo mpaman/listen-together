@@ -18,6 +18,8 @@ import {
   ARENA_HALF, attackSpec, BLOCK_MOVE, BODY_RADIUS, canPlunge, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, CLASS_SKILL, COMBO_WINDOW, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, leapLanding, linePoints, obstaclesOf, PLUNGE, plungeBusy, PLUNGES, plungeWindup, POTION, RESULT_MS, RIPOSTE,
   ROLL_MS, slideSpeed, SKILL_RECOVER_MS, SKILLS, SLOW_MOVE, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS, REVIVE, STATUSES, TEAMS,
 } from './arena-rules.js';
+import { boxBlocks, wallBlocks } from './arena-view.js';
+import { arenaTints } from './arena-outfit.js';
 import { actionOf, labelOf, mouseSwapped } from './keybinds.js';
 import { setSettings, settings } from './lounge-settings.js';
 import { icon } from './game-icons.js';
@@ -69,9 +71,9 @@ let obstacles = obstaclesOf('stone');
 // หน้าตาแต่ละแผนที่: สีพื้นสลับ 2 สี + วงกลาง · กำแพง · สิ่งกีดขวาง · ของบนหัวสิ่งกีดขวาง · ฝุ่นตอนวิ่ง
 // ลานหิน = ม่วงเทาเดิม · ซากปราสาท = ทรายส้ม หินทรายแตกๆ · ทุ่งหิมะ = ขาวฟ้า หินมีหิมะคลุม
 const MAP_THEMES = {
-  stone: { tiles: [0x5a6988, 0x4a5675], center: 0xb55088, wall: 0x3a4466, block: 0x8b9bb4, cap: 0xfeae34, trim: 0xfeae34, base: 0x262b44, dust: 0x8b9bb4, capStyle: 'slab' },
-  ruins: { tiles: [0xc28569, 0xb07258], center: 0xe4a672, wall: 0x8f563b, block: 0xd9a066, cap: 0xbe7d50, trim: 0x733e39, base: 0x3e2731, dust: 0xe4a672, capStyle: 'broken' },
-  snow: { tiles: [0xe8f1ff, 0xd4e3f5], center: 0x8bd3e6, wall: 0x9badb7, block: 0x6b7a99, cap: 0xffffff, trim: 0x8bd3e6, base: 0x5a6988, dust: 0xffffff, capStyle: 'snow' },
+  stone: { tiles: [0x5a6988, 0x4a5675], center: 0xb55088, wall: 0x3a4466, block: 0x8b9bb4, cap: 0xfeae34, trim: 0xfeae34, base: 0x4f5b79, dust: 0x8b9bb4, capStyle: 'slab' },
+  ruins: { tiles: [0xc28569, 0xb07258], center: 0xe4a672, wall: 0x8f563b, block: 0xd9a066, cap: 0xbe7d50, trim: 0x733e39, base: 0x9c654e, dust: 0xe4a672, capStyle: 'broken' },
+  snow: { tiles: [0xe8f1ff, 0xd4e3f5], center: 0x8bd3e6, wall: 0x9badb7, block: 0x6b7a99, cap: 0xffffff, trim: 0x8bd3e6, base: 0xb4c4da, dust: 0xffffff, capStyle: 'snow' },
 };
 
 // พื้นดินของลาน (หน้าตาเดียวกับของลานฟังเพลง ให้ lounge.js สลับใช้แทนกันได้)
@@ -185,9 +187,12 @@ function buildArena(scene, floor, map) {
   floor.push(hit);
 
   // กำแพงเตี้ยรอบลาน: ก่ออิฐ 2 ชั้น ก้อนยาวไม่เท่ากัน ชั้นบนเหลื่อมรอยต่อ + แผ่นทับหลังขอบมน
-  const bricks = [];
-  const caps = [];
-  const wallSide = (len, place) => {
+  // แยกเป็นสี่ด้าน กล้องอยู่หลังด้านไหนจะได้ซ่อนเฉพาะด้านนั้น
+  const walls = [];
+  const wallSide = (len, place, side) => {
+    const bricks = [];
+    const group = new THREE.Group();
+    root.add(group);
     for (const [row, y] of [[0, 0.03], [1, 0.48]]) {
       let s = -len / 2 + (row ? 0.45 : 0);
       if (row) bricks.push(place(-len / 2 + 0.225, y, 0.43, row)); // ก้อนครึ่งหัวแถว
@@ -197,20 +202,20 @@ function buildArena(scene, floor, map) {
         s += l;
       }
     }
-    caps.push(place(0, 0.74, len + 0.1, 2));
+    instancedIn(group, new RoundedBoxGeometry(1, 0.43, 0.5, 2, 0.07), bricks, rough);
+    instancedIn(group, new RoundedBoxGeometry(1, 0.1, 0.58, 2, 0.04), [place(0, 0.74, len + 0.1, 2)], white);
+    walls.push({ side, group });
   };
   const along = (axisX, fixed) => (t, y, l, row) => {
     const base = { y, color: row === 2 ? theme.trim : theme.wall, shade: row === 2 ? 1 : 0.85 + jitter(t, fixed + row) * 0.3 };
     return axisX ? { ...base, x: t, z: fixed, sx: l } : { ...base, x: fixed, z: t, sx: l, ry: Math.PI / 2 };
   };
-  wallSide(size + 1, along(true, ARENA_HALF + 0.25));
-  wallSide(size + 1, along(true, -ARENA_HALF - 0.25));
-  wallSide(size, along(false, ARENA_HALF + 0.25));
-  wallSide(size, along(false, -ARENA_HALF - 0.25));
-  instancedIn(root, new RoundedBoxGeometry(1, 0.43, 0.5, 2, 0.07), bricks, rough);
-  instancedIn(root, new RoundedBoxGeometry(1, 0.1, 0.58, 2, 0.04), caps, white);
+  wallSide(size + 1, along(true, ARENA_HALF + 0.25), ['z', 1]);
+  wallSide(size + 1, along(true, -ARENA_HALF - 0.25), ['z', -1]);
+  wallSide(size, along(false, ARENA_HALF + 0.25), ['x', 1]);
+  wallSide(size, along(false, -ARENA_HALF - 0.25), ['x', -1]);
 
-  // ฐานใต้ลาน (หน้าผาหินรอบลาน)
+  // ฐานใต้ลาน: โทนเดียวกับพื้น เพราะกล้องมุมต่ำเห็นเป็นแถบเต็มด้านล่างจอ สีเข้มจะดูเหมือนมีอะไรดำบังอยู่
   const base = new THREE.Mesh(new RoundedBoxGeometry(size + 6, 1, size + 6, 3, 0.35), withSurface(soft(theme.base), 'stone'));
   base.position.y = -0.7;
   base.receiveShadow = true;
@@ -219,8 +224,13 @@ function buildArena(scene, floor, map) {
   // สิ่งกีดขวาง (ที่หลบลูกยิง): เสาหินลบมุม + ของบนหัวตามแผนที่ + เศษหิน
   const blockMat = withSurface(soft(theme.block), 'stone');
   const capMat = withSurface(soft(theme.cap), 'smoothStone');
+  // เสาที่บังตัวเปลี่ยนเป็นวัสดุโปร่ง ยังเห็นว่ามีที่กำบังตรงนั้น
+  const ghostOf = new Map([[blockMat, ghost(theme.block)], [capMat, ghost(theme.cap)]]);
+  const pillars = obstacles.map((box) => ({ box, meshes: [], faded: false }));
+  let pillar = null;
   const add = (geo, mat, x, y, z, ry = 0) => {
     const mesh = new THREE.Mesh(geo, mat);
+    pillar.meshes.push({ mesh, solid: mat, ghost: ghostOf.get(mat) });
     mesh.position.set(x, y, z);
     mesh.rotation.y = ry;
     mesh.castShadow = mesh.receiveShadow = true;
@@ -229,7 +239,8 @@ function buildArena(scene, floor, map) {
   };
   const rbox = (w, h, d, r = 0.12) => new RoundedBoxGeometry(w, h, d, 3, Math.min(r, Math.min(w, h, d) * 0.45));
   const rubble = [];
-  for (const p of obstacles) {
+  for (const [i, p] of obstacles.entries()) {
+    pillar = pillars[i];
     add(rbox(p.sx * 2, p.h, p.sz * 2), blockMat, p.x, p.h / 2, p.z);
     if (theme.capStyle === 'slab') {
       add(rbox(p.sx * 2 + 0.2, 0.2, p.sz * 2 + 0.2, 0.07), capMat, p.x, p.h, p.z);
@@ -257,29 +268,55 @@ function buildArena(scene, floor, map) {
       torch.scale.setScalar(2);
       torch.position.set(sx * (ARENA_HALF + 0.25), 0.78, sz * (ARENA_HALF + 0.25));
       root.add(torch);
+      torch.userData.sides = [['x', sx], ['z', sz]];
       flames.push(torch);
     }
   }
   // เกาะขอบกำแพงไว้เพื่อให้พื้นประลองและแนวมองของผู้เล่นโล่ง
-  const bulbs = [];
-  for (let i = 1; i < size; i += 1) {
-    const offset = i - ARENA_HALF;
-    const color = i % 2 ? 0xe84d55 : 0xffcf6b;
-    for (const side of [-1, 1]) {
-      const edge = side * (ARENA_HALF + 0.25);
-      bulbs.push({ x: offset, y: 0.87, z: edge, color }, { x: edge, y: 0.87, z: offset, color });
+  const bulbGeo = new THREE.SphereGeometry(0.085, 8, 6);
+  const bulbMat = new THREE.MeshBasicMaterial();
+  const christmas = walls.map(({ side: [axis, sign], group }) => {
+    const bulbs = [];
+    for (let i = 1; i < size; i += 1) {
+      const offset = i - ARENA_HALF;
+      const edge = sign * (ARENA_HALF + 0.25);
+      bulbs.push({ x: axis === 'x' ? edge : offset, y: 0.87, z: axis === 'x' ? offset : edge, color: i % 2 ? 0xe84d55 : 0xffcf6b });
     }
+    const string = instancedIn(group, bulbGeo, bulbs, bulbMat);
+    string.castShadow = string.receiveShadow = false;
+    return string;
+  });
+  return { root, flames, map, hit, christmas, walls, pillars };
+}
+
+const GHOST_OPACITY = 0.22;
+const ghost = (color) => new THREE.MeshLambertMaterial({ color, transparent: true, opacity: GHOST_OPACITY, depthWrite: false });
+const camSpot = new THREE.Vector3();
+const footSpot = new THREE.Vector3();
+// ทำทุกเฟรมหลังวางกล้อง: ซ่อนกำแพงฝั่งกล้องและทำเสาที่คั่นให้โปร่ง
+function clearSight({ root, walls, pillars, flames }, cam, foot) {
+  camSpot.copy(cam).sub(root.position);
+  footSpot.copy(foot).sub(root.position);
+  const open = new Set();
+  for (const { side, group } of walls) {
+    group.visible = !wallBlocks(side, camSpot, footSpot, !group.visible);
+    if (!group.visible) open.add(side.join());
   }
-  const christmas = instancedIn(root, new THREE.SphereGeometry(0.085, 8, 6), bulbs, new THREE.MeshBasicMaterial());
-  christmas.castShadow = christmas.receiveShadow = false;
-  return { root, flames, map, hit, christmas };
+  for (const torch of flames) torch.visible = !torch.userData.sides.some((side) => open.has(side.join()));
+  for (const p of pillars) {
+    const faded = boxBlocks(p.box, camSpot, footSpot);
+    if (faded === p.faded) continue;
+    p.faded = faded;
+    for (const m of p.meshes) m.mesh.material = faded ? m.ghost : m.solid;
+  }
 }
 
 // ทิ้งลานเก่า (แมตช์ใหม่ได้แผนที่ต่างไป) · คืนหน่วยความจำการ์ดจอของ geometry ที่สร้างเฉพาะลานนี้
 function disposeArena(scene, floor, arena) {
   scene.remove(arena.root);
-  arena.christmas.dispose();
-  arena.christmas.material.dispose();
+  for (const string of arena.christmas) string.dispose();
+  arena.christmas[0].material.dispose();
+  for (const p of arena.pillars) for (const m of p.meshes) m.ghost.dispose();
   const at = floor.indexOf(arena.hit);
   if (at >= 0) floor.splice(at, 1);
   arena.root.traverse((o) => {
@@ -480,10 +517,11 @@ export function createDuel(ctx) {
 
   // ผูกชุดกับอาชีพของแมตช์ แยกจากอาวุธชั่วคราวและชุดส่วนตัวในลานเพลง
   function syncFighters() {
+    const tints = arenaTints(match.id, match.fighters);
     for (const f of present()) {
       const entry = ctx.avatars.get(f.id);
       if (!entry) continue;
-      entry.av.setArenaClass(f.cls ?? f.weapon);
+      entry.av.setArenaClass(f.cls ?? f.weapon, tints.get(f.id));
       const kind = f.weapon === 'fists' ? null : f.weapon;
       if (entry.av.held() !== kind) entry.av.setHeld(kind);
       // การ์ดของคนอื่นมากับ state · ของเราใช้ค่าในเครื่อง (ตอบสนองทันที)
@@ -566,6 +604,7 @@ export function createDuel(ctx) {
       if (!e) continue;
       const w = toWorld(f.pose.x, f.pose.z);
       e.sit = null;
+      if (f.id === ctx.myId()) ctx.standUp?.(); // ให้ปุ่มท่าทางเลิกค้างด้วย
       e.rest = null; // นั่งพื้น/นอนค้างไว้ก่อนเข้าลาน → ยืนขึ้นสู้
       e.swim = null; // ในลานส่งแค่ท่าสู้ ถ้าไม่ล้างตรงนี้ คนอื่นจะเห็นว่ายน้ำอยู่กลางลาน
       e.fly = e.glide = false;
@@ -689,9 +728,10 @@ export function createDuel(ctx) {
     ctx.setLand(null);
     const entry = ctx.me();
     if (entry && saved) {
-      entry.pos.set(saved.x, saved.y, saved.z);
-      entry.viewY = saved.y;
-      entry.ry = saved.ry;
+      const back = ctx.movedTo() ?? saved;
+      entry.pos.set(back.x, back.y, back.z);
+      entry.viewY = back.y;
+      entry.ry = back.ry;
       entry.vel.x = entry.vel.z = 0;
       entry.vy = 0;
       entry.av.setArenaClass(null);
@@ -2276,7 +2316,7 @@ export function createDuel(ctx) {
     tickGuards(dt, now);
     const t = now / 1000;
     sfx.update(dt);
-    arena.christmas.visible = document.documentElement.dataset.sceneTheme === 'snow';
+    for (const string of arena.christmas) string.visible = document.documentElement.dataset.sceneTheme === 'snow';
     for (const flame of arena.flames) animateItem(flame, t);
     for (const [id, s] of shots) {
       s.mesh.position.x += s.vx * dt;
@@ -2365,6 +2405,7 @@ export function createDuel(ctx) {
     },
     tick,
     showArena(visible) { if (arena) arena.root.visible = visible; },
+    clearSight(cam, foot) { if (arena && viewing()) clearSight(arena, cam, foot); },
     inArena: () => inArena,
     watch,
     unwatch: () => watching && clearView(),

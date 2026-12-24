@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { icon } from './icons.js';
 import { WATER_Y } from './lounge-terrain.js';
-import { ARENA_MIN, hexOf, PLACE, skyState, weatherIcon, weatherLabel } from './sky-core.js';
+import { ARENA_MIN, atHour, hexOf, PLACE, skyState, weatherIcon, weatherLabel } from './sky-core.js';
 
 const RAIN_MAX = 1500;
 const RAIN_BOX = { w: 30, h: 18 };
@@ -159,24 +159,22 @@ function buildSplash(scene) {
 
 // ---------- ป้ายเวลา + อากาศ มุมซ้ายบน ----------
 function buildChip(container) {
-  const node = document.createElement('div');
-  node.className = 'lounge-sky';
-  node.title = `เวลาและอากาศจริงของ${PLACE.name} (ข้อมูลอากาศ: Open-Meteo)`;
-  const text = document.createElement('span');
-  node.append(text);
-  container.append(node);
+  // ป้ายนี้เป็นปุ่มเปิดแผงแมพและเวลาด้วย (อยู่ใน index.html) จึงไม่ต้องมีปุ่มเพิ่มบนฉาก
+  const node = container.querySelector('.lounge-sky');
+  const text = node.querySelector('span');
+  node.title = `แมพและเวลา · อากาศจริงของ${PLACE.name} (Open-Meteo)`;
   const clock = new Intl.DateTimeFormat('th-TH', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: PLACE.tz });
   let shown = '';
   return {
     node,
-    set(now, state, weather) {
+    set(now, state, weather, manual) {
       const name = weatherIcon(state.kind, state.alt);
       const temp = Number.isFinite(weather?.temp) ? ` ${Math.round(weather.temp)}°` : '';
-      const label = `${PLACE.name} ${clock.format(now)}${state.kind ? ` · ${weatherLabel(state.kind, state.rain)}${temp}` : ''}`;
+      const label = `${manual ? 'ตั้งเอง' : PLACE.name} ${clock.format(now)}${state.kind ? ` · ${weatherLabel(state.kind, state.rain)}${temp}` : ''}`;
       if (shown === name + label) return;
       shown = name + label;
-      node.querySelector('.icon')?.remove();
-      node.prepend(icon(name));
+      node.querySelector('.icon.is-weather')?.remove();
+      node.prepend(icon(name, 'icon is-weather'));
       text.textContent = label;
     },
   };
@@ -205,11 +203,12 @@ export function createSky({ scene, container, sun, hemi, lamps, softwareGpu, red
   let flashIn = FLASH_GAP[0];
   let time = 0;
 
-  const nowMs = () => fake?.now ?? serverNow();
+  let hour = null; // เวลาที่เครื่องนี้ตั้งเอง · null = ตามจริง
+  const nowMs = () => fake?.now ?? (hour === null ? serverNow() : atHour(serverNow(), hour));
   const weatherNow = () => (fake && 'weather' in fake ? fake.weather : weather);
   function retarget() {
     target = skyState(nowMs(), weatherNow());
-    chip.set(nowMs(), target, weatherNow());
+    chip.set(nowMs(), target, weatherNow(), hour !== null);
   }
   function snap() {
     cur = null;
@@ -225,12 +224,13 @@ export function createSky({ scene, container, sun, hemi, lamps, softwareGpu, red
     flashIn = FLASH_GAP[0] + Math.random() * (FLASH_GAP[1] - FLASH_GAP[0]);
   }
 
-  function paint(inArena) {
+  function paint(inArena, city) {
     const low = hexOf(cur.low);
     scene.background.setHex(low);
     scene.fog.color.setHex(low);
-    scene.fog.near = inArena ? 26 : cur.fogNear;
-    scene.fog.far = inArena ? 46 : cur.fogFar;
+    // เมืองรอบดาดฟ้าไกลราว 40-160 ม. หมอกต้องกลืนตึกไกลให้ซ้อนเป็นชั้น
+    scene.fog.near = inArena ? 26 : cur.fogNear * (city ? 0.75 : 1);
+    scene.fog.far = inArena ? 46 : cur.fogFar * (city ? 0.95 : 1);
     hemi.color.setHex(hexOf(cur.amb));
     hemi.intensity = (inArena ? Math.max(cur.ambI, ARENA_MIN.ambI) : cur.ambI) + flash * 0.9;
     sun.color.setHex(hexOf(cur.key));
@@ -260,15 +260,23 @@ export function createSky({ scene, container, sun, hemi, lamps, softwareGpu, red
       weather = next ?? null;
       nextAt = 0;
     },
+    // ฉากอื่นที่มีท้องฟ้าของตัวเอง: เก็บโดม ฝน และป้ายอากาศไว้ก่อน update รอบถัดไปเปิดคืนเอง
+    hide(on) {
+      if (on) dome.mesh.visible = rain.mesh.visible = splash.mesh.visible = false;
+    },
     setDetail(v) {
       detail = v;
+    },
+    setHour(next) {
+      hour = next;
+      nextAt = 0;
     },
     override(next) {
       fake = next;
       snap();
     },
     state: () => ({ ...cur, alt: target?.alt, kind: target?.kind, moon: target?.moon, sunI: sun.intensity, hemiI: hemi.intensity, drops: rain.mesh.visible ? rain.geo.drawRange.count / 6 : 0 }),
-    update(dt, t, { camera, focus, inArena, groundAt }) {
+    update(dt, t, { camera, focus, inArena, city = false, snowy = false, groundAt }) {
       // เวลาเดินวนทุกชั่วโมง กัน float ใน shader หยาบลงเมื่อเปิดทิ้งไว้ทั้งวัน
       time = (time + dt) % 3600;
       if (t >= nextAt) {
@@ -285,13 +293,13 @@ export function createSky({ scene, container, sun, hemi, lamps, softwareGpu, red
       for (const key of SMOOTH) cur[key] = ease(cur[key], target[key], k);
       if (flip) Object.assign(cur, { light: target.light, disc: target.disc, moon: target.moon });
       tickFlash(dt, inArena);
-      paint(inArena);
-      dome.mesh.visible = inArena || softwareGpu;
+      paint(inArena, city);
+      dome.mesh.visible = inArena || city || softwareGpu;
       cur.phase = target.phase;
       cur.flash = flash;
       dome.mesh.position.copy(camera.position);
 
-      const wet = inArena || document.documentElement.dataset.sceneTheme === 'snow' ? 0 : cur.rain;
+      const wet = inArena || snowy ? 0 : cur.rain;
       rain.mesh.visible = wet > 0.02;
       splash.mesh.visible = rain.mesh.visible && !softwareGpu;
       if (!rain.mesh.visible) return;

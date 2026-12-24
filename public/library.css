@@ -26,7 +26,6 @@
 .lib-text > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .lib-name { font-size:.94rem; font-weight:500; }
 .lib-text small { color:var(--muted); font-size:.83rem; }
-.lib-text small .icon { width:14px; height:14px; margin-right:4px; vertical-align:-2px; color:var(--mint); }
 .lib-day { padding:14px 8px 4px; color:var(--muted); font-size:.82rem; font-weight:600; }
 .long-list-row { display:flex; gap:8px; padding:8px 0; }
 .long-list-row button { display:flex; flex:1; align-items:center; justify-content:center; gap:8px; min-height:44px; border-radius:10px; background:var(--soft); font-size:.88rem; font-weight:600; }
@@ -53,7 +52,6 @@
 
 /* ชวนล็อกอิน: แผ่นเล็กทับหน้า แบบตัวเลือก 2 ของหน้าเข้าเว็บ */
 .login-sheet form { position:relative; justify-items:start; padding:32px; }
-.login-logo { border-radius:14px; }
 .login-sheet h2 { font-size:1.6rem; line-height:1.35; }
 .login-lead { margin:0 0 6px; color:var(--muted); }
 .login-close { position:absolute; top:14px; right:14px; width:44px; height:44px; border-radius:50%; }

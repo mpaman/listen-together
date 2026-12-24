@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { addHeard, addSkip } from '../public/library.js';
+import { addHeard, addSkip, heardOnly } from '../public/heard.js';
 import { mergeState } from '../public/library-sync.js';
 import { LOOK_PARTS } from '../public/lounge-avatar.js';
 import { nearestSize } from '../public/mv-size.js';
@@ -31,11 +31,21 @@ test('ตัวละครสุ่มมีตัวเลือกเท่�
 test('ฟังซ้ำนับเพิ่มและขึ้นบนสุด · ข้ามนับแยก · เลิกถูกใจไม่เกี่ยว', () => {
   let history = addHeard([song('b'), { ...song('a'), at: 1, plays: 2 }], song('a'), 9);
   assert.deepEqual(history.map((x) => [x.title, x.plays]), [['a', 3], ['b', undefined]]);
-  history = addSkip(history, song('a').videoId);
+  history = addSkip(history, song('a'), 20);
+  assert.deepEqual([history[0].plays, history[0].at], [4, 9]);
   assert.equal(addHeard(history, song('a'), 10)[0].skips, 1);
   assert.equal(addHeard([], song('n'), 1)[0].plays, 1);
   const saved = cleanLibrary({ liked: [], lists: [], history, resume: null });
   assert.equal(saved.history[0].skips, 1);
+});
+
+test('ฟังล่าสุดไม่มีเพลงที่กดข้ามโดยยังไม่ได้ฟัง · เคยฟังแล้วข้ามรอบนี้ยังอยู่ที่เดิม', () => {
+  const heard = addHeard(addHeard([], song('a'), 1), song('b'), 2);
+  const history = addSkip(addSkip(heard, song('new'), 3), song('a'), 4);
+  assert.deepEqual(heardOnly(history).map((x) => x.title), ['b', 'a']);
+  assert.equal(history.find((x) => x.title === 'new').skips, 1);
+  assert.deepEqual(heardOnly(addHeard(history, song('new'), 5)).map((x) => x.title), ['new', 'b', 'a']);
+  assert.equal(heardOnly([song('old')]).length, 1);
 });
 
 test('รสนิยมจากแอปอื่น: เครื่องที่เพิ่งนำเข้าชนะ เครื่องอื่นได้ตามบัญชี', () => {
@@ -96,4 +106,12 @@ test('ซิงก์สองเครื่อง: จำนวนฟังแ
   assert.deepEqual([merged.at, merged.plays, merged.skips], [9, 2, 1]);
   const [tied] = mergeState(null, lib({ at: 5, plays: 1, skips: 1 }), lib({ at: 5, plays: 1 })).library.history;
   assert.equal(tied.skips, 1);
+});
+
+test('เวทีไม่ล้นไปใต้แผงคิว และชื่อเพลงไม่ถูกปุ่มสลับเบียดที่จอแคบ', () => {
+  const css = read('player.css');
+  assert.match(css, /body\[data-page='play'\] \.stage \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+  const narrow = css.slice(css.indexOf('(max-width: 1080px) and (min-width: 701px)'), css.indexOf('/* แถบลอยบนคอม'));
+  assert.match(narrow, /\.now-row \{ flex-wrap: wrap; \}/);
+  assert.match(narrow, /\.view-switch \{ order: 3; \}/);
 });

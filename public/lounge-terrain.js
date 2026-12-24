@@ -38,27 +38,24 @@ function curve2(points) {
     });
   });
 }
-export const TABLE = { x: -7.5, z: 15.5, r: 4.5 };
+// ลานหญ้าโล่งไว้วิ่งเล่น (เดิมเป็นที่ตั้งโต๊ะไพ่ ซึ่งย้ายไปห้องอวกาศแล้ว) ห้ามวางของทับ
+export const LAWN = { x: -7.5, z: 15.5, r: 4.5 };
 // 84 × 66 ม. = พื้นที่ 2 เท่าของแมพเดิม 60 × 46 ม.
 export const HALF_X = 42, HALF_Z = 33;
 export const SWIM = 0.85; // น้ำลึกเกินอกตัวลอย · ลำธารลึก 0.6 ม. จึงยังเดินลุยได้เหมือนเดิม
 export const WATER_Y = -0.45; // ผิวน้ำระดับเดียวทั้งแมพ: ลำธาร อ่าว ทะเล
 export const STAGE = { x0: -8, x1: 8, z0: -7, z1: 5 }; // เวทีอยู่ที่เดิม
-// ---------- ลานเวที: ที่นั่งไล่ระดับรูปพัด ทุกที่หันหาจุดเดียวกันหน้าจอ ----------
-// ใกล้เวที = ฟลอร์เต้น · ถัดมาโซฟากับบีนแบ็ก · ม้านั่งโค้งสองแถว แถวหลังยกพื้นให้มองข้ามหัวแถวหน้า · ทางเดินกลางกว้าง 4 ม.
+// ---------- ลานเวที: พรมผืนใหญ่หน้าจอ แล้ววงนั่งคุยห่าง ๆ หันหาจอเดียวกัน ----------
 export const FAN = { x: 0, z: -5, edge: 12.7, open: 46 * Math.PI / 180 };
-export const RISER = { r0: 11.2, r1: 12.55, a0: 14 * Math.PI / 180, a1: 45 * Math.PI / 180, h: 0.3 };
-export const BENCHES = [{ r: 10.2, a0: 17.5, a1: 42, y: 0, seats: [20.5, 26.6, 32.7, 38.8] }, { r: 11.95, a0: 16, a1: 43, y: RISER.h, seats: [19, 26, 33, 40] }];
+export const RUG = { x: 0, z: 0.9, r: 3.3 };
 export const PLATFORM = { hx: 5.2, z0: -7.1, z1: -3.9, bow: 0.8, h: 0.3 }; // พื้นเวที ขอบหน้าโค้งออกหาคนดู
 export const fan = (r, deg) => {
   const a = deg * Math.PI / 180, x = FAN.x + Math.sin(a) * r, z = FAN.z + Math.cos(a) * r;
   return { x, z, ry: Math.atan2(FAN.x - x, FAN.z - z) };
 };
 const fanAt = (x, z) => [Math.hypot(x - FAN.x, z - FAN.z), Math.abs(Math.atan2(x - FAN.x, z - FAN.z))];
-export const onRiser = (x, z) => { const [r, a] = fanAt(x, z); return r >= RISER.r0 && r <= RISER.r1 && a >= RISER.a0 && a <= RISER.a1; };
 export const platformEdge = (x) => PLATFORM.z1 + PLATFORM.bow * (1 - (x / PLATFORM.hx) ** 2);
 function stageDeckAt(x, z) {
-  if (onRiser(x, z)) return RISER.h;
   if (Math.abs(x) > PLATFORM.hx || z < PLATFORM.z0) return -Infinity;
   const edge = platformEdge(x);
   if (z <= edge) return PLATFORM.h;
@@ -75,7 +72,6 @@ export const WINGWRIGHT = { x: 4.1, z: 25.7, r: 2.1, gate: { x: 5.3, z: 24.7 } }
 export const PIER = { x0: 24.6, x1: 35, z: 18.6, w: 2, z0: 17.6, z1: 19.6 };
 export const SPOTS = {
   plaza: { name: "ลานแผ่นเสียง", ...PLAZA },
-  table: { name: "โต๊ะไพ่", x: TABLE.x, z: TABLE.z - 3 },
   stage: { name: 'เวที', x: 0, z: 4 },
   camp: { name: 'กองไฟ', x: -14.5, z: -2.5 },
   giant: { name: 'ต้นไม้ยักษ์', x: -25, z: 10.5 },
@@ -100,7 +96,7 @@ export const PATHS = [
   [[8, -3], [11.2, -5.5], [10.2, -12.2], [8.4, -19], [7, -26]],
 ].map((p) => curve2(p));
 export const BRIDGES = [{ x: 18.1, z: 3.9, ry: -0.36, len: 8, w: 2.4 }, { x: 10.2, z: -12.2, ry: Math.PI / 2 - 0.2, len: 8, w: 2.4 }];
-export const FLATS = [[TABLE.x, TABLE.z, TABLE.r + 0.8], [CAMP.x, CAMP.z, 5.4], [PLAZA.x, PLAZA.z, 4.4], [GROVE.x, GROVE.z, 6], [RUINS.x, RUINS.z, 5.4]];
+export const FLATS = [[LAWN.x, LAWN.z, LAWN.r + 0.8], [CAMP.x, CAMP.z, 5.4], [PLAZA.x, PLAZA.z, 4.4], [GROVE.x, GROVE.z, 6], [RUINS.x, RUINS.z, 5.4]];
 export const FOREST = [[-23, -10.5, 8, 4.5, 0.9], [-36, -5, 7, 9, 0.9], [-7, -23, 10, 7, 1], [21, -23, 9, 8, 1], [GROVE.x, GROVE.z - 1, 9, 8, 0.8], [-36, 22, 6, 10, 0.8], [-5, 30, 10, 4, 0.8], [38, -15, 5, 13, 0.9], [15, 30, 6, 4, 0.6]];
 
 export const oceanK = (x, z) => Math.max((1 - Math.hypot((x - 35) / 14, (z - 25.5) / 10)) * 11, x * 0.75 + z * 0.66 - 46) + (fbm(x * 0.11 + 5, z * 0.11) - 0.5) * 4;
@@ -180,15 +176,18 @@ export const LOGS = [Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => {
 export const HIP = 0.1;
 const seat = (kind, spot, top, more) => ({ kind, x: spot.x, z: spot.z, ry: spot.ry, y: 0, h: top + HIP, ...more });
 const ahead = (spot, d) => ({ ...spot, x: spot.x + Math.sin(spot.ry) * d, z: spot.z + Math.cos(spot.ry) * d });
-export const SOFAS = [-1, 1].map((side) => ({ side, ...fan(7.7, side * 50) }));
-export const SOFA_TOP = 0.36, BENCH_TOP = 0.34, LOG_TOP = 0.4, BEANBAG_TOP = 0.3, CUSHION_TOP = 0.2;
-export const BEANBAGS = [-1, 1].map((side) => ({ side, ...fan(8.6, side * 16) }));
+export const SOFAS = [-1, 1].map((side) => ({ side, ...fan(7.7, side * 48) }));
+export const SOFA_TOP = 0.36, LOG_TOP = 0.4, BEANBAG_TOP = 0.3, CUSHION_TOP = 0.2;
+// มุมคุยด้านหลัง: พรมเล็กกับโต๊ะเตี้ยคั่นกลางบีนแบ็กสองใบ เว้นทางเดินกลางไว้
+export const NOOKS = [-1, 1].map((side) => ({ side, ...fan(10.7, side * 33) }));
+export const BEANBAGS = [
+  ...[-1, 1].map((side) => ({ side, ...fan(8.6, side * 16) })),
+  ...NOOKS.flatMap(({ side }) => [26.5, 39.5].map((deg) => ({ side: deg < 30 ? -side : side, ...fan(10.9, side * deg) }))),
+];
 export const STAGE_SEATS = [
-  ...SOFAS.flatMap((s) => [-1.2, 0, 1.2].map((k) => seat('sofa', ahead({ x: s.x + Math.cos(s.ry) * k, z: s.z - Math.sin(s.ry) * k, ry: s.ry }, -0.1), SOFA_TOP))),
+  ...SOFAS.flatMap((s) => [-0.6, 0.6].map((k) => seat('sofa', ahead({ x: s.x + Math.cos(s.ry) * k, z: s.z - Math.sin(s.ry) * k, ry: s.ry }, -0.1), SOFA_TOP))),
   ...BEANBAGS.map((b) => seat('beanbag', b, BEANBAG_TOP)),
 ];
-// ม้านั่งโค้งต่อท้ายรายการ เลขที่นั่งเดิมจึงไม่เลื่อน
-export const BENCH_SEATS = BENCHES.flatMap((b) => [-1, 1].flatMap((side) => b.seats.map((deg) => seat('bench', fan(b.r - 0.05, side * deg), BENCH_TOP, { y: b.y }))));
 // ที่นั่งนอกเวที: ซุงตัวละ 2 · หมอน 4 · เปล 1
 export const CHILL_SEATS = [
   ...LOGS.flatMap((l) => [-0.55, 0.55].map((s) => ({ x: l.x + Math.cos(l.ry) * s, z: l.z - Math.sin(l.ry) * s, ry: l.ry }))).map((l) => seat('bench', ahead(l, 0.05), LOG_TOP)),
@@ -301,9 +300,9 @@ export function blockedAt(x, z, y, step = STEP_UP) {
 }
 // ใต้ผิวน้ำและไม่ได้อยู่บนสะพาน
 export const inWater = (x, z, y) => y < WATER_Y - 0.06 && terrainY(x, z) < WATER_Y - 0.06;
-export const nearTable = (x, z, pad = 0) => Math.hypot(x - TABLE.x, z - TABLE.z) <= TABLE.r + pad;
+export const nearLawn = (x, z, pad = 0) => Math.hypot(x - LAWN.x, z - LAWN.z) <= LAWN.r + pad;
 export function spawnAllowed(x, z) {
-  return !inRect(x, z, STAGE, 1) && !inRect(x, z, PARKOUR, 1) && !nearTable(x, z, 1)
+  return !inRect(x, z, STAGE, 1) && !inRect(x, z, PARKOUR, 1) && !nearLawn(x, z, 1)
     && [CAMP, GROVE, MILL, GIANT, RUINS].every(p => Math.hypot(x - p.x, z - p.z) > (p.r ?? 3) + 1)
     && terrainY(x, z) >= 0 && slope(x, z) < 0.75 && deckAt(x, z) === -Infinity
     && pathDist(x, z) < -0.45;

@@ -3,13 +3,11 @@
 import { VOLUME_KEY } from './volume.js';
 
 const KEYS = ['listen-together:theme', VOLUME_KEY, 'duel-class'];
-const SEASON_KEY = /^listen-together:season:[\w-]{1,30}:\d{13}$/;
 export const PREFS_EVENT = 'chok:prefs';
 
 export function readPrefs(storage = localStorage) {
   try {
-    const keys = [...KEYS, ...Object.keys(storage).filter(key => SEASON_KEY.test(key))];
-    return Object.fromEntries(keys.map(key => [key, storage.getItem(key)]).filter(([, value]) => value !== null));
+    return Object.fromEntries(KEYS.map(key => [key, storage.getItem(key)]).filter(([, value]) => value !== null));
   } catch {
     return {}; // โหมดส่วนตัว: ไม่มีค่าให้ซิงก์
   }
@@ -17,7 +15,7 @@ export function readPrefs(storage = localStorage) {
 
 export function writePrefs(prefs, storage = localStorage) {
   const now = readPrefs(storage);
-  const changed = Object.entries(prefs).filter(([key, value]) => now[key] !== value && (KEYS.includes(key) || SEASON_KEY.test(key)));
+  const changed = Object.entries(prefs).filter(([key, value]) => now[key] !== value && KEYS.includes(key));
   if (!changed.length) return;
   try {
     for (const [key, value] of changed) storage.setItem(key, value);

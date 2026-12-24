@@ -8,7 +8,8 @@ import { isJunk } from './taste.js';
 // ตัวกรองหน้าค้นหาของ YouTube Music: แท็บ "เพลง" กับแท็บ "วิดีโอ" (ไลฟ์/คัฟเวอร์ที่ไม่มีในแท็บเพลง)
 const FILTER = { songs: 'EgWKAQIIAWoKEAkQBRAKEAMQBA==', videos: 'EgWKAQIQAWoKEAkQChAFEAMQBA==' };
 const SONGS_MAX = 14;
-const VIDEOS_MAX = 6;
+const VIDEOS_MAX = 10;
+const MV = 'MUSIC_VIDEO_TYPE_OMV'; // มิวสิกวิดีโอทางการ · แท็บเพลงเป็นคลิปเสียงล้วน (ATV) มีแค่ภาพปกนิ่ง
 const TERMS_MAX = 7;
 const MAX_SEC = 3 * 60 * 60; // คนค้นเองอาจอยากได้คอนเสิร์ตยาว ๆ จึงไม่ตัดที่ 10 นาทีแบบเพลงที่ระบบเลือกให้
 const CACHE_TTL_MS = 30 * 60 * 1000;
@@ -24,7 +25,8 @@ export function parseRow(row) {
   const parts = textOf(runsOf(row, 1)).split(' • ').map((part) => part.trim());
   const sec = parseClock(parts.at(-1));
   if (!isVideoId(videoId) || !title.length || sec <= 0 || sec > MAX_SEC) return null;
-  return { videoId, title: textOf(title), channel: parts.length > 1 ? parts[0] : '', thumb: thumbnailFor(videoId), sec };
+  const type = title[0]?.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType;
+  return { videoId, title: textOf(title), channel: parts.length > 1 ? parts[0] : '', thumb: thumbnailFor(videoId), sec, ...(type === MV && { mv: true }) };
 }
 
 export function parseSearch(json) {
@@ -49,8 +51,23 @@ export function mergeResults(songs, videos, query) {
   const seen = new Set();
   const fresh = (item) => !seen.has(item.videoId) && Boolean(seen.add(item.videoId));
   const first = songs.filter(fresh).slice(0, SONGS_MAX);
-  const extra = videos.filter((item) => fresh(item) && (wantsAny || !isJunk(item.title))).slice(0, VIDEOS_MAX);
+  const rest = videos.filter((item) => fresh(item) && (wantsAny || !isJunk(item.title)));
+  const extra = [...rest.filter((item) => item.mv), ...rest.filter((item) => !item.mv)].slice(0, VIDEOS_MAX);
   return [...first, ...extra];
+}
+
+const flat = (text) => String(text ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+const bare = (title) => flat(String(title ?? '').replace(/[([].*$/, '')) || flat(title);
+
+/** MV ของเพลงนี้ · ต้องตรงทั้งชื่อเพลงและศิลปิน ไม่มีก็คือไม่มี ดีกว่าเปิดเพลงอื่นให้ */
+export function pickMv(videos, { title, artist }) {
+  const name = bare(title);
+  const who = flat(artist);
+  if (!name || !who) return null;
+  return videos.find((item) => {
+    const by = flat(item.channel);
+    return item.mv && flat(item.title).includes(name) && ((by && (by.includes(who) || who.includes(by))) || flat(item.title).includes(who));
+  }) ?? null;
 }
 
 export function createMusicSearch({ call = callMusic, now = Date.now } = {}) {
@@ -73,6 +90,10 @@ export function createMusicSearch({ call = callMusic, now = Date.now } = {}) {
       const [songs, videos] = await Promise.all([find(query, 'songs'), find(query, 'videos').catch(() => [])]);
       return mergeResults(songs, videos, query);
     }),
+    mv: async (song) => {
+      const query = `${song.artist} ${song.title}`;
+      return pickMv(await cached(`v:${query.toLowerCase()}`, () => find(query, 'videos')), song);
+    },
     terms: (input) => cached(`t:${input.toLowerCase()}`, async () => parseTerms(await call('music/get_search_suggestions', { input }))),
   };
 }

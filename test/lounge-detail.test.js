@@ -1,11 +1,11 @@
-import { SEAT_COUNT } from '../server/avatar.js';
 import { createRouter } from '../public/lounge-route.js';
 import { SPOTS, PLAZA } from '../public/lounge-terrain.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { buildWorld, pushOutOfBlocks, SEATS } from '../public/lounge-world.js';
-import { PATHS, HALF_X, HALF_Z, supportAt, groundAt, blockedAt, nearTable, TABLE } from '../public/lounge-terrain.js';
+import { buildWorld, pushOutOfBlocks } from '../public/lounge-world.js';
+import { PARK_SEATS as SEATS } from '../public/lounge-maps.js';
+import { PATHS, HALF_X, HALF_Z, supportAt, groundAt, blockedAt, nearLawn, LAWN } from '../public/lounge-terrain.js';
 import { TIERS } from '../public/lounge-settings.js';
 
 test('ลานจริงทุกระดับใช้ทางชนเดียวกันและเปลี่ยนหิมะได้โดยไม่สร้างฉากใหม่', t => {
@@ -38,7 +38,6 @@ test('ลานจริงทุกระดับใช้ทางชนเ�
   for (const b of map.blocks) assert.ok(b.y1 < 22, 'ต้องบินข้ามได้ ' + b.x + ',' + b.z);
   map.landscape.adopt(root);
   const count = root.children.length;
-  assert.equal(SEATS.length, SEAT_COUNT);
   for (const { x, z, y, h, ry, kind, exit } of SEATS) {
     assert.ok(Math.abs(x) <= HALF_X && Math.abs(z) <= HALF_Z);
     assert.equal(groundAt(x, z), y);
@@ -48,11 +47,10 @@ test('ลานจริงทุกระดับใช้ทางชนเ�
     assert.deepEqual(pushOutOfBlocks(map.blocks, ex, ez, supportAt(ex, ez)), [ex, ez], `จุดลุก ${kind} ${x},${z}`);
     assert.ok(Math.abs(supportAt(ex, ez) - y) < 0.55 && find({ x: ex, z: ez }, PLAZA), `เดินออกจาก ${kind} ${x},${z}`);
   }
-  for (const b of map.blocks) assert.ok(!nearTable(b.x, b.z, b.r ?? 0));
+  for (const b of map.blocks) assert.ok(!nearLawn(b.x, b.z, b.r ?? 0));
   for (const tier of TIERS) {
     map.landscape.quality(tier);
-    map.updateSeason(true, 0.016, false);
-    map.updateSeason(false, 0.016, true);
+    for (const season of ['spring', 'green', 'autumn', 'snow']) for (const calm of [false, true]) map.updateSeason(season, 0.016, calm);
     assert.equal(root.children.length, count);
     for (const path of PATHS) for (const points of [path, path.toReversed()]) {
       let [x, z] = points[0];
@@ -62,7 +60,7 @@ test('ลานจริงทุกระดับใช้ทางชนเ�
           x += (tx - x) / n;
           z += (tz - z) / n;
           assert.ok(!blockedAt(x, z, y));
-          assert.ok(Math.hypot(x - TABLE.x, z - TABLE.z) >= 2.45);
+          assert.ok(Math.hypot(x - LAWN.x, z - LAWN.z) >= 2.45);
           assert.deepEqual(pushOutOfBlocks(map.blocks, x, z, y), [x, z]);
         }
       }

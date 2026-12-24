@@ -16,6 +16,7 @@ import { buildBottle, buildCrown, crownTier, createAvatar as createBoxAvatar } f
 import { isWing } from './lounge-glide.js';
 import { buildWardrobeWingRig } from './lounge-wardrobe-wings.js';
 import { equippedWing } from './wing-options.js';
+import { arenaLook } from './arena-outfit.js';
 import { buildRod } from './lounge-pond.js';
 import { WEAPONS } from './arena-rules.js';
 import { animateItem, buildItem } from './lounge-items.js';
@@ -176,6 +177,7 @@ export function createAvatar(look) {
   let cls = look?.cls ?? 0;
   let curLook = look ?? {};
   let arenaClass = -1;
+  let arenaTint = 0; // สีชุดตอนประลอง ใช้แยกฝั่งเมื่ออาชีพซ้ำ
   let m = null; // โมเดลที่พร้อมใช้ { model, mixer, base, bones, loco, guard, sockets }
   let loadToken = 0;
   let heldKind = null;
@@ -254,7 +256,7 @@ export function createAvatar(look) {
   load(cls);
 
   function outfit() {
-    return arenaClass < 0 ? curLook : { ...curLook, cls: arenaClass };
+    return arenaClass < 0 ? curLook : arenaLook(curLook, arenaClass, arenaTint);
   }
 
   function refreshLook() {
@@ -274,10 +276,11 @@ export function createAvatar(look) {
     refreshLook();
   }
 
-  function setArenaClass(kind) {
+  function setArenaClass(kind, tint = 0) {
     const next = CLASS_WEAPONS.indexOf(kind);
-    if (arenaClass === next) return;
+    if (arenaClass === next && arenaTint === tint) return;
     arenaClass = next;
+    arenaTint = tint;
     refreshLook();
   }
 

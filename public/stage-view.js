@@ -1,30 +1,27 @@
 // จอบนเวที แสดงได้ 3 แบบ (เลือกต่อเครื่อง ไม่กระทบคนอื่นในห้อง):
-//   video  = MV ตามปกติ
-//   cover  = ฟังอย่างเดียว: ปกเพลง + พื้นเบลอจากปก แทนวิดีโอ
+//   video  = MV
+//   cover  = ปกเพลงแทนวิดีโอ (ค่าเริ่มต้น · Man 2026-12-24 · MV กินแรมกับเน็ต)
 //   lyrics = เนื้อเพลงวิ่งตามเพลง บนพื้นเบลอจากปก
 // ตัวเล่น YouTube ยังอยู่ข้างหลังเสมอ (แค่ถูกบัง) — ถ้าเอาออกจากหน้า เพลงจะหยุดและหลุด sync
-const VIEW_KEY = 'listen-together:view';
-const SOLO_KEY = 'listen-together:view-solo'; // ฟังคนเดียวจำแยก เริ่มที่ปกเพลงเพราะ MV กินแรมกับเน็ต
+import { loadedCover } from './cover.js';
+
+const VIEW_KEY = 'listen-together:screen'; // คีย์ใหม่ ทุกเครื่องจึงเริ่มที่ปกเพลงแม้เคยเปิด MV ค้างไว้
 const VIEWS = new Set(['video', 'cover', 'lyrics']);
 const $ = (id) => document.getElementById(id);
 
-// hqdefault = 480×360 มีขอบดำบนล่าง (ภาพจริง 480×270 ตรงกลาง) → CSS ขยาย 4/3 เท่าแล้วตัดกลางให้ขอบดำหลุดกรอบ
-const coverUrl = (videoId) => `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
-
-function loadView(key, fallback) {
+function loadView() {
   try {
-    const saved = localStorage.getItem(key);
-    return VIEWS.has(saved) ? saved : fallback;
+    const saved = localStorage.getItem(VIEW_KEY);
+    return VIEWS.has(saved) ? saved : 'cover';
   } catch {
-    return fallback;
+    return 'cover';
   }
 }
 
 export function createStageView({ onChange }) {
   const stage = document.querySelector('.stage');
   const buttons = [...document.querySelectorAll('.view-switch [data-view]')];
-  let key = VIEW_KEY;
-  let view = loadView(key, 'video');
+  let view = loadView();
   let videoId = null;
 
   function apply() {
@@ -40,9 +37,9 @@ export function createStageView({ onChange }) {
     if (!VIEWS.has(next) || next === view) return;
     view = next;
     try {
-      localStorage.setItem(key, view);
+      localStorage.setItem(VIEW_KEY, view);
     } catch {
-      // จำไม่ได้ก็แค่กลับเป็น MV ตอนเปิดใหม่
+      // จำไม่ได้ก็แค่กลับเป็นปกเพลงตอนเปิดใหม่
     }
     apply();
   }
@@ -60,17 +57,12 @@ export function createStageView({ onChange }) {
 
   return {
     view: () => view,
-    useSolo() {
-      key = SOLO_KEY;
-      view = loadView(key, 'cover');
-      apply();
-    },
-    setItem(item) {
+    async setItem(item) {
       const next = item?.videoId ?? null;
       if (next === videoId) return;
       videoId = next;
-      const url = next ? `url("${coverUrl(next)}")` : 'none';
-      $('screen-art').style.setProperty('--cover', url);
+      const url = next ? `url("${await loadedCover(next)}")` : 'none';
+      if (videoId === next) $('screen-art').style.setProperty('--cover', url); // เปลี่ยนเพลงไประหว่างรอรูป
     },
   };
 }

@@ -22,7 +22,6 @@
   --amber: #ff8468; --amber-hover: #ff9a83; --accent-text: #ff8468; --on-accent: #2a100a;
   --mint: #7fd1a3; --lilac: #adadb2; --coral: #ff9a8f; --red-text: #ff8f86;
 }
-:root[data-theme='christmas'] { --side: #17382b; --edge: #426756; --frame: #426756; --red: #b72c42; --red-text: #ffad9f; }
 
 body {
   --font-display: 'Prompt', system-ui, sans-serif;
@@ -40,7 +39,13 @@ body {
 }
 body[data-side='off'] { --l: 68px; }
 body[data-panel='off'] { --r: 0px; }
-.lounge-view { --font-display: 'Kanit', 'IBM Plex Sans Thai', system-ui, sans-serif; --font-ui: 'IBM Plex Sans Thai', system-ui, sans-serif; font-family: var(--font-ui); }
+/* แผงในเกมลอยบนฉาก 3D จึงมืดเสมอ แต่ใช้เทากลางชุดเดียวกับเว็บโหมดมืด */
+.lounge-view {
+  --bg: #1f1f1f; --surface: #2e2e30; --surface-2: #38383b; --surface-3: #444448;
+  --line: #3d3d40; --line-strong: #5a5a5f; --edge: #5a5a5f; --frame: transparent;
+  --text: #f3f3f3; --muted: #adadb2; --faint: #98989e;
+  font-family: var(--font-ui);
+}
 
 /* สีทั้งหน้าตามปกเพลง: เฉดมาจากปก ความสว่างล็อกไว้ ตัวหนังสืออ่านออกทุกเพลง (cover-color.js) */
 :root[data-theme='light'] body[data-page='play'][data-tint] {
@@ -57,7 +62,18 @@ body[data-panel='off'] { --r: 0px; }
 :where(.side, .page, .player-card, .panel, .gate, .botnav, .sheet) [hidden], .page[hidden], .gate[hidden] { display: none !important; }
 .is-guest .for-member, .is-member .for-guest, body:not(.is-solo) .for-solo, .is-solo .for-room, .for-phone { display: none !important; }
 
-.app { display: grid; grid-template: minmax(0, 1fr) / var(--l) minmax(0, 1fr) var(--r); height: 100dvh; background: var(--bg); color: var(--text); }
+.app { display: grid; grid-template: minmax(0, 1fr) / var(--l) minmax(0, 1fr) var(--r); height: 100dvh; color: var(--text); }
+/* สีจากปกไหลหลังหน้ากำลังเล่น (cover-flow.js) · อยู่ชั้น -1 ติดพื้น body จึงไม่ต้องใส่ z-index ให้กล่องที่ครอบจอ */
+.flow { position: fixed; inset: 0; z-index: -1; display: none; overflow: hidden; pointer-events: none; }
+body[data-page='play'] .flow { display: block; }
+.flow-set, .flow-set > :first-child { position: absolute; inset: 0; width: 100%; height: 100%; }
+.flow-set > :not(:first-child) { position: absolute; width: 95vmax; height: 95vmax; will-change: transform; animation: flow 46s linear infinite; animation-play-state: paused; }
+.flow-set > :nth-child(2) { top: -45vmax; left: -30vmax; transform-origin: 62% 58%; }
+.flow-set > :nth-child(3) { right: -35vmax; bottom: -50vmax; transform-origin: 38% 42%; animation-duration: 58s; animation-direction: reverse; }
+.flow-set > :nth-child(4) { top: -20vmax; left: 18vmax; transform-origin: 30% 66%; animation-duration: 71s; }
+body.is-playing .flow-set > * { animation-play-state: running; }
+@keyframes flow { to { transform: rotate(1turn); } }
+body[data-page='play'][data-tint] :is(.side, .panel) { background: color-mix(in srgb, var(--side) 55%, transparent); }
 .mid { min-width: 0; min-height: 0; }
 
 /* เปิดเกมแล้ววิดีโอไปอยู่บนจอเวที: ซ่อนหน้าเว็บข้างใต้ ห้ามใช้ display เพราะตัวเล่นจะหยุด */
@@ -66,19 +82,20 @@ body.is-mv-stage :is(.app, .botnav) { visibility: hidden; }
 /* ---------- เมนูซ้าย ---------- */
 .side { display: flex; flex-direction: column; gap: 3px; min-height: 0; padding: 16px 14px; overflow: hidden auto; background: var(--side); white-space: nowrap; scrollbar-width: none; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 4px 12px; font-size: 1.05rem; font-weight: 700; }
-.brand-mark { flex: none; border-radius: 9px; }
+.brand-mark { flex: none; }
 .side-links, .side-group, .side-foot { display: grid; gap: 3px; }
 .side-head { padding: 14px 10px 3px; overflow: hidden; color: var(--muted); font-size: 0.78rem; text-overflow: ellipsis; }
 .side-foot { margin-top: auto; padding-top: 12px; }
-.link { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 42px; padding: 0 10px; border-radius: 9px; font-weight: 500; text-align: left; transition: background-color var(--t-fast); }
+.link { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 42px; padding: 0 10px; border-radius: 9px; font-weight: 500; text-align: left; transition: background-color var(--t-fast), transform 120ms; }
 .link .icon { color: var(--accent-text); }
 .link:hover { background: var(--soft); }
+.link:active { transform: scale(0.98); }
 .link[aria-current] { background: var(--soft-2); font-weight: 600; }
 .lab { overflow: hidden; text-overflow: ellipsis; transition: opacity 200ms; }
 body[data-side='off'] .side .lab { opacity: 0; }
 .link .avatar { width: 30px; height: 30px; margin: 0 -5px; box-shadow: none; }
 .theme-btn .icon-theme { display: none; }
-.theme-btn[data-mode='christmas'] .icon-christmas, .theme-btn[data-mode='system'] .icon-system, .theme-btn[data-mode='light'] .icon-light, .theme-btn[data-mode='dark'] .icon-dark { display: block; }
+.theme-btn[data-mode='system'] .icon-system, .theme-btn[data-mode='light'] .icon-light, .theme-btn[data-mode='dark'] .icon-dark { display: block; }
 
 /* ---------- หน้ากลาง ---------- */
 .page { height: 100%; padding: 28px 30px 116px; overflow: hidden auto; overscroll-behavior: contain; }
@@ -118,13 +135,15 @@ body[data-side='off'] .side .lab { opacity: 0; }
 .tile { position: relative; min-width: 0; scroll-snap-align: start; }
 .tile-main { display: grid; width: 100%; min-width: 0; text-align: left; }
 .tile-cover { display: block; width: 100%; aspect-ratio: 1; border-radius: 8px; background: var(--soft-2); object-fit: cover; }
-.tile .tile-cover { height: auto; margin-bottom: 7px; transition: opacity var(--t-fast); }
-.tile-main:hover .tile-cover { opacity: 0.86; }
+.tile .tile-cover { height: auto; margin-bottom: 7px; transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.tile:hover .tile-cover { transform: scale(1.025); }
 .tile-title, .tile-sub { overflow: hidden; font-size: 0.88rem; white-space: nowrap; text-overflow: ellipsis; }
+.tile-title { text-overflow: clip; }
 .tile-title { font-weight: 500; }
 .tile-sub { color: var(--muted); font-size: 0.83rem; }
-.tile .add { position: absolute; top: 8px; right: 8px; background: var(--bg); opacity: 0; transition: opacity var(--t-fast); }
-.tile:hover .add, .tile .add:is(:focus-visible, .is-done) { opacity: 1; }
+.tile .add { position: absolute; top: 8px; right: 8px; background: var(--bg); color: var(--text); opacity: 0; }
+.tile:hover .add, .tile .add:is(:focus-visible, .is-fresh) { opacity: 1; }
+.is-on .tile-title { color: var(--accent-text); font-weight: 600; }
 .liked-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; margin: 0; padding: 0; list-style: none; }
 .liked-row { display: flex; align-items: center; min-width: 0; border-radius: 10px; }
 .liked-row:hover { background: var(--soft); }
@@ -172,7 +191,7 @@ body:not(.is-solo) .page[data-page='friends'] section:has(> .lobby:empty) { disp
 .start-cover { width: 176px; height: 176px; border-radius: 12px; object-fit: cover; }
 .start-form { grid-column: 2; max-width: 520px; }
 .start:has(.start-cover[hidden]) .start-form { grid-column: 1 / -1; }
-.start-form h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.start-form h2 { overflow: hidden; white-space: nowrap; }
 .start-form p, .room-sub { margin: 2px 0 0; color: var(--muted); }
 .start-form label { display: block; margin: 14px 0 5px; color: var(--muted); font-size: 0.86rem; }
 .start-form .btn-primary { margin-top: 14px; }
@@ -279,7 +298,7 @@ body:has(.gate:not([hidden])) .toasts { z-index: 40; }
   .liked-rows { grid-template-columns: 1fr; }
   .start-cover { width: 120px; height: 120px; }
 }
-@media (prefers-reduced-motion: reduce) { body { transition: none; } }
+@media (prefers-reduced-motion: reduce) { body, .tile .tile-cover { transition: none; } .flow-set > * { animation: none !important; } }
 
 /* ---------- มือถือ ---------- */
 @media (max-width: 700px) {
@@ -320,7 +339,7 @@ body:has(.gate:not([hidden])) .toasts { z-index: 40; }
   body[data-page='play'] .app { position: relative; z-index: 7; display: block; overflow: hidden auto; scrollbar-width: none; }
   body.is-gaming[data-page='play'] .app { position: static; z-index: auto; }
   body[data-page='play'] .toasts { bottom: 20px; }
-  .panel { overflow: visible; margin-top: 18px; background: none; visibility: visible !important; }
+  .panel, body[data-page='play'][data-tint] .panel { overflow: visible; margin-top: 18px; background: none; visibility: inherit !important; }
   .pin { width: auto; height: auto; padding: 0 12px 20px; }
   .panel-close-btn { display: none !important; }
   .queue { flex: none; overflow: visible; -webkit-mask-image: none; mask-image: none; }

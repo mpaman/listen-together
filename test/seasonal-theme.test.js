@@ -54,33 +54,28 @@ function themeSession(initialTime, saved = {}) {
   };
 }
 
-test('Christmas starts on December 1 and ends on January 1 in Bangkok', () => {
-  for (const [time, theme, scene] of [[start - 1, 'light', ''], [start, 'christmas', 'snow'],
-    [end - 1, 'christmas', 'snow'], [end, 'light', '']]) {
-    const session = themeSession(time);
-    assert.equal(session.initial.theme, theme);
-    assert.equal(session.initial.sceneTheme, scene);
-    assert.deepEqual(session.dataset, session.initial);
+test('เทศกาลเปลี่ยนแค่ฉากในเกม หน้าเว็บยังเป็นธีมที่ผู้ใช้เลือก', () => {
+  for (const [time, scene] of [[start - 1, ''], [start, 'snow'], [end - 1, 'snow'], [end, '']]) {
+    for (const [saved, theme] of [[{}, 'light'], [{ 'listen-together:theme': 'dark' }, 'dark']]) {
+      const session = themeSession(time, saved);
+      assert.deepEqual(session.initial, { theme, sceneTheme: scene });
+      assert.deepEqual(session.dataset, session.initial);
+    }
   }
 });
 
-test('a tab left open restores the saved theme and clears the snow at expiry', () => {
+test('แท็บที่เปิดค้างข้ามวันสิ้นสุด หิมะหยุดเอง ธีมไม่เปลี่ยน', () => {
   const session = themeSession(end - 1, { 'listen-together:theme': 'dark' });
-  assert.equal(session.initial.theme, 'christmas');
-  assert.equal(session.dataset.theme, 'christmas');
-  session.click();
-  assert.deepEqual(session.dataset, { theme: 'light', sceneTheme: '' });
   session.reachBoundary();
   assert.deepEqual(session.dataset, { theme: 'dark', sceneTheme: '' });
 });
 
-test('an explicit seasonal choice survives reload without changing the usual preference', () => {
-  const base = { 'listen-together:theme': 'dark' };
-  const session = themeSession(start, base);
-  session.click();
-  assert.equal(session.dataset.theme, 'light');
-  const reloaded = themeSession(start, Object.fromEntries(session.storage));
-  assert.deepEqual(reloaded.initial, { theme: 'light', sceneTheme: '' });
-  assert.deepEqual(reloaded.dataset, reloaded.initial);
-  assert.equal(session.storage.get('listen-together:theme'), 'dark');
+test('กดสลับวน ตามเครื่อง สว่าง มืด และจำไว้', () => {
+  const session = themeSession(start);
+  const seen = [1, 2, 3].map(() => {
+    session.click();
+    return session.storage.get('listen-together:theme');
+  });
+  assert.deepEqual(seen, ['light', 'dark', 'system']);
+  assert.equal(session.dataset.sceneTheme, 'snow');
 });

@@ -5,23 +5,24 @@ const TAU = Math.PI * 2, SCALE = .72, ROOT_HIP = .45; // ROOT_HIP = SEAT_HIP: lo
 const DEFAULT_HEIGHT = { sofa: .5, chair: .5, bench: .46, beanbag: .4, hammock: .5, floor: .11 };
 export const SEAT_KINDS = Object.keys(DEFAULT_HEIGHT);
 
+// มือคว่ำพักบนหน้าขา · แกนมือขวางลำตัว นิ้วจึงชี้ตามปลายแขน ถ้าให้แกนชี้หน้าแบบถืออาวุธ ข้อมือจะพับเกือบ 90 องศา
 const lap = (more) => ({
-  Rx: -.17, Ry: .74, Rz: .34, Rax: .75, Ray: .1, Raz: .65, Lx: .17, Ly: .74, Lz: .34, Lax: -.75, Lay: .1, Laz: .65,
-  elbowR: .9, elbowL: .9, ...more,
+  Rx: -.25, Ry: .65, Rz: .32, Rax: 1, Ray: .1, Raz: .15, Lx: .25, Ly: .65, Lz: .32, Lax: -1, Lay: .1, Laz: .15,
+  elbowR: .5, elbowL: .5, ...more,
 });
 // เท้าวัดจากพื้นใต้ที่นั่ง · hang = ห้อยจากระดับสะโพกเมื่อขาไม่ถึงพื้น · on = วางบนเบาะ จึงไม่ขึ้นกับว่าเบาะสูงแค่ไหน
 const SEATS = {
-  // โซฟา: เบาะลึกกว่าช่วงขา จึงเอนพิงพนักแล้วเหยียดขาบนเบาะ ไขว้ข้อเท้านิด ๆ แขนข้างหนึ่งพาดเบาะ
-  sofa: { on: 0, v: lap({ pz: -.04, py: .0, ppitch: -.20, cpitch: -.02, hpitch: .02, lx: .11, ly: .505, lz: .47, lpitch: -1.02, lyaw: .22, rx: -.10, ry: .525, rz: .45, rpitch: -.92, ryaw: -.12, knee: .10, Rx: -.46, Ry: .74, Rz: .14, Rax: -.2, Ray: 0, Raz: 1 }) },
+  // โซฟา: เบาะลึกกว่าช่วงขา จึงเอนพิงพนักแล้วเหยียดขาบนเบาะ ไขว้ข้อเท้านิด ๆ มือข้างหนึ่งวางบนเบาะข้างตัว
+  sofa: { on: 0, v: lap({ pz: -.04, py: .0, ppitch: -.20, cpitch: -.02, hpitch: .02, lx: .11, ly: .505, lz: .47, lpitch: -1.02, lyaw: .22, rx: -.10, ry: .525, rz: .45, rpitch: -.92, ryaw: -.12, knee: .10, Rx: -.44, Ry: .53, Rz: .06, Raz: .3, Lz: .30 }) },
   chair: { hang: .30, v: lap({ py: .01, ppitch: -.05, cpitch: .02, lx: .13, lz: .36, lpitch: -.03, rx: -.13, rz: .36, rpitch: -.03, knee: .05 }) },
-  // ม้านั่งไม่มีพนัก: โน้มหน้า วางศอกบนเข่า
-  bench: { hang: .34, v: lap({ py: .0, pz: .03, ppitch: .06, cpitch: .26, hpitch: .02, lx: .17, lz: .34, lpitch: .0, lyaw: .22, rx: -.17, rz: .31, rpitch: .10, ryaw: -.22, knee: .22, Rx: -.10, Ry: .68, Rz: .48, Lx: .09, Ly: .66, Lz: .48 }) },
+  // ม้านั่ง: โน้มหน้านิดเดียว มือวางบนเข่า
+  bench: { hang: .34, v: lap({ py: .0, pz: .03, ppitch: .02, cpitch: .08, hpitch: .02, lx: .17, lz: .34, lpitch: .0, lyaw: .22, rx: -.17, rz: .31, rpitch: .10, ryaw: -.22, knee: .22, Rx: -.27, Ry: .63, Rz: .44, Lx: .27, Ly: .64, Lz: .43 }) },
   // บีนแบ็ก: จมแอ่ง เอนมาก ขาพาดขอบหน้าของถุง
-  beanbag: { on: 0, v: lap({ py: -.05, pz: -.06, ppitch: -.44, cpitch: .06, hpitch: -.04, lx: .15, ly: .44, lz: .43, lpitch: -.62, lyaw: .25, rx: -.15, ry: .46, rz: .40, rpitch: -.55, ryaw: -.25, knee: .30, Rx: -.30, Ry: .70, Rz: .32, Lx: .16, Ly: .72, Lz: .34 }) },
+  beanbag: { on: 0, v: lap({ py: -.05, pz: -.06, ppitch: -.44, cpitch: .06, hpitch: -.04, lx: .15, ly: .44, lz: .43, lpitch: -.62, lyaw: .25, rx: -.15, ry: .46, rz: .40, rpitch: -.55, ryaw: -.25, knee: .30, Rx: -.28, Ry: .60, Rz: .18, Lx: .27, Ly: .60, Lz: .20 }) },
   // เปล: นอนตะแคงหลังตามผ้า ไขว้ข้อเท้า มือหนุนท้ายทอยหนึ่งข้าง
-  hammock: { lie: true, v: { py: -.02, pz: .0, ppitch: -1.02, cpitch: .18, hpitch: -.34, hroll: .06, lx: .06, lz: .56, lpitch: -.95, rx: -.05, rz: .57, rpitch: -.90, knee: .06, Rx: -.20, Ry: 1.38, Rz: -.62, Rax: .8, Ray: .5, Raz: 0, Lx: .10, Ly: .82, Lz: .06, Lax: -.8, Lay: 0, Laz: .4, elbowR: 1.8, elbowL: 1.1 } },
+  hammock: { lie: true, v: { py: -.02, pz: .0, ppitch: -1.02, cpitch: .18, hpitch: -.34, hroll: .06, lx: .06, lz: .56, lpitch: -.95, rx: -.05, rz: .57, rpitch: -.90, knee: .06, Rx: -.20, Ry: 1.38, Rz: -.62, Rax: -.77, Ray: .49, Raz: -.41, Lx: .10, Ly: .82, Lz: .06, Lax: .84, Lay: -.14, Laz: .52, elbowR: 1.8, elbowL: 1.1 } },
   // นั่งพื้น: ขัดสมาธิ หลังยืด มือพักบนเข่า
-  floor: { on: .472, v: lap({ py: -.05, ppitch: -.06, cpitch: .10, hpitch: .02, lx: -.10, ly: .035, lz: .25, lpitch: .35, lyaw: -1.25, rx: .12, ry: .0, rz: .33, rpitch: .35, ryaw: 1.25, knee: 1.9, Rx: -.30, Ry: .73, Rz: .27, Rax: .2, Ray: -.2, Raz: 1, Lx: .30, Ly: .73, Lz: .27, Lax: -.2, Lay: -.2, Laz: 1 }) },
+  floor: { on: .472, v: lap({ py: -.05, ppitch: -.06, cpitch: .10, hpitch: .02, lx: -.10, ly: .035, lz: .25, lpitch: .35, lyaw: -1.25, rx: .12, ry: .0, rz: .33, rpitch: .35, ryaw: 1.25, knee: 1.9, Rx: -.27, Ry: .53, Rz: .34, Lx: .27, Ly: .55, Lz: .34 }) },
 };
 const seats = Object.fromEntries(Object.entries(SEATS).map(([kind, s]) => [kind, { ...s, pose: poseOf(s.v) }]));
 const sit = makePose();

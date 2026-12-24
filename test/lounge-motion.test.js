@@ -115,7 +115,7 @@ test('เก็บอาวุธตอนการ์ดกำลังลง�
 test('เปลี่ยนสถานะไปมาแล้วท่าไม่กระโดดเกินช่วงแขนในเฟรมเดียว', () => {
   const body = createBody(.6);
   const base = { speed: 0, lean: 0, air: null, rest: null, glide: false, fly: false, groove: null, table: null, seated: false, swim: null, sitK: 0, lieK: 0, gesture: null, item: null, fishing: false, guard: false, kind: 'sword' };
-  const route = [{}, { speed: 1.73 }, { speed: 1.73, air: .8 }, { speed: 1.7, air: -.8 }, {}, { guard: true }, { fly: true, air: .5 }, { swim: 'surface', kind: null }, { swim: 'dive', kind: null }, {}];
+  const route = [{}, { speed: 1.73 }, { speed: 1.73, air: .8 }, { speed: 1.7, air: -.8 }, {}, { guard: true }, { fly: true, air: .5 }, { swim: 'surface', kind: null }, { swim: 'dive', kind: null }, {}, { rest: 'sneak', speed: .45 }, { rest: 'sneak' }, {}];
   // แนวคม ความจับคู่มือ และการเลื่อนด้ามเป็นสวิตช์ ไม่ใช่ระยะ จึงไม่นับ
   const skip = [P.twin, P.twinAt, P.Rax, P.Ray, P.Raz, P.Rex, P.Rey, P.Rez, P.Lax, P.Lay, P.Laz, P.Lex, P.Ley, P.Lez, P.slide];
   let last = null;
@@ -125,6 +125,25 @@ test('เปลี่ยนสถานะไปมาแล้วท่าไ�
     if (last) assert.ok(gap(pose, last, skip) < .45, `${JSON.stringify(s)} เฟรม ${i}: ${gap(pose, last, skip)}`);
     last = pose;
   }
+});
+
+test('ย่องย่อต่ำกว่าเดิน ยกเท้าสูงกว่า และหยุดแล้วยังหมอบอยู่', () => {
+  const base = { lean: 0, air: null, glide: false, fly: false, groove: null, table: null, seated: false, swim: null, sitK: 0, lieK: 0, gesture: null, item: null, fishing: false, guard: false, kind: null };
+  const measure = (rest, speed) => {
+    const body = createBody();
+    let low = Infinity, lift = 0;
+    for (let i = 0; i < 240; i++) {
+      const pose = body.step(STEP, { ...base, rest, speed });
+      if (i < 90) continue; // รอให้เข้าท่าเต็มก่อนวัด
+      low = Math.min(low, pose[P.py]);
+      lift = Math.max(lift, pose[P.ly]);
+    }
+    return { low, lift };
+  };
+  const walk = measure(null, .45), sneak = measure('sneak', .45), held = measure('sneak', 0);
+  assert.ok(sneak.low < walk.low - .2);
+  assert.ok(sneak.lift > walk.lift);
+  assert.ok(held.low < -.25);
 });
 
 test('ผสมท่าและสปริงถึงเป้าโดยไม่ระเบิด', () => {

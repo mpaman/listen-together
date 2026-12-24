@@ -1,7 +1,7 @@
-import { HALF_X, HALF_Z, terrainY, pathK, stageDist, fbm, nearTable } from './lounge-terrain.js';
+import { HALF_X, HALF_Z, terrainY, pathK, stageDist, fbm, nearLawn } from './lounge-terrain.js';
 
 // กระจายกรวดเฉพาะริมทางและริมฝั่ง เว้นพื้นที่เล่นไพ่ไว้แม้ลดจำนวนชิ้นที่วาด
-export function pebbles(r, reserved = nearTable) {
+export function pebbles(r, reserved = nearLawn) {
   const items = [];
   for (let i = 0; i < 9000 && items.length < 1400; i++) {
     const x = (r() * 2 - 1) * HALF_X, z = (r() * 2 - 1) * HALF_Z;
@@ -15,7 +15,7 @@ export function pebbles(r, reserved = nearTable) {
   return items;
 }
 
-export function flowerBeds(r, reserved = nearTable) {
+export function flowerBeds(r, reserved = nearLawn) {
   const items = [];
   const beds = [[-13, 17, 6, 0xffffff], [-31, 13, 5, 0xe8b531], [-18, 19.5, 4, 0xc9618c], [-9, 14, 4, 0x7d86cf], [11, 17, 4, 0xe8b531], [13, 0, 3, 0xffffff], [-31, 1, 5, 0xc9618c], [3, -21, 4, 0x7d86cf], [-22, 3, 3, 0xffffff], [0, 26, 4, 0xc9618c], [33, 6, 5, 0xffffff], [25, -14, 4, 0xe8b531]];
   for (const [cx, cz, rad, color] of beds) for (let i = 0; i < rad * 34; i += 1) {

@@ -1,16 +1,14 @@
-// ช่างทำปีก: NPC ปากทางด่านบนเมฆ สวมปีกให้ดูเป็นตัวอย่าง ยืนหน้าโต๊ะช่างกับปีกที่รอเจ้าของ
-// ใช้ตัวละครชุดเดียวกับผู้เล่น จึงเข้ากับทั้งเกม · ตั้งข้างทาง ไม่บังทางเดินและเสากระโดด (WINGWRIGHT ใน lounge-terrain.js)
+// โรงช่างปีก: ร้านปากทางด่านบนเมฆ มีแมวเฝ้าร้านแทนคน (Man 12-24) นั่งบนลังหน้าปีกที่รอเจ้าของ
+// ตั้งข้างทาง ไม่บังทางเดินและเสากระโดด (WINGWRIGHT ใน lounge-terrain.js)
 import * as THREE from 'three';
-import { createAvatar } from './lounge-model.js';
+import { buildCat } from './lounge-cat.js';
 import { WINGWRIGHT, groundAt } from './lounge-terrain.js';
 import { WINGS_FOR_ALL } from './wing-options.js';
 import { createKit, HUE } from './sky-kit.js';
 import { workshop } from './sky-props.js';
 
-const LOOK = { cls: 3, body: 0, skin: 1, hat: 0, face: 0, back: 0, outfit: 0, mantle: 1, wing: 1 };
-const AWAKE = 26; // ไกลกว่านี้ไม่วาดตัวช่าง เหลือแต่ร้านกับป้ายให้เห็นว่ามีอะไร
+const AWAKE = 26; // ไกลกว่านี้ไม่วาดแมว เหลือแต่ร้านกับป้ายให้เห็นว่ามีอะไร
 const HIDE = 60;
-const SHADE = 13; // เงาของช่างวาดซ้ำทั้งตัว จึงเปิดเฉพาะตอนยืนใกล้พอจะเห็น
 
 function signTexture() {
   const c = Object.assign(document.createElement('canvas'), { width: 512, height: 160 });
@@ -55,37 +53,30 @@ export function buildWingwright() {
   beam([0.25, 0, -1.3], [0.25, 1.5, -1.3], 0.045, HUE.walnut);
   wings(0.25, 1.15, -1.3, 0.78, 0, [0xfff3cf, 0xf3c768, 0xffe2a0]);
   add('box', 'wood', HUE.walnut, [0, 2.62, -1.43], [2, 0.66, 0.07]);
+  crate(0.25, 0.05, 0.25, 0.4, 0.15); // แท่นนั่งของแมว ให้หน้าอยู่ระดับสายตาคนที่เดินมา
   kit.finish();
   const board = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.58), new THREE.MeshLambertMaterial({ map: signTexture() }));
   board.position.set(0, 2.62, -1.38);
   root.add(board);
 
-  const av = createAvatar(LOOK);
-  av.root.position.set(0.25, 0.06, 0.25);
-  root.add(av.root);
+  const cat = buildCat(1.35);
+  cat.root.position.set(0.25, 0.45, 0.27);
+  root.add(cat.root);
 
   const target = new THREE.Box3(new THREE.Vector3(-1.8, 0, -1.6), new THREE.Vector3(1.8, 3, 0.7)); // แตะตรงไหนของร้านก็ได้
-  let near = false, wait = 3, check = 0;
-  // โมเดลโหลดทีหลังและสร้างชิ้นใหม่ได้ จึงไล่ตั้งซ้ำทุกครึ่งวินาทีแทนตั้งครั้งเดียว
-  function shade(dt, on) {
-    check -= dt;
-    if (check > 0) return;
-    check = 0.5;
-    av.root.traverse((o) => { if (o.isMesh) o.castShadow = on; });
-  }
+  let near = false, wait = 0;
   // เรียกทุกเฟรมจากวงหลัก · ไกลแล้วไม่คิดท่า จึงแทบไม่กินแรงเมื่ออยู่ส่วนอื่นของลาน
   function update(dt, camera) {
     const far = camera.position.distanceTo(root.position);
     root.visible = far < HIDE;
-    av.root.visible = far < AWAKE;
+    cat.root.visible = far < AWAKE;
     if (far > AWAKE) return;
-    shade(dt, far < SHADE);
     wait -= dt;
     if (near && wait <= 0) {
-      av.play('wave');
-      wait = 9;
+      cat.greet();
+      wait = 6;
     }
-    av.update(dt, { speed: 0 });
+    cat.update(dt);
   }
   const ray = new THREE.Ray(), back = new THREE.Matrix4(), at = new THREE.Vector3();
   function hit(raycaster) {

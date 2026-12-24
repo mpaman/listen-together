@@ -1,7 +1,8 @@
-// ชื่อเพลงยาว: ปกติตัดท้ายด้วย … · กดที่ชื่อถึงจะวิ่งให้อ่านหนึ่งรอบ (Man 2026-12-18: วิ่งเองแล้วดึงสายตาเกินไป)
-const TITLES = '.now-title, .song.is-current .song-title';
+// ชื่อเพลงยาว: ปกติท้ายชื่อค่อย ๆ จางหาย · กดที่ชื่อถึงจะเลื่อนให้อ่านหนึ่งรอบ
+// (Man 2026-12-18: เลื่อนเองแล้วดึงสายตาเกินไป · 2026-12-24: ใช้กับชื่อเพลงทุกที่)
 const PX_PER_SEC = 45;
 const REST_MS = 900; // พักหัวท้ายให้อ่านทัน
+const LONG = 'is-long';
 
 // ไปจนสุด พัก แล้วกลับที่เดิม · คืน null เมื่อชื่อพอดีช่องอยู่แล้ว
 export function marqueePlan(extra) {
@@ -21,19 +22,46 @@ export function marqueePlan(extra) {
   };
 }
 
+const hiddenPart = (node) => node.scrollWidth - node.clientWidth;
+
+// วัดให้ครบทุกชื่อก่อนค่อยใส่ class ไม่งั้นรายการยาวทำให้เบราว์เซอร์คำนวณหน้าซ้ำทีละแถว
+function mark(nodes) {
+  const long = nodes.map((node) => hiddenPart(node) > 1);
+  nodes.forEach((node, i) => {
+    if (!node.classList.contains('is-running')) node.classList.toggle(LONG, long[i]);
+  });
+}
+
+const sizes = globalThis.ResizeObserver && new ResizeObserver((entries) => mark(entries.map((entry) => entry.target)));
+
+/** ให้ชื่อนี้จางท้ายเมื่อล้น และกดเลื่อนได้ */
+export function watchTitle(node) {
+  node.classList.add('title-line');
+  sizes?.observe(node);
+  return node;
+}
+
+/** เปลี่ยนข้อความในช่องเดิม ขนาดช่องไม่เปลี่ยน ตัวจับขนาดจึงไม่รู้ ต้องวัดเอง */
+export function setTitle(node, text) {
+  if (node.textContent === text) return;
+  node.classList.remove('is-running');
+  node.textContent = text;
+  mark([node]);
+}
+
 function run(node) {
   const running = node.querySelector('.marquee-run');
   if (running) {
-    // กดซ้ำระหว่างวิ่ง = หยุด
+    // กดซ้ำระหว่างเลื่อน = หยุด
     for (const animation of running.getAnimations()) animation.finish();
     return;
   }
-  const plan = marqueePlan(node.scrollWidth - node.clientWidth);
-  // คนที่ปิดภาพเคลื่อนไหวไว้ → กางชื่อเต็มแทนการวิ่ง กดอีกทีเพื่อหุบ
+  // คนที่ปิดภาพเคลื่อนไหวไว้ → กางชื่อเต็มแทนการเลื่อน กดอีกทีเพื่อหุบ
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    if (plan || node.classList.contains('is-full')) node.classList.toggle('is-full');
+    node.classList.toggle('is-full');
     return;
   }
+  const plan = marqueePlan(hiddenPart(node));
   if (!plan) return;
   const inner = document.createElement('span');
   inner.className = 'marquee-run';
@@ -48,8 +76,14 @@ function run(node) {
 }
 
 export function bindMarquee() {
-  document.addEventListener('click', event => {
-    const title = event.target.closest?.(TITLES);
-    if (title) run(title);
-  });
+  document.querySelectorAll('.title-line').forEach(watchTitle);
+  // ชื่อมักอยู่ในแถวที่กดแล้วเพิ่มคิวหรือเปลี่ยนเพลง จึงดักก่อนถึงแถว: กดชื่อที่ล้น = อ่านชื่ออย่างเดียว
+  // กดด้วยคีย์บอร์ด (detail เป็น 0) ยังทำงานของแถวตามเดิม
+  document.addEventListener('click', (event) => {
+    const title = event.detail > 0 && event.target.closest?.('.title-line');
+    if (!title || !title.matches('.is-long, .is-running, .is-full')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    run(title);
+  }, true);
 }

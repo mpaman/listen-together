@@ -1,7 +1,7 @@
 // รวมทุกท่าเป็นท่าเดียวต่อเฟรม: ยืน → ก้าว → ถือของ → ลอย → บิน → ว่าย → นั่ง → กัน → ตี → ท่ามือ
 // แต่ละชั้นมีน้ำหนักของตัวเองและไหลเข้าออก จึงเปลี่ยนท่ากลางทางได้โดยไม่กระตุก
 import { P, blend, blendRange, clamp, makePose, mix, smooth, spring, springState } from './lounge-motion-pose.js';
-import { addLanding, airPose, createGait, idlePose } from './lounge-motion-gait.js';
+import { addLanding, addSneak, airPose, createGait, idlePose } from './lounge-motion-gait.js';
 import { addRecoil, applyCarry, guardPose, hasGuard, isMelee, hasStrike, slidePose, spinTurn, strikePose, strikeWeight } from './lounge-strike.js';
 import { createFlight, flyPose } from './lounge-motion-flight.js';
 import { createSwim, lyingPose, seatPose, SWIM_PIVOT } from './lounge-motion-rest.js';
@@ -65,7 +65,7 @@ const TAU3 = Math.PI * 6;
 export function createBody() {
   const pose = makePose(), seed = Math.random();
   const gait = createGait(), flight = createFlight(), swim = createSwim();
-  const w = { going: 0, run: 0, air: 0, guard: 0, swim: 0, hello: 0, still: 0, drag: 0, item: 0 };
+  const w = { going: 0, run: 0, air: 0, guard: 0, swim: 0, hello: 0, still: 0, drag: 0, item: 0, sneak: 0 };
   const crouch = springState(), recoil = springState();
   const spin = { yaw: 0 };
   const move = { y: 0, pitch: 0, roll: 0, yaw: 0, pivot: HIP, z: 0 };
@@ -223,7 +223,9 @@ export function createBody() {
       const s = previewJump(input);
       s.flying = s.fly || s.glide;
       w.hello = approach(w.hello, s.rest === 'hello' ? 1 : 0, dt, 8);
+      w.sneak = approach(w.sneak, s.rest === 'sneak' ? 1 : 0, dt, 9);
       ground(dt, s);
+      addSneak(pose, smooth(w.sneak), gait.phase(), w.going, clock, Boolean(s.kind || s.item));
       inAir(dt, s);
       addLanding(pose, clamp(Math.max(addLater, spring(crouch, 0, dt, 2.3, .82)), 0, 1.1) * (1 - s.sitK));
       fly(dt, s);
