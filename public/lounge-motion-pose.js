@@ -17,9 +17,11 @@ const FIELDS = [
 ];
 export const P = Object.fromEntries(FIELDS.map((name, i) => [name, i]));
 export const POSE_SIZE = FIELDS.length;
-export const THIGH = 1.49; // ต้องตรงกับที่ lounge-human.js ยืดกระดูก
-export const SHIN = 1.62;
-export const FLOOR = -.2035; // ขายาวขึ้นแล้วพื้นจึงอยู่ต่ำกว่าจุดตั้งต้นของโมเดล
+export const THIGH = 1.62; // ต้องตรงกับที่ lounge-human.js ยืดกระดูก
+export const SHIN = 1.78;
+// ขายาวกว่ารุ่นก่อนเท่านี้ ท่านั่งและนอนใช้ลดตัวลงให้ก้นแตะเบาะเท่าเดิม
+export const TALLER = .2271 * (THIGH - 1.49) + .1494 * (SHIN - 1.62);
+export const FLOOR = -.2035 - TALLER; // ขายาวขึ้นแล้วพื้นจึงอยู่ต่ำกว่าจุดตั้งต้นของโมเดล
 export const ANKLE = .145;
 
 export const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));

@@ -159,7 +159,7 @@ export function idlePose(time, seed = 0, alert = 0) {
   // ถ่ายน้ำหนักซ้ายขวาช้า ๆ เท้าอยู่ที่เดิม เข่าฝั่งที่พักจึงหย่อนเอง
   const shift = Math.tanh(Math.sin(t * .42) * 2.2) * (1 - .7 * alert);
   idle[P.px] = shift * .038;
-  idle[P.py] = -.028 - .012 * Math.abs(shift) + .004 * breath - .05 * alert;
+  idle[P.py] = -.012 - .010 * Math.abs(shift) + .004 * breath - .05 * alert;
   idle[P.proll] = shift * .055;
   idle[P.pyaw] = shift * -.05;
   idle[P.croll] = shift * -.075;

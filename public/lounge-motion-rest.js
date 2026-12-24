@@ -1,5 +1,5 @@
 // ท่านั่งตามชนิดที่นั่ง และท่าในน้ำ · ค่าความสูงเป็นเมตรของฉาก แปลงเป็นหน่วยโมเดลที่นี่ที่เดียว
-import { P, blend, clamp, makePose, mix, poseOf, smooth } from './lounge-motion-pose.js';
+import { P, blend, clamp, makePose, mix, poseOf, smooth, TALLER } from './lounge-motion-pose.js';
 
 const TAU = Math.PI * 2, SCALE = .72, ROOT_HIP = .45; // ROOT_HIP = SEAT_HIP: lounge.js เลื่อนรากให้สะโพกตรงเบาะ
 const DEFAULT_HEIGHT = { sofa: .5, chair: .5, bench: .46, beanbag: .4, hammock: .5, floor: .11 };
@@ -24,7 +24,12 @@ const SEATS = {
   // นั่งพื้น: ขัดสมาธิ หลังยืด มือพักบนเข่า
   floor: { on: .472, v: lap({ py: -.05, ppitch: -.06, cpitch: .10, hpitch: .02, lx: -.10, ly: .035, lz: .25, lpitch: .35, lyaw: -1.25, rx: .12, ry: .0, rz: .33, rpitch: .35, ryaw: 1.25, knee: 1.9, Rx: -.27, Ry: .53, Rz: .34, Lx: .27, Ly: .55, Lz: .34 }) },
 };
-const seats = Object.fromEntries(Object.entries(SEATS).map(([kind, s]) => [kind, { ...s, pose: poseOf(s.v) }]));
+// ท่าพวกนี้วางไว้ตอนขาสั้นกว่านี้ ลดตัวกับมือลงเท่าที่ขายาวขึ้น ก้นจึงแตะเบาะที่เดิม
+function settle(pose) {
+  for (const at of [P.py, P.Ry, P.Ly]) pose[at] -= TALLER;
+  return pose;
+}
+const seats = Object.fromEntries(Object.entries(SEATS).map(([kind, s]) => [kind, { ...s, pose: settle(poseOf(s.v)) }]));
 const sit = makePose();
 
 // พื้นอยู่สูงหรือต่ำกว่าระดับรากเท่าไร (หน่วยโมเดล)
@@ -56,8 +61,8 @@ export function seatPose(kind, time, { height, seed = 0 } = {}) {
 
 export const lyingPose = (() => {
   // นอนหงายบนพื้น รากอยู่ที่พื้นเหมือนตอนยืน
-  const v = poseOf({ py: -.43, pz: -.18, ppitch: -1.40, cpitch: .30, hpitch: -.98, lx: .15, ly: .02, lz: .45, lpitch: -1.15, lyaw: .25, rx: -.14, ry: .0, rz: .30, rpitch: .0, knee: .15, ryaw: -.1,
-    Rx: -.34, Ry: .16, Rz: -1.02, Rax: .7, Ray: .1, Raz: -.6, Lx: .14, Ly: .36, Lz: -.50, Lax: -.8, Lay: .2, Laz: .3, elbowR: 1.6, elbowL: 1.4 });
+  const v = settle(poseOf({ py: -.43, pz: -.18, ppitch: -1.40, cpitch: .30, hpitch: -.98, lx: .15, ly: .02, lz: .45, lpitch: -1.15, lyaw: .25, rx: -.14, ry: .0, rz: .30, rpitch: .0, knee: .15, ryaw: -.1,
+    Rx: -.34, Ry: .16, Rz: -1.02, Rax: .7, Ray: .1, Raz: -.6, Lx: .14, Ly: .36, Lz: -.50, Lax: -.8, Lay: .2, Laz: .3, elbowR: 1.6, elbowL: 1.4 }));
   const out = makePose();
   return (time) => {
     out.set(v);
