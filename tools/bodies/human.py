@@ -16,7 +16,7 @@ HIP = np.array([.171, .519, 0]); KNEE = HIP - [0, THIGH, 0]; ANKLE = KNEE - [0, 
 HEAD = np.array([0, 1.241, 0]); SKULL = HEAD + [0, .375, .012]
 
 BONES = ['hips', 'spine', 'chest', 'head'] + [b + s for s in 'lr' for b in
-         ('upperarm', 'lowerarm', 'wrist', 'upperleg', 'lowerleg', 'foot', 'shoulderhalf', 'elbowhalf', 'hiphalf', 'kneehalf')] + ['cape1', 'cape2', 'cape3', 'tail1', 'tail2']
+         ('upperarm', 'lowerarm', 'wrist', 'upperleg', 'lowerleg', 'foot', 'shoulderhalf', 'elbowhalf', 'hiphalf', 'kneehalf')] + ['cape1', 'cape2', 'cape3', 'tail1', 'tail2'] + [a + b for a in ('skirt', 'hem') for b in ('fl', 'fr', 'bl', 'br')]
 IDX = {b: i for i, b in enumerate(BONES)}
 
 # (y, cx, cz, ครึ่งกว้าง, ครึ่งลึก)
@@ -34,8 +34,12 @@ def leg_line(sex):
     x = .134 if sex == 'm' else .136
     return [np.array(p) for p in ((x, .50, -.004), (x + .012, .33, .004), (x + .024, KNEE[1] + .015, .010), (x + .028, KNEE[1] - .05, .0), (x + .029, KNEE[1] - .13, -.012), (.166, ANKLE[1], -.018))]
 
-def torso(sex):
+def torso(sex, yoke=True):
+    """yoke = เนื้อบ่าจากคอถึงไหล่ ไหล่จึงลาดลง ไม่โป่งเป็นสองลูกข้างคอ"""
     f = slices(TORSO[sex], 2.3)
+    if yoke:
+        k = 1 if sex == 'm' else .90
+        f = union(f, mirror(cone((.060, 1.122, -.012), (.186 * k, 1.104, -.004), .046 * k, .044 * k)), k=.05)
     if sex == 'f':
         f = union(f, mirror(ball((.082, .955, .082), (.080, .078, .064))), k=.06)
     else:
@@ -43,8 +47,12 @@ def torso(sex):
     return f
 def neck(sex): return cone((0, 1.12, -.014), (0, 1.32, .0), *((.082, .074) if sex == 'm' else (.066, .060)))
 def arm(sex):
-    r = ARM_R[sex]
+    r = (ARM_R[sex][0] * .84, *ARM_R[sex][1:])
     return tube([at_arm(.0), at_arm(.13), at_arm(UPPER), at_arm(UPPER + .07), at_arm(UPPER + FORE)], r)
+def near_arm(sex, q):
+    """ใกล้แขนกว่าลำตัวแค่ไหน (บวก = เป็นของแขน) · วัดระยะแขนจริง ไม่ใช้ arm() ที่ตัดกรอบ ชายเสื้อตรงสะโพกจึงไม่ถูกแขนดึง"""
+    r = ARM_R[sex]; at = np.array([0, .13, UPPER, UPPER + .07, UPPER + FORE]); t = np.clip((q - SHOULDER) @ D, 0, at[-1])
+    return torso(sex, False)(q) - (_len(q - SHOULDER - t[:, None] * D) - np.interp(t, at, r))
 def leg(sex):
     f = tube(leg_line(sex), LEG_R[sex])
     calf = ball((.163, KNEE[1] - .10, -.030), (.058, .095, .052) if sex == 'm' else (.050, .095, .046))
@@ -128,7 +136,7 @@ def weights(p, sex='m', soft=1.0):
     q = np.abs(p) * [1, 0, 0] + p * [0, 1, 1]
     along = (q - SHOULDER) @ D
     # จุดนี้เป็นของแขนหรือลำตัว ดูว่าใกล้ผิวไหนกว่ากัน ข้างลำตัวใต้รักแร้จึงไม่ถูกแขนดึง
-    k = ease(-.035, .050, torso(sex)(q) - arm(sex)(q)) * ease(-.06, .04, along)
+    k = ease(-.035, .050, near_arm(sex, q)) * ease(-.06, .04, along)
     k = np.where(q[:, 1] > 1.24, 0, k)
     up, mid, _ = _joint(along - .045, .10 * soft)
     ua, eh, la = _joint(along - UPPER, .090 * soft); hand_k = ease(-.030, .030, along - UPPER - FORE)

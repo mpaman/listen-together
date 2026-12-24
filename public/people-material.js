@@ -5,6 +5,7 @@ export const SLOTS = 16; // จำนวนช่องสีต่อหนึ�
 // ผิววัสดุ: [ความด้าน, ความเป็นโลหะ, ขนผ้าเรืองขอบ]
 export const FINISH = {
   skin: [.62, 0, .22], hair: [.58, 0, .45], cloth: [.88, 0, .45], knit: [.95, 0, .7], leather: [.48, 0, .1], satin: [.38, 0, .3],
+  denim: [.92, 0, .3], rib: [.95, 0, .6], fleece: [1, 0, .85], velvet: [.8, 0, .9], lace: [.7, 0, .35],
   rubber: [.6, 0, 0], plastic: [.3, 0, 0], steel: [.34, .42, 0], gold: [.32, .45, 0], gem: [.12, .1, .3], glow: [.5, 0, 0],
 };
 
@@ -59,7 +60,7 @@ export function createPersonMaterial() {
     faceMap: { value: null },
     faceOn: { value: 0 },
   };
-  const material = new T.MeshStandardMaterial({ roughness: 1, metalness: 1 });
+  const material = new T.MeshStandardMaterial({ roughness: 1, metalness: 1, side: T.DoubleSide }); // เห็นด้านในผ้าได้ ปากแขนและชายผ้าจึงไม่โหว่
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = VERTEX_HEAD + shader.vertexShader.replace('#include <uv_vertex>', `${VERTEX}\n#include <uv_vertex>`);
@@ -73,6 +74,7 @@ export function createPersonMaterial() {
           vec4 ink = texture2D(faceMap, vec2(vFace.x / .6 + .5, (vFace.y - 1.296) / .6));
           tone = tone * (1. - ink.a) + ink.rgb;
         }
+        if (!gl_FrontFacing) tone *= .42; // ด้านในผ้ามืดเหมือนเงาในรอยพับ
         diffuseColor.rgb *= tone;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;')

@@ -2,6 +2,7 @@
 // ผิวปั้นในท่า A แต่ระบบท่าอ่านกระดูกตอนแขนกางตรง จึงคิดจุดผูกเองที่นี่
 import * as T from 'three';
 import { SHIN, THIGH } from './lounge-motion-pose.js';
+import { SKIRT } from './people-skirt.js';
 
 const DOWN = Math.PI * 50 / 180; // แขนลงกี่องศาตอนปั้น ต้องตรงกับ ARM_DOWN ใน tools/bodies/human.py
 export const JOINTS = {
@@ -12,9 +13,9 @@ export const JOINTS = {
 // ข้อครึ่งมุม: หมุนครึ่งเดียวของข้อจริง เนื้อและผ้าตรงข้อจึงไม่ยุบตอนงอมาก
 const HALF = { shoulderhalf: 'upperarm', elbowhalf: 'lowerarm', hiphalf: 'upperleg', kneehalf: 'lowerleg' };
 const LIMBS = ['upperarm', 'lowerarm', 'wrist', 'upperleg', 'lowerleg', 'foot', ...Object.keys(HALF)];
-export const BONE_NAMES = ['hips', 'spine', 'chest', 'head', ...['l', 'r'].flatMap((s) => LIMBS.map((n) => n + s)), 'cape1', 'cape2', 'cape3', 'tail1', 'tail2'];
+export const BONE_NAMES = ['hips', 'spine', 'chest', 'head', ...['l', 'r'].flatMap((s) => LIMBS.map((n) => n + s)), 'cape1', 'cape2', 'cape3', 'tail1', 'tail2', ...Object.keys(SKIRT)];
 // ผ้าคลุมและหางผม: ข้อเสริมที่แกว่งตามแรง ตำแหน่งวัดจากพื้นที่ของโมเดล
-const SWING = { cape1: ['chest', 0, 1.10, -.135], cape2: ['cape1', 0, .80, -.165], cape3: ['cape2', 0, .50, -.185], tail1: ['head', 0, 1.851, -.323], tail2: ['tail1', 0, 1.60, -.53] };
+const SWING = { cape1: ['chest', 0, 1.10, -.135], cape2: ['cape1', 0, .80, -.165], cape3: ['cape2', 0, .50, -.185], tail1: ['head', 0, 1.851, -.323], tail2: ['tail1', 0, 1.60, -.53], ...SKIRT };
 const ARM = new Set(['upperarm', 'lowerarm', 'wrist', 'elbowhalf', 'shoulderhalf']);
 
 function restPoint(name, side) {
@@ -64,7 +65,7 @@ export function createRig() {
       halves.push({ half, full, drop });
     }
   }
-  const at = new T.Vector3(), rest = { head: restPoint('head', 1), chest: restPoint('chest', 1) };
+  const at = new T.Vector3(), rest = { hips: restPoint('hips', 1), head: restPoint('head', 1), chest: restPoint('chest', 1) };
   for (const [name, [parent, ...p]] of Object.entries(SWING)) {
     rest[name] = new T.Vector3(...p);
     make(name, bones[parent], ...at.copy(rest[name]).sub(rest[parent]));

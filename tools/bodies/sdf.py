@@ -103,12 +103,15 @@ def cut(f, *planes, k=.012):
 def minus(f, *holes, k=.012):
     return cut(f, *[(lambda p, h=h: -h(p)) for h in holes], k=k)
 def grow(f, r): return (lambda p: f(p) - (r(p) if callable(r) else r))
-def cloth(base, r, *planes, holes=(), k=.012, deep=-.012):
-    """ผ้าบนฐาน base ลอยจากผิว r · จำทรงตันไว้ใช้หาว่าผิวส่วนไหนถูกคลุมมิด"""
-    solid = cut(grow(base, r), *planes, k=k)
-    f = cut(shell(base, deep, r), *planes, k=k)
-    if holes: solid, f = minus(solid, *holes, k=k), minus(f, *holes, k=k)
-    f.solid = solid; return f
+INSET = .05
+def cloth(base, r, *planes, holes=(), k=.012, deep=-.012, also=()):
+    """ผ้าบนฐาน base ลอยจากผิว r · solid ใช้หาว่าผิวส่วนไหนถูกคลุมมิด โดยเว้นผิวใกล้ปากผ้าไว้ มองเข้าปลายแขนหรือขาแล้วต้องเจอผิว ไม่ใช่ช่องโล่ง
+    outer = ผิวนอกของผ้าก่อนตัดปลาย ใช้ทำขอบที่นูนกว่าผ้าเสมอ · also = รอยผ่าที่ขอบต้องผ่าตาม (เช่น หว่างขา)"""
+    inset = [(lambda p, h=h: h(p) + INSET) for h in planes]; wide = [(lambda p, h=h: h(p) - INSET) for h in holes]
+    solid = cut(grow(base, r), *inset, *also, k=k)
+    f = cut(shell(base, deep, r), *planes, *also, k=k)
+    if holes: solid, f = minus(solid, *wide, k=k), minus(f, *holes, k=k)
+    f.solid = solid; f.outer = cut(grow(base, r), *also, k=k); return f
 def shell(f, inner, outer, k=.008):
     """เปลือกผ้าหนาจริง ขอบในและนอกมน"""
     return lambda p: smax2(f(p) - (outer(p) if callable(outer) else outer), (inner(p) if callable(inner) else inner) - f(p), k)
@@ -172,6 +175,15 @@ def mesh(f, lo, hi, h=.012, tris=3000, symmetric=True, name='m'):
     for _ in range(4):  # ดึงจุดกลับลงผิวจริงหลังลดสามเหลี่ยม
         v -= gradient(f, v) * np.clip(f(v), -h, h)[:, None]
     nrm = gradient(f, v)
-    face = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
-    if (face * nrm[t].mean(1)).sum() < 0: t = t[:, ::-1]
+    turn = lambda: (np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]) * nrm[t].mean(1)).sum(1)
+    if turn().sum() < 0: t = t[:, ::-1]
+    for _ in range(12):  # สามเหลี่ยมที่พลิกกลับหลังลดจำนวนจะเห็นเป็นรอยขาด เกลี่ยจุดรอบ ๆ จนหันออกครบ
+        bad = turn() < 0
+        if not bad.any(): break
+        fix = np.unique(t[bad]); total, n = np.zeros_like(v), np.zeros(len(v))
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            np.add.at(total, t[:, a], v[t[:, b]]); np.add.at(total, t[:, b], v[t[:, a]]); np.add.at(n, t[:, a], 1); np.add.at(n, t[:, b], 1)
+        v[fix] = v[fix] * .4 + total[fix] / n[fix][:, None] * .6
+        v[fix] -= gradient(f, v[fix]) * np.clip(f(v[fix]), -h, h)[:, None]; nrm[fix] = gradient(f, v[fix])
+    t = np.where((turn() < 0)[:, None], t[:, ::-1], t)
     return v, t, nrm

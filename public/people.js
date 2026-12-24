@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { createRig, loadPack, partGeometry, skinPart } from './people-pack.js';
 import { createPersonMaterial } from './people-material.js';
+import { createSkirt } from './people-skirt.js';
 import { faceTexture } from './people-face.js';
 import { cleanLook, FITS, HAIR_COLORS, HAIRS, SEXES, SKINS } from './people-catalog.js';
 import { FLOOR } from './lounge-motion-pose.js';
@@ -80,6 +81,7 @@ export function createPerson() {
   }
 
   // ---------- ผ้าคลุมและหางผมแกว่ง ----------
+  const skirt = createSkirt(rig.bones);
   const swing = ['cape1', 'cape2', 'cape3', 'tail1', 'tail2'].map((name) => ({ bone: rig.bones[name], tail: name.startsWith('tail'), x: 0, vx: 0, z: 0, vz: 0 }));
   const turn = new T.Quaternion(), holder = new T.Quaternion(), up = new T.Vector3();
   const swingTo = (s, x, z, dt, stiff, damp) => {
@@ -111,6 +113,7 @@ export function createPerson() {
     update(dt, state = {}) {
       rig.relax();
       sway(dt, state);
+      skirt(dt, state);
       if (!worn) return;
       nextBlink -= dt;
       if (nextBlink < 0) { blink = .12; nextBlink = 1.8 + Math.random() * 3.6; }

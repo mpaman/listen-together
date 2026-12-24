@@ -14,9 +14,9 @@ def pants_base(sex): return union(H.torso(sex), mirror(H.leg(sex)), k=.075)
 def shirt_base(sex, k=.06): return union(H.torso(sex), mirror(H.arm(sex)), k=k)
 def above(y, tilt=0): return half((0, -1, tilt), (0, y, 0))
 def below(y, tilt=0): return half((0, 1, tilt), (0, y, 0))
-def sleeve(t):
-    """ตัดแขนเสื้อที่ระยะ t จากหัวไหล่ (ตัดเฉพาะฝั่งแขน ไม่โดนลำตัว)"""
-    return mirror(lambda p: np.where(p[:, 0] > .2, (p - SHOULDER) @ D - t, -1))
+def sleeve(sex, t):
+    """ตัดแขนเสื้อที่ระยะ t จากหัวไหล่ เฉพาะเนื้อที่เป็นของแขน ลำตัวและสะโพกไม่โดนตัด · t ติดลบ = วงแขนเสื้อกั๊ก"""
+    return mirror(lambda p: smin2((p - SHOULDER) @ D - t, H.near_arm(sex, p) * .6, .02))
 def arm_ring(sex, t, r, thick, wide=.0):
     """ขอบแขนเสื้อ/กำไล รอบแขนที่ระยะ t"""
     c = at_arm(t); e = np.cross(D, [0, 0, 1])
@@ -53,7 +53,7 @@ class Wear:
     def __init__(self, kind, name, sex, tones, hide=()):
         self.sex, self.name, self.kind = sex, name, kind; self.pieces = []
         self.pack = Pack(kind=kind, name=name, tones=tones, hide=[BANDS.index(b) for b in hide])
-    def add(self, f, slot, tris=1500, lo=FULL[0], hi=FULL[1], h=.0095, rigid=None, soft=1.0, sym=True, weigh=None, name='cloth'):
+    def add(self, f, slot, tris=1500, lo=FULL[0], hi=FULL[1], h=.0082, rigid=None, soft=1.0, sym=True, weigh=None, name='cloth'):
         self.pieces.append(dict(f=f, slot=slot, tris=tris, lo=lo, hi=hi, h=h, rigid=rigid, soft=soft, sym=sym, weigh=weigh, name=name)); return self
     def save(self, out, body=None, **extra):
         solids = [q['f'] for q in self.pieces] + [body or H.body(self.sex)]
