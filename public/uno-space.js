@@ -30,7 +30,7 @@ function bakeSky(renderer) {
         vec3 d = vec3(cos(b) * cos(a), sin(b), cos(b) * sin(a));
         vec3 warp = vec3(fbm(d * 2. + 3.), fbm(d * 2. + 11.), fbm(d * 2. + 23.));
         float gas = fbm(d * 2.4 + warp * 1.7);
-        float band = exp(-pow(dot(d, normalize(vec3(.35, .82, -.3))) * 2.3 + (warp.x - .5) * .9, 2.));
+        float lean = dot(d, normalize(vec3(.35, .82, -.3))) * 2.3 + (warp.x - .5) * .9, band = exp(-lean * lean);
         float dust = smoothstep(.42, .72, fbm(d * 5. + warp * 2.4));
         vec3 c = mix(vec3(.010, .013, .040), vec3(.030, .036, .105), gas);
         c += vec3(.28, .13, .52) * smoothstep(.42, .82, gas) * (.35 + band);

@@ -360,7 +360,7 @@ let grass;
     s.fragmentShader = `varying float vTip, vRnd, vDry; varying vec2 vP; uniform vec3 gTip, uSun, uSunC, uLamp; ${GLSL_GROUND}\n${s.fragmentShader
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <color_fragment>', `vec3 gc = grassCol(vP); gc = mix(gc, vec3(0.78, 0.84, 0.92), uSnow * 0.55);
-        vec3 bl = mix(gc * 0.42, mix(gc * 1.15, gTip, 0.25 + vRnd * 0.45), pow(vTip, 0.8)); bl = mix(bl, vec3(0.50, 0.40, 0.19), step(0.86, vRnd) * (0.35 + vTip * 0.5) * (1.0 - uSnow));
+        vec3 bl = mix(gc * 0.42, mix(gc * 1.15, gTip, 0.25 + vRnd * 0.45), pow(max(vTip, 0.0), 0.8)); bl = mix(bl, vec3(0.50, 0.40, 0.19), step(0.86, vRnd) * (0.35 + vTip * 0.5) * (1.0 - uSnow));
         diffuseColor.rgb = bl * (0.75 + vRnd * 0.5) * cloudShade(vP) * mix(texture2D(tAO, worldUv(vP)).r, 1.0, 0.25);`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uLamp * texture2D(tAO, worldUv(vP)).g;')
       // แสงลอดใบตอนมองย้อนแดด

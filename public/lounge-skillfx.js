@@ -38,14 +38,15 @@ void main() {
 }`;
 
 // ทุกชิ้นใช้ uniform ชุดเดียวกัน: uK = อายุ 0..1 · uT = เวลา (วิ) · uC/uC2 = สี · uSeed = สุ่มต่อชิ้น
+// ฐานของ pow ต้องไม่ติดลบ ไม่งั้นได้ค่าเสีย แล้วแสงฟุ้งในลานประลองดำทั้งจอ
 const FRAGS = {
   // รอยฟัน: u = ตามแนวกวาด · v = ในถึงขอบคม · หัวคมขาว หางเป็นเส้นลมจางไป
   slash: `
-    float head = (1.0 - pow(1.0 - uK, 2.6)) * 1.95;
+    float head = (1.0 - pow(max(0.0, 1.0 - uK), 2.6)) * 1.95;
     float behind = head - vUv.x;
     float tail = smoothstep(0.0, 0.05, behind) * (1.0 - smoothstep(0.35, 1.0, behind));
     float streak = fbm(vec2(vUv.x * 3.0 - uT * 2.0, vUv.y * 14.0 + uSeed * 9.0));
-    float edge = pow(vUv.y, 3.0) * (1.0 - smoothstep(0.96, 1.0, vUv.y));
+    float edge = pow(max(0.0, vUv.y), 3.0) * (1.0 - smoothstep(0.96, 1.0, vUv.y));
     float body = smoothstep(0.0, 0.55, vUv.y) * (0.35 + 0.65 * smoothstep(0.35, 0.75, streak)) * (1.0 - smoothstep(0.96, 1.0, vUv.y));
     float ends = smoothstep(0.0, 0.12, vUv.x) * (1.0 - smoothstep(0.85, 1.0, vUv.x));
     float a = tail * ends * (body * 0.6 + edge * 1.1);
@@ -54,7 +55,7 @@ const FRAGS = {
   // ลำแทง: u = ข้าง · v = โคนถึงปลาย
   beam: `
     float x = abs(vUv.x - 0.5) * 2.0;
-    float taper = mix(1.0, 0.15, pow(vUv.y, 2.0));
+    float taper = mix(1.0, 0.15, pow(max(0.0, vUv.y), 2.0));
     float core = 1.0 - smoothstep(0.0, 0.22 * taper, x);
     float glow = 1.0 - smoothstep(0.0, taper, x);
     float flow = 0.45 + 0.75 * fbm(vec2(vUv.x * 5.0, vUv.y * 5.0 - uT * 9.0 + uSeed * 5.0));
@@ -67,16 +68,16 @@ const FRAGS = {
     float n = fbm(vec2(vUv.x * 18.0 + uSeed * 7.0, vUv.y * 2.0 - uT * 2.5));
     float a = (1.0 - vUv.y) * smoothstep(0.1 + vUv.y * 0.5, 0.75, n + 0.25 * (1.0 - vUv.y));
     col = mix(uC, uC2, smoothstep(0.0, 0.5, 1.0 - vUv.y));
-    alpha = a * pow(1.0 - uK, 1.4);`,
+    alpha = a * pow(max(0.0, 1.0 - uK), 1.4);`,
   // โดมพลัง: ขอบสว่าง กลางใส
   dome: `
-    float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
+    float rim = pow(max(0.0, 1.0 - abs(dot(normalize(vN), normalize(vV)))), 2.2);
     float n = fbm(vUv * vec2(14.0, 8.0) + uT * vec2(0.6, 1.2) + uSeed * 5.0);
     col = mix(uC, vec3(1.0), rim * 0.5);
-    alpha = rim * (0.5 + n * 0.9) * pow(1.0 - uK, 1.2);`,
+    alpha = rim * (0.5 + n * 0.9) * pow(max(0.0, 1.0 - uK), 1.2);`,
   // เกราะรับ: ลายรังผึ้งวิ่งเป็นคลื่น
   shield: `
-    float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+    float rim = pow(max(0.0, 1.0 - abs(dot(normalize(vN), normalize(vV)))), 2.0);
     float c = cracks(vUv * vec2(16.0, 9.0));
     float line = 1.0 - smoothstep(0.02, 0.1, c);
     float sweep = smoothstep(0.25, 0.0, abs(fract(vUv.y * 1.2 - uT * 1.3) - 0.5));
@@ -91,7 +92,7 @@ const FRAGS = {
     float core = exp(-r * r * 22.0);
     float a = core * 1.4 + exp(-r * 5.0) * 0.6 + rays * exp(-r * 3.6) * 0.8;
     col = mix(uC, vec3(1.0), clamp(core * 1.6, 0.0, 1.0));
-    alpha = a * (1.0 - smoothstep(0.7, 1.0, r)) * pow(1.0 - uK, 1.6);`,
+    alpha = a * (1.0 - smoothstep(0.7, 1.0, r)) * pow(max(0.0, 1.0 - uK), 1.6);`,
   // วงแหวนคลื่นบนพื้น/กลางอากาศ
   ring: `
     vec2 p = (vUv - 0.5) * 2.0;
@@ -134,7 +135,7 @@ const FRAGS = {
     float line = 1.0 - smoothstep(w * 0.5, w, c);
     float reach = 1.0 - smoothstep(0.6, 1.0, r + fbm(p * 4.0 + uSeed) * 0.35 - 0.15);
     float open = smoothstep(0.0, 0.06, uK);
-    float heat = pow(1.0 - uK, 1.3);
+    float heat = pow(max(0.0, 1.0 - uK), 1.3);
     float inner = 1.0 - smoothstep(0.0, w * 0.6, c);
     col = mix(vec3(0.03, 0.025, 0.03), mix(uC, vec3(1.0, 0.95, 0.8), inner * heat), inner * heat * (1.0 - r * 0.35));
     alpha = max(line, (1.0 - smoothstep(0.0, 0.35, r)) * 0.5) * reach * open * (1.0 - smoothstep(0.65, 1.0, uK)) * 0.92;`,

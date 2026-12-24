@@ -92,7 +92,7 @@ export function feathered(material, kind, [tip = 0, sweep = 0, rim = 0] = [], li
   };
   const bend = material.onBeforeCompile;
   material.userData.feather = tint;
-  material.customProgramCacheKey = () => 'wing-feather-3';
+  material.customProgramCacheKey = () => 'wing-feather-4';
   material.onBeforeCompile = (shader, renderer) => {
     bend(shader, renderer);
     Object.assign(shader.uniforms, tint);
@@ -109,9 +109,10 @@ varying vec2 vFeather;
         if(plume.a<.38) discard;
         diffuseColor.rgb=mix(mix(diffuseColor.rgb*plume.r,uGold*(.72+.4*plume.r),plume.g),uSpot,plume.b);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        float wingRim=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.2);
+        // ฐานของ pow ต้องไม่ติดลบ: ขอบขนที่ลบรอยหยักได้ค่าเลยขอบ กลายเป็นค่าเสีย แล้วแสงฟุ้งในลานประลองดำทั้งจอ
+        float wingRim=pow(saturate(1.-abs(dot(normal,normalize(vViewPosition)))),2.2);
         float wingSweep=pow(max(0.,sin(vFeather.y*2.4+vSpan*2.2-uLight.w*1.5)),14.);
-        totalEmissiveRadiance+=diffuseColor.rgb*uLift+uGlow*plume.r*(uLight.x*pow(vFeather.y,2.6)+uLight.y*wingSweep*(.35+.65*vFeather.y)+uLight.z*wingRim);`);
+        totalEmissiveRadiance+=diffuseColor.rgb*uLift+uGlow*plume.r*(uLight.x*pow(saturate(vFeather.y),2.6)+uLight.y*wingSweep*(.35+.65*vFeather.y)+uLight.z*wingRim);`);
   };
   return material;
 }
