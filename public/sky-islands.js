@@ -145,7 +145,7 @@ function scenery(kit, rand, env) {
       const x = c.x + s * (c.width / 2 + 0.03);
       beam([x, c.bottom, c.start], [x, c.top + 0.05, c.end], 0.05, HUE.walnut);
     }
-    const count = Math.ceil(h / 0.3);
+    const count = Math.round(h / c.gap);
     for (let j = 0; j <= count; j += 1) {
       const t = j / count;
       add('box', 'metal', HUE.brass, [c.x, c.bottom + t * h - 0.042, c.start + t * (c.end - c.start)], [c.width + 0.1, 0.075, 0.13]);

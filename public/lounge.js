@@ -3,7 +3,7 @@ import { createMap } from './lounge-map.js';
 // แต่ละเครื่องคุมตัวละครของตัวเอง → ส่งตำแหน่งให้ server กระจาย (ตัวคนอื่นค่อยๆ เลื่อนตามให้ลื่น)
 // ต่อย: เครื่องของ "คนที่โดน" เป็นคนเช็คว่าโดนไหม แล้วกระเด็นเอง (ไม่ต้องให้ server คำนวณ)
 // ของในลาน: server เป็นคนวาง/ตัดสินว่าใครเก็บได้ เครื่องเราแค่บอกว่า "เดินทับชิ้นนี้แล้ว"
-import { skyLand, ladderAt, climbStep } from './sky-land.js';
+import { skyLand, ladderAt, ladderGrip, climbStep } from './sky-land.js';
 import { buildIslands } from './sky-islands.js';
 import { createParkour } from './lounge-parkour.js';
 import { buildWingwright } from './lounge-wingwright.js';
@@ -1841,11 +1841,12 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       entry.viewY = rising ? entry.viewY + (entry.pos.y - entry.viewY) * (1 - Math.exp(-dt * 20)) : entry.pos.y;
       const bob = entry.swim === 'surface' ? swellAt(entry.pos.x, entry.pos.z, now / 1000) : 0;
       entry.av.root.position.set(entry.pos.x, entry.viewY + bob + (entry.lastDrop ?? 0) * entry.av.sitAmount(), entry.pos.z);
-      entry.av.root.rotation.y = entry.ry;
+      const ladder = inSky() ? ladderGrip(entry.pos.x, entry.viewY, entry.pos.z) : null;
+      entry.av.root.rotation.y = ladder ? Math.PI : entry.ry; // หันเข้าหาบันไดเสมอ ตอนลงก็ไม่หันหลังให้
       if (!inSky() && entry.sit === null) contacts.follow(entry.contact, entry.pos.x, entry.viewY, entry.pos.z, (x, z) => Math.max(land.groundAt(x, z), land.climb?.surfaceAt(x, z, entry.viewY, 0.1) ?? -Infinity));
       // Man 12-04 ให้เอาการโยกเองบนพรมแดงออก (ไฟพื้นยังกะพริบตามเพลงเหมือนเดิม) · ท่าเต้นยังกดจากอีโมตได้
       const motion = trackMotion(entry, dt, seated);
-      entry.av.update(animDt, { speed: entry.speed, seated, rest, swim: entry.swim ?? null, seat: seat?.kind ?? (rest === 'sit' ? 'floor' : undefined), seatHeight: seat?.h, ...motion });
+      entry.av.update(animDt, { speed: entry.speed, seated, rest, swim: entry.swim ?? null, seat: seat?.kind ?? (rest === 'sit' ? 'floor' : undefined), seatHeight: seat?.h, ladder, ...motion });
       if (entry.swim) swimTrail(entry, dt);
       drawFishing(id, entry, now);
     }

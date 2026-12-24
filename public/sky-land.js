@@ -124,9 +124,16 @@ export const climbs = islands.flatMap((high, index) => {
   const low = islands[index - 1];
   const start = low.z - low.r + 0.16;
   const end = high.z + high.r - 0.16;
-  return [{ index, x: low.x, bottom: low.y, top: high.y, start, end, width: high.climb, slope: (high.y - low.y) / (start - end) }];
+  return [{ index, x: low.x, bottom: low.y, top: high.y, start, end, width: high.climb, slope: (high.y - low.y) / (start - end), gap: (high.y - low.y) / Math.ceil((high.y - low.y) / 0.3) }];
 });
 export const ladderAt = (x, z) => climbs.find(c => Math.abs(x - c.x) <= c.width / 2 && z <= c.start && z >= c.end);
+
+// กำลังเกาะบันไดอยู่ไหม: พ้นพื้นแล้วและยังไม่ถึงปากบันได ตัวละครจึงใช้ท่าปีนแทนท่าเดิน
+export function ladderGrip(x, y, z) {
+  const c = ladderAt(x, z);
+  if (!c || y < c.bottom + 0.12 || y > c.top - 0.35) return null;
+  return { up: y - c.bottom, gap: c.gap, slope: c.slope };
+}
 
 const CLIMB_SPEED = 3.2;
 export function climbStep(pos, vx, vz, dt) {

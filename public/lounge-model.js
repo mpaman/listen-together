@@ -290,7 +290,7 @@ export function createAvatar(look) {
   }
 
   function update(dt, opts = {}) {
-    const { speed = 0, seated = false, groove = null, air = null, lean = 0, rest = null, glide = false, fly = false, swim = null, table = null } = opts;
+    const { speed = 0, seated = false, groove = null, air = null, lean = 0, rest = null, glide = false, fly = false, swim = null, table = null, ladder = null } = opts;
     sitK = approach(sitK, seated ? 1 : 0, dt, 9);
     if (Math.abs(sitK - (seated ? 1 : 0)) < 0.002) sitK = seated ? 1 : 0;
     if (!m) { // ยังโหลดไม่เสร็จ: ตัวกล่องทำงานเหมือนเดิม
@@ -303,9 +303,9 @@ export function createAvatar(look) {
     stepGesture(dt);
     const hand = isWing(heldKind) || heldKind === 'fists' ? null : heldKind;
     const kind = isMelee(hand) ? hand : null;
-    const stowed = Boolean(table) || swim !== null || Boolean(kind && (sitK > 0.5 || lieK > 0.4));
+    const stowed = Boolean(table) || Boolean(ladder) || swim !== null || Boolean(kind && (sitK > 0.5 || lieK > 0.4));
     const pose = body.step(dt, {
-      speed, lean, air, rest, glide, fly, groove, table, seated, swim, sitK, lieK, gesture,
+      ladder, speed, lean, air, rest, glide, fly, groove, table, seated, swim, sitK, lieK, gesture,
       seat: opts.seat, seatHeight: opts.seatHeight, guard: guardOn, fishing: Boolean(rod?.parent),
       longHem: LONG_FITS.includes(arenaClass < 0 ? FITS[curLook.fit]?.id : CLASS_WEAPONS[arenaClass]),
       local: readHeading(dt), wing: wingRig?.id ?? null, kind: stowed ? null : kind,

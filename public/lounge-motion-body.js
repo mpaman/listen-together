@@ -1,6 +1,7 @@
 // รวมทุกท่าเป็นท่าเดียวต่อเฟรม: ยืน → ก้าว → ถือของ → ลอย → บิน → ว่าย → นั่ง → กัน → ตี → ท่ามือ
 // แต่ละชั้นมีน้ำหนักของตัวเองและไหลเข้าออก จึงเปลี่ยนท่ากลางทางได้โดยไม่กระตุก
 import { P, blend, blendRange, clamp, makePose, mix, smooth, spring, springState } from './lounge-motion-pose.js';
+import { climbPose } from './lounge-motion-climb.js';
 import { ANKLE_H, BALL, addLanding, addSneak, airPose, createGait, idlePose } from './lounge-motion-gait.js';
 import { addRecoil, applyCarry, guardPose, hasGuard, isMelee, hasStrike, slidePose, spinTurn, strikePose, strikeWeight } from './lounge-strike.js';
 import { EMOTES } from './lounge-motion-emote.js';
@@ -66,7 +67,7 @@ const TAU3 = Math.PI * 6;
 export function createBody() {
   const pose = makePose(), seed = Math.random();
   const gait = createGait(), flight = createFlight(), swim = createSwim();
-  const w = { going: 0, run: 0, air: 0, guard: 0, swim: 0, hello: 0, still: 0, drag: 0, item: 0, sneak: 0 };
+  const w = { going: 0, run: 0, air: 0, guard: 0, swim: 0, hello: 0, still: 0, drag: 0, item: 0, sneak: 0, climb: 0 };
   const crouch = springState(), recoil = springState();
   const spin = { yaw: 0 };
   const move = { y: 0, pitch: 0, roll: 0, yaw: 0, pivot: HIP, z: 0 };
@@ -235,7 +236,7 @@ export function createBody() {
     move.y += .62 * 4 * a * (1 - a);
     return { ...s, air: 1 - 2 * a };
   }
-  let addLater = 0;
+  let addLater = 0, lastLadder = null;
 
   return {
     pose, flight, weights: w, move,
@@ -253,6 +254,9 @@ export function createBody() {
       addSneak(pose, smooth(w.sneak), gait.phase(), w.going, clock, Boolean(s.kind || s.item));
       inAir(dt, s);
       if (s.longHem && !s.sitK) longHem();
+      w.climb = approach(w.climb, s.ladder ? 1 : 0, dt, 12);
+      if (s.ladder) lastLadder = s.ladder;
+      if (w.climb) blend(pose, climbPose(lastLadder), smooth(w.climb));
       addLanding(pose, clamp(Math.max(addLater, spring(crouch, 0, dt, 2.3, .82)), 0, 1.1) * (1 - s.sitK));
       fly(dt, s);
       const pool = water(dt, s);
