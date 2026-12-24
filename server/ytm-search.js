@@ -4,6 +4,7 @@
 import { isVideoId, thumbnailFor } from './youtube.js';
 import { callMusic, parseClock } from './ytmusic.js';
 import { isJunk } from './taste.js';
+import { createGoogleTerms } from './google-terms.js';
 
 // ตัวกรองหน้าค้นหาของ YouTube Music: แท็บ "เพลง" กับแท็บ "วิดีโอ" (ไลฟ์/คัฟเวอร์ที่ไม่มีในแท็บเพลง)
 const FILTER = { songs: 'EgWKAQIIAWoKEAkQBRAKEAMQBA==', videos: 'EgWKAQIQAWoKEAkQChAFEAMQBA==' };
@@ -11,6 +12,8 @@ const SONGS_MAX = 14;
 const VIDEOS_MAX = 10;
 const MV = 'MUSIC_VIDEO_TYPE_OMV'; // มิวสิกวิดีโอทางการ · แท็บเพลงเป็นคลิปเสียงล้วน (ATV) มีแค่ภาพปกนิ่ง
 const TERMS_MAX = 7;
+// บน Render กว่า 403 จะตอบใช้ 5-10 วิ คนพิมพ์ไม่รอขนาดนั้น เกินนี้ไปถามทางสำรองเลย
+const TERMS_WAIT_MS = 1200;
 const MAX_SEC = 3 * 60 * 60; // คนค้นเองอาจอยากได้คอนเสิร์ตยาว ๆ จึงไม่ตัดที่ 10 นาทีแบบเพลงที่ระบบเลือกให้
 const CACHE_TTL_MS = 30 * 60 * 1000;
 const CACHE_MAX = 300;
@@ -70,8 +73,34 @@ export function pickMv(videos, { title, artist }) {
   }) ?? null;
 }
 
-export function createMusicSearch({ call = callMusic, now = Date.now } = {}) {
+// รอไม่เกิน ms · ตัวงานเดิมวิ่งต่อจนจบ callMusic จึงยังจับ 403 แล้วพักแหล่งได้ตามปกติ
+function within(promise, ms) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`ช้าเกิน ${ms} ms`)), ms); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+export function createMusicSearch({ call = callMusic, now = Date.now, log = console.error, backupTerms = createGoogleTerms({ log }), termsWaitMs = TERMS_WAIT_MS } = {}) {
   const cache = new Map();
+  let termsOnBackup = false;
+
+  // log เฉพาะตอนสลับแหล่ง ไม่งั้นขึ้นทุกตัวอักษรที่คนพิมพ์
+  function noteTermsSource(onBackup, reason = '') {
+    if (termsOnBackup === onBackup) return;
+    termsOnBackup = onBackup;
+    log(onBackup ? `[terms] ใช้คำแนะนำจาก Google แทน — ${reason}` : '[terms] กลับมาใช้ YouTube Music');
+  }
+
+  async function loadTerms(input) {
+    try {
+      const found = parseTerms(await within(call('music/get_search_suggestions', { input }), termsWaitMs));
+      noteTermsSource(false);
+      if (found.length) return found;
+    } catch (err) {
+      noteTermsSource(true, err.message);
+    }
+    return (await backupTerms(input)).slice(0, TERMS_MAX);
+  }
 
   async function cached(key, load) {
     const hit = cache.get(key);
@@ -94,6 +123,6 @@ export function createMusicSearch({ call = callMusic, now = Date.now } = {}) {
       const query = `${song.artist} ${song.title}`;
       return pickMv(await cached(`v:${query.toLowerCase()}`, () => find(query, 'videos')), song);
     },
-    terms: (input) => cached(`t:${input.toLowerCase()}`, async () => parseTerms(await call('music/get_search_suggestions', { input }))),
+    terms: (input) => cached(`t:${input.toLowerCase()}`, () => loadTerms(input)),
   };
 }
