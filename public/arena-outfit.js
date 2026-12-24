@@ -1,4 +1,3 @@
-import { GEAR_COLOR_KEYS, GEAR_SLOTS } from './gear-slots.js';
 // ชุดตอนประลอง: ใส่ชุดเต็มของอาชีพเสมอ · อาชีพซ้ำกันได้คนละสีเพื่อแยกฝั่งออก
 // ทุกเครื่องคิดเองจากเลขแมตช์ ผลจึงตรงกันโดยไม่ต้องส่งข้อมูลเพิ่ม และเปลี่ยนอาชีพในโหมดซ้อมแล้วคิดใหม่ได้ทันที
 
@@ -26,10 +25,9 @@ export function arenaTints(matchId, fighters) {
   }));
 }
 
-// หน้า ผิว แว่น และปีกยังเป็นของเจ้าตัว เปลี่ยนเฉพาะเครื่องแต่งกาย
-export function arenaLook(look, cls, tint = 0) {
-  const next = { ...look, cls, hat: 0, back: 0 };
-  for (const slot of GEAR_SLOTS) delete next[slot];
-  for (const key of Object.values(GEAR_COLOR_KEYS)) next[key] = tint;
-  return next;
+// สีผ้าหลักและผ้ารองตามเลขสี (0 = สีเดิมของอาชีพ) · หน้า ผิว ผม แว่น และปีกยังเป็นของเจ้าตัว
+const TINTS = [null, ['#c8353c', '#7d1f2b'], ['#3a7bd5', '#234a8c'], ['#3f9d5b', '#22603a'], ['#e2ab2d', '#96681a'], ['#b04fc0', '#6d2c80'], ['#57b7de', '#2a7299'], ['#e87a2c', '#9b4717'], ['#8b93a5', '#535a6b'], ['#2f6e4e', '#1b4430'], ['#7352c7', '#45308a']];
+export function arenaCostume(cls, tint = 0) {
+  const pair = TINTS[tint];
+  return { costume: cls, tint: pair ? { main: pair[0], deep: pair[1] } : null };
 }

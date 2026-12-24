@@ -16,7 +16,7 @@ HIP = np.array([.171, .519, 0]); KNEE = HIP - [0, THIGH, 0]; ANKLE = KNEE - [0, 
 HEAD = np.array([0, 1.241, 0]); SKULL = HEAD + [0, .375, .012]
 
 BONES = ['hips', 'spine', 'chest', 'head'] + [b + s for s in 'lr' for b in
-         ('upperarm', 'lowerarm', 'wrist', 'upperleg', 'lowerleg', 'foot', 'shoulderhalf', 'elbowhalf', 'hiphalf', 'kneehalf')]
+         ('upperarm', 'lowerarm', 'wrist', 'upperleg', 'lowerleg', 'foot', 'shoulderhalf', 'elbowhalf', 'hiphalf', 'kneehalf')] + ['cape1', 'cape2', 'cape3', 'tail1', 'tail2']
 IDX = {b: i for i, b in enumerate(BONES)}
 
 # (y, cx, cz, ครึ่งกว้าง, ครึ่งลึก)
@@ -130,11 +130,11 @@ def weights(p, sex='m', soft=1.0):
     k = ease(-.035, .050, torso(sex)(q) - arm(sex)(q)) * ease(-.06, .04, along)
     k = np.where(q[:, 1] > 1.24, 0, k)
     up, mid, _ = _joint(along - .045, .10 * soft)
-    ua, eh, la = _joint(along - UPPER, .065 * soft); hand_k = ease(-.030, .030, along - UPPER - FORE)
+    ua, eh, la = _joint(along - UPPER, .090 * soft); hand_k = ease(-.030, .030, along - UPPER - FORE)
     # ขา
     legk = ease(.565, .405, q[:, 1]) * (1 - k)
     _, hh, tl = _joint(HIP[1] - .035 - q[:, 1], .125 * soft)
-    ul, kh, ll = _joint(KNEE[1] - q[:, 1], .070 * soft); ft = ease(.035, -.035, q[:, 1] - ANKLE[1] - .010)
+    ul, kh, ll = _joint(KNEE[1] - q[:, 1], .105 * soft); ft = ease(.035, -.035, q[:, 1] - ANKLE[1] - .010)
     for side, sel in (('l', left), ('r', ~left)):
         i = lambda n: IDX[n + side]
         a = np.where(sel, k, 0); shoulder_soft = np.clip(up + mid, 0, 1)
@@ -159,7 +159,7 @@ def weights(p, sex='m', soft=1.0):
     return w / w.sum(1, keepdims=True)
 
 # ---------- แถบผิวที่ชุดสั่งซ่อนได้ ----------
-BANDS = ['head', 'neck', 'chest', 'belly', 'hips', 'arm1', 'arm2', 'arm3', 'arm4', 'hand', 'leg1', 'leg2', 'leg3', 'leg4', 'foot']
+BANDS = ['head', 'neck', 'chest', 'belly', 'hips', 'arm1', 'arm2', 'arm3', 'arm4', 'hand', 'leg1', 'leg2', 'leg3', 'leg4', 'foot', 'handr']
 def bands(p):
     q = np.abs(p) * [1, 0, 0] + p * [0, 1, 1]; y = q[:, 1]; along = (q - SHOULDER) @ D
     out = np.full(len(p), BANDS.index('chest'))
@@ -168,4 +168,5 @@ def bands(p):
     for name, a in (('leg1', .43), ('leg2', .27), ('leg3', KNEE[1] - .04), ('leg4', KNEE[1] - .16), ('foot', ANKLE[1] - .025)): out[y < a] = BANDS.index(name)
     limb = (q[:, 0] > .235) & (along > .07) & (y < 1.2) & (y > .30) & (_len(q - SHOULDER - along[:, None] * D) < .15)
     for name, a in (('arm1', .07), ('arm2', .17), ('arm3', .31), ('arm4', .46), ('hand', UPPER + FORE - .012)): out[limb & (along > a)] = BANDS.index(name)
+    out[(out == BANDS.index('hand')) & (p[:, 0] < 0)] = BANDS.index('handr')  # สองมือกำแบไม่พร้อมกันได้
     return out

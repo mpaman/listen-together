@@ -3,6 +3,7 @@
 import { P, blend, blendRange, clamp, makePose, mix, smooth, spring, springState } from './lounge-motion-pose.js';
 import { addLanding, addSneak, airPose, createGait, idlePose } from './lounge-motion-gait.js';
 import { addRecoil, applyCarry, guardPose, hasGuard, isMelee, hasStrike, slidePose, spinTurn, strikePose, strikeWeight } from './lounge-strike.js';
+import { EMOTES } from './lounge-motion-emote.js';
 import { createFlight, flyPose } from './lounge-motion-flight.js';
 import { createSwim, lyingPose, seatPose, SWIM_PIVOT } from './lounge-motion-rest.js';
 
@@ -180,6 +181,8 @@ export function createBody() {
   }
   function handsOver(s) {
     const gs = s.gesture;
+    const emote = gs && !strikeType(s.kind, gs.type) && EMOTES[gs.type];
+    if (emote) emote({ pose, temp, gs, move, spin, clock, still: (1 - w.going) * (1 - s.sitK) * (1 - w.air) });
     if (gs && HAND_POSES[gs.type]) {
       temp.set(pose); HAND_POSES[gs.type](temp, gs.t);
       temp[P.twin] = 0;
@@ -192,7 +195,7 @@ export function createBody() {
       setHand(pose, P.Lx, .02, .74, .40, .05, .6, .8);
       pose[P.cyaw] -= .08; pose[P.cpitch] += .05;
     }
-    if (s.groove !== null && !gs) {
+    if (s.groove !== null && !gs && !s.sitK) {
       const beat = Math.abs(Math.sin(s.groove * Math.PI)), side = Math.sin(s.groove * Math.PI);
       setHand(pose, P.Lx, .44, 1.06 + beat * .22, .36, 0, .8, .5);
       if (!s.kind) setHand(pose, P.Rx, -.44, 1.06 + beat * .22, .36, 0, .8, .5);

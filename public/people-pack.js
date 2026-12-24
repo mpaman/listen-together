@@ -12,7 +12,9 @@ export const JOINTS = {
 // ข้อครึ่งมุม: หมุนครึ่งเดียวของข้อจริง เนื้อและผ้าตรงข้อจึงไม่ยุบตอนงอมาก
 const HALF = { shoulderhalf: 'upperarm', elbowhalf: 'lowerarm', hiphalf: 'upperleg', kneehalf: 'lowerleg' };
 const LIMBS = ['upperarm', 'lowerarm', 'wrist', 'upperleg', 'lowerleg', 'foot', ...Object.keys(HALF)];
-export const BONE_NAMES = ['hips', 'spine', 'chest', 'head', ...['l', 'r'].flatMap((s) => LIMBS.map((n) => n + s))];
+export const BONE_NAMES = ['hips', 'spine', 'chest', 'head', ...['l', 'r'].flatMap((s) => LIMBS.map((n) => n + s)), 'cape1', 'cape2', 'cape3', 'tail1', 'tail2'];
+// ผ้าคลุมและหางผม: ข้อเสริมที่แกว่งตามแรง ตำแหน่งวัดจากพื้นที่ของโมเดล
+const SWING = { cape1: ['chest', 0, 1.10, -.135], cape2: ['cape1', 0, .80, -.165], cape3: ['cape2', 0, .50, -.185], tail1: ['head', 0, 1.851, -.323], tail2: ['tail1', 0, 1.60, -.53] };
 const ARM = new Set(['upperarm', 'lowerarm', 'wrist', 'elbowhalf', 'shoulderhalf']);
 
 function restPoint(name, side) {
@@ -22,9 +24,11 @@ function restPoint(name, side) {
 }
 
 // inverse bind ของท่า A: หมุนทั้งแขนลงรอบหัวไหล่
+const TRUNK = new Set(['hips', 'spine', 'chest', 'head']);
 const BIND = BONE_NAMES.map((full) => {
-  const side = full.length > 5 || full.startsWith('foot') ? (full.endsWith('r') && !['hiphalfr'].includes(full) ? -1 : full.endsWith('r') ? -1 : 1) : 1;
-  const name = ['hips', 'spine', 'chest', 'head'].includes(full) ? full : full.slice(0, -1);
+  if (SWING[full]) return new T.Matrix4().makeTranslation(...SWING[full].slice(1)).invert();
+  const side = !TRUNK.has(full) && full.endsWith('r') ? -1 : 1;
+  const name = TRUNK.has(full) ? full : full.slice(0, -1);
   const at = restPoint(HALF[name] ?? name, side);
   const m = new T.Matrix4().makeTranslation(at);
   if (ARM.has(name)) {
@@ -60,6 +64,11 @@ export function createRig() {
       halves.push({ half, full, drop });
     }
   }
+  const at = new T.Vector3(), rest = { head: restPoint('head', 1), chest: restPoint('chest', 1) };
+  for (const [name, [parent, ...p]] of Object.entries(SWING)) {
+    rest[name] = new T.Vector3(...p);
+    make(name, bones[parent], ...at.copy(rest[name]).sub(rest[parent]));
+  }
   // จุดถือของ: ด้ามขนานแกนหน้า ห่างข้อมือเท่ากับ GRIP ใน lounge-motion-pose.js
   const socket = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(-1, 0, 0), new T.Vector3(0, 0, 1), new T.Vector3(0, 1, 0)));
   for (const [s, k] of [['l', 1], ['r', -1]]) make('handslot' + s, bones['wrist' + s], .17 * k, -.058, 0).quaternion.copy(socket);
@@ -78,7 +87,7 @@ export function loadPack(url) {
     const job = fetch(url).then((r) => {
       if (!r.ok) throw Error(`โหลด ${url} ไม่ได้ (${r.status})`);
       return r.arrayBuffer();
-    }).then(readPack);
+    }).then((buffer) => ({ ...readPack(buffer), id: url }));
     job.catch(() => cache.delete(url)); // เน็ตสะดุดแล้วลองใหม่ได้
     cache.set(url, job);
   }
@@ -107,25 +116,32 @@ export function readPack(buffer) {
 }
 
 const UNIT = new T.Matrix4().makeScale(1 / 12000, 1 / 12000, 1 / 12000); // ตำแหน่งในไฟล์เป็นเลขจำนวนเต็ม
-// สร้างผิวหนึ่งชิ้นจากไฟล์ · hidden = เลขกลุ่มที่ไม่ต้องวาด · cover = ผิวที่ชุดคลุมมิด (บิตละสามเหลี่ยม)
-export function skinPart(pack, partName, rig, material, hidden = null, cover = null) {
+const UNSEEN = new T.Sphere(new T.Vector3(), 1e9);
+const shapes = new Map(); // รูปทรงใช้ร่วมกันทุกคนที่แต่งเหมือนกัน
+// hidden = เลขกลุ่มที่ไม่ต้องวาด · cover = ชุดที่คลุมผิวอยู่ (head.cover เป็นบิตละสามเหลี่ยม)
+export function partGeometry(pack, partName, hidden = [], cover = null) {
+  const key = [pack.id, partName, hidden, cover?.id ?? ''].join('|');
+  if (shapes.has(key)) return shapes.get(key);
   const part = pack.head.parts.find((p) => p.name === partName);
-  if (!part) return null;
   const g = new T.BufferGeometry();
   for (const [name, attr] of Object.entries(pack.attrs)) g.setAttribute(name, attr);
   const all = pack.index.array, first = part.ranges[0][1], keep = [];
-  const mask = cover && Uint8Array.from(atob(cover), (c) => c.charCodeAt(0));
+  const mask = cover?.head.cover && Uint8Array.from(atob(cover.head.cover), (c) => c.charCodeAt(0));
   for (const [id, start, count] of part.ranges) {
-    if (hidden?.has(id)) continue;
+    if (hidden.includes(id)) continue;
     for (let i = start; i < start + count; i += 3) {
       const n = (i - first) / 3;
       if (!mask || !(mask[n >> 3] >> (n & 7) & 1)) keep.push(all[i], all[i + 1], all[i + 2]);
     }
   }
   g.setIndex(new T.BufferAttribute(new all.constructor(keep), 1));
-  g.boundingSphere = new T.Sphere(new T.Vector3(0, 0, 0), 1e9);
-  const mesh = new T.SkinnedMesh(g, material);
-  mesh.name = partName;
+  g.boundingSphere = UNSEEN;
+  shapes.set(key, g);
+  return g;
+}
+export function skinPart(geometry, rig, material, name) {
+  const mesh = new T.SkinnedMesh(geometry, material);
+  mesh.name = name;
   mesh.bind(rig.skeleton, UNIT);
   mesh.frustumCulled = false; // ท่านอนและบินออกนอกกรอบเดิมได้
   mesh.castShadow = mesh.receiveShadow = true;
