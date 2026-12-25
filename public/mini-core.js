@@ -1,5 +1,5 @@
 // ส่วนคำนวณล้วนของหน้าต่างเพลงลอย (mini-player.js) แยกไว้ให้เทสต์ได้โดยไม่ต้องมีเบราว์เซอร์
-export const BAR_WIDTH = 380;
+export const BAR_WIDTH = 400;
 export const BAR_HEIGHT = 76;
 export const SHEET_HEIGHT = 480;
 const TALL_FROM = BAR_HEIGHT + 110; // สูงกว่านี้มีที่พอให้เห็นช่องค้นหากับเพลงอย่างน้อยหนึ่งแถว

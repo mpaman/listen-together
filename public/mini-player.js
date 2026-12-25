@@ -213,18 +213,19 @@ function createView({ on, playNow, resize, app }) {
   const next = key('next', 'เพลงถัดไป', () => on.send({ type: 'next' }));
   const find = key('search', 'ค้นหาและคิวเพลง', () => toggle(!isOpen));
   const keys = el('div', 'mini-keys');
-  keys.append(prev, play, next, find);
+  // แถบหัวของหน้าต่างลอยเป็นของ Chrome ใส่ปุ่มย่อเองไม่ได้ จึงอยู่ในแถบแทน
+  const minimize = key('minus', 'ย่อลงทาสก์บาร์ เพลงเล่นต่อ', async () => {
+    if (await app.hideAll()) return;
+    by.textContent = 'ย่อไม่ได้ กดย่อที่แอปใหญ่แทน';
+    minimize.hidden = !app.canHideAll();
+  });
+  minimize.hidden = !app.canHideAll();
+  keys.append(prev, play, next, find, minimize);
   const seek = createSeek(on.send);
   const bar = el('div', 'mini-bar');
   bar.append(back, words, keys, seek.root);
-  const hideAll = textKey('minus', 'ซ่อนไว้ ฟังต่อ', async () => {
-    if (!(await app.hideAll())) sheet.say('Chrome ยังไม่ให้ซ่อน กดย่อที่แอปใหญ่แทนได้');
-    hideAll.hidden = !app.canHideAll();
-  });
-  hideAll.title = 'ปิดแถบนี้ เพลงเล่นต่อ เรียกกลับได้จากไอคอนแอปที่ทาสก์บาร์';
-  hideAll.hidden = !app.canHideAll();
   const foot = el('div', 'mini-foot');
-  foot.append(textKey('expand', 'เปิดแอปเต็ม', app.show), hideAll);
+  foot.append(textKey('expand', 'เปิดแอปเต็ม', app.show));
   const sheet = createSheet({ on, playNow, foot });
   root.append(bar, sheet.root);
   const tint = createCoverColor(root);
@@ -311,7 +312,7 @@ export function createMiniPlayer({ button, on }) {
   button.hidden = false;
   let view = null;
   let isOnline = true;
-  const hider = createAppHider();
+  const hider = createAppHider({ onReturn: () => api.window?.close() });
   const playing = createPlayNow(on.send);
   const playNow = ({ videoId, title, channel, sec }) => playing.ask({ videoId, title, channel, sec }, on.room());
   const mark = (isOn) => {

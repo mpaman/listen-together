@@ -109,6 +109,23 @@ test('ซ่อนใต้แถบแล้วกดซ่อนหมด: ค
   assert.deepEqual(win.rect(), FULL);
 });
 
+test('เห็นทีละอัน: เรียกแอปใหญ่กลับจากทาสก์บาร์แล้วแจ้งให้ปิดแถบ แต่โฟกัสตอนไม่ได้ซ่อนไม่แจ้ง', async () => {
+  for (const options of [{}, { permission: granted(), minimize: async () => {} }]) {
+    const win = fakeWin(options);
+    let returned = 0;
+    const hider = createAppHider({ win, storage: memory(), now: () => (clock += 5000), onReturn: () => (returned += 1) });
+    await hider.ready;
+    win.fire('focus');
+    assert.equal(returned, 0);
+    hider.begin();
+    await hider.hide(fakeMini());
+    win.fire('focus');
+    win.fire('focus');
+    assert.equal(returned, 1);
+    assert.deepEqual(win.rect(), FULL);
+  }
+});
+
 test('แอปเต็มจออยู่ หดไม่ได้ จึงไม่แตะ', async () => {
   const win = fakeWin({ size: [-8, -8, 1936, 1048] });
   await make(win).hide(fakeMini());

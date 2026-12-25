@@ -9,7 +9,7 @@ const INSET = 8;
 const FOLLOW_MS = 120;
 const FOCUS_GRACE_MS = 800; // ตอนหดใหม่ ๆ Windows อาจส่งโฟกัสมาเอง ยังไม่ใช่ผู้ใช้เรียกแอปขึ้นมา
 
-export function createAppHider({ win = window, storage = localStorage, now = () => performance.now() } = {}) {
+export function createAppHider({ win = window, storage = localStorage, now = () => performance.now(), onReturn = () => {} } = {}) {
   const isApp = APP_MODES.some((mode) => win.matchMedia(`(display-mode: ${mode})`).matches);
   const canMinimize = isApp && typeof win.minimize === 'function';
   let permission = null;
@@ -82,10 +82,13 @@ export function createAppHider({ win = window, storage = localStorage, now = () 
   }
 
   if (isApp) recover();
+  // ผู้ใช้เรียกแอปใหญ่กลับจากทาสก์บาร์ · onReturn ให้ปิดแถบเล็ก เพราะ Man อยากเห็นทีละอันเดียว
   win.addEventListener('focus', () => {
+    if (!full && !isMinimized) return;
     if (full && !isMinimized && now() - tuckedAt < FOCUS_GRACE_MS) return;
     isMinimized = false;
     untuck();
+    onReturn();
   });
   const ready = canMinimize
     ? win.navigator.permissions.query({ name: 'window-management' }).then((status) => { permission = status; }, () => {})
