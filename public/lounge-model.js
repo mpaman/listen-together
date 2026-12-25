@@ -476,6 +476,8 @@ export function createAvatar(look) {
     guarding: () => guardOn,
     // ตำแหน่งมือขวา (ที่ถืออาวุธ) ในฉาก ไว้วางเอฟเฟกต์ที่อาวุธ · โมเดลยังโหลดไม่เสร็จ = false (ให้คนเรียกใช้ตำแหน่งอกแทน)
     handPos: (out) => Boolean(m?.sockets.r && m.sockets.r.getWorldPosition(out)),
+    // ตัวอาวุธในมือ (side = 'r' | 'l') ให้รอยฟันลากตามปลายจริง · ยังโหลดไม่เสร็จ = null
+    weapon: (side = 'r') => m?.sockets[side]?.children.find((o) => o.name.startsWith('relic-')) ?? null,
     setCrown,
     held: () => heldKind,
     wing: () => equippedWing(curLook),

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>แล็บเอฟเฟกต์ตอนสู้</title>
+<link rel="icon" href="/favicon.svg" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600&display=swap" />
+<link rel="stylesheet" href="/lab/lab.css" />
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js","three/addons/":"/vendor/three-addons/"}}</script>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" class="sprite">
+  <symbol id="i-play" viewBox="0 0 20 20"><path fill="currentColor" d="M5 3v14l12-7Z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 20 20"><path fill="currentColor" d="M5 3h3.6v14H5zM11.4 3H15v14h-3.6z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 20 20"><path fill="currentColor" d="M4 4h2.4v12H4zM16 4v12l-8-6Z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 20 20"><path fill="currentColor" d="M13.6 4H16v12h-2.4zM4 4v12l8-6Z"/></symbol>
+</svg>
+<header class="pick">
+  <h1>แล็บเอฟเฟกต์ตอนสู้</h1>
+  <nav class="classes" aria-label="อาชีพ" id="classes"></nav>
+  <nav class="moves" aria-label="ท่า" id="moves"></nav>
+</header>
+<main>
+  <section class="stage" id="stage" aria-label="ภาพสามมิติ ลากเพื่อหมุนกล้อง">
+    <figure data-set="old"><canvas></canvas><figcaption>เดิม</figcaption></figure>
+    <figure data-set="new"><canvas></canvas><figcaption>ใหม่</figcaption></figure>
+    <p class="note" id="note" role="status">กำลังเตรียมตัวละคร</p>
+  </section>
+  <section class="transport" aria-label="ควบคุมการเล่น">
+    <div class="now"><strong id="title"></strong><span id="tip"></span></div>
+    <div class="buttons">
+      <button type="button" id="back" aria-label="ถอยหนึ่งเฟรม"><svg><use href="#i-back"/></svg></button>
+      <button type="button" id="play" class="main" aria-label="เล่น"><svg><use href="#i-play"/></svg></button>
+      <button type="button" id="next" aria-label="เดินหน้าหนึ่งเฟรม"><svg><use href="#i-next"/></svg></button>
+    </div>
+    <div class="time">
+      <div class="marks" id="marks" aria-hidden="true"></div>
+      <input type="range" id="seek" min="0" max="1000" value="0" aria-label="เลื่อนเวลา" />
+      <output id="clock">0.00</output>
+    </div>
+    <div class="pair">
+      <div class="seg" role="group" aria-label="ชุดเอฟเฟกต์" id="sets"></div>
+      <div class="seg" role="group" aria-label="ความเร็ว" id="speeds"></div>
+    </div>
+  </section>
+  <section class="options" aria-label="การดู">
+    <div class="field"><span id="l-theme">พื้นลาน</span><div class="seg" role="group" aria-labelledby="l-theme" id="themes"></div></div>
+    <div class="field"><span id="l-cam">กล้อง</span><div class="seg" role="group" aria-labelledby="l-cam" id="cams"></div></div>
+    <div class="field checks">
+      <label><input type="checkbox" id="loop" /> เล่นวน</label>
+      <label><input type="checkbox" id="bloom" checked /> แสงฟุ้ง</label>
+      <label><input type="checkbox" id="calm" /> ลดการเคลื่อนไหว</label>
+    </div>
+    <p class="load" id="hint"></p>
+    <p class="load" id="load"></p>
+    <p class="credit" id="credit" lang="en"></p>
+  </section>
+</main>
+<script type="module" src="/lab/lab.js"></script>
+</body>
+</html>

@@ -1,0 +1,110 @@
+/* แผงมืดเทากลางชุดเดียวกับแผงในเกม (.lounge-view ใน shell.css) เพราะลอยคู่กับฉากสามมิติ */
+:root {
+  --bg: #1f1f1f; --side: #28282a; --surface: #2e2e30; --surface-2: #38383b; --surface-3: #444448;
+  --line: #3d3d40; --text: #f3f3f3; --muted: #adadb2; --accent: #ff8468; --on-accent: #2a100a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body {
+  display: grid; grid-template-columns: 248px minmax(0, 1fr);
+  background: var(--bg); color: var(--text); font: 400 15px/1.5 'Prompt', system-ui, sans-serif;
+}
+.sprite { position: absolute; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.pick { background: var(--side); padding: 20px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; }
+h1 { font-size: 17px; font-weight: 600; padding: 0 12px; }
+.classes, .moves { display: grid; gap: 2px; }
+.classes button, .moves button {
+  min-height: 44px; padding: 6px 12px; border-radius: 10px; text-align: left; display: flex; align-items: center; gap: 10px;
+}
+.classes svg { width: 22px; height: 22px; flex: none; fill: currentColor; }
+/* สีไอคอน = สีหลักของเอฟเฟกต์อาชีพนั้น */
+[data-id='sword'] svg { color: #7fb0ff; }
+[data-id='dagger'] svg { color: #b98bff; }
+[data-id='hammer'] svg { color: #ff8a3c; }
+[data-id='bow'] svg { color: #4fd37c; }
+[data-id='staff'] svg { color: #ff6a93; }
+.classes b { font-weight: 500; }
+.moves button { flex-direction: column; align-items: flex-start; gap: 0; justify-content: center; }
+.moves b { font-weight: 500; }
+.moves span { font-size: 13px; line-height: 1.35; color: var(--muted); }
+.pick button:hover { background: var(--surface); }
+.pick button[aria-pressed='true'] { background: var(--surface-3); }
+.pick button:disabled { opacity: 0.45; cursor: default; background: none; }
+.moves { border-top: 1px solid var(--line); padding-top: 16px; }
+
+main { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; min-width: 0; height: 100dvh; }
+.stage { position: relative; display: flex; gap: 2px; min-height: 0; background: var(--line); touch-action: none; cursor: grab; }
+.stage:active { cursor: grabbing; }
+figure { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); }
+figure[hidden] { display: none; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+figcaption { position: absolute; left: 12px; top: 12px; background: var(--side); border-radius: 8px; padding: 2px 12px; font-size: 14px; font-weight: 500; }
+.note { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); background: var(--side); border-radius: 10px; padding: 8px 14px; font-size: 14px; pointer-events: none; }
+.note:empty { display: none; }
+
+.transport { display: grid; grid-template-columns: minmax(150px, 220px) auto minmax(0, 1fr) auto; align-items: center; gap: 20px; padding: 14px 20px; background: var(--side); }
+.now strong { display: block; font-weight: 500; }
+.now span { display: block; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.buttons { display: flex; gap: 4px; align-items: center; }
+.buttons button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
+.buttons button:hover { background: var(--surface-2); }
+.buttons svg { width: 20px; height: 20px; }
+.buttons .main { background: var(--accent); color: var(--on-accent); }
+.buttons .main:hover { background: #ff9a83; }
+.time { position: relative; display: flex; align-items: center; gap: 12px; }
+.time input { flex: 1; min-width: 0; height: 44px; accent-color: var(--accent); margin: 0; cursor: pointer; }
+.time output { font-variant-numeric: tabular-nums; font-size: 14px; color: var(--muted); width: 34px; text-align: right; }
+/* หมุดจังหวะโดน · หักครึ่งปุ่มเลื่อน (8px) สองข้างให้ตรงกับตำแหน่งจริงของแถบ */
+.marks { position: absolute; left: 8px; right: 54px; top: 4px; height: 8px; pointer-events: none; }
+.marks i { position: absolute; width: 2px; height: 8px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+
+.seg { display: inline-flex; background: var(--surface); border-radius: 10px; padding: 2px; }
+.seg button { min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 8px; font-size: 14px; white-space: nowrap; color: var(--muted); }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed='true'] { background: var(--surface-3); color: var(--text); font-weight: 500; }
+.pair { display: flex; gap: 12px; }
+.options { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; padding: 0 20px 14px; background: var(--side); }
+.field { display: flex; align-items: center; gap: 10px; }
+.field > span { font-size: 14px; color: var(--muted); }
+.checks { gap: 18px; }
+.checks label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.checks input { width: 18px; height: 18px; accent-color: var(--accent); }
+.credit { font-size: 12px; color: var(--muted); }
+.load { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1280px) and (min-width: 761px) {
+  .transport { grid-template-columns: auto minmax(0, 1fr); gap: 10px 20px; }
+  .now, .pair { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  html, body { height: auto; }
+  body { display: flex; flex-direction: column; min-height: 100dvh; }
+  .pick, main { display: contents; }
+  /* ภาพติดบนสุดเสมอ กดเปลี่ยนท่าข้างล่างแล้วเห็นผลทันทีโดยไม่ต้องเลื่อนกลับ */
+  .stage { order: 1; position: sticky; top: 0; z-index: 2; height: 44dvh; min-height: 280px; flex-direction: column; }
+  .transport { order: 2; position: sticky; top: max(44dvh, 280px); z-index: 2; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; padding: 8px 12px 10px; }
+  .now { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline; }
+  .now span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pair { grid-column: 1 / -1; gap: 6px; }
+  .pair .seg:first-child { flex: 3; }
+  .pair .seg:last-child { flex: 4; }
+  .seg { display: flex; }
+  .seg button { flex: 1; padding: 0 4px; min-height: 44px; }
+  .classes { order: 3; grid-template-columns: repeat(5, 1fr); padding: 12px 8px 0; gap: 4px; }
+  .classes button { flex-direction: column; gap: 2px; padding: 8px 0; text-align: center; font-size: 13px; }
+  .moves { order: 4; grid-template-columns: 1fr 1fr; gap: 4px; padding: 12px 8px; border-top: 0; }
+  .moves button { background: var(--side); }
+  .options { order: 5; flex-direction: column; align-items: stretch; padding: 14px 12px calc(20px + env(safe-area-inset-bottom)); gap: 12px; }
+  .field { flex-direction: column; align-items: stretch; gap: 4px; }
+  .checks { flex-direction: row; flex-wrap: wrap; gap: 0 18px; }
+  h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .note { bottom: 8px; font-size: 13px; padding: 6px 12px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pick button, .seg button, .buttons button { transition: background-color 120ms, color 120ms; }
+}

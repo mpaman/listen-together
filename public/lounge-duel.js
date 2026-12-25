@@ -7,9 +7,8 @@
 import * as THREE from 'three';
 import { surfaceDetail, withSurface } from './lounge-surface.js';
 import { createSkillFx } from './lounge-skillfx.js';
-import { createSkillShow } from './lounge-skillshow.js';
+import { createDuelVfx } from './duel-vfx.js';
 import { createBodyFx } from './lounge-duelbody.js';
-import { createGuardFx } from './lounge-guardfx.js';
 import { createDuelField, ORB_NAMES } from './lounge-duelfield.js';
 import { createStatusBook, headIcons, renderChips } from './duel-status.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -112,44 +111,6 @@ function instancedIn(parent, geo, items, mat) {
   inst.castShadow = inst.receiveShadow = true;
   parent.add(inst);
   return inst;
-}
-
-// ---------- ลูกยิง ----------
-// geometry/material ใช้ร่วมกันทุกลูก (สร้างครั้งเดียว) → ยิงรัวๆ ไม่ต้องสร้าง/คืนหน่วยความจำการ์ดจอทุกนัด
-const SHOT = {
-  shaft: new THREE.CylinderGeometry(0.018, 0.018, 0.62, 6).rotateX(Math.PI / 2),
-  head: new THREE.ConeGeometry(0.045, 0.14, 8).rotateX(Math.PI / 2),
-  fin: new THREE.PlaneGeometry(0.09, 0.16),
-  blade: new THREE.ConeGeometry(0.07, 0.42, 4).rotateX(Math.PI / 2).scale(0.35, 1, 1),
-  grip: new THREE.CylinderGeometry(0.03, 0.03, 0.2, 6).rotateX(Math.PI / 2),
-  wood: new THREE.MeshLambertMaterial({ color: 0x8f563b }),
-  steel: new THREE.MeshLambertMaterial({ color: 0xc0cbdc }),
-  feather: new THREE.MeshLambertMaterial({ color: 0xe43b44, side: THREE.DoubleSide }),
-};
-// ลูกธนู: ก้านไม้ หัวเหล็กแหลม ขนนก 3 แฉกที่ท้าย · ชี้ไปทาง +z (shot() หมุนตามทิศที่บิน)
-function buildArrow() {
-  const g = new THREE.Group();
-  g.add(new THREE.Mesh(SHOT.shaft, SHOT.wood));
-  const head = new THREE.Mesh(SHOT.head, SHOT.steel);
-  head.position.z = 0.38;
-  g.add(head);
-  for (let k = 0; k < 3; k += 1) {
-    const fin = new THREE.Mesh(SHOT.fin, SHOT.feather);
-    fin.rotation.set(0, Math.PI / 2, (k / 3) * Math.PI * 2);
-    fin.position.z = -0.24;
-    g.add(fin);
-  }
-  return g;
-}
-// มีดบิน: ใบมีดแบนปลายแหลม + ด้าม
-function buildKnife() {
-  const g = new THREE.Group();
-  const blade = new THREE.Mesh(SHOT.blade, SHOT.steel);
-  blade.position.z = 0.2;
-  const grip = new THREE.Mesh(SHOT.grip, SHOT.wood);
-  grip.position.z = -0.1;
-  g.add(blade, grip);
-  return g;
 }
 
 // ---------- ฉากลาน ----------
@@ -407,10 +368,10 @@ export function createDuel(ctx) {
   let watching = false; // กำลังดูคู่อื่นสู้ (เห็นลาน/เอฟเฟกต์ แต่ไม่มีปุ่มสู้)
   const viewing = () => inArena || watching; // ต้องวาดสิ่งที่เกิดในลานไหม
   const sfx = createSkillFx(scene, { lite: !surfaceDetail(), calm: () => reducedMotion.matches });
-  const show = createSkillShow(sfx, fx, { alive: viewing, shake: (sec) => !reducedMotion.matches && ctx.shake(sec) });
+  // ภาพทุกท่าตอนสู้ · ของบนพื้น/สถานะบนตัว/วงเตือน ยังวาดด้วย sfx กับ fx เดิม
+  const vfx = createDuelVfx({ scene, sfx, fx, env: { alive: viewing, shake: (sec) => !reducedMotion.matches && ctx.shake(sec), calm: () => reducedMotion.matches } });
   const book = createStatusBook(); // สถานะที่ติดอยู่ของทุกคนในแมตช์ (server บอก เครื่องนับถอยหลัง)
   const body = createBodyFx({ scene, sfx, avatars: ctx.avatars, book, calm: () => reducedMotion.matches });
-  const guard = createGuardFx({ scene, fx, calm: () => reducedMotion.matches });
   const field = createDuelField({ scene, sfx, fx, toWorld, isMine: (by) => fighterOf(by)?.team === (myFighter()?.team ?? 0) });
   const hops = new Map(); // คนที่กำลังลอยล้ม ไอดี → { from, until }
   const missSeen = new Set(); // คำเตือนที่ขึ้นไปแล้วในแมตช์นี้
@@ -422,7 +383,7 @@ export function createDuel(ctx) {
   let skillReadyAt = 0; // สกิล Q ใช้ได้อีกเมื่อไหร่ (เวลาเครื่องเรา)
   let skillFrom = 0;
   let spinUntil = 0; // หมุนค้อนอยู่ เดินช้า
-  const shots = new Map(); // id → { mesh, vx, vz, until, kind }
+  const shots = new Map(); // id → { pos, vx, vz, until, view }
   const floats = []; // ตัวเลขดาเมจลอย
   const stamina = new Map(); // id → สตามินาล่าสุด (server ส่งทุก 200 ms · ของเราลดเองทันทีตอนกด)
   let blocking = false; // ยกการ์ดอยู่ (ของเรา)
@@ -597,6 +558,7 @@ export function createDuel(ctx) {
     }
     arena ??= buildArena(scene, floor, map);
     sfx.warm();
+    vfx.warm();
   }
   function placeFighters() {
     for (const f of present()) {
@@ -933,26 +895,21 @@ export function createDuel(ctx) {
     const heavyHit = ev.heavy || ev.riposte; // ท่าสวนเข้า = เอฟเฟกต์ระดับท่าหนัก
     if (ev.blocked) {
       // บล็อกได้: ไม่สะดุ้ง ประกายสีเงินแทนเลือด · บอกว่ากันจากเท่าไหร่เหลือเท่าไหร่ (เห็นว่าบล็อกคุ้ม)
-      const bx = entry.pos.x + Math.sin(entry.ry) * 0.5;
-      const bz = entry.pos.z + Math.cos(entry.ry) * 0.5;
-      if (ev.perfect) perfectBlock(entry, ev, bx, bz);
+      if (ev.perfect) perfectBlock(entry, ev);
       else {
-        guard.ripple(ev.target);
-        blockSlide(entry, ev);
+        vfx.block(entry, ev);
+        if (ev.plunge && ev.knock) floatText(entry, 'กระเด็น!', 'is-stun');
         floatText(entry, Number.isFinite(ev.raw) ? `กัน ${ev.raw} → ${ev.dmg}` : `บล็อก −${ev.dmg}`, 'is-blocked');
-        fx.puff(bx, entry.viewY + 1.1, bz, { n: 10, spread: 2.4, up: 1.2, hex: 0xc0cbdc });
-        fx.spark(bx, entry.viewY + 1.1, bz, { n: 16, speed: 7, hex: 0x9fdcff }); // ประกายฟ้าเงิน = ชนโล่/อาวุธ ไม่ใช่โดนเนื้อ
-        fx.ring(bx, entry.viewY + 1.1, bz, { hex: 0x9fdcff, radius: 0.7, life: 0.18 });
       }
       if (ev.target === ctx.myId()) {
         riposteUntil = performance.now() + RIPOSTE.window;
         floatText(entry, 'สวนได้!', 'is-riposte-ready');
-        guard.gold(ev.target, RIPOSTE.window); // ประกายทองที่มือตลอดช่วงที่สวนได้ (ข้อความลอยอ่านไม่ทันกลางวงตี)
+        vfx.riposte(entry, RIPOSTE.window); // ประกายทองที่มือตลอดช่วงที่สวนได้ (ข้อความลอยอ่านไม่ทันกลางวงตี)
       }
     } else {
       if (ev.target === ctx.myId()) ctx.standUp?.(); // โดนตีตอนนอนยั่ว = สะดุ้งลุก
-      entry.av.flash();
-      // กำลังตีอยู่ = แค่กะพริบ ไม่สะดุ้ง (เดิมท่าสะดุ้งทับท่าตีกลางคัน แขนวาร์ปกลับ ดูแปลก)
+      // ไม่ทำตัวขาววาบ (แสงฟุ้งขยายจนเห็นเป็นหุ่นขาว) รอยแผลของอาวุธบอกแทน
+      // กำลังตีอยู่ = ไม่สะดุ้ง (เดิมท่าสะดุ้งทับท่าตีกลางคัน แขนวาร์ปกลับ ดูแปลก)
       if (!ATTACK_ANIMS.has(entry.av.gesture())) entry.av.play('flinch');
       floatText(entry, `-${ev.dmg}`, heavyHit ? 'is-heavy' : '');
       if (ev.riposte) floatText(entry, 'สวนกลับ!', 'is-riposte');
@@ -961,8 +918,7 @@ export function createDuel(ctx) {
       if (ev.spilled) spillDrink(entry, ev.target);
       stopAura(ev.target); // โดนตีเข้า = หลุดชาร์จ (server ตัดให้แล้ว)
       if (ev.target === ctx.myId()) breakFlow();
-      fx.puff(entry.pos.x, entry.viewY + 1, entry.pos.z, { n: 6, spread: 2, up: 1.5, hex: 0xe43b44 });
-      show.impact(entry, ev, heavyHit);
+      vfx.impact(entry, ev, heavyHit);
     }
     // ภาพค้างแป๊บหนึ่งตอนตีเข้า (hit-stop) ให้รู้สึกว่าตีหนัก · ค้างแค่ท่าทาง/อนุภาค การเดินและ server ไม่หยุด
     if (!reducedMotion.matches) {
@@ -1043,7 +999,8 @@ export function createDuel(ctx) {
     renderHud();
     const entry = viewing() && ctx.avatars.get(ev.target);
     if (!entry) return;
-    entry.av.flash();
+    if (ev.kinds.includes('poison')) vfx.poison(entry);
+    else entry.av.flash();
     floatText(entry, `-${ev.dmg}`, `is-dot is-${ev.kinds[0]}`);
   }
   const trap = (ev) => viewing() && field.addTrap(ev, performance.now());
@@ -1196,29 +1153,10 @@ export function createDuel(ctx) {
     renderHud();
   }
 
-  // บล็อกได้แต่โดนดัน: ฝุ่นลากที่เท้าไปทางที่กระเด็น (กระโดดฟันกระเด็นไกล ฝุ่นเยอะกว่า)
-  function blockSlide(entry, ev) {
-    if (!ev.knock) return;
-    const n = ev.plunge ? 14 : 5;
-    fx.puff(entry.pos.x, entry.viewY + 0.1, entry.pos.z, { n, spread: 1.4, up: 0.5, hex: 0xc9bfae, bx: (ev.kx ?? 0) * -2, bz: (ev.kz ?? 0) * -2, size: ev.plunge ? 1.4 : 1 });
-    if (ev.plunge) floatText(entry, 'กระเด็น!', 'is-stun');
-  }
-
-  // ปัดจังหวะพอดี: วาบขาวใหญ่ + วงแหวน + ป้าย "ปัด!" · คนตีระยะประชิดเสียหลัก (server ตั้งมึนแล้ว ส่ง stagger มา)
-  function perfectBlock(entry, ev, bx, bz) {
+  // ปัดจังหวะพอดี: การ์ดแตกพุ่งใส่คนตี + ดาวทอง + ป้าย "ปัด!" · คนตีระยะประชิดเสียหลัก (server ตั้งมึนแล้ว ส่ง stagger มา)
+  function perfectBlock(entry, ev) {
     floatText(entry, 'ปัด!', 'is-perfect');
-    guard.shatter(ev.target);
-    const foe = ctx.avatars.get(ev.by);
-    if (foe) {
-      // เศษโล่พุ่งใส่คนตี (บอกว่าใครโดนปัด) · สีแบนขาว/ฟ้า ไม่ใช่แสงเรือง
-      const dx = foe.pos.x - entry.pos.x;
-      const dz = foe.pos.z - entry.pos.z;
-      const d = Math.hypot(dx, dz) || 1;
-      sfx.embers(bx, entry.viewY + 1.1, bz, { n: 18, speed: 4, up: 1.2, hex: 0xffffff, hex2: 0x9fdcff, dir: { x: dx / d, z: dz / d }, push: 7, g: 8, life: 0.45 });
-    }
-    fx.ring(bx, entry.viewY + 1.1, bz, { hex: 0xffffff, radius: 1.4, life: 0.28 });
-    fx.spark(bx, entry.viewY + 1.1, bz, { n: 30, speed: 11, hex: 0xffffff, size: 1.3, life: 0.3 });
-    fx.spark(bx, entry.viewY + 1.1, bz, { n: 12, speed: 6, hex: 0x9fdcff });
+    vfx.perfect(entry, ctx.avatars.get(ev.by));
     if (!ev.stagger) return;
     const attacker = ctx.avatars.get(ev.by);
     if (attacker) {
@@ -1273,19 +1211,7 @@ export function createDuel(ctx) {
     if (entry.target) entry.target.ry = ry;
     entry.av.play(p.anim, { sec: windup / 1000 + 0.45, hitAt: windup / 1000 });
     groundRing(at.x, at.z, p.radius, 0xe43b44, windup);
-    const hex = hexOf(CLASS_COLORS[kind] ?? '#ffffff');
-    setTimeout(() => {
-      if (!viewing()) return;
-      // เส้นพุ่งลง: ลากจากตัวไปจุดลง
-      const dist = Math.hypot(at.x - entry.pos.x, at.z - entry.pos.z);
-      if (dist > 0.2) sfx.beam(entry.pos.x, entry.viewY + 0.9, entry.pos.z, Math.atan2(at.x - entry.pos.x, at.z - entry.pos.z), dist, { hex, width: 0.35, life: PLUNGE.fall / 1000 + 0.1 });
-    }, PLUNGE.hang);
-    setTimeout(() => {
-      if (!viewing()) return;
-      show.slam(at.x, at.z, p.radius, true);
-      show.swing(entry, { anim: p.anim, range: p.radius, arc: 140 }, kind, ry, true);
-      fx.ring(at.x, 0.06, at.z, { hex: 0xfff1b0, radius: p.radius + BODY_RADIUS, life: 0.3 });
-    }, windup);
+    vfx.plunge(entry, kind, p, ry, at, windup);
   }
 
   // ท่าบล็อก/กลิ้ง/แดชของทุกคน (server ยืนยันแล้ว) · ของเราเล่นไปก่อนแล้ว เลยสนใจแค่ตอนโดนปฏิเสธ
@@ -1310,6 +1236,7 @@ export function createDuel(ctx) {
     else if (ev.act === 'roll' || ev.act === 'dash') {
       entry.av.setGuard(false);
       entry.av.play(ev.act, { sec: ev.ms / 1000 + (ev.act === 'dash' ? 0.08 : 0) });
+      if (ev.act === 'roll') vfx.roll(entry, entry.ry, ev.ms);
     }
   }
 
@@ -1351,8 +1278,7 @@ export function createDuel(ctx) {
     if (entry.target) entry.target.ry = ry;
     entry.av.play(spec.anim, { sec: windup / 1000 + (spec.heavy ? 0.45 : 0.35), hitAt: windup / 1000 });
     if (spec.type === 'slam') telegraph(entry, ry, spec, windup);
-    else if (spec.type === 'melee') setTimeout(() => viewing() && show.swing(entry, spec, kind, ry, spec.heavy, step), windup);
-    else show.shootWindup(entry, kind, windup, ry);
+    vfx.swing(entry, kind, { ...spec, windup }, ry);
   }
 
   // ---------- ท่าชาร์จ (กดตีค้าง) ----------
@@ -1364,23 +1290,21 @@ export function createDuel(ctx) {
     const hex = hexOf(CLASS_COLORS[c.cls] ?? '#ffffff');
     entry.av.play(c.anim, { sec: windup / 1000 + 0.45, hitAt: windup / 1000 });
     if (c.type === 'around') groundRing(entry.pos.x, entry.pos.z, c.radius, hex, windup);
-    show.charge(entry, key, c, windup, ry);
+    vfx.charge(entry, key, windup, ry);
   }
 
-  // แสงชาร์จใต้เท้า: วงเวทสีอาชีพค่อยๆ วาดจนครบตามแรงที่สะสม + ละอองถูกดูดเข้าตัว · ชาร์จเต็ม = วาบครั้งเดียว
+  // ภาพตอนสะสมแรง ค่อยๆ เข้มจนชาร์จเต็ม · จำ entry ไว้เอง เพราะคนออกห้องแล้วหาจากไอดีไม่เจอ
   function startAura(id, key) {
     const c = CHARGES[key];
     const entry = ctx.avatars.get(id);
     if (!c || !entry || auras.has(id)) return;
-    const hex = hexOf(CLASS_COLORS[c.cls] ?? '#ffffff');
-    const aura = { start: performance.now(), hex, full: false, k: 0 };
-    aura.rune = sfx.decal('rune', entry.pos.x, entry.pos.z, { hex, radius: 1.35, at: entry, hold: () => 0.04 + aura.k * 0.5 });
-    auras.set(id, aura);
+    auras.set(id, { start: performance.now(), entry });
+    vfx.chargeStart(entry, c.cls, hexOf(CLASS_COLORS[c.cls] ?? '#ffffff'));
   }
   function stopAura(id) {
     const a = auras.get(id);
     if (!a) return;
-    sfx.stop(a.rune);
+    vfx.chargeStop(a.entry);
     auras.delete(id);
   }
   function clearAuras() {
@@ -1388,18 +1312,8 @@ export function createDuel(ctx) {
   }
   function tickAuras(now) {
     for (const [id, a] of auras) {
-      const entry = ctx.avatars.get(id);
-      if (!entry) {
-        stopAura(id);
-        continue;
-      }
-      const k = Math.min(1, (now - a.start) / CHARGE.full);
-      a.k = k;
-      show.chargingTick(entry, k, a.hex);
-      if (k >= 1 && !a.full) {
-        a.full = true;
-        show.chargeFull(entry, a.hex);
-      }
+      if (ctx.avatars.get(id) !== a.entry) stopAura(id);
+      else vfx.charging(a.entry, Math.min(1, (now - a.start) / CHARGE.full));
     }
   }
 
@@ -1487,7 +1401,7 @@ export function createDuel(ctx) {
     if (s.type === 'parry') {
       // ตั้งท่ารับ: ยกอาวุธค้าง + วงแสงสีอาชีพรอบตัวตลอดช่วงรับ
       entry.av.setGuard(true);
-      show.skill(entry, key, s, windup, ry, ms);
+      vfx.skill(entry, key, windup, ry, ms, ex);
       setTimeout(() => entry.av.setGuard(entry === ctx.me() ? blocking : false), s.window);
       return;
     }
@@ -1496,7 +1410,7 @@ export function createDuel(ctx) {
     if (s.type === 'around') groundRing(entry.pos.x, entry.pos.z, s.radius, hex, windup + (s.ticks ? (s.ticks - 1) * s.every : 0));
     if (s.type === 'leap') groundRing(ex.at.x, ex.at.z, s.radius, hex, windup);
     if (s.type === 'line') ex.points.forEach((p, i) => groundRing(p.x, p.z, s.radius, hex, windup + i * s.every));
-    show.skill(entry, key, s, windup, ry, ms, ex);
+    vfx.skill(entry, key, windup, ry, ms, ex);
   }
   // จุดลงของกระโจน/แนวหอก จากที่ server ส่งมา (หรือคำนวณเองตอนเรากด) → พิกัดในฉาก
   const skillPlace = ({ x, z, points }) => ({
@@ -1559,17 +1473,15 @@ export function createDuel(ctx) {
     entry.av.setGuard(false);
     if (entry.target) entry.target.ry = ry;
     floatText(entry, ev.reflect ? 'ตีกลับ!' : 'สวนกลับ!', 'is-parry');
-    show.parried(entry);
+    vfx.parried(entry, ry, ev.reflect ? undefined : ev.delay);
     if (mine) {
       whiffUntil = 0;
       face = { ry, until: now + ev.delay + FACE_HOLD_MS };
     }
     if (ev.reflect) {
       entry.av.play('slice', { sec: 0.4, hitAt: 0.08 });
-      show.reflected(entry, ry);
     } else if (ev.counter) {
       entry.av.play('slash', { sec: ev.delay / 1000 + 0.4, hitAt: ev.delay / 1000 });
-      setTimeout(() => viewing() && show.swing(entry, { anim: 'slash', range: 2.5, arc: 150 }, 'sword', ry, true), ev.delay);
       if (mine) {
         busyUntil = now + ev.delay;
         const gap = foe ? Math.hypot(foe.pos.x - entry.pos.x, foe.pos.z - entry.pos.z) - 0.9 : 0;
@@ -1595,36 +1507,26 @@ export function createDuel(ctx) {
       scene.remove(ring);
       ring.geometry.dispose();
       ring.material.dispose();
-      if (viewing()) show.slam(cx, cz, weapon.radius, weapon.heavy);
     }, windup);
   }
 
   function shot(ev) {
     if (!viewing()) return;
     const w = toWorld(ev.x, ev.z);
-    const isFire = ev.kind === 'staff';
-    const mesh = isFire ? sfx.flameOrb() : ev.kind === 'knife' ? buildKnife() : buildArrow();
-    // size = ท่าชาร์จ (ธนูทะลวง/อุกกาบาต) ลูกใหญ่กว่าปกติ
-    const size = ev.size ?? 1;
-    mesh.scale.setScalar(size);
-    mesh.position.set(w.x, ev.y, w.z);
-    mesh.rotation.y = Math.atan2(ev.vx, ev.vz);
-    scene.add(mesh);
-    shots.set(ev.id, { mesh, vx: ev.vx, vz: ev.vz, until: performance.now() + ev.life * 1000 + 200, kind: ev.kind, isFire, big: size > 1 });
+    // size = ท่าชาร์จ (ธนูทะลวง/อุกกาบาต) ลูกใหญ่กว่าปกติ · มีดที่ขว้างได้ตอนนี้มีแต่มีดพิษ
+    const s = { kind: ev.kind, size: ev.size ?? 1, pos: new THREE.Vector3(w.x, ev.y, w.z), vx: ev.vx, vz: ev.vz, venom: ev.kind === 'knife' };
+    shots.set(ev.id, { ...s, view: vfx.shot(s), until: performance.now() + ev.life * 1000 + 200 });
   }
 
   function shotEnd(ev) {
     const s = shots.get(ev.id);
     if (!s) return;
-    dropShot(ev.id, s);
     const w = toWorld(ev.x, ev.z);
-    s.mesh.position.x = w.x;
-    s.mesh.position.z = w.z;
-    show.shotBurst(s);
+    s.pos.set(w.x, s.pos.y, w.z); // แตกตรงจุดที่ server บอก ไม่ใช่จุดที่เครื่องเราเดินไปถึง
+    dropShot(ev.id, s);
   }
   function dropShot(id, s) {
-    scene.remove(s.mesh);
-    sfx.disposeOrb(s.mesh); // ลูกไฟมีวัสดุของตัวเอง · ธนู/มีดใช้วัสดุร่วม ไม่ต้องคืน
+    s.view.end();
     shots.delete(id);
   }
 
@@ -1687,6 +1589,7 @@ export function createDuel(ctx) {
     book.clear();
     body.clear();
     field.clear();
+    vfx.clear();
     sfx.clear(); // เลิกวาดลานแล้ว tick ไม่เดินต่อ → ล้างเอฟเฟกต์/ตัวเลขลอยที่ค้าง
     for (const f of floats.splice(0)) f.node.remove();
     clearTimeout(bannerTimer);
@@ -1754,7 +1657,7 @@ export function createDuel(ctx) {
     const ry = aimRy(entry);
     const windup = riposte ? Math.round(spec.windup * RIPOSTE.speed) : spec.windup;
     riposteUntil = 0;
-    guard.gold(ctx.myId(), 0); // ใช้สิทธิ์สวนไปแล้ว
+    vfx.riposte(entry, 0); // ใช้สิทธิ์สวนไปแล้ว
     readyFrom = now;
     readyAt = now + spec.cooldown;
     combo = step;
@@ -1775,7 +1678,7 @@ export function createDuel(ctx) {
     const land = leapLanding(from, ry, p, foes().map((x) => toLocal(x.entry.pos.x, x.entry.pos.z)), obstacles);
     const at = toWorld(land.x, land.z);
     breakFlow();
-    guard.gold(ctx.myId(), 0);
+    vfx.riposte(entry, 0);
     readyFrom = now;
     readyAt = now + plungeBusy();
     busyUntil = now + windup;
@@ -1815,6 +1718,7 @@ export function createDuel(ctx) {
     breakFlow();
     setMyStamina(myStamina() - cost);
     entry.av.play(type, { sec: ms / 1000 + (type === 'dash' ? 0.08 : 0) });
+    if (type === 'roll') vfx.roll(entry, Math.atan2(dir.x, dir.z), ms);
     ctx.send.act(type);
   }
 
@@ -1961,13 +1865,12 @@ export function createDuel(ctx) {
     if (!finish.hit && now >= finish.impactAt) {
       finish.hit = true;
       if (lose) {
-        lose.av.flash();
         lose.av.play('ko', { hold: true });
-        fx.puff(lose.pos.x, lose.viewY + 0.4, lose.pos.z, { n: 26, spread: 4, up: 2.4, hex: 0xfeae34 });
-        fx.puff(lose.pos.x, lose.viewY + 0.1, lose.pos.z, { n: 14, spread: 3, up: 0.8, hex: 0xc0cbdc });
-        fx.spark(lose.pos.x, lose.viewY + 1, lose.pos.z, { n: 40, speed: 11, hex: 0xffd27a, size: 1.4, life: 0.35 });
-        fx.rise(lose.pos.x, lose.viewY + 0.3, lose.pos.z, { n: 24, radius: 0.4, up: 2.2, hex: 0xdfe8ff, life: 1.4 });
-        fx.ring(lose.pos.x, lose.viewY, lose.pos.z, { hex: 0xfeae34, radius: 3.2, life: 0.7 });
+        // แรงไปจากคนชนะ รอยแผลเป็นของอาวุธที่ใช้ปิดเกม
+        const dx = lose.pos.x - (win?.pos.x ?? lose.pos.x);
+        const dz = lose.pos.z - (win?.pos.z ?? lose.pos.z);
+        const d = Math.hypot(dx, dz) || 1;
+        vfx.ko(lose, { weapon: fighterOf(finish.winId)?.weapon, kx: dx / d, kz: dz / d });
       }
       if (!reducedMotion.matches) {
         ctx.shake(0.45);
@@ -2045,15 +1948,15 @@ export function createDuel(ctx) {
   }
 
   // โล่แสงของทุกคนในแมตช์ที่ยกการ์ดอยู่ · ของเราใช้ blocking (ขึ้นทันทีที่กด ไม่รอ server)
-  function tickGuards(dt, now) {
+  function tickGuards() {
     const list = [];
     for (const f of match?.fighters ?? []) {
       const entry = ctx.avatars.get(f.id);
       if (!entry || f.left) continue;
       const on = f.id === ctx.myId() ? blocking : Boolean(entry.av.guarding?.());
-      list.push({ id: f.id, entry, on });
+      list.push({ entry, on });
     }
-    guard.tick(dt, now, list);
+    vfx.guards(list);
   }
 
   // ---------- ตัวเลขดาเมจ/ข้อความลอยขึ้นจากหัว ----------
@@ -2309,21 +2212,16 @@ export function createDuel(ctx) {
   // ---------- ทุกเฟรม ----------
   function tick(dt, now) {
     renderClock(now);
-    if (!viewing()) {
-      guard.clear(); // ออกจากลาน = ไม่ทิ้งโล่ค้างไว้ในฉาก
-      return;
-    }
-    tickGuards(dt, now);
+    if (!viewing()) return;
+    tickGuards();
     const t = now / 1000;
     sfx.update(dt);
     for (const string of arena.christmas) string.visible = document.documentElement.dataset.sceneTheme === 'snow';
     for (const flame of arena.flames) animateItem(flame, t);
     for (const [id, s] of shots) {
-      s.mesh.position.x += s.vx * dt;
-      s.mesh.position.z += s.vz * dt;
-      if (s.isFire) for (const m of s.mesh.userData.mats) m.uniforms.uT.value = t;
-      if (s.kind === 'knife') s.mesh.rotateX(dt * 22); // มีดหมุนตีลังกา
-      show.shotTick(s, dt);
+      s.pos.x += s.vx * dt;
+      s.pos.z += s.vz * dt;
+      s.view.move(dt);
       if (now > s.until) dropShot(id, s);
     }
     tickFinisher(now);
@@ -2333,6 +2231,7 @@ export function createDuel(ctx) {
     renderStatuses(now);
     if (attackHeldAt && !chargeFrom && now - attackHeldAt >= CHARGE.start) startCharge(now);
     tickAuras(now);
+    vfx.update(dt); // หลังทุกอย่างขยับแล้ว รอยอาวุธกับการ์ดจะได้ไม่ช้าไปหนึ่งเฟรม
     // ส่งดื่มยาไปแล้ว server ไม่ตอบเลย (โดนจำกัดความถี่) → ถือว่าไม่ได้ดื่ม คืน cd ในเครื่อง
     if (pendingDrink && now > drinkUntil + 400) cancelDrink();
     renderKit(now);
@@ -2384,7 +2283,12 @@ export function createDuel(ctx) {
     faceLock: () => (inArena && !downed() && face && performance.now() < face.until ? face.ry : null),
     // ใช้ตอน ?debug=1 / ทดสอบ: ดูสถานะการต่อสู้ของเรา
     debugState: () => ({ inArena, phase: match?.phase, blocking, blockHeld, stunUntil, busyUntil, whiffUntil, spinUntil, skillReadyAt, stamina: myStamina(), readyAt, combo, comboUntil, chargeFrom, now: performance.now() }),
-    setDetail: sfx.setDetail, // คุณภาพภาพเปลี่ยน → จำนวนอนุภาคสกิล
+    // คุณภาพภาพเปลี่ยน → จำนวนอนุภาคสกิล
+    setDetail: (q) => {
+      sfx.setDetail(q);
+      vfx.setDetail(q.fx);
+    },
+    debugVfx: vfx.stats, // จำนวนชิ้นภาพกับคำสั่งวาดตอนนี้ (เฉพาะ ?debug)
     // ดูภาพท่าโดยไม่ต้องกดจริง (เฉพาะ ?debug): debugPlay('skill'|'charge'|'swing', ชื่อ, จังหวะ)
     debugPlay: (what, key, step = 0) => {
       const e = ctx.me();
