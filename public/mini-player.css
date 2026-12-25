@@ -1,14 +1,17 @@
-/* หน้าต่างเพลงลอย (mini-player.js) · โหลดเฉพาะในหน้าต่างนั้น จึงไม่มีผลกับหน้าเว็บ
+/* แถบเพลงเล็ก (mini-player.js) · โหลดเฉพาะในหน้าต่างลอย หรือใน shadow DOM ของแอปที่หดเป็นแถบ จึงไม่มีผลกับหน้าเว็บ
    สีชุดเดียวกับ shell.css ทั้งสว่าง มืด และสีตามปก */
-:root { --bg: #ffffff; --text: #1c1c1e; --muted: #636368; --accent: #b0341d; background: #fff; }
-:root[data-theme='dark'] { --bg: #1f1f1f; --text: #f3f3f3; --muted: #adadb2; --accent: #ff8468; background: #1f1f1f; color-scheme: dark; }
-:root[data-theme='light'] .mini[data-tint] {
+:root, :host { --bg: #ffffff; --text: #1c1c1e; --muted: #636368; --accent: #b0341d; background: #fff; }
+:root[data-theme='dark'], :host([data-theme='dark']) { --bg: #1f1f1f; --text: #f3f3f3; --muted: #adadb2; --accent: #ff8468; background: #1f1f1f; color-scheme: dark; }
+:root[data-theme='light'] .mini[data-tint], :host([data-theme='light']) .mini[data-tint] {
   --bg: hsl(var(--ch) calc(var(--cs) * 0.7) 87%); --text: hsl(var(--ch) calc(var(--cs) * 0.6) 11%);
   --muted: hsl(var(--ch) calc(var(--cs) * 0.5) 28%); --accent: hsl(var(--ch) var(--ca) 24%);
 }
-:root[data-theme='dark'] .mini[data-tint] {
+:root[data-theme='dark'] .mini[data-tint], :host([data-theme='dark']) .mini[data-tint] {
   --bg: hsl(var(--ch) var(--cs) 15%); --text: #fff; --muted: hsl(var(--ch) min(var(--cs), 25%) 78%); --accent: #fff;
 }
+/* แถบทับหน้าเว็บทั้งหน้าในแอป */
+:host { position: fixed; z-index: 2147483647; inset: 0; }
+:host([hidden]) { display: none; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { height: 100vh; margin: 0; overflow: hidden; }

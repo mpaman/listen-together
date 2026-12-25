@@ -1,12 +1,12 @@
-// หน้าต่างเพลงลอย: แถบเล็กที่อยู่บนโปรแกรมอื่นตลอด กดแว่นขยายแล้วยืดเป็นช่องค้นหากับคิว (Man เลือกแบบ A 2026-12-25)
-// เป็นรีโมตของหน้าเว็บเท่านั้น ตัวเล่น YouTube ไม่ถูกย้ายมา เพราะย้ายกรอบแล้วเพลงโหลดใหม่ตั้งแต่ต้น
-// Chrome บังคับสองอย่าง: เปิดและยืดหดได้เฉพาะตอนผู้ใช้กด · ปิดหน้าเว็บหลักแล้วหน้าต่างนี้ปิดตาม
-// เปิดแล้วแอปใหญ่หลบไปเอง ดู mini-hide.js
+// แถบเพลงเล็ก กดแว่นขยายแล้วยืดเป็นช่องค้นหากับคิว (Man เลือกแบบ A 2026-12-25) หน้าตาเดียวกัน เปิดได้สองแบบ
+// - แอปที่ติดตั้ง: วางแถบทับหน้าเว็บแล้วหดหน้าต่างแอปเอง เห็นหน้าต่างเดียว (mini-app.js)
+// - แท็บธรรมดา: หน้าต่างลอยของ Chrome อยู่บนโปรแกรมอื่นตลอด เปิดและยืดหดได้เฉพาะตอนผู้ใช้กด ปิดหน้าเว็บแล้วปิดตาม
+// ทั้งสองแบบเป็นรีโมตเท่านั้น ตัวเล่น YouTube ไม่ถูกย้าย เพราะย้ายกรอบแล้วเพลงโหลดใหม่ตั้งแต่ต้น
 import { setCover } from './cover.js';
 import { createCoverColor } from './cover-color.js';
 import { icon } from './icons.js';
+import { createAppBar, isAppWindow } from './mini-app.js';
 import { BAR_HEIGHT, BAR_WIDTH, createPlayNow, isTall, outerSize, upNext } from './mini-core.js';
-import { createAppHider } from './mini-hide.js';
 import { formatTime, lengthCell } from './song-length.js';
 import { songArtist, songName } from './song-name.js';
 import { currentItem } from './sync.js';
@@ -17,6 +17,8 @@ const ART_SIDE = 44;
 const SEARCH_WAIT_MS = 500; // ค้นเองหลังหยุดพิมพ์ ไม่ยิงทุกตัวอักษร
 const SEARCH_MIN = 2;
 const TICK_MS = 1600; // เครื่องหมายถูกขึ้นแล้วหายเอง
+const UNMAXIMIZE_WAIT_MS = 15000;
+const SETTLE_MS = 250; // เผื่อหน้าต่างไม่ส่ง resize มา จะได้ไม่ค้างแถบทับหน้าเต็ม
 const FONT_LINKS = 'link[href*="fonts.googleapis.com/css"]';
 const CSS_FILE = '/mini-player.css';
 
@@ -194,15 +196,15 @@ function createSeek(send) {
   };
 }
 
-/** หน้าตาในหน้าต่างลอยหนึ่งครั้งที่เปิด · resize(isOpen) = ขอให้หน้าต่างยืดหรือหด */
-function createView({ on, playNow, resize, app }) {
+/** หน้าตาของแถบหนึ่งครั้งที่เปิด · resize(isOpen) = ขอให้หน้าต่างยืดหรือหด · onFull = กลับหน้าเต็ม */
+function createView({ on, playNow, resize, onFull }) {
   const root = el('main', 'mini');
   const cover = el('img');
   cover.alt = '';
   const back = el('button', 'mini-cover');
   back.type = 'button';
   back.append(cover, icon('expand'));
-  back.addEventListener('click', app.show);
+  back.addEventListener('click', onFull);
   setLabel(back, 'เปิดแอปเต็ม');
   const name = el('div', 'mini-line mini-name');
   const by = el('div', 'mini-line mini-by');
@@ -213,19 +215,12 @@ function createView({ on, playNow, resize, app }) {
   const next = key('next', 'เพลงถัดไป', () => on.send({ type: 'next' }));
   const find = key('search', 'ค้นหาและคิวเพลง', () => toggle(!isOpen));
   const keys = el('div', 'mini-keys');
-  // แถบหัวของหน้าต่างลอยเป็นของ Chrome ใส่ปุ่มย่อเองไม่ได้ จึงอยู่ในแถบแทน
-  const minimize = key('minus', 'ย่อลงทาสก์บาร์ เพลงเล่นต่อ', async () => {
-    if (await app.hideAll()) return;
-    by.textContent = 'ย่อไม่ได้ กดย่อที่แอปใหญ่แทน';
-    minimize.hidden = !app.canHideAll();
-  });
-  minimize.hidden = !app.canHideAll();
-  keys.append(prev, play, next, find, minimize);
+  keys.append(prev, play, next, find);
   const seek = createSeek(on.send);
   const bar = el('div', 'mini-bar');
   bar.append(back, words, keys, seek.root);
   const foot = el('div', 'mini-foot');
-  foot.append(textKey('expand', 'เปิดแอปเต็ม', app.show));
+  foot.append(textKey('expand', 'เปิดแอปเต็ม', onFull));
   const sheet = createSheet({ on, playNow, foot });
   root.append(bar, sheet.root);
   const tint = createCoverColor(root);
@@ -286,20 +281,148 @@ function createView({ on, playNow, resize, app }) {
   };
 }
 
-function loadStyles(doc) {
-  const fonts = [...document.querySelectorAll(FONT_LINKS)].map((link) => link.href);
-  const links = [...fonts, CSS_FILE].map((href) => {
-    const link = doc.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = new URL(href, location.href).href;
-    doc.head.append(link);
-    return link;
-  });
-  // รอแค่ไฟล์ของเราเอง ฟอนต์มาช้าก็ใช้ฟอนต์เครื่องไปก่อน
+/** รอแค่ไฟล์ของเราเอง ฟอนต์มาช้าก็ใช้ฟอนต์เครื่องไปก่อน */
+function addStyle(parent, href) {
+  const link = el('link');
+  link.rel = 'stylesheet';
+  link.href = new URL(href, location.href).href;
   return new Promise((done) => {
-    links.at(-1).addEventListener('load', done, { once: true });
-    links.at(-1).addEventListener('error', done, { once: true });
+    link.addEventListener('load', done, { once: true });
+    link.addEventListener('error', done, { once: true });
+    parent.append(link);
   });
+}
+const cloneIcons = () => document.querySelector('.sprite').cloneNode(true);
+
+/** ธีมของแถบตามหน้าเว็บ · คืนฟังก์ชันเลิกตาม */
+function followTheme(target) {
+  const root = document.documentElement;
+  const sync = () => (target.dataset.theme = root.dataset.theme);
+  const watch = new MutationObserver(sync);
+  watch.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  sync();
+  return () => watch.disconnect();
+}
+
+/** แท็บธรรมดา: หน้าต่างลอยของ Chrome · show(view) = แถบใหม่พร้อมรับข้อมูล, gone(view) = ปิดไปแล้ว */
+function createFloat({ api, build, show, gone }) {
+  return {
+    label: ['เปิดหน้าต่างลอย', 'ปิดหน้าต่างลอย'],
+    isOn: () => Boolean(api.window),
+    close: () => api.window.close(),
+    async open() {
+      const win = await api.requestWindow({ width: BAR_WIDTH, height: BAR_HEIGHT });
+      const doc = win.document;
+      const stopTheme = followTheme(doc.documentElement);
+      doc.documentElement.lang = 'th';
+      doc.title = document.title;
+      const mine = build({
+        onFull() {
+          window.focus();
+          win.close();
+        },
+        resize(isOpen) {
+          try {
+            win.resizeTo(...outerSize(win, isOpen));
+            return true;
+          } catch {
+            return false; // Chrome ไม่ถือว่าเพิ่งกด (ปุ่ม Esc อย่างเดียวไม่นับ): ผู้ใช้ยังกดแว่นขยายหรือลากขอบได้
+          }
+        },
+      });
+      win.addEventListener('pagehide', () => {
+        stopTheme();
+        mine.stop();
+        gone(mine);
+      });
+      for (const link of document.querySelectorAll(FONT_LINKS)) addStyle(doc.head, link.href);
+      await addStyle(doc.head, CSS_FILE);
+      doc.body.append(cloneIcons(), mine.root);
+      // Chrome จำขนาดล่าสุดได้ และผู้ใช้ลากขอบเองได้ จึงดูจากความสูงจริงเสมอ
+      const fit = () => mine.setOpen(isTall(win.innerHeight));
+      win.addEventListener('resize', fit);
+      doc.addEventListener('keydown', mine.onKey); // ดักทั้งหน้าต่าง เพราะแถวที่กดแล้วถูกวาดใหม่ โฟกัสจะหลุดไปที่ body
+      fit();
+      show(mine);
+    },
+  };
+}
+
+/** แอปที่ติดตั้ง: แถบทับหน้าเว็บทั้งหน้า แล้วหดหน้าต่างแอป */
+function createInApp({ build, show, gone, fail }) {
+  const bar = createAppBar();
+  let shut = null; // เก็บแถบออกจากหน้า · null = ไม่ได้เป็นแถบ
+  let fit = () => {}; // ผู้ใช้ลากขอบให้สูงขึ้นเองก็เห็นคิว
+  let waitUntil = 0;
+
+  async function open() {
+    if (bar.isMaximized()) {
+      waitUntil = performance.now() + UNMAXIMIZE_WAIT_MS;
+      fail('แอปเต็มจออยู่ กดปุ่มคืนขนาดที่มุมขวาบน แล้วจะย่อเป็นแถบให้เอง');
+      return;
+    }
+    waitUntil = 0;
+    // shadow DOM กันสไตล์ของหน้าเว็บกับของแถบปนกัน
+    const host = el('div');
+    host.hidden = true;
+    const shadow = host.attachShadow({ mode: 'open' });
+    const stopTheme = followTheme(host);
+    const mine = build({ onFull: () => close(), resize: (isOpen) => { bar.setTall(isOpen); return true; } });
+    // ปุ่มลัดของหน้าเว็บมองเข้ามาไม่เห็นว่ากำลังพิมพ์อยู่ในช่องค้นหา จึงไม่ปล่อยปุ่มที่กดในแถบออกไป
+    shadow.addEventListener('keydown', (e) => {
+      mine.onKey(e);
+      e.stopPropagation();
+    });
+    const onPageKey = (e) => mine.onKey(e); // แถวที่กดแล้วถูกวาดใหม่ โฟกัสจะหลุดไปที่ body
+    document.addEventListener('keydown', onPageKey);
+    const covered = [...document.body.children].filter((node) => !node.inert);
+    shut = () => {
+      shut = null;
+      stopTheme();
+      mine.stop();
+      document.removeEventListener('keydown', onPageKey);
+      for (const node of covered) node.inert = false;
+      host.remove();
+      gone(mine);
+    };
+    document.body.append(host);
+    await addStyle(shadow, CSS_FILE);
+    shadow.append(cloneIcons(), mine.root);
+    for (const node of covered) node.inert = true;
+    host.hidden = false;
+    fit = () => mine.setOpen(isTall(window.innerHeight));
+    bar.enter();
+    show(mine);
+  }
+
+  /** คืนขนาดก่อนค่อยเอาแถบออก ไม่งั้นเห็นหน้าเต็มบีบอยู่ในแถบแวบหนึ่ง */
+  function close() {
+    const done = shut;
+    if (!done) return;
+    bar.leave();
+    const finish = () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', finish);
+      done();
+    };
+    const timer = setTimeout(finish, SETTLE_MS);
+    window.addEventListener('resize', finish);
+  }
+
+  window.addEventListener('resize', () => {
+    if (document.hidden) return; // ย่อลงทาสก์บาร์ ไม่ใช่การปรับขนาด
+    if (bar.isBar()) {
+      if (!bar.isOutgrown()) return fit();
+      bar.leave({ keepSize: true });
+      shut?.();
+      return;
+    }
+    if (shut) return; // กำลังคืนขนาด
+    if (performance.now() < waitUntil && !bar.isMaximized()) open();
+    else bar.recover();
+  });
+
+  return { label: ['ย่อเป็นแถบเล็ก', 'เปิดแอปเต็ม'], isOn: () => Boolean(shut), close, open };
 }
 
 /**
@@ -307,83 +430,40 @@ function loadStyles(doc) {
  * on = { room(), send(action), add(item) → เหตุผลที่เพิ่มไม่ได้ หรือค่าว่าง, search(q) → { items, note }, fail(text) }
  */
 export function createMiniPlayer({ button, on }) {
-  const api = window.documentPictureInPicture;
+  const api = window.documentPictureInPicture; // มีเฉพาะ Chrome กับ Edge บนคอม ซึ่งเป็นที่เดียวที่แอปหดหน้าต่างได้ด้วย
   if (!api) return { update() {}, progress() {}, setOnline() {} };
   button.hidden = false;
   let view = null;
   let isOnline = true;
-  const hider = createAppHider({ onReturn: () => api.window?.close() });
   const playing = createPlayNow(on.send);
   const playNow = ({ videoId, title, channel, sec }) => playing.ask({ videoId, title, channel, sec }, on.room());
   const mark = (isOn) => {
     button.setAttribute('aria-pressed', String(isOn));
-    setLabel(button, isOn ? 'ปิดหน้าต่างลอย' : 'เปิดหน้าต่างลอย');
+    setLabel(button, mode.label[Number(isOn)]);
   };
-
-  async function open() {
-    hider.begin();
-    const win = await api.requestWindow({ width: BAR_WIDTH, height: BAR_HEIGHT });
-    const doc = win.document;
-    const root = document.documentElement;
-    const syncTheme = () => (doc.documentElement.dataset.theme = root.dataset.theme);
-    const themeWatch = new MutationObserver(syncTheme);
-    themeWatch.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-    syncTheme();
-    doc.documentElement.lang = 'th';
-    doc.title = document.title;
-    mark(true);
-    const mine = createView({
-      on,
-      playNow,
-      app: {
-        canHideAll: hider.canHideAll,
-        async show() {
-          await hider.show();
-          win.close();
-        },
-        async hideAll() {
-          const isHidden = await hider.hideAll();
-          if (isHidden) win.close();
-          return isHidden;
-        },
-      },
-      resize(isOpen) {
-        try {
-          win.resizeTo(...outerSize(win, isOpen));
-          return true;
-        } catch {
-          return false; // Chrome ไม่ถือว่าเพิ่งกด (ปุ่ม Esc อย่างเดียวไม่นับ): ผู้ใช้ยังกดแว่นขยายหรือลากขอบได้
-        }
-      },
-    });
-    view = mine;
-    win.addEventListener('pagehide', () => {
-      themeWatch.disconnect();
-      hider.miniClosed();
-      mine.stop();
-      if (view === mine) {
-        view = null;
-        mark(false);
-      }
-    });
-    await loadStyles(doc);
-    doc.body.append(document.querySelector('.sprite').cloneNode(true), mine.root);
-    // Chrome จำขนาดล่าสุดได้ และผู้ใช้ลากขอบเองได้ จึงดูจากความสูงจริงเสมอ
-    const fit = () => mine.setOpen(isTall(win.innerHeight));
-    win.addEventListener('resize', fit);
-    doc.addEventListener('keydown', mine.onKey); // ดักทั้งหน้าต่าง เพราะแถวที่กดแล้วถูกวาดใหม่ โฟกัสจะหลุดไปที่ body
-    fit();
-    mine.setOnline(isOnline);
-    await hider.hide(win);
-  }
+  const parts = {
+    api,
+    fail: on.fail,
+    build: (actions) => createView({ on, playNow, ...actions }),
+    show(mine) {
+      view = mine;
+      mark(true);
+      mine.setOnline(isOnline);
+    },
+    gone(mine) {
+      if (view !== mine) return;
+      view = null;
+      mark(false);
+    },
+  };
+  const mode = isAppWindow() ? createInApp(parts) : createFloat(parts);
 
   mark(false);
   button.addEventListener('click', () => {
-    if (api.window) return api.window.close();
-    return open().catch((err) => {
+    if (mode.isOn()) return mode.close();
+    return mode.open().catch((err) => {
       console.error('[mini]', err);
-      hider.show(); // แอปอาจย่อไปแล้วทั้งที่แถบเล็กไม่ขึ้น
-      on.fail('เปิดหน้าต่างลอยไม่ได้ ลองกดอีกครั้ง');
+      on.fail('เปิดแถบเล็กไม่ได้ ลองกดอีกครั้ง');
     });
   });
   return {
