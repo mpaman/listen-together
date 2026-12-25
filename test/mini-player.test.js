@@ -76,7 +76,7 @@ test('ขนาดหน้าต่างบวกกรอบของ Chrome 
 test('ปุ่มเปิดซ่อนไว้ก่อน และทุกไอคอนที่ใช้มีอยู่ในหน้าเว็บจริง', () => {
   const html = read('index.html');
   assert.match(html, /<button[^>]*id="mini-open"[^>]*hidden/);
-  const used = [...read('mini-player.js').matchAll(/(?:icon|key)\('([a-z0-9-]+)'/g)].map((m) => m[1]);
+  const used = [...read('mini-player.js').matchAll(/(?:icon|key|textKey)\('([a-z0-9-]+)'/g)].map((m) => m[1]);
   assert.ok(used.length >= 5);
   for (const name of used) assert.ok(html.includes(`id="i-${name}"`), name);
 });

@@ -1,10 +1,12 @@
 // หน้าต่างเพลงลอย: แถบเล็กที่อยู่บนโปรแกรมอื่นตลอด กดแว่นขยายแล้วยืดเป็นช่องค้นหากับคิว (Man เลือกแบบ A 2026-12-25)
 // เป็นรีโมตของหน้าเว็บเท่านั้น ตัวเล่น YouTube ไม่ถูกย้ายมา เพราะย้ายกรอบแล้วเพลงโหลดใหม่ตั้งแต่ต้น
 // Chrome บังคับสองอย่าง: เปิดและยืดหดได้เฉพาะตอนผู้ใช้กด · ปิดหน้าเว็บหลักแล้วหน้าต่างนี้ปิดตาม
+// เปิดแล้วแอปใหญ่หลบไปเอง ดู mini-hide.js
 import { setCover } from './cover.js';
 import { createCoverColor } from './cover-color.js';
 import { icon } from './icons.js';
 import { BAR_HEIGHT, BAR_WIDTH, createPlayNow, isTall, outerSize, upNext } from './mini-core.js';
+import { createAppHider } from './mini-hide.js';
 import { formatTime, lengthCell } from './song-length.js';
 import { songArtist, songName } from './song-name.js';
 import { currentItem } from './sync.js';
@@ -29,6 +31,14 @@ function key(name, label, onClick, className = '') {
 function setLabel(button, label) {
   button.title = label;
   button.setAttribute('aria-label', label);
+}
+
+function textKey(name, label, onClick) {
+  const button = el('button', 'mini-text-key');
+  button.type = 'button';
+  button.append(icon(name), el('span', '', label));
+  button.addEventListener('click', onClick);
+  return button;
 }
 
 function songRow(item, { label, onPick, onPlay }) {
@@ -59,7 +69,7 @@ function songRow(item, { label, onPick, onPlay }) {
 }
 
 /** ช่องค้นหากับคิวอยู่ที่เดียวกัน: ยังไม่พิมพ์เห็นคิว พิมพ์แล้วเห็นผลค้นหา */
-function createSheet({ on, playNow }) {
+function createSheet({ on, playNow, foot }) {
   const root = el('section', 'mini-sheet');
   const form = el('form', 'mini-find');
   const input = el('input');
@@ -70,7 +80,7 @@ function createSheet({ on, playNow }) {
   head.setAttribute('role', 'status');
   const rows = el('ul', 'mini-rows');
   form.append(icon('search'), input, clear);
-  root.append(form, head, rows);
+  root.append(form, head, rows, foot);
   let timer = 0;
   let asked = 0; // คำตอบที่มาช้ากว่าการค้นครั้งถัดไป ต้องไม่ทับของใหม่
   let shownQueue = null;
@@ -140,6 +150,7 @@ function createSheet({ on, playNow }) {
   clear.hidden = true;
   return {
     root,
+    say,
     focus: () => input.focus(),
     /** คืน true ถ้ามีคำค้นให้ล้าง */
     clear() {
@@ -184,10 +195,15 @@ function createSeek(send) {
 }
 
 /** หน้าตาในหน้าต่างลอยหนึ่งครั้งที่เปิด · resize(isOpen) = ขอให้หน้าต่างยืดหรือหด */
-function createView({ on, playNow, resize }) {
+function createView({ on, playNow, resize, app }) {
   const root = el('main', 'mini');
-  const cover = el('img', 'mini-cover');
+  const cover = el('img');
   cover.alt = '';
+  const back = el('button', 'mini-cover');
+  back.type = 'button';
+  back.append(cover, icon('expand'));
+  back.addEventListener('click', app.show);
+  setLabel(back, 'เปิดแอปเต็ม');
   const name = el('div', 'mini-line mini-name');
   const by = el('div', 'mini-line mini-by');
   const words = el('div', 'mini-words');
@@ -200,8 +216,16 @@ function createView({ on, playNow, resize }) {
   keys.append(prev, play, next, find);
   const seek = createSeek(on.send);
   const bar = el('div', 'mini-bar');
-  bar.append(cover, words, keys, seek.root);
-  const sheet = createSheet({ on, playNow });
+  bar.append(back, words, keys, seek.root);
+  const hideAll = textKey('minus', 'ซ่อนไว้ ฟังต่อ', async () => {
+    if (!(await app.hideAll())) sheet.say('Chrome ยังไม่ให้ซ่อน กดย่อที่แอปใหญ่แทนได้');
+    hideAll.hidden = !app.canHideAll();
+  });
+  hideAll.title = 'ปิดแถบนี้ เพลงเล่นต่อ เรียกกลับได้จากไอคอนแอปที่ทาสก์บาร์';
+  hideAll.hidden = !app.canHideAll();
+  const foot = el('div', 'mini-foot');
+  foot.append(textKey('expand', 'เปิดแอปเต็ม', app.show), hideAll);
+  const sheet = createSheet({ on, playNow, foot });
   root.append(bar, sheet.root);
   const tint = createCoverColor(root);
   let isOpen = false;
@@ -231,7 +255,7 @@ function createView({ on, playNow, resize }) {
     name.textContent = title;
     words.title = item?.title ?? '';
     by.textContent = !isOnline ? 'หลุดการเชื่อมต่อ…' : item ? songArtist(item) : 'กดแว่นขยายเพื่อค้นเพลง';
-    cover.hidden = !item;
+    back.hidden = !item;
     if (item && cover.dataset.video !== item.videoId) {
       cover.dataset.video = item.videoId;
       setCover(cover, item.videoId, COVER_SIDE);
@@ -287,6 +311,7 @@ export function createMiniPlayer({ button, on }) {
   button.hidden = false;
   let view = null;
   let isOnline = true;
+  const hider = createAppHider();
   const playing = createPlayNow(on.send);
   const playNow = ({ videoId, title, channel, sec }) => playing.ask({ videoId, title, channel, sec }, on.room());
   const mark = (isOn) => {
@@ -295,6 +320,7 @@ export function createMiniPlayer({ button, on }) {
   };
 
   async function open() {
+    hider.begin();
     const win = await api.requestWindow({ width: BAR_WIDTH, height: BAR_HEIGHT });
     const doc = win.document;
     const root = document.documentElement;
@@ -308,6 +334,18 @@ export function createMiniPlayer({ button, on }) {
     const mine = createView({
       on,
       playNow,
+      app: {
+        canHideAll: hider.canHideAll,
+        async show() {
+          await hider.show();
+          win.close();
+        },
+        async hideAll() {
+          const isHidden = await hider.hideAll();
+          if (isHidden) win.close();
+          return isHidden;
+        },
+      },
       resize(isOpen) {
         try {
           win.resizeTo(...outerSize(win, isOpen));
@@ -320,6 +358,7 @@ export function createMiniPlayer({ button, on }) {
     view = mine;
     win.addEventListener('pagehide', () => {
       themeWatch.disconnect();
+      hider.miniClosed();
       mine.stop();
       if (view === mine) {
         view = null;
@@ -334,6 +373,7 @@ export function createMiniPlayer({ button, on }) {
     doc.addEventListener('keydown', mine.onKey); // ดักทั้งหน้าต่าง เพราะแถวที่กดแล้วถูกวาดใหม่ โฟกัสจะหลุดไปที่ body
     fit();
     mine.setOnline(isOnline);
+    await hider.hide(win);
   }
 
   mark(false);
@@ -341,6 +381,7 @@ export function createMiniPlayer({ button, on }) {
     if (api.window) return api.window.close();
     return open().catch((err) => {
       console.error('[mini]', err);
+      hider.show(); // แอปอาจย่อไปแล้วทั้งที่แถบเล็กไม่ขึ้น
       on.fail('เปิดหน้าต่างลอยไม่ได้ ลองกดอีกครั้ง');
     });
   });

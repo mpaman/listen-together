@@ -32,7 +32,12 @@ button { cursor: pointer; }
 .mini-words { flex: 1; min-width: 0; }
 
 .mini-bar { position: relative; display: flex; flex: none; gap: 10px; align-items: center; height: 76px; padding: 0 8px 4px 12px; }
-.mini-cover { flex: none; width: 50px; height: 50px; border-radius: 7px; object-fit: cover; }
+.mini-cover { position: relative; flex: none; overflow: hidden; width: 50px; height: 50px; border-radius: 7px; }
+.mini-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mini-cover::after { position: absolute; inset: 0; background: #000; opacity: 0; content: ''; transition: opacity 120ms; }
+.mini-cover .icon { position: absolute; z-index: 1; inset: 0; margin: auto; color: #fff; opacity: 0; }
+.mini-cover:is(:hover, :focus-visible)::after { opacity: 0.5; }
+.mini-cover:is(:hover, :focus-visible) .icon { opacity: 1; }
 .mini-keys { display: flex; flex: none; align-items: center; }
 .mini-key { display: grid; flex: none; place-items: center; width: 40px; height: 44px; border-radius: 12px; transition: background-color 150ms, transform 120ms; }
 .mini-key:hover:not(:disabled) { background: var(--soft); }
@@ -74,5 +79,10 @@ span.mini-art { pointer-events: none; }
 .mini-end .icon { width: 18px; height: 18px; color: var(--text); opacity: 0; }
 .mini-row:hover:not(.is-added) .mini-plus, .is-added .mini-tick { opacity: 1; }
 .mini-row:hover:has(.mini-plus) .song-len, .is-added .song-len { opacity: 0; }
+.mini-foot { display: flex; flex: none; gap: 4px; padding: 4px 8px 6px; border-top: 1px solid var(--soft); }
+.mini-text-key { display: flex; flex: 1; gap: 8px; align-items: center; justify-content: center; height: 40px; border-radius: 10px; font-size: 13px; font-weight: 500; white-space: nowrap; transition: background-color 150ms, transform 120ms; }
+.mini-text-key:hover { background: var(--soft); }
+.mini-text-key:active { transform: scale(0.97); }
+.mini-text-key .icon { width: 16px; height: 16px; }
 .mini-none { margin: 28px 24px; color: var(--muted); text-align: center; text-wrap: balance; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
