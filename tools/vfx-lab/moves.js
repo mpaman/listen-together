@@ -1,5 +1,6 @@
 // บทของแต่ละท่าในแล็บ: เวลา ระยะ และท่าทาง ใช้ค่าจาก arena-rules.js ตรง ๆ ไม่ตั้งเอง
-import { attackSpec, BLOCK_ARC, CHARGES, CHARGE, CLASS_CHARGE, CLASS_SKILL, PLUNGES, plungeWindup, SKILLS, ROLL_MS, ROLL_DIST, SHOT_HEIGHT, BODY_RADIUS } from '/arena-rules.js';
+import { attackSpec, BLOCK_ARC, CHARGES, CHARGE, CLASS_CHARGE, skillAt, PLUNGES, plungeWindup, SKILLS, ROLL_MS, ROLL_DIST, SHOT_HEIGHT, BODY_RADIUS } from '/arena-rules.js';
+import { skillOmens } from '/duel-omens.js';
 
 export const BLOCK_DEG = BLOCK_ARC;
 export const CLASSES = [
@@ -9,17 +10,15 @@ export const CLASSES = [
   { id: 'bow', name: 'นักธนู' },
   { id: 'staff', name: 'จอมเวท' },
 ];
-// ในเกมไม่มีสกิลปุ่ม R แล้ว (ท่าชาร์จมาแทน) · ใช้ค่าของสกิลที่พักไว้เป็นข้อเสนอ
-export const R_SKILL = { sword: 'storm', dagger: 'knife', hammer: 'whirl', bow: 'volley', staff: 'frost' };
-const R_NAME = { storm: 'ฟันพายุ' };
 const FINISH = { sec: 1.5, hitAt: 0.62 };
 const HIT_REACH = BODY_RADIUS + 0.1;
 
 export const MOVES = [
   { id: 'combo', name: 'ตีปกติ', tip: (c) => (c === 'bow' || c === 'staff' ? 'ยิงธรรมดา 2 ครั้ง' : 'คอมโบครบชุด') },
   { id: 'charge', name: 'ชาร์จ', tip: (c) => CHARGES[CLASS_CHARGE[c]].name },
-  { id: 'q', name: 'สกิล Q', tip: (c) => SKILLS[CLASS_SKILL[c]].name },
-  { id: 'r', name: 'สกิล R', tip: (c) => `${R_NAME[R_SKILL[c]] ?? SKILLS[R_SKILL[c]].name} · ข้อเสนอ ยังไม่มีในเกม` },
+  { id: 'q', name: 'สกิล Q', tip: (c) => SKILLS[skillAt(c, 'q')].name },
+  { id: 'r', name: 'สกิล R', tip: (c) => SKILLS[skillAt(c, 'r')].name },
+  { id: 'v', name: 'ไม้ตาย V', tip: (c) => SKILLS[skillAt(c, 'v')].name },
   { id: 'guard', name: 'กัน', tip: () => 'ยกการ์ด รับ 1 ครั้ง แล้วปัดจังหวะพอดี' },
   { id: 'plunge', name: 'ฟันดิ่ง', tip: (c) => PLUNGES[c]?.name ?? '', only: ['sword', 'hammer'] },
   { id: 'roll', name: 'กลิ้ง', tip: () => 'กลิ้งหลบ' },
@@ -35,6 +34,8 @@ export function createDirector({ world, clock, feel }) {
   const [A, B] = actors;
   let shots = [];
   const at = clock.after;
+  // สัญญาณเตือนชุดใหม่อยู่ในระบบเอฟเฟกต์ · ชุดเก่าไม่มี ใช้วงของแล็บ
+  const warn = (cls, x, z, radius, ms, extra) => (system.omen ? system.omen({ x, z, radius, ms, cls, ...extra }) : world.ring(x, z, radius, ms));
 
   function dash(e, to, ms, extra) {
     e.motion = { from: { x: e.pos.x, z: e.pos.z }, to, start: clock.now(), ms, ...extra };
@@ -54,7 +55,7 @@ export function createDirector({ world, clock, feel }) {
     e.av.play(spec.anim, { sec: windup / 1000 + (spec.heavy ? 0.45 : 0.35), hitAt: windup / 1000 });
     if (spec.type === 'slam') {
       const c = front(e, ry, spec.range);
-      world.ring(c.x, c.z, spec.radius, windup);
+      warn(kind, c.x, c.z, spec.radius + BODY_RADIUS, windup);
       system.attack(e, kind, spec, ry);
       at(windup, () => {
         feel.shake(spec.heavy ? 0.2 : 0.12);
@@ -89,7 +90,7 @@ export function createDirector({ world, clock, feel }) {
       e.charging = null;
       e.av.play(c.anim, { sec: c.windup / 1000 + 0.45, hitAt: c.windup / 1000 });
       if (c.lunge) dash(e, front(e, ry, c.lunge), c.windup);
-      if (c.type === 'around') world.ring(e.pos.x, e.pos.z, c.radius + BODY_RADIUS, c.windup);
+      if (c.type === 'around') warn(kind, e.pos.x, e.pos.z, c.radius + BODY_RADIUS, c.windup);
       system.charge(e, key, c, ry);
       at(c.windup, () => {
         if (c.type === 'shot') shoot(e, foe, c, ry, true);
@@ -98,8 +99,22 @@ export function createDirector({ world, clock, feel }) {
     });
     return go + c.windup;
   }
+  // สกิลชุดที่ 3: จุดโดนอยู่ที่ตัวเป้า/ข้างหน้า แค่พอดูภาพ (กติกาจริงอยู่ที่ server)
+  function art(e, key, foe, ry) {
+    const s = { ...SKILLS[key], key };
+    const last = s.hits?.at(-1).at ?? 0;
+    const ms = { shadow: s.life, path: s.windup + s.out + s.ret }[s.type] ?? s.windup + last;
+    const ex = { ms, reach: s.reach, at: { strip: { ...e.pos }, path: { ...e.pos }, shadow: front(e, ry, s.reach), rewind: front(e, ry, -2.5) }[s.type] ?? { x: foe.pos.x, z: foe.pos.z }, spots: [front(foe, ry, 0), front(foe, ry + 2, 1), front(foe, ry - 2, 1)] };
+    for (const o of skillOmens(s, e.pos, { windup: s.windup, ry, ...ex })) warn(s.cls, o.x, o.z, o.radius, o.ms, o);
+    e.av.play(s.anim, { sec: s.windup / 1000 + 0.35, hitAt: s.windup / 1000 });
+    system.skill(e, key, s, ry, ex);
+    if (s.type === 'shot') at(s.windup, () => shoot(e, foe, s, ry, false));
+    else if (s.dmg) at(s.windup + last, () => hit(foe, evOf(s, ry), true));
+    return ms;
+  }
+  const ART_TYPES = ['burst', 'strip', 'shadow', 'flurry', 'area', 'path', 'rewind', 'loom'];
   function skill(e, key, foe, ry) {
-    if (key === 'storm') return storm(e, foe, ry);
+    if (ART_TYPES.includes(SKILLS[key]?.type) || SKILLS[key]?.look === 'riftwave' || SKILLS[key]?.pull) return art(e, key, foe, ry);
     const s = { ...SKILLS[key], key };
     const ms = s.type === 'parry' ? s.window : s.windup + (s.ticks ? s.ticks * s.every : 0);
     const ex = { ms };
@@ -123,9 +138,9 @@ export function createDirector({ world, clock, feel }) {
     if (s.type === 'leap') {
       ex.at = front(e, ry, Math.min(s.reach, Math.hypot(foe.pos.x - e.pos.x, foe.pos.z - e.pos.z) - 0.5));
       dash(e, ex.at, s.windup, { y: (k) => Math.sin(k * Math.PI) * 1.5 });
-      world.ring(ex.at.x, ex.at.z, s.radius + BODY_RADIUS, s.windup);
+      warn(s.cls, ex.at.x, ex.at.z, s.radius + BODY_RADIUS, s.windup);
     }
-    if (s.type === 'around') world.ring(e.pos.x, e.pos.z, s.radius + BODY_RADIUS, s.windup);
+    if (s.type === 'around') warn(s.cls, e.pos.x, e.pos.z, s.radius + BODY_RADIUS, s.windup);
     system.skill(e, key, s, ry, ex);
     if (s.type === 'shot') {
       at(s.windup, () => {
@@ -143,21 +158,6 @@ export function createDirector({ world, clock, feel }) {
     }
     if (s.type === 'trap') at(s.windup, () => world.trap(e.pos.x, e.pos.z, s.arm));
     return ms;
-  }
-  // ฟันพายุ: ใช้ท่าฟันเดิมสามท่าต่อกัน ค่าง้างเท่าคอมโบเดิม แค่ตัดช่วงพัก
-  function storm(e, foe, ry) {
-    let t = 0;
-    for (const step of [0, 1, 2]) {
-      const spec = { ...attackSpec('sword', step), range: 2.4, arc: step === 2 ? 120 : 150, storm: true };
-      at(t, () => {
-        e.av.play(spec.anim, { sec: spec.windup / 1000 + (step === 2 ? 0.45 : 0.14), hitAt: spec.windup / 1000 });
-        dash(e, front(e, ry, 0.28), spec.windup);
-        system.skill(e, 'storm', spec, ry, { ms: spec.windup });
-        at(spec.windup, () => hit(foe, evOf(spec, ry), step === 2));
-      });
-      t += spec.windup + (step === 2 ? 0 : 130);
-    }
-    return t;
   }
 
   const RUN = {
@@ -177,15 +177,20 @@ export function createDirector({ world, clock, feel }) {
       return c === 'staff' ? 3.6 : 2.9;
     },
     q(c) {
-      const key = CLASS_SKILL[c];
+      const key = skillAt(c, 'q');
       world.home({ sword: 1.7, dagger: 4.6, hammer: 5, bow: 3, staff: 2 }[c]);
       at(200, () => skill(A, key, B, 0));
       return 2.6;
     },
     r(c) {
       world.home({ sword: 2.1, dagger: 4.6, hammer: 1.9, bow: 5.2, staff: 2 }[c]);
-      at(200, () => skill(A, R_SKILL[c], B, 0));
-      return c === 'hammer' ? 3.2 : 2.4;
+      at(200, () => skill(A, skillAt(c, 'r'), B, 0));
+      return 3.4;
+    },
+    v(c) {
+      world.home(3);
+      at(200, () => skill(A, skillAt(c, 'v'), B, 0));
+      return 4.4;
     },
     guard(c) {
       world.home(1.5);
@@ -220,7 +225,7 @@ export function createDirector({ world, clock, feel }) {
       at(430, () => {
         const land = front(A, 0, p.reach);
         A.av.play(p.anim, { sec: windup / 1000 + 0.45, hitAt: windup / 1000 });
-        world.ring(land.x, land.z, p.radius, windup);
+        warn(c, land.x, land.z, p.radius + BODY_RADIUS, windup);
         system.plunge(A, c, p, 0, land, windup);
         dash(A, land, windup, { ease: (k) => Math.max(0, (k - 0.43) / 0.57), y: (k) => (k < 0.43 ? 1.35 : 1.35 * (1 - ((k - 0.43) / 0.57) ** 2)) });
         at(windup, () => {

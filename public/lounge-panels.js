@@ -1,12 +1,13 @@
 // แผงลอยบนลาน 3D: วิธีเล่น (ปุ่ม ?) · เมนูประลอง · ตั้งค่าปุ่ม
 // เปิดได้ทีละแผง · Esc/ปุ่ม X ปิดแล้วคืน focus ให้ปุ่มที่กดเปิด · ไม่ปิดเมื่อคลิกฉาก
 import { AUTO, onSettings, SENS, setSettings, settings, TIERS } from './lounge-settings.js';
-import { attackSpec, CHARGES, CLASS_CHARGE, CLASS_HP, CLASS_KINDS, CLASS_NAMES, CLASS_SKILL, cleanClass, COMBOS, SHIELD, SKILLS, STATUSES, WEAPONS, WEAPON_KINDS } from './arena-rules.js';
-import { hitLabel, resetTips, classRows, skillChips } from './duel-text.js';
-import { statusIcon } from './duel-status.js';
+import { CLASS_KINDS, CLASS_NAMES, cleanSkills, WEAPONS } from './arena-rules.js';
+import { readSkills } from './duel-loadout.js';
+import { createClassPicker } from './duel-picker.js';
+import { hitLabel, resetTips, classRows } from './duel-text.js';
 import { ICON_CREDIT, icon as gameIcon } from './game-icons.js';
 import { CLASS_COLORS } from './lounge-duel.js';
-import { KEY_ACTIONS, canBind, keyLabel, keyOf, labelOf, mouseSwapped, onKeysChange, resetKeys, setKey, setMouseSwap } from './keybinds.js';
+import { KEY_ACTIONS, canBind, keyLabel, keyOf, labelOf, mouseSwapped, onKeysChange, resetKeys, setKey, setMouseSwap, skillKeys } from './keybinds.js';
 
 // คอม = มีเมาส์และ hover ได้ (แล็ปท็อปจอสัมผัสก็นับเป็นคอมเพราะ pointer หลักยังเป็นเมาส์/ทัชแพด)
 export const desktopQuery = matchMedia('(hover: hover) and (pointer: fine)');
@@ -38,7 +39,9 @@ function desktopGuide() {
     ['สู้', [
       ['i-sword', drag ? [hit, 'คลิก'] : [hit], 'ตี · 3 ทีติด = คอมโบ'],
       ['i-spark', [`${hit}ค้าง`], 'ท่าชาร์จ · โดนตี = หลุด'],
-      ['i-spark', [k('skill')], 'สกิลอาชีพ'],
+      ['i-spark', [k('skill'), k('skillR')], 'สกิลอาชีพ'],
+      ['i-spark', [k('skillV')], 'ไม้ตาย · ตีโดนหรือโดนตีจนเกจเต็ม'],
+      ['i-target', [], 'พื้นร้าวเรืองแสง = จะโดนตรงนั้น · รอยลามถึงกลาง = โดนตอนนั้น'],
       ['i-shield', drag ? [guard] : [guard, k('block')], 'บล็อก · ยกพอดีจังหวะ = ปัด'],
       ['i-sword', [guard, hit], 'บล็อกแล้วตีทันที = สวน'],
       ['i-roll', [k('roll')], 'สไลด์หลบ ใช้สตามินา'],
@@ -67,9 +70,9 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 const guideRow = ([ic, keys, text]) => `
   <li><span class="guide-icon">${icon(ic)}</span><span class="guide-keys">${keys.map((k) => `<kbd>${esc(k)}</kbd>`).join('')}</span><span class="guide-text">${esc(text)}</span></li>`;
-const tipKeys = () => ({ hit: hitLabel({ touch: !isDesktop(), drag: settings().drag, swapped: mouseSwapped(), key: labelOf('attack') }), skill: labelOf('skill') });
+const tipKeys = () => ({ hit: hitLabel({ touch: !isDesktop(), drag: settings().drag, swapped: mouseSwapped(), key: labelOf('attack') }), ...skillKeys() });
 // กดอะไรได้อะไร 3 บรรทัด (ชุดเดียวกับป้ายในลาน)
-const classRowsHtml = (kind) => `<ul class="class-rows">${classRows(kind, tipKeys()).map(([key, text]) => `<li><kbd>${esc(key)}</kbd><span>${esc(text)}</span></li>`).join('')}</ul>`;
+const classRowsHtml = (kind) => `<ul class="class-rows">${classRows(kind, tipKeys(), cleanSkills(kind, readSkills(kind))).map(([key, text]) => `<li><kbd>${esc(key)}</kbd><span>${esc(text)}</span></li>`).join('')}</ul>`;
 const guideClass = (kind) => `
   <li style="--cls:${CLASS_COLORS[kind]}"><strong><span class="cd-ico">${gameIcon(kind)}</span>${esc(CLASS_NAMES[kind])}</strong>${classRowsHtml(kind)}</li>`;
 
@@ -109,10 +112,7 @@ function setupGuideTabs(body) {
   });
 }
 
-// ---------- เลือกอาชีพ (ในเมนูประลอง) ----------
-// 1 อาชีพ = 1 อาวุธ (Man 11-29 เลิกระบบอาวุธหลัก/รอง เพราะสลับไปมาแล้วเล่นยาก)
-const CLASS_KEY = 'duel-class';
-const OLD_LOADOUT_KEY = 'duel-loadout'; // ค่าที่เครื่องเคยจำไว้ตอนยังเป็นอาวุธหลัก/รอง ใช้ตัวหลักเป็นอาชีพ
+// ---------- อาชีพของ NPC (เลือกอาชีพและสกิลของเราอยู่ใน duel-picker.js) ----------
 const NPC_WEAPON_KEY = 'duel-npc-weapon';
 
 // เลือกอาชีพให้ NPC (ไว้ทดสอบ) · "สุ่ม" = ชุดตามระดับเหมือนเดิม · จำไว้ในเครื่อง
@@ -131,128 +131,10 @@ function createNpcWeaponPicker() {
   });
   return { get: () => select.value || null };
 }
-const TYPE_NAMES = { melee: 'ประชิด', slam: 'ทุบเป็นวง', shot: 'ยิงไกล' };
-const FASTEST_COOLDOWN = Math.min(...WEAPON_KINDS.map((k) => WEAPONS[k].cooldown));
-const MAX_HP = Math.max(...Object.values(CLASS_HP));
-const MAX_DMG = Math.max(...WEAPON_KINDS.map((k) => WEAPONS[k].dmg));
-// ตัวเลขดิบอ่านยาก → แปลงเป็นแถบ 0–1 เทียบกับอาวุธอื่นในลาน
-function weaponStats(kind, w) {
-  const reach = w.type === 'shot' ? 1 : Math.min(1, (w.range + (w.radius ?? 0)) / 3);
-  return [
-    ['เลือด', CLASS_HP[kind] / MAX_HP, String(CLASS_HP[kind])],
-    ['ดาเมจ', w.dmg / MAX_DMG, String(w.dmg)],
-    ['ความไว', FASTEST_COOLDOWN / w.cooldown, `${(1000 / w.cooldown).toFixed(1)}/วิ`],
-    ['ระยะ', reach, w.type === 'shot' ? 'ไกล' : `${w.range} m`],
-    w.wall ? ['บล็อก', 1, `โดน ${SHIELD.chip}`] : ['บล็อก', w.guard, `${Math.round(w.guard * 100)}%`],
-  ];
-}
-
-function loadSavedClass() {
-  try {
-    const saved = localStorage.getItem(CLASS_KEY);
-    if (saved) return cleanClass(saved);
-    return cleanClass(JSON.parse(localStorage.getItem(OLD_LOADOUT_KEY)));
-  } catch {
-    return cleanClass(null); // เก็บค่าไว้ไม่ได้ (โหมดส่วนตัว/ค่าเสีย) → อาชีพเริ่มต้น
-  }
-}
-
-// ท่าชาร์จของอาชีพ (กดตีค้าง) · ไม่มีคูลดาวน์ของตัวเอง ใช้จังหวะเดียวกับการตี
-function chargeRow(kind) {
-  const c = CHARGES[CLASS_CHARGE[kind]];
-  return c ? `<p class="wd-meta">ค้างตี ${esc(c.name)} (เต็ม ${c.dmg} ดาเมจ): ${esc(c.hint)}</p>` : '';
-}
-// ผลของสกิลเป็นป้าย: สถานะใช้ไอคอน + สีเดียวกับในลาน
-function skillChipsHtml(key) {
-  return `<ul class="skill-chips">${skillChips(key).map(({ kind, text }) => (kind
-    ? `<li class="is-status" style="--k:#${STATUSES[kind].hex.toString(16).padStart(6, '0')}">${statusIcon(kind)}${esc(STATUSES[kind].name)} ${esc(text)}</li>`
-    : `<li>${esc(text)}</li>`)).join('')}</ul>`;
-}
-// คอมโบ 3 จังหวะ: บอกดาเมจแต่ละจังหวะ ให้เห็นว่าจังหวะ 3 แรงกว่า (ธนู/คทาไม่มีคอมโบ)
-function comboLine(kind) {
-  if (!COMBOS[kind]) return '';
-  const dmg = COMBOS[kind].map((_, i) => attackSpec(kind, i).dmg).join(' → ');
-  return `<p class="wd-meta">คอมโบ 3 จังหวะ: ${dmg} ดาเมจ</p>`;
-}
-
-function createClassPicker() {
-  const grid = document.getElementById('class-grid');
-  const detail = document.getElementById('class-detail');
-  let picked = loadSavedClass();
-  let numbersOpen = false; // กาง "ดูตัวเลข" ไว้ = สลับการ์ดแล้วยังกางอยู่ จะได้เทียบกันได้
-  // toggle ไม่ bubble ต้องฟังแบบ capture
-  detail.addEventListener('toggle', (e) => {
-    if (e.target.isConnected) numbersOpen = e.target.open;
-  }, true);
-
-  function renderDetail(kind) {
-    const w = WEAPONS[kind];
-    const skillKey = CLASS_SKILL[kind];
-    const sk = SKILLS[skillKey];
-    const rows = weaponStats(kind, w).map(([label, k, text]) => `
-      <div class="wd-row"><dt>${label}</dt><dd><span class="wd-bar"><i style="transform:scaleX(${Math.max(0.06, k).toFixed(2)})"></i></span><span class="wd-val">${text}</span></dd></div>`).join('');
-    const extra = (w.pierce ? ` · ทะลุบล็อก ${Math.round(w.pierce * 100)}%` : '')
-      + (w.wall ? ` · บล็อก 1 ครั้งใช้สตามินา ${SHIELD.cost}` : '');
-    detail.style.setProperty('--cls', CLASS_COLORS[kind]);
-    detail.innerHTML = `
-      <div class="wd-head"><span class="cd-ico">${gameIcon(kind)}</span><strong>${esc(CLASS_NAMES[kind])}</strong><span class="wd-type">${esc(w.name)} · ${TYPE_NAMES[w.type]}</span></div>
-      ${classRowsHtml(kind)}
-      <div class="cd-skill"><span class="cd-ico">${gameIcon(skillKey)}</span><p><strong>${esc(sk.name)}</strong> <small>คูลดาวน์ ${sk.cd / 1000} วิ</small></p></div>
-      ${skillChipsHtml(skillKey)}
-      <p class="is-pro">+ ${esc(w.pro)}</p><p class="is-con">− ${esc(w.con)}</p>
-      <details class="wd-more"${numbersOpen ? ' open' : ''}><summary>ดูตัวเลข</summary>
-        <dl class="wd-stats">${rows}</dl>
-        <p class="wd-meta">ง้าง ${(w.windup / 1000).toFixed(2)} วิ · เดิน ×${w.move}${extra}</p>
-        ${comboLine(kind)}
-        <p class="wd-meta"><kbd>${esc(labelOf('skill'))}</kbd> ${esc(sk.hint)}</p>
-        ${chargeRow(kind)}
-      </details>`;
-  }
-
-  function render() {
-    grid.innerHTML = CLASS_KINDS.map((kind) => {
-      const sk = SKILLS[CLASS_SKILL[kind]];
-      const on = kind === picked;
-      return `<button type="button" class="class-card${on ? ' is-picked' : ''}" data-kind="${kind}" aria-pressed="${on}" style="--cls:${CLASS_COLORS[kind]}"
-        aria-label="${esc(CLASS_NAMES[kind])} ใช้${esc(WEAPONS[kind].name)} สกิล ${esc(sk.name)}">
-        <span class="cc-ico">${gameIcon(kind)}</span><strong>${esc(CLASS_NAMES[kind])}</strong><span class="cc-weapon">${esc(WEAPONS[kind].name)}</span><span class="cc-skill">Q ${esc(sk.name)}</span></button>`;
-    }).join('');
-    renderDetail(picked);
-  }
-
-  function pick(kind) {
-    picked = kind;
-    try {
-      localStorage.setItem(CLASS_KEY, kind);
-    } catch {
-      // เก็บไม่ได้ก็เล่นต่อได้ แค่รอบหน้าต้องเลือกใหม่
-    }
-    render();
-    grid.querySelector(`[data-kind="${kind}"]`)?.focus({ preventScroll: true });
-  }
-
-  grid.addEventListener('click', (e) => {
-    const card = e.target.closest('[data-kind]');
-    if (card) pick(card.dataset.kind);
-  });
-  // ชี้เมาส์/โฟกัสการ์ด = ดูรายละเอียด · ออกจากกริด = กลับไปโชว์อาชีพที่เลือกอยู่
-  const preview = (e) => {
-    const card = e.target.closest('[data-kind]');
-    if (card) renderDetail(card.dataset.kind);
-  };
-  grid.addEventListener('pointerover', preview);
-  grid.addEventListener('focusin', preview);
-  grid.addEventListener('pointerleave', () => renderDetail(picked));
-  grid.addEventListener('focusout', (e) => !grid.contains(e.relatedTarget) && renderDetail(picked));
-
-  // อาชีพจากบัญชีมาถึงหลังสร้างแผงแล้ว · แผงวาดใหม่เองทุกครั้งที่เปิด
-  window.addEventListener('chok:prefs', () => { picked = loadSavedClass(); });
-
-  return { render, get: () => picked };
-}
 
 // ---------- แผงทั้งหมด ----------
-export function createPanels() {
+// look() = หน้าตาตัวละครของผู้เล่น · canPreview() = วาดตัวอย่างสกิลไหวไหม
+export function createPanels({ look, canPreview } = {}) {
   const panels = {
     guide: { el: document.getElementById('guide-panel'), trigger: document.getElementById('guide-btn') },
     duel: { el: document.getElementById('duel-panel'), trigger: document.querySelector('.lounge-actions [data-act="duel"]') },
@@ -260,13 +142,14 @@ export function createPanels() {
     map: { el: document.getElementById('map-panel'), trigger: document.getElementById('map-btn') },
   };
   let openName = null;
-  const classPicker = createClassPicker();
+  const classPicker = createClassPicker({ look, canPreview });
   const npcWeaponPicker = createNpcWeaponPicker();
   setupGuideTabs(document.getElementById('guide-body'));
 
   function close(returnFocus = true) {
     if (!openName) return;
     if (openName === 'keys') capturing = null;
+    if (openName === 'duel') classPicker.close(); // เลิกวาดตัวอย่างสกิล คืนการ์ดจอให้เกม
     const p = panels[openName];
     p.el.hidden = true;
     p.trigger?.setAttribute('aria-expanded', 'false');
@@ -402,7 +285,7 @@ export function createPanels() {
     open,
     close: () => close(false),
     isOpen: (name) => openName === name,
-    duelClass: () => classPicker.get(),
+    duelPick: () => classPicker.get(), // { cls, skills }
     npcWeapon: () => npcWeaponPicker.get(),
   };
 }

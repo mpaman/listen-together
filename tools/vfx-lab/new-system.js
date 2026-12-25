@@ -12,6 +12,7 @@ export function createNewSystem(scene, { calm }) {
     chargeFull: vfx.chargeFull,
     charge: vfx.charge,
     skill: vfx.skill,
+    omen: vfx.omen,
     plunge: (e, kind, p, ry, at, windup) => vfx.plunge(e, kind, p, ry, at, { hang: PLUNGE.hang, windup }),
     shot(s) {
       s.view = vfx.shot(s);

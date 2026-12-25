@@ -48,3 +48,16 @@ test('ค่าเริ่มต้นรอบ 7: Shift = กลิ้ง (ซ
   assert.equal(actionOf('KeyC'), null);
   assert.equal(keyLabel('Tab'), 'Tab');
 });
+
+test('ปุ่มสกิลสามช่อง: Q R V · คนที่เคยใช้ R ทำอย่างอื่น ปุ่มที่ตั้งไว้ไม่หาย สกิลใหม่ไปปุ่มว่าง', async (t) => {
+  resetKeys();
+  assert.deepEqual(['KeyQ', 'KeyR', 'KeyV'].map(actionOf), ['skill', 'skillR', 'skillV']);
+  const saved = JSON.stringify({ v: 3, keys: { heal: 'KeyR', attack: 'KeyV' }, mouseSwap: false });
+  globalThis.localStorage = { getItem: () => saved, setItem() {} };
+  t.after(() => { delete globalThis.localStorage; });
+  const old = await import('../public/keybinds.js?old-keys');
+  assert.equal(old.actionOf('KeyR'), 'heal');
+  assert.equal(old.actionOf('KeyV'), 'attack');
+  assert.equal(new Set([...'qrv'].map((slot) => old.skillKeys()[slot])).size, 3);
+  assert.ok(old.keyOf('skillR') !== 'KeyR' && old.keyOf('skillV') !== 'KeyV');
+});

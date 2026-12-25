@@ -13,15 +13,21 @@ import { createDuelField, ORB_NAMES } from './lounge-duelfield.js';
 import { createStatusBook, headIcons, renderChips } from './duel-status.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildItem, animateItem } from './lounge-items.js';
+import { createAvatar } from './lounge-model.js';
+import { readSkills, saveSkills } from './duel-loadout.js';
+import { createThrownWeapon } from './thrown-weapon.js';
+import { skillOmens } from './duel-omens.js';
 import {
-  ARENA_HALF, attackSpec, BLOCK_MOVE, BODY_RADIUS, canPlunge, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, CLASS_SKILL, COMBO_WINDOW, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, leapLanding, linePoints, obstaclesOf, PLUNGE, plungeBusy, PLUNGES, plungeWindup, POTION, RESULT_MS, RIPOSTE,
+  ARENA_HALF, attackSpec, BLOCK_MOVE, BODY_RADIUS, canPlunge, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, COMBO_WINDOW, GAUGE, PASSIVES, cleanSkills, placeSkill, SKILL_POOL, skillOf, slotOf, throwPoint, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, leapLanding, linePoints, obstaclesOf, PLUNGE, plungeBusy, PLUNGES, plungeWindup, POTION, RESULT_MS, RIPOSTE,
   ROLL_MS, slideSpeed, SKILL_RECOVER_MS, SKILLS, SLOW_MOVE, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS, REVIVE, STATUSES, TEAMS,
 } from './arena-rules.js';
 import { boxBlocks, wallBlocks } from './arena-view.js';
 import { arenaTints } from './arena-outfit.js';
-import { actionOf, labelOf, mouseSwapped } from './keybinds.js';
+import { actionOf, labelOf, mouseSwapped, skillKeys } from './keybinds.js';
 import { setSettings, settings } from './lounge-settings.js';
 import { icon } from './game-icons.js';
+import { createLockMark } from './duel-lock.js';
+import { createSkillBar, PASSIVE_HTML, SKILLBAR_HTML, skillImage } from './duel-skillbar.js';
 import { classRows, hitLabel, MISS_TIPS, missTipForHit, shouldTip } from './duel-text.js';
 
 export const ARENA_ORIGIN = { x: 0, z: 150 };
@@ -58,9 +64,16 @@ const HOP_Y = 1.1;
 
 // ชื่อคู่แข่งขัน: "เอ ปะทะ บี" · 2v2 = "เอ, บี ปะทะ ซี, ดี"
 const versus = (m) => [0, 1].map((team) => m.fighters.filter((f) => f.team === team).map((f) => f.name).join(', ')).join(' ปะทะ ');
-const LOCK_HEX = { duel: 0xe43b44, team: 0xfee761 }; // 2v2 ใช้เหลือง เพราะแดงเป็นสีทีม
+// ท่าที่จุดโดนรู้จริงแค่ server (เงา รอยแยก จุดย้อนเวลา ศูนย์กลางวง): ของเราเล่นท่าทางทันที ภาพรอ server ยืนยัน
+// วาดเดาไปก่อนแล้วผิดที่ = คนกดเห็นวงเตือนคนละจุดกับที่โดนจริง
+const CONFIRMED = new Set(['burst', 'strip', 'shadow', 'flurry', 'area', 'path', 'rewind', 'loom']);
+const ROOT_LOOKS = { trap: 'trap', bloodweb: 'none' };
+const TRY_GAP_MS = 280;
+const SLOT_ACTION = { q: 'skill', r: 'skillR', v: 'skillV' }; // ช่องสกิล → ชื่อปุ่มใน keybinds
+const VANISH_LEAD_MS = 140; // ควันขึ้นก่อนแล้วตัวค่อยหาย
 const REVIVE_SEGS = 40;
 
+const freshCds = () => ({ q: { at: 0, total: 1 }, r: { at: 0, total: 1 } });
 const toWorld = (x, z) => ({ x: x + ARENA_ORIGIN.x, z: z + ARENA_ORIGIN.z });
 const toLocal = (x, z) => ({ x: x - ARENA_ORIGIN.x, z: z - ARENA_ORIGIN.z });
 
@@ -301,13 +314,14 @@ function buildHud(container) {
   kit.innerHTML = `
     <div class="duel-status" aria-live="polite"></div>
     <div class="duel-kit-stam" role="meter" aria-label="สตามินา" aria-valuemin="0" aria-valuemax="${STAMINA.max}"><i></i></div>
+    ${PASSIVE_HTML}
     <div class="duel-slots">
-      <div class="duel-slot is-weapon"><span class="duel-ico"></span><span class="duel-slot-nm"></span><i class="cd"></i></div>
-      <div class="duel-slot is-skill"><kbd></kbd><span class="duel-ico"></span><span class="duel-slot-nm"></span><i class="sweep"></i><b class="sec"></b></div>
+      <div class="duel-slot is-weapon"><span class="duel-ico"></span><i class="cd"></i></div>${SKILLBAR_HTML}
       <div class="duel-potion"><kbd>E</kbd><span>ยา</span><i class="sweep"></i><b class="sec"></b></div>
     </div>
     <div class="duel-practice" role="group" aria-label="เปลี่ยนอาวุธในมือ (โหมดลองอาวุธ)" hidden>
       ${WEAPON_KINDS.map((kind) => `<button type="button" class="duel-pick" data-kind="${kind}" style="--cls:${CLASS_COLORS[kind]}">${icon(kind, 'gi duel-pick-ico')}${CLASS_NAMES[kind]}</button>`).join('')}
+      <div class="duel-try" role="group" aria-label="สกิลที่ลองได้"></div>
     </div>`;
   // ขอบจอแดงตอนเลือดใกล้หมด (อยู่ใต้แถบเลือด/ป้าย · ไม่รับคลิก)
   const vignette = document.createElement('div');
@@ -348,11 +362,12 @@ function buildHud(container) {
     watchStop: watchBar.querySelector('.duel-watch-stop'),
     potion: kit.querySelector('.duel-potion'),
     practice: kit.querySelector('.duel-practice'),
+    tryRow: kit.querySelector('.duel-try'),
     clock: hud.querySelector('.duel-clock'),
     status: kit.querySelector('.duel-status'),
     stam: kit.querySelector('.duel-kit-stam'),
     weaponSlot: kit.querySelector('.duel-slot.is-weapon'),
-    skillSlot: kit.querySelector('.duel-slot.is-skill'),
+    skills: createSkillBar(kit),
   };
 }
 
@@ -368,8 +383,12 @@ export function createDuel(ctx) {
   let watching = false; // กำลังดูคู่อื่นสู้ (เห็นลาน/เอฟเฟกต์ แต่ไม่มีปุ่มสู้)
   const viewing = () => inArena || watching; // ต้องวาดสิ่งที่เกิดในลานไหม
   const sfx = createSkillFx(scene, { lite: !surfaceDetail(), calm: () => reducedMotion.matches });
-  // ภาพทุกท่าตอนสู้ · ของบนพื้น/สถานะบนตัว/วงเตือน ยังวาดด้วย sfx กับ fx เดิม
-  const vfx = createDuelVfx({ scene, sfx, fx, env: { alive: viewing, shake: (sec) => !reducedMotion.matches && ctx.shake(sec), calm: () => reducedMotion.matches } });
+  // ภาพทุกท่าตอนสู้ · ของบนพื้น/สถานะบนตัว ยังวาดด้วย sfx กับ fx เดิม
+  const vfx = createDuelVfx({ scene, sfx, fx, env: {
+    alive: viewing, shake: (sec) => !reducedMotion.matches && ctx.shake(sec), calm: () => reducedMotion.matches,
+    // เครื่องที่ใช้ CPU วาดไม่สร้างร่างเงาเป็นโมเดล (ท่าจะใช้เงาแบบแผ่นแทน)
+    makeAvatar: surfaceDetail() ? createAvatar : null,
+  } });
   const book = createStatusBook(); // สถานะที่ติดอยู่ของทุกคนในแมตช์ (server บอก เครื่องนับถอยหลัง)
   const body = createBodyFx({ scene, sfx, avatars: ctx.avatars, book, calm: () => reducedMotion.matches });
   const field = createDuelField({ scene, sfx, fx, toWorld, isMine: (by) => fighterOf(by)?.team === (myFighter()?.team ?? 0) });
@@ -380,9 +399,15 @@ export function createDuel(ctx) {
   const parked = new Map(); // ตำแหน่งในลานฟังเพลงของคนสู้ก่อนเราย้ายไปวาดในลาน (คืนตอนเลิกดู)
   let readyAt = 0;
   let readyFrom = 0; // เริ่มนับ cooldown ตอนไหน (ไว้วาดแถบในช่องอาวุธ)
-  let skillReadyAt = 0; // สกิล Q ใช้ได้อีกเมื่อไหร่ (เวลาเครื่องเรา)
-  let skillFrom = 0;
-  let spinUntil = 0; // หมุนค้อนอยู่ เดินช้า
+  // สกิลใช้ได้อีกเมื่อไหร่ (เวลาเครื่องเรา) · V ใช้เกจ ไม่มีคูลดาวน์
+  let cds = freshCds();
+  let spin = { until: 0, move: 1, text: '' }; // ท่าที่เดินช้าระหว่างออก (หมุนค้อน/ฟันรัว)
+  let stillUntil = 0; // ง้างไม้ตาย ยืนนิ่ง
+  let shadowUntil = 0; // เงาของเรายังอยู่ถึงเมื่อไหร่ (กด Q ซ้ำ = สลับที่)
+  const vanished = new Map(); // คนที่หายตัวอยู่ ไอดี → { from, until }
+  const thrown = new Map(); // คนที่ขว้างอาวุธออกไป entry → { from, until, item, at, ry, s } อาวุธจริงหมุนไปแล้ววนกลับ
+  const pulls = []; // วงดูด { x, z, radius, speed, until, by } พิกัดในฉาก
+  const rifts = new Map(); // รอยแยกบนลาน id → { by, end }
   const shots = new Map(); // id → { pos, vx, vz, until, view }
   const floats = []; // ตัวเลขดาเมจลอย
   const stamina = new Map(); // id → สตามินาล่าสุด (server ส่งทุก 200 ms · ของเราลดเองทันทีตอนกด)
@@ -395,7 +420,7 @@ export function createDuel(ctx) {
   let face = null; // { ry, until } ตีแล้วหันค้างทางที่ฟันจนจบท่า (lounge.js ค่อยๆ หมุนไปหา ไม่วาร์ป)
   let lockId = null; // กด Tab ล็อกเป้า: ทุกท่าตีพุ่งไปทางเป้าเสมอ (กล้อง/การเดินคุมเองตามปกติ · Man ขอ 11-28 ไม่ให้ล็อกจอ)
   let lockStep = 0; // กด Tab วนมาแล้วกี่เป้า (ครบทุกคน = ปลด)
-  let lockRing = null; // วงใต้เท้าเป้า (สร้างตอนล็อกครั้งแรก)
+  const lockMark = createLockMark(scene);
   const revives = new Map(); // 2v2: ไอดีคนล้ม → { by, start, ms, ring }
   const teamRings = new Map(); // 2v2: วงสีทีมใต้เท้า ไอดี → mesh
   let tipTimer = null;
@@ -414,10 +439,11 @@ export function createDuel(ctx) {
 
   // ปุ่มเลือกอาวุธตอนซ้อม: คลิกแล้วปล่อยโฟกัสทันที (ไม่งั้น Space/Enter ไปกดปุ่มซ้ำแทนกระโดด/เต็มจอ)
   ui.practice.addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-kind]');
+    const btn = e.target.closest('button');
     if (!btn) return;
     btn.blur();
-    practicePick(btn.dataset.kind);
+    if (btn.dataset.try) practiceSkill(btn.dataset.try);
+    else practicePick(btn.dataset.kind);
   });
 
   for (const [btn, pick] of [[ui.watchNext, () => nextMatchId()], [ui.watchStop, () => null]]) {
@@ -540,13 +566,13 @@ export function createDuel(ctx) {
     return true;
   }
   // อาชีพนี้กดอะไรได้อะไร 3 บรรทัด
-  const weaponTip = (kind, first = false) => settings().tips && showTip(classRows(kind, { hit: hitLabel({ touch: !ctx.isDesktop(), drag: settings().drag, swapped: mouseSwapped(), key: labelOf('attack') }), skill: labelOf('skill') }), first);
+  const weaponTip = (kind, first = false) => settings().tips && showTip(classRows(kind, { hit: hitLabel({ touch: !ctx.isDesktop(), drag: settings().drag, swapped: mouseSwapped(), key: labelOf('attack') }), ...skillKeys() }, myFighter()?.skills), first);
   // เตือนตอนพลาด อย่างละครั้งต่อแมตช์ (รู้แล้วไม่ต้องย้ำ)
-  function missTip(name) {
+  function missTip(name, action = MISS_TIPS[name]?.key) {
     const tip = MISS_TIPS[name];
     if (!tip || !settings().tips || missSeen.has(name) || !inArena || match?.phase !== 'fight') return;
     missSeen.add(name);
-    showTip([[tip.key ? labelOf(tip.key) : '', tip.text]]);
+    showTip([[action ? labelOf(action) : '', tip.text]]);
   }
 
   // ---------- เข้า/ออกลาน ----------
@@ -590,7 +616,7 @@ export function createDuel(ctx) {
     placeFighters();
     ctx.stopWalking();
     readyAt = 0;
-    skillReadyAt = 0;
+    cds = freshCds();
     resetCombat();
     ui.kit.hidden = false;
     syncFighters();
@@ -603,7 +629,9 @@ export function createDuel(ctx) {
     stunUntil = 0;
     riposteUntil = 0;
     busyUntil = 0;
-    spinUntil = 0;
+    spin = { until: 0, move: 1, text: '' };
+    stillUntil = 0;
+    shadowUntil = 0;
     whiffUntil = 0;
     drinkUntil = 0;
     pendingDrink = false;
@@ -637,7 +665,7 @@ export function createDuel(ctx) {
   function setLockOn(id) {
     lockId = id;
     if (!id) lockStep = 0;
-    if (lockRing) lockRing.visible = false;
+    lockMark.hide();
   }
   // กดครั้งแรก = ใกล้สุด · กดต่อ = ศัตรูคนถัดไป · ครบทุกคนแล้ว = ปลด (1v1 จึงกดล็อก/ปลดเหมือนเดิม)
   function toggleLockOn() {
@@ -655,28 +683,10 @@ export function createDuel(ctx) {
     const name = fighterOf(lockId)?.name;
     flashStatus(lockId ? `ล็อกเป้า ${name} · ${labelOf('lockon')} ${lockStep >= list.length ? 'ปลด' : 'เปลี่ยนเป้า'}` : 'ปลดล็อกเป้า');
   }
-  function updateLockRing(t) {
+  function updateLockMark(t) {
     const pos = lockTarget();
-    if (!pos) {
-      if (lockRing) lockRing.visible = false;
-      return;
-    }
-    if (!lockRing) {
-      // วงแหวนสองชั้น (ไม่มีแสง → เห็นชัดบนพื้นทุกสี) วางแบนบนพื้น
-      lockRing = new THREE.Group();
-      const mat = new THREE.MeshBasicMaterial({ color: 0xe43b44, transparent: true, opacity: 0.85, depthWrite: false });
-      for (const [r, w] of [[0.62, 0.07], [0.82, 0.04]]) {
-        const ring = new THREE.Mesh(new THREE.RingGeometry(r - w, r, 24), mat);
-        ring.rotation.x = -Math.PI / 2;
-        lockRing.add(ring);
-      }
-      scene.add(lockRing);
-    }
-    lockRing.visible = true;
-    lockRing.children[0].material.color.setHex(match?.teams ? LOCK_HEX.team : LOCK_HEX.duel); // สองวงใช้วัสดุเดียวกัน
-    lockRing.position.set(pos.x, pos.y + 0.06, pos.z);
-    lockRing.rotation.y = t * 1.6;
-    lockRing.scale.setScalar(1 + Math.sin(t * 6) * 0.05);
+    if (pos && !vanished.has(lockId)) lockMark.show(pos, t);
+    else lockMark.hide();
   }
 
   function leave() {
@@ -737,7 +747,7 @@ export function createDuel(ctx) {
     ctx.setLand(ARENA_LAND);
     container.classList.add('is-dueling');
     syncFighters();
-    field.sync(next.field, performance.now());
+    syncField(next.field);
     ui.hud.hidden = false;
     renderWatchBar();
     ctx.snapCamera(-Math.PI / 2); // มองจากด้านข้าง คนแรกอยู่ซ้าย ตรงกับหลอดเลือดบนจอ
@@ -811,17 +821,28 @@ export function createDuel(ctx) {
       // ของเราลดเองในเครื่องอยู่แล้ว → รับค่าจาก state แค่ครั้งแรก (ค่าตรงอยู่แล้วจาก duel:stamina ทุก 200 ms)
       if (f.status) applyStatus(f.id, f.status);
       if (Number.isFinite(f.stamina) && (f.id !== ctx.myId() || !stamina.has(f.id))) stamina.set(f.id, f.stamina);
-      // cooldown สกิลของเรา: server บอกเวลาที่เหลือ (ค่าในเครื่องตอนกดเองแม่นกว่า เลยรับแค่ตอนที่ server บอกว่านานกว่า)
-      if (f.id === ctx.myId() && Number.isFinite(f.skillIn)) {
-        const at = performance.now() + f.skillIn;
-        if (f.skillIn === 0 || at > skillReadyAt + 150) {
-          skillReadyAt = f.skillIn === 0 ? 0 : at;
-          skillFrom = at - (SKILLS[CLASS_SKILL[f.cls]]?.cd ?? 1);
-        }
+      if (f.kit) setKit(f.id, f.kit);
+      // cooldown สกิลของเรา: server บอกเวลาที่เหลือ (ค่าในเครื่องตอนกดเองแม่นกว่า เลยรับแค่ตอนต่างกันจริง)
+      if (f.id === ctx.myId()) {
+        syncCd('q', f.skillIn, f);
+        syncCd('r', f.rIn, f);
       }
     }
     renderHud();
   }
+
+  function syncCd(slot, left, f) {
+    if (!Number.isFinite(left)) return;
+    const at = performance.now() + left;
+    if (left === 0) cds[slot] = { at: 0, total: 1 };
+    else if (at > cds[slot].at + 150) cds[slot] = { at, total: SKILLS[skillOf(f, slot)]?.cd ?? left };
+  }
+  // เกจ/ขีดของอาชีพ · wind = ลมส่งเหลือกี่ ms → เก็บเป็นเวลาหมดของเครื่องเรา
+  function setKit(id, { gauge, stack, wind }) {
+    const f = fighterOf(id);
+    if (f) f.kit = { gauge, stack, windUntil: performance.now() + (wind ?? 0) };
+  }
+  const windy = (now) => (myFighter()?.kit?.windUntil ?? 0) > now;
 
   // NPC ไม่มีตัวในลานฟังเพลง → สร้างตัวชั่วคราวตอนเริ่ม ลบตอนจบ (เฉพาะคนที่สู้กับมัน)
   function spawnNpcs() {
@@ -855,7 +876,7 @@ export function createDuel(ctx) {
     ui.hud.hidden = false;
     spawnNpcs();
     enter();
-    field.sync(next.field, performance.now());
+    syncField(next.field);
     showBanner('READY?', 900);
     if (next.teams) {
       const team = TEAMS[myFighter().team];
@@ -865,7 +886,7 @@ export function createDuel(ctx) {
     const kind = myFighter()?.weapon;
     // เล่นอาชีพนี้มาหลายครั้งแล้ว = ไม่ต้องบอกอีก (โหมดลองอาชีพบอกเสมอ เข้ามาเพื่อลอง)
     const fresh = kind && settings().tips && shouldTip(kind);
-    if (next.practice) ctx.notice('กดปุ่มอาชีพด้านล่างเพื่อเปลี่ยน (Esc ก่อนถ้าล็อกเมาส์)');
+    if (next.practice) ctx.notice('กด 1–6 เปลี่ยนสกิลที่ลอง · เปลี่ยนอาชีพกดปุ่มด้านล่าง (Esc ก่อนถ้าล็อกเมาส์)');
     else if (fresh) ctx.notice(controlsHint());
     if (fresh || next.practice) weaponTip(kind, true);
     hintUntil = settings().tips && ctx.isDesktop() && shouldTip('mouse') ? performance.now() + HINT_MS : 0;
@@ -928,9 +949,9 @@ export function createDuel(ctx) {
       if (heavyHit && !ev.blocked && ev.by === ctx.myId()) ctx.shake(0.18);
       if (ev.perfect && ev.by === ctx.myId()) ctx.shake(0.22);
     }
-    // หน้าตาของการตรึง: กับดัก = ปากเหล็ก · อื่นๆ = น้ำแข็ง (ตัวสถานะเองมากับ duel:status ที่ตามมาทันที)
+    // หน้าตาของการตรึง: กับดัก = ปากเหล็ก · ใยโลหิต = มีใยของท่าอยู่แล้ว ไม่ต้องมีของซ้อน · อื่นๆ = น้ำแข็ง (ตัวสถานะเองมากับ duel:status ที่ตามมาทันที)
     missTip(missTipForHit(ev, ctx.myId()));
-    if (ev.root) body.setRootLook(ev.target, ev.weapon === 'trap' ? 'trap' : 'ice');
+    if (ev.root) body.setRootLook(ev.target, ROOT_LOOKS[ev.weapon] ?? 'ice');
     if (ev.target === ctx.myId()) {
       const now = performance.now();
       if (ev.stun) {
@@ -1016,7 +1037,7 @@ export function createDuel(ctx) {
     }
     const f = fighterOf(ev.id);
     if (f) f.hp = ev.hp;
-    if (ev.kind === 'cd' && ev.id === ctx.myId()) skillReadyAt = 0;
+    if (ev.kind === 'cd' && ev.id === ctx.myId()) cds = freshCds();
     renderHud();
     if (!viewing()) return;
     field.orbTaken();
@@ -1042,7 +1063,8 @@ export function createDuel(ctx) {
     if (id !== ctx.myId()) return;
     // ล้างสถานะสู้ของเราให้ตรงกับ server (ไม่ใช้ resetCombat: ตัวนั้นรีเซ็ตคูลดาวน์ยาและแสงชาร์จของคนอื่นด้วย)
     blocking = blockHeld = pendingDrink = false;
-    stunUntil = busyUntil = whiffUntil = spinUntil = drinkUntil = attackHeldAt = 0;
+    stunUntil = busyUntil = whiffUntil = stillUntil = shadowUntil = drinkUntil = attackHeldAt = 0;
+    spin = { until: 0, move: 1, text: '' };
     motion = face = null;
     breakFlow();
     setLockOn(null);
@@ -1204,13 +1226,13 @@ export function createDuel(ctx) {
     else playSwing(entry, ev.weapon, ev.windup, ev.ry, ev.step ?? 0);
   }
 
-  // กระโดดฟัน (ทุกเครื่องเห็นเหมือนกัน): ท่าฟันลง + วงแดงตรงจุดลงตั้งแต่กด (หลบทัน) + ลงพื้นแล้วฝุ่น/พื้นแตก/รอยฟัน
+  // กระโดดฟัน (ทุกเครื่องเห็นเหมือนกัน): ท่าฟันลง + พื้นร้าวตรงจุดลงตั้งแต่กด (หลบทัน) + ลงพื้นแล้วฝุ่น/พื้นแตก/รอยฟัน
   function playPlunge(entry, kind, ry, at, windup) {
     const p = PLUNGES[kind];
     if (!entry || !p) return;
     if (entry.target) entry.target.ry = ry;
     entry.av.play(p.anim, { sec: windup / 1000 + 0.45, hitAt: windup / 1000 });
-    groundRing(at.x, at.z, p.radius, 0xe43b44, windup);
+    warn(at, p.radius, windup, kind);
     vfx.plunge(entry, kind, p, ry, at, windup);
   }
 
@@ -1277,7 +1299,7 @@ export function createDuel(ctx) {
     // ไม่ตั้ง entry.ry ตรงๆ (ตัวจะวาร์ปหมุนในเฟรมเดียว) · คนอื่น = ตั้งเป้าแล้วให้ระบบเดิมหมุนตามนุ่มๆ
     if (entry.target) entry.target.ry = ry;
     entry.av.play(spec.anim, { sec: windup / 1000 + (spec.heavy ? 0.45 : 0.35), hitAt: windup / 1000 });
-    if (spec.type === 'slam') telegraph(entry, ry, spec, windup);
+    if (spec.type === 'slam') warn({ x: entry.pos.x + Math.sin(ry) * spec.range, z: entry.pos.z + Math.cos(ry) * spec.range }, spec.radius, windup, kind);
     vfx.swing(entry, kind, { ...spec, windup }, ry);
   }
 
@@ -1287,9 +1309,8 @@ export function createDuel(ctx) {
     const c = CHARGES[key];
     if (!entry || !c) return;
     if (entry.target) entry.target.ry = ry;
-    const hex = hexOf(CLASS_COLORS[c.cls] ?? '#ffffff');
     entry.av.play(c.anim, { sec: windup / 1000 + 0.45, hitAt: windup / 1000 });
-    if (c.type === 'around') groundRing(entry.pos.x, entry.pos.z, c.radius, hex, windup);
+    if (c.type === 'around') warn(entry.pos, c.radius, windup, c.cls);
     vfx.charge(entry, key, windup, ry);
   }
 
@@ -1390,76 +1411,198 @@ export function createDuel(ctx) {
     ctx.send.charge(false, ry);
   }
 
-  // ---------- สกิล Q ----------
-  // ภาพของสกิล (ทั้งของเราและคู่) · ตัดสินโดนที่ server · key = ชื่อสกิล · ms = ท่ากินเวลาเท่าไหร่
-  // ex = { at, points } จุดลง/แนว (พิกัดในฉาก)
-  function playSkill(entry, key, windup, ry, ms, ex = {}) {
-    const s = SKILLS[key];
-    if (!entry || !s) return;
+  // ---------- สกิล Q / R / ไม้ตาย V ----------
+  // ท่าทางของตัวละคร · key = ชื่อสกิล · ms = ท่ากินเวลาเท่าไหร่
+  function skillPose(entry, s, windup, ry, ms) {
     if (entry.target) entry.target.ry = ry;
-    const hex = hexOf(CLASS_COLORS[s.cls] ?? '#ffffff');
     if (s.type === 'parry') {
       // ตั้งท่ารับ: ยกอาวุธค้าง + วงแสงสีอาชีพรอบตัวตลอดช่วงรับ
       entry.av.setGuard(true);
-      vfx.skill(entry, key, windup, ry, ms, ex);
       setTimeout(() => entry.av.setGuard(entry === ctx.me() ? blocking : false), s.window);
       return;
     }
-    entry.av.play(s.anim ?? 'slash', { sec: (s.ticks ? ms : windup) / 1000 + 0.35, hitAt: windup / 1000 });
-    // วงเตือนบนพื้นตามรัศมีจริง ให้อีกฝ่ายถอยออกทัน
-    if (s.type === 'around') groundRing(entry.pos.x, entry.pos.z, s.radius, hex, windup + (s.ticks ? (s.ticks - 1) * s.every : 0));
-    if (s.type === 'leap') groundRing(ex.at.x, ex.at.z, s.radius, hex, windup);
-    if (s.type === 'line') ex.points.forEach((p, i) => groundRing(p.x, p.z, s.radius, hex, windup + i * s.every));
+    if (s.combo) {
+      // ฟันรัว: สลับซ้ายขวาทุกจังหวะ ทีสุดท้ายฟันไขว้ลง
+      s.combo.forEach((_, i) => setTimeout(() => viewing() && entry.av.gesture() !== 'ko' && entry.av.play(i === s.combo.length - 1 ? 'dchop' : 'dslice', { sec: s.every / 1000 + (i === s.combo.length - 1 ? 0.3 : 0.08), hitAt: 0.03 }), windup + i * s.every - 30));
+      return;
+    }
+    entry.av.play(s.anim ?? 'slash', { sec: (s.ticks && !s.free ? ms : windup) / 1000 + 0.35, hitAt: windup / 1000 });
+  }
+  // ภาพของสกิล + สัญญาณเตือนบนพื้นตามเขตที่ server ใช้ตัดสินจริง · ex = จุดลง/แนว/รอยแยก (พิกัดในฉาก)
+  function skillEffect(entry, key, windup, ry, ms, ex = {}) {
+    const s = SKILLS[key];
+    for (const o of skillOmens(s, entry.pos, { windup, ry, ...ex })) if (o.ms > 0) vfx.omen(o);
     vfx.skill(entry, key, windup, ry, ms, ex);
   }
-  // จุดลงของกระโจน/แนวหอก จากที่ server ส่งมา (หรือคำนวณเองตอนเรากด) → พิกัดในฉาก
-  const skillPlace = ({ x, z, points }) => ({
+  function playSkill(entry, key, windup, ry, ms, ex) {
+    if (!entry || !SKILLS[key]) return;
+    skillPose(entry, SKILLS[key], windup, ry, ms);
+    skillEffect(entry, key, windup, ry, ms, ex);
+  }
+
+  // จุดจาก server (หรือคำนวณเองตอนเรากด) → พิกัดในฉาก
+  const inScene = (p) => toWorld(p.x, p.z);
+  const skillPlace = ({ x, z, points, spots, from, to, reach, swap }) => ({
     ...(Number.isFinite(x) ? { at: toWorld(x, z) } : {}),
-    ...(points ? { points: points.map((p) => toWorld(p.x, p.z)) } : {}),
+    ...(points ? { points: points.map(inScene) } : {}),
+    ...(spots ? { spots: spots.map(inScene) } : {}),
+    ...(from ? { from: inScene(from) } : {}),
+    ...(to ? { to: inScene(to) } : {}),
+    ...(reach ? { reach } : {}),
+    ...(swap ? { swap } : {}),
   });
   function ownPlace(entry, s, ry) {
     const from = toLocal(entry.pos.x, entry.pos.z);
+    const others = foes().map((f) => toLocal(f.entry.pos.x, f.entry.pos.z));
     if (s.type === 'line') return skillPlace({ points: linePoints(from, ry, s) });
-    if (s.type !== 'leap') return {};
-    return skillPlace(leapLanding(from, ry, s, foes().map((f) => toLocal(f.entry.pos.x, f.entry.pos.z)), obstacles));
+    if (s.type === 'leap') return skillPlace(leapLanding(from, ry, s, others, obstacles));
+    return {};
   }
   // พุ่งไปจุด at ให้ถึงใน ms (กระโจน / ก้าวสวน)
   function dashTo(entry, at, ms, now) {
     const sec = Math.max(0.05, ms / 1000);
     motion = { vx: (at.x - entry.pos.x) / sec, vz: (at.z - entry.pos.z) / sec, until: now + ms };
   }
-  // วงบนพื้นค้างไว้ ms แล้วหาย (บอกขอบเขตท่ารอบตัว ให้อีกฝ่ายถอยออกทัน)
-  function groundRing(x, z, radius, hex, ms) {
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(radius + BODY_RADIUS - 0.12, radius + BODY_RADIUS, 32, 1),
-      new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.75, depthWrite: false }),
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(x, 0.04, z);
-    scene.add(ring);
-    setTimeout(() => {
-      scene.remove(ring);
-      ring.geometry.dispose();
-      ring.material.dispose();
-    }, ms);
-  }
-
-  // server ยืนยันสกิล: ของคู่ = เล่นภาพ · ของเราเล่นไปแล้วตอนกด สนใจแค่ตอนโดนปฏิเสธ (คืน cooldown ตามจริง หยุดพุ่ง)
+  // server ยืนยันสกิล: ของคู่ = เล่นท่า+ภาพ · ของเราเล่นท่าไปแล้วตอนกด เหลือภาพของท่าที่ต้องรอจุดจริง
   function skillEvent(ev) {
     if (!viewing()) return;
-    if (ev.id === ctx.myId()) {
-      const now = performance.now();
-      // กระโจน: server เป็นคนตัดสินจุดลง → หันเส้นทางไปจุดนั้นในเวลาที่เหลือ
-      if (!ev.denied && SKILLS[ev.skill]?.type === 'leap' && motion) dashTo(ctx.me(), toWorld(ev.x, ev.z), motion.until - now, now);
-      if (!ev.denied) return;
-      busyUntil = Math.min(busyUntil, now);
-      whiffUntil = 0;
-      skillReadyAt = ev.skillIn ? now + ev.skillIn : 0;
-      motion = null;
-      spinUntil = 0;
+    const mine = ev.id === ctx.myId();
+    const now = performance.now();
+    if (ev.denied) {
+      if (mine) skillDenied(ev, now);
       return;
     }
-    playSkill(ctx.avatars.get(ev.id), ev.skill, ev.windup, ev.ry, ev.ms, skillPlace(ev));
+    const entry = ctx.avatars.get(ev.id);
+    const s = SKILLS[ev.skill];
+    if (!entry || !s) return;
+    if (mine && !ev.swap && !CONFIRMED.has(s.type)) {
+      // กระโจน: server เป็นคนตัดสินจุดลง → หันเส้นทางไปจุดนั้นในเวลาที่เหลือ
+      if (s.type === 'leap' && motion) dashTo(entry, toWorld(ev.x, ev.z), motion.until - now, now);
+      return;
+    }
+    const ex = skillPlace(ev);
+    if (ev.swap) moveTo(entry, ex.at, ev.ry, mine);
+    if (!mine || ev.swap) skillPose(entry, ev.swap ? { anim: s.anim } : s, ev.windup, ev.ry, ev.ms);
+    skillEffect(entry, ev.skill, ev.windup, ev.ry, ev.ms, ex);
+    if (s.type === 'burst') dropRifts(ev.id); // ท่านี้ใช้รอยแยกทั้งหมดไปแล้ว
+    if (s.vanish) vanished.set(ev.id, { from: now + VANISH_LEAD_MS, until: now + ev.ms + 200 });
+    if (s.type === 'path' && !s.free) throwHeld(entry, { from: now + ev.windup, until: now + ev.ms, at: { x: ev.x, z: ev.z }, ry: ev.ry, s: { ...s, reach: ev.reach } });
+    if (mine && s.type === 'shadow') shadowUntil = ev.swap ? 0 : now + ev.ms;
+  }
+  // server ไม่ให้ใช้ (จังหวะในเครื่องต่างกันนิดเดียว) → คืนสถานะ ขยับได้ทันที
+  function skillDenied(ev, now) {
+    const slot = ev.slot ?? 'q';
+    busyUntil = Math.min(busyUntil, now);
+    whiffUntil = 0;
+    stillUntil = 0;
+    if (cds[slot]) cds[slot] = { ...cds[slot], at: ev.skillIn ? now + ev.skillIn : 0 };
+    motion = null;
+    spin = { until: 0, move: 1, text: '' };
+  }
+  // ย้ายที่ทันที (สลับเงา / ย้อนเวลา / โผล่จากจันทร์แดง) · ตั้งเป้าของคนอื่นด้วย ไม่งั้นตัวไถลกลับจุดเก่า
+  function moveTo(entry, at, ry, mine) {
+    entry.pos.x = at.x;
+    entry.pos.z = at.z;
+    if (Number.isFinite(ry)) entry.ry = ry;
+    if (entry.target) Object.assign(entry.target, { x: at.x, z: at.z, ry: entry.ry });
+    if (!mine) return;
+    motion = null;
+    stillUntil = 0;
+    face = { ry: entry.ry, until: performance.now() + FACE_HOLD_MS };
+    ctx.sendPoseNow();
+  }
+  function warp(ev) {
+    const entry = viewing() && ctx.avatars.get(ev.id);
+    if (!entry) return;
+    const from = { x: entry.pos.x, z: entry.pos.z };
+    const to = toWorld(ev.x, ev.z);
+    vanished.delete(ev.id);
+    moveTo(entry, to, ev.ry, ev.id === ctx.myId());
+    vfx.warp(entry, ev.skill, from, to);
+    if (ev.skill === 'redmoon') entry.av.play('dchop', { sec: 0.7, hitAt: 0.26 });
+    if (ev.skill === 'riftstep') entry.av.play('hslice', { sec: 0.45, hitAt: 0.05 });
+    if (ev.skill === 'nightline') entry.av.play('dslice', { sec: 0.5, hitAt: 0.06 });
+  }
+  // วงดูด: ตัวเราขยับเอง (ตำแหน่งเป็นของเครื่องเรา) · บอทถูกดูดที่ server
+  function pull(ev) {
+    if (!viewing()) return;
+    const at = toWorld(ev.x, ev.z);
+    pulls.push({ ...at, radius: ev.radius, speed: ev.speed, by: ev.by, until: performance.now() + ev.ms });
+    if (ev.skill === 'cyclone') vfx.storm({ ...at, radius: ev.radius, ms: ev.ms });
+  }
+  function drift() {
+    const now = performance.now();
+    for (let i = pulls.length - 1; i >= 0; i -= 1) if (now >= pulls[i].until) pulls.splice(i, 1);
+    const entry = ctx.me();
+    if (!pulls.length || !inArena || !entry || downed() || motion || match?.phase !== 'fight') return null;
+    let vx = 0;
+    let vz = 0;
+    for (const p of pulls) {
+      if (fighterOf(p.by)?.team === myFighter()?.team) continue;
+      const dx = p.x - entry.pos.x;
+      const dz = p.z - entry.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > p.radius || d < 0.15) continue;
+      const v = Math.min(p.speed, d * 6); // ใกล้กลางแล้วผ่อนแรง ไม่งั้นตัวสั่นข้ามไปข้ามมา
+      vx += (dx / d) * v;
+      vz += (dz / d) * v;
+    }
+    return vx || vz ? { vx, vz } : null;
+  }
+  function rift(ev) {
+    if (!viewing()) return;
+    dropRift(ev.old);
+    dropRift(ev.id);
+    rifts.set(ev.id, { by: ev.by, ...vfx.rift({ ...toWorld(ev.x, ev.z), ms: ev.ms }) });
+  }
+  function dropRift(id) {
+    rifts.get(id)?.end();
+    rifts.delete(id);
+  }
+  function dropRifts(by) {
+    for (const [id, r] of rifts) if (r.by === by) dropRift(id);
+  }
+  function kit(ev) {
+    if (match) setKit(ev.id, ev);
+  }
+  // เริ่มแมตช์/เข้ามาดูกลางคัน: วางของบนลานตามที่ server บอก
+  function syncField(data) {
+    field.sync(data, performance.now());
+    for (const id of [...rifts.keys()]) dropRift(id);
+    data?.rifts?.forEach(rift);
+  }
+  function tickArts(now) {
+    for (const [id, v] of vanished) if (now >= v.until) vanished.delete(id);
+    for (const [entry, v] of thrown) {
+      if (now >= v.until) {
+        catchHeld(entry);
+        continue;
+      }
+      if (now < v.from) continue;
+      const p = throwPoint(v.at, v.ry, v.s, (now - v.from) / (v.until - v.from));
+      const w = toWorld(p.x, p.z);
+      entry.av.stow(true);
+      v.item.place(w.x, w.z, now / 1000);
+    }
+  }
+  function throwHeld(entry, v) {
+    const kind = entry.av.held();
+    if (!kind) return;
+    catchHeld(entry);
+    thrown.set(entry, { ...v, item: createThrownWeapon(scene, kind) });
+  }
+  function catchHeld(entry) {
+    const v = thrown.get(entry);
+    if (!v) return;
+    v.item.remove();
+    entry.av.stow(false);
+    thrown.delete(entry);
+  }
+  function clearArts() {
+    vanished.clear();
+    for (const entry of [...thrown.keys()]) catchHeld(entry);
+    pulls.length = 0;
+    rifts.clear(); // ตัวภาพ vfx.clear() เก็บให้แล้ว
   }
 
   // สวนกลับสำเร็จ: ก้าวเข้าหาคนตีแล้วฟันสวนจริง (server ตัดสินดาเมจอีก delay ms) · ลูกยิง = ปัดกลับไปหาคนยิง
@@ -1490,24 +1633,6 @@ export function createDuel(ctx) {
       }
     }
     if (!reducedMotion.matches) ctx.hitStop(PERFECT_HITSTOP);
-  }
-
-  // ค้อน: วงแดงบนพื้นตรงที่จะทุบ ให้อีกฝ่ายเห็นแล้วหลบ/กระโดดทัน
-  function telegraph(entry, ry, weapon, windup) {
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(weapon.radius - 0.15, weapon.radius, 24, 1),
-      new THREE.MeshBasicMaterial({ color: 0xe43b44, transparent: true, opacity: 0.8, depthWrite: false }),
-    );
-    ring.rotation.x = -Math.PI / 2;
-    const cx = entry.pos.x + Math.sin(ry) * weapon.range;
-    const cz = entry.pos.z + Math.cos(ry) * weapon.range;
-    ring.position.set(cx, 0.04, cz);
-    scene.add(ring);
-    setTimeout(() => {
-      scene.remove(ring);
-      ring.geometry.dispose();
-      ring.material.dispose();
-    }, windup);
   }
 
   function shot(ev) {
@@ -1590,6 +1715,9 @@ export function createDuel(ctx) {
     body.clear();
     field.clear();
     vfx.clear();
+    vfx.cast([]); // ออกจากลานแล้ว คืนหน่วยความจำของร่างเงา
+    castKey = '';
+    clearArts();
     sfx.clear(); // เลิกวาดลานแล้ว tick ไม่เดินต่อ → ล้างเอฟเฟกต์/ตัวเลขลอยที่ค้าง
     for (const f of floats.splice(0)) f.node.remove();
     clearTimeout(bannerTimer);
@@ -1659,7 +1787,7 @@ export function createDuel(ctx) {
     riposteUntil = 0;
     vfx.riposte(entry, 0); // ใช้สิทธิ์สวนไปแล้ว
     readyFrom = now;
-    readyAt = now + spec.cooldown;
+    readyAt = now + Math.round(spec.cooldown * (windy(now) ? PASSIVES.bow.haste : 1)); // ลมส่ง: ยิงถี่ขึ้น
     combo = step;
     comboUntil = readyAt + COMBO_WINDOW;
     face = { ry, until: now + windup + FACE_HOLD_MS };
@@ -1722,34 +1850,35 @@ export function createDuel(ctx) {
     ctx.send.act(type);
   }
 
-  // สกิล Q ของอาชีพ: เช็ค cooldown ในเครื่อง → เล่นท่าทันที → บอก server (ปฏิเสธ = skillEvent คืนค่า)
-  // ยกการ์ดอยู่ก็ใช้ได้ (server ลดการ์ดให้) · กระแทกโล่ = พุ่งไปข้างหน้าเองช่วงง้าง (ใช้ motion แบบเดียวกับกลิ้ง)
-  function useSkill() {
+  // เช็คในเครื่อง → เล่นท่าทันที → บอก server (ปฏิเสธ = skillEvent คืนค่า) · ยกการ์ดอยู่ก็ใช้ได้ (server ลดการ์ดให้)
+  // กระแทกโล่ = พุ่งไปข้างหน้าเองช่วงง้าง (ใช้ motion แบบเดียวกับกลิ้ง)
+  function useSkill(slot = 'q') {
     const entry = ctx.me();
     const f = myFighter();
     const now = performance.now();
     if (!entry || !f || !canAct(now)) return;
-    const key = CLASS_SKILL[f.cls ?? f.weapon];
+    const key = skillOf(f, slot);
     const s = SKILLS[key];
-    if (!s) return;
-    if (now < skillReadyAt) return flashStatus(`${s.name} อีก ${Math.ceil((skillReadyAt - now) / 1000)} วิ`);
-    if (s.type === 'leap' && isRooted(now)) return flashStatus('ขาถูกตรึงอยู่ กระโจนไม่ได้');
+    if (!s) return flashStatus('อาชีพนี้ยังไม่มีไม้ตาย');
+    if (s.type === 'shadow' && now < shadowUntil) return swapShadow(entry, slot);
+    const why = cannotUse(f, s, slot, now);
+    if (why) return flashStatus(why);
     ctx.standUp?.();
     const ry = aimRy(entry);
-    skillFrom = now;
-    skillReadyAt = now + s.cd;
+    if (cds[slot]) cds[slot] = { at: now + s.cd, total: s.cd };
     if (blocking) setBlocking(false);
     breakFlow();
     const windup = s.windup ?? 0;
-    const ms = s.ticks ? windup + s.ticks * s.every : windup;
+    const ms = skillMs(s, windup);
+    const lock = s.free ? windup : ms; // ท่าที่ปล่อยไปแล้วทำงานเอง ออกท่าอื่นต่อได้เลย
     if (s.type !== 'parry') {
       readyFrom = now;
-      readyAt = Math.max(readyAt, now + ms + (s.recover ?? SKILL_RECOVER_MS));
-      face = { ry, until: now + ms + FACE_HOLD_MS };
+      readyAt = Math.max(readyAt, now + lock + (s.recover ?? SKILL_RECOVER_MS));
+      face = { ry, until: now + lock + FACE_HOLD_MS };
     }
-    if (s.ticks) spinUntil = now + ms;
+    lockBody(entry, s, now, windup, ms);
     const place = ownPlace(entry, s, ry);
-    if (s.type === 'parry') startParry(entry, s, now);
+    if (s.type === 'parry') startParry(entry, s, now, slot);
     if (s.type === 'leap') {
       dashTo(entry, place.at, windup, now);
       busyUntil = now + windup;
@@ -1759,17 +1888,51 @@ export function createDuel(ctx) {
       const speed = s.lunge / (windup / 1000);
       motion = { vx: Math.sin(ry) * speed, vz: Math.cos(ry) * speed, until: now + windup };
     }
-    playSkill(entry, key, windup, ry, ms, place);
+    if (CONFIRMED.has(s.type)) skillPose(entry, s, windup, ry, ms);
+    else playSkill(entry, key, windup, ry, ms, place);
     ctx.sendPoseNow();
-    ctx.send.skill(ry);
+    ctx.send.skill(ry, slot);
+  }
+  // กดไม่ได้เพราะอะไร (null = กดได้) · บอกเหตุผลตรง ๆ ดีกว่าปุ่มเงียบ
+  function cannotUse(f, s, slot, now) {
+    if (s.gauge) return match.practice || (f.kit?.gauge ?? 0) >= GAUGE.max ? null : `เกจไม้ตาย ${Math.floor(f.kit?.gauge ?? 0)}%`;
+    if (now < cds[slot].at) return `${s.name} อีก ${Math.ceil((cds[slot].at - now) / 1000)} วิ`;
+    if (s.type === 'leap' && isRooted(now)) return 'ขาถูกตรึงอยู่ กระโจนไม่ได้';
+    if (s.type === 'burst' && !f.kit?.stack) return 'ยังไม่มีรอยแยก ฟันให้โดนก่อน';
+    return null;
+  }
+  // ท่านี้กินเวลาทั้งหมดเท่าไหร่
+  function skillMs(s, windup) {
+    if (s.ticks) return windup + s.ticks * s.every;
+    if (s.combo) return windup + s.combo.length * s.every;
+    if (s.type === 'path') return windup + s.out + s.ret;
+    return windup;
+  }
+  // ช่วงที่เดินช้า/ยืนนิ่ง ให้ตรงกับ server
+  function lockBody(entry, s, now, windup, ms) {
+    const slow = (s.move ?? 1) < 1 ? ' (เดินช้า)' : '';
+    if (s.ticks && !s.free) spin = { until: now + ms, move: s.move ?? 1, text: `หมุนค้อนอยู่${slow}` };
+    if (s.combo) spin = { until: now + ms, move: s.move, text: 'กำลังฟันรัว (เดินช้า)' };
+    // ลำแสง/รอยฟันยังออกจากจุดที่ยืน → ยืนนิ่งจนทีสุดท้าย (พุ่งทะลุแนวไปแล้วเดินต่อได้)
+    if (s.type === 'strip' || s.gauge) stillUntil = now + windup + (s.type === 'strip' && !s.dash ? s.hits?.at(-1).at ?? 0 : 0);
+    if (s.vanish) stillUntil = busyUntil = now + windup + s.hits.at(-1).at;
+    if (stillUntil > now) ctx.stopWalking();
+  }
+  // กดซ้ำตอนเงายังอยู่ = สลับที่ · รอ server ยืนยันก่อนย้าย (เงาอาจเพิ่งหมดเวลา)
+  function swapShadow(entry, slot) {
+    shadowUntil = 0;
+    if (blocking) setBlocking(false);
+    breakFlow();
+    ctx.sendPoseNow();
+    ctx.send.skill(aimRy(entry), slot);
   }
 
   // ตั้งท่าสวน: ไม่มีใครตีจนหมดช่วง = เสียจังหวะ (ตรงกับ server · สวนติดแล้ว parry() ล้างให้)
-  function startParry(entry, s, now) {
+  function startParry(entry, s, now, slot) {
     whiffFrom = now + s.window;
     whiffUntil = whiffFrom + (s.whiff ?? 0);
     const mark = whiffUntil;
-    setTimeout(() => inArena && whiffUntil === mark && match?.phase === 'fight' && (floatText(entry, 'เสียจังหวะ', 'is-miss'), missTip('whiff')), s.window);
+    setTimeout(() => inArena && whiffUntil === mark && match?.phase === 'fight' && (floatText(entry, 'เสียจังหวะ', 'is-miss'), missTip('whiff', SLOT_ACTION[slot])), s.window);
   }
 
   // ดื่มยา: ไม่จำกัดขวด แต่ติด cd (เริ่มนับทันทีในเครื่อง) · ระหว่างดื่มเดินช้า ตี/กลิ้ง/บล็อก/สลับอาวุธไม่ได้ (busyUntil)
@@ -1810,8 +1973,43 @@ export function createDuel(ctx) {
     if (!canAct(now)) return flashStatus('รอจบท่าก่อน');
     if (f.weapon === kind) return weaponTip(kind);
     f.cls = f.weapon = kind;
+    f.skills = cleanSkills(kind, readSkills(kind));
+    practiceReset(f, now);
+    weaponTip(kind);
+    ctx.send.practiceWeapon(kind, f.skills);
+  }
+  // ใส่สกิลลองได้ทุกท่าโดยไม่ต้องออกจากลาน: ไม้ตายลง V · สกิลธรรมดาลงปุ่มที่ใส่ไว้นานกว่า (สลับ Q กับ R ไปเรื่อย ๆ)
+  // กดท่าที่ใส่อยู่แล้ว = สลับปุ่ม Q กับ R
+  let trySlot = 'q';
+  let triedAt = 0;
+  const tryTo = (f, key) => (SKILLS[key].gauge ? 'v' : { q: 'r', r: 'q' }[slotOf(f, key)] ?? trySlot);
+  function practiceSkill(key) {
+    const f = myFighter();
+    const now = performance.now();
+    if (!match?.practice || !inArena || match.phase !== 'fight' || !f || SKILLS[key]?.cls !== f.cls) return;
+    if (now - triedAt < TRY_GAP_MS) return; // กดรัวเกิน server ไม่รับ แล้วชุดสองฝั่งจะไม่ตรงกัน
+    if (!canAct(now)) return flashStatus('รอจบท่าก่อน');
+    if (SKILLS[key].gauge && slotOf(f, key)) return;
+    triedAt = now;
+    const slot = tryTo(f, key);
+    f.skills = placeSkill(f.cls, f.skills ?? cleanSkills(f.cls), slot, key);
+    if (slot !== 'v') trySlot = slot === 'q' ? 'r' : 'q';
+    saveSkills(f.cls, f.skills);
+    practiceReset(f, now);
+    ctx.send.practiceWeapon(f.cls, f.skills);
+  }
+  const practiceKey = (n) => {
+    const key = Object.values(SKILL_POOL[myFighter()?.cls] ?? {}).flat()[n - 1];
+    if (!match?.practice || !key) return false;
+    practiceSkill(key);
+    return true;
+  };
+  function practiceReset(f, now) {
     breakFlow();
-    skillReadyAt = 0; // เปลี่ยนอาชีพแล้วลองสกิลใหม่ได้ทันที (server ก็ล้างให้)
+    cds = freshCds(); // เปลี่ยนอาชีพแล้วลองสกิลใหม่ได้ทันที (server ก็ล้างให้)
+    shadowUntil = 0;
+    f.kit = null;
+    dropRifts(f.id);
     if (readyAt < now + SWAP_MS) {
       readyFrom = now;
       readyAt = now + SWAP_MS;
@@ -1819,8 +2017,6 @@ export function createDuel(ctx) {
     if (blocking) setBlocking(false);
     syncFighters();
     renderHud();
-    weaponTip(kind);
-    ctx.send.practiceWeapon(kind);
   }
 
   // ท่าปิดเกม: คืน false = เล่นไม่ได้ (ไม่มีตัวใดตัวหนึ่ง) ให้ขึ้นป้ายผลเลย
@@ -1917,7 +2113,13 @@ export function createDuel(ctx) {
         if (!repeat) block(down);
         return true;
       case 'skill':
-        if (press) useSkill();
+        if (press) useSkill('q');
+        return true;
+      case 'skillR':
+        if (press) useSkill('r');
+        return true;
+      case 'skillV':
+        if (press) useSkill('v');
         return true;
       case 'heal':
         if (press) drink();
@@ -2073,20 +2275,15 @@ export function createDuel(ctx) {
   let slotsKey = '';
   function renderSlots(f) {
     const kind = f?.cls ?? f?.weapon;
-    const key = CLASS_SKILL[kind];
-    const k = `${kind}|${labelOf('skill')}`;
+    const mine = f && Object.fromEntries(Object.keys(SLOT_ACTION).map((slot) => [slot, skillOf(f, slot)]));
+    const k = [kind, ...Object.values(mine ?? {}), ...Object.values(skillKeys())].join('|');
     if (!f || !WEAPONS[kind] || k === slotsKey) return;
     slotsKey = k;
-    const s = SKILLS[key];
     const color = CLASS_COLORS[kind] ?? '#ffffff';
-    for (const el of [ui.weaponSlot, ui.skillSlot]) el.style.setProperty('--cls', color);
+    ui.weaponSlot.style.setProperty('--cls', color);
     ui.weaponSlot.querySelector('.duel-ico').innerHTML = icon(kind);
-    ui.weaponSlot.querySelector('.duel-slot-nm').textContent = WEAPONS[kind].name;
     ui.weaponSlot.title = `${CLASS_NAMES[kind]} · ${WEAPONS[kind].hint}`;
-    ui.skillSlot.querySelector('kbd').textContent = labelOf('skill');
-    ui.skillSlot.querySelector('.duel-ico').innerHTML = icon(key);
-    ui.skillSlot.querySelector('.duel-slot-nm').textContent = s?.name ?? '';
-    ui.skillSlot.title = s ? `${s.name}: ${s.hint}` : '';
+    ui.skills.setClass(kind, color, skillKeys(), mine);
   }
 
   // ขอบจอแดง: เข้มขึ้นเรื่อยๆ ยิ่งเลือดน้อย · วิกฤต = เต้นเป็นจังหวะหัวใจ (ปิดถ้าเครื่องตั้งลดการเคลื่อนไหว — ทำใน CSS)
@@ -2114,12 +2311,27 @@ export function createDuel(ctx) {
     const on = inArena && Boolean(match?.practice);
     ui.practice.hidden = !on;
     if (!on) return;
-    const weapon = myFighter()?.weapon;
-    for (const btn of ui.practice.children) {
-      const active = btn.dataset.kind === weapon;
+    const f = myFighter();
+    for (const btn of ui.practice.querySelectorAll('[data-kind]')) {
+      const active = btn.dataset.kind === f?.weapon;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
     }
+    renderTry(f);
+  }
+  let tryKey = '';
+  function renderTry(f) {
+    const pool = f && SKILL_POOL[f.cls];
+    const keys = skillKeys();
+    const k = [f?.cls, trySlot, ...Object.values(f?.skills ?? {}), ...Object.values(keys)].join('|');
+    if (!pool || k === tryKey) return;
+    tryKey = k;
+    ui.tryRow.innerHTML = [...pool.skill, ...pool.ult].map((key, i) => {
+      const at = slotOf(f, key);
+      const to = keys[at ?? tryTo(f, key)];
+      const { name, hint, gauge } = SKILLS[key];
+      return `<button type="button" class="duel-try-btn${at ? ' is-on' : ''}${gauge ? ' is-ult' : ''}" data-try="${key}" title="${name}: ${hint}" aria-label="${name} ${at ? `อยู่ที่ปุ่ม ${to}` : `กดเพื่อใส่ที่ปุ่ม ${to}`}"><img src="${skillImage(key)}" alt="" width="44" height="44" draggable="false"><i>${i + 1}</i><kbd>${to}</kbd></button>`;
+    }).join('');
   }
 
   function renderStamina() {
@@ -2155,20 +2367,10 @@ export function createDuel(ctx) {
     if (f) {
       const left = readyAt > now ? (readyAt - now) / Math.max(1, readyAt - readyFrom) : 0;
       ui.weaponSlot.querySelector('.cd').style.transform = `scaleX(${left})`;
-      // สกิล: วงมืดกวาดตามเวลาที่เหลือ + ตัวเลขวินาที (ไม่บอกด้วยสีอย่างเดียว) · พร้อม = กระพริบเบาๆ ครั้งเดียว
-      const sLeft = Math.max(0, skillReadyAt - now);
-      const p = sLeft > 0 ? sLeft / Math.max(1, skillReadyAt - skillFrom) : 0;
-      ui.skillSlot.style.setProperty('--p', p.toFixed(3));
-      const sec = sLeft > 0 ? (sLeft < 3000 ? (sLeft / 1000).toFixed(1) : String(Math.ceil(sLeft / 1000))) : '';
-      const secEl = ui.skillSlot.querySelector('.sec');
-      if (secEl.textContent !== sec) secEl.textContent = sec;
-      const cooling = sLeft > 0;
-      if (ui.skillSlot.classList.contains('is-cd') && !cooling) {
-        ui.skillSlot.classList.remove('is-ready');
-        void ui.skillSlot.offsetWidth; // เริ่มแอนิเมชันใหม่
-        ui.skillSlot.classList.add('is-ready');
-      }
-      ui.skillSlot.classList.toggle('is-cd', cooling);
+      const cd = (slot) => ({ left: Math.max(0, cds[slot].at - now), total: cds[slot].total });
+      const swapSlot = now < shadowUntil ? slotOf(f, 'shadow') : null; // เงายังอยู่ = ช่องนั้นกดสลับที่ได้
+      const emptySlot = f.kit?.stack ? null : slotOf(f, 'riftburst'); // ยังไม่มีรอยแยกให้ระเบิด
+      ui.skills.render({ cds: { q: cd('q'), r: cd('r') }, gauge: match?.practice ? GAUGE.max : f.kit?.gauge ?? 0, stack: f.cls === 'bow' ? Number(windy(now)) : f.kit?.stack ?? 0, emptySlot, swapSlot });
     }
     renderPotionCd(now);
     if (now < flashUntil) return;
@@ -2176,7 +2378,8 @@ export function createDuel(ctx) {
     const team = reviveStatus(now);
     if (team) setStatus(team.text, team.bad);
     else if (now < drinkUntil) setStatus('กำลังดื่มยา… (เดินช้า ตีไม่ได้)', false);
-    else if (now < spinUntil) setStatus('หมุนค้อนอยู่ (เดินช้า)', false);
+    else if (now < spin.until) setStatus(spin.text, false);
+    else if (now < shadowUntil) setStatus(`กด ${labelOf(SLOT_ACTION[slotOf(f, 'shadow')] ?? 'skill')} อีกครั้งเพื่อสลับที่กับเงา`, false);
     else if (chargeFrom) setStatus(chargeText(now), false);
     else if (blocking) setStatus('ยกการ์ดอยู่ (เดินช้าลง)', false);
     else if (myStamina() < STAMINA.roll) setStatus('สตามินาไม่พอ', true);
@@ -2209,10 +2412,21 @@ export function createDuel(ctx) {
     if (match.phase === 'countdown' && viewing()) showBanner(text, 0, 'is-count');
   }
 
+  // ร่างเงาเป็นโมเดลของเจ้าของท่า ต้องโหลดไว้ก่อน · เช็คเฉพาะตอนคน/อาชีพ/สกิลเปลี่ยน
+  let castKey = '';
+  function castGhosts() {
+    const list = present().map((f) => ({ f, e: ctx.avatars.get(f.id) })).filter(({ e }) => e);
+    const k = list.map(({ f }) => [f.id, f.cls, ...Object.values(f.skills ?? {})].join()).join('|');
+    if (k === castKey) return;
+    castKey = k;
+    vfx.cast(list.map(({ f, e }) => ({ e, kind: f.cls ?? f.weapon, look: e.look, keys: Object.keys(SLOT_ACTION).map((slot) => skillOf(f, slot)) })));
+  }
+
   // ---------- ทุกเฟรม ----------
   function tick(dt, now) {
     renderClock(now);
     if (!viewing()) return;
+    castGhosts();
     tickGuards();
     const t = now / 1000;
     sfx.update(dt);
@@ -2228,6 +2442,7 @@ export function createDuel(ctx) {
     tickHops(now);
     body.tick(now);
     field.tick(now);
+    tickArts(now);
     renderStatuses(now);
     if (attackHeldAt && !chargeFrom && now - attackHeldAt >= CHARGE.start) startCharge(now);
     tickAuras(now);
@@ -2237,7 +2452,7 @@ export function createDuel(ctx) {
     renderKit(now);
     tickTeamRings();
     tickRevives(now);
-    updateLockRing(t);
+    updateLockMark(t);
     ui.renderLockHint(inArena && now < hintUntil && settings().tips ? ctx.mouseHint() : '');
     updateFloats(now);
   }
@@ -2261,6 +2476,11 @@ export function createDuel(ctx) {
     trapEnd,
     zone,
     orb,
+    rift,
+    pull,
+    warp,
+    kit,
+    drift,
     canJump: () => !inArena || (!isStunned(performance.now()) && !isRooted(performance.now())),
     healed,
     cinematic,
@@ -2275,6 +2495,7 @@ export function createDuel(ctx) {
     charge: chargeEvent,
     block,
     useSkill,
+    practiceKey,
     closeTips,
     key,
     motion: () => (inArena ? currentMotion(performance.now()) : null),
@@ -2282,7 +2503,7 @@ export function createDuel(ctx) {
     // ทิศที่ต้องหันค้างไว้ระหว่างท่าตี (null = ไม่ล็อก)
     faceLock: () => (inArena && !downed() && face && performance.now() < face.until ? face.ry : null),
     // ใช้ตอน ?debug=1 / ทดสอบ: ดูสถานะการต่อสู้ของเรา
-    debugState: () => ({ inArena, phase: match?.phase, blocking, blockHeld, stunUntil, busyUntil, whiffUntil, spinUntil, skillReadyAt, stamina: myStamina(), readyAt, combo, comboUntil, chargeFrom, now: performance.now() }),
+    debugState: () => ({ inArena, phase: match?.phase, blocking, blockHeld, stunUntil, busyUntil, whiffUntil, spin, stillUntil, shadowUntil, cds, kit: myFighter()?.kit, vanished: [...vanished.keys()], rifts: rifts.size, stamina: myStamina(), readyAt, combo, comboUntil, chargeFrom, now: performance.now() }),
     // คุณภาพภาพเปลี่ยน → จำนวนอนุภาคสกิล
     setDetail: (q) => {
       sfx.setDetail(q);
@@ -2308,6 +2529,8 @@ export function createDuel(ctx) {
       else playSwing(e, key, attackSpec(key, step).windup, e.ry, step);
     },
     tick,
+    // ฉากควรมืด/ซีดแค่ไหนจากท่าที่กำลังออก (null = ไม่ได้อยู่ในลาน)
+    mood: () => (viewing() ? vfx.mood() : null),
     showArena(visible) { if (arena) arena.root.visible = visible; },
     clearSight(cam, foot) { if (arena && viewing()) clearSight(arena, cam, foot); },
     inArena: () => inArena,
@@ -2318,6 +2541,7 @@ export function createDuel(ctx) {
     matches,
     players,
     isPractice: () => Boolean(match?.practice),
+    vanished: (id) => (vanished.get(id)?.from ?? Infinity) <= performance.now(),
     // อยู่ลานฟังเพลง: ซ่อนตัวคนสู้ (ไปอยู่ในลานแล้ว) · คนสู้/คนดู: ซ่อนทุกคนยกเว้นคู่ที่แสดงอยู่
     hides: (id) => {
       if (viewing()) return !fighterIds().includes(id);
@@ -2329,9 +2553,9 @@ export function createDuel(ctx) {
     moveScale: () => {
       if (!inArena) return 1;
       const now = performance.now();
-      if (downed() || isStunned(now) || isRooted(now) || match?.phase === 'over') return 0; // จบแมตช์แล้วยืนนิ่ง (ท่าปิดเกมพาเดินเอง)
+      if (downed() || isStunned(now) || isRooted(now) || now < stillUntil || match?.phase === 'over') return 0; // จบแมตช์แล้วยืนนิ่ง (ท่าปิดเกมพาเดินเอง)
       return WEAPONS[myFighter()?.weapon ?? 'fists'].move * (blocking ? BLOCK_MOVE : 1) * (now < drinkUntil ? POTION.move : 1)
-        * (book.has(ctx.myId(), 'slow', now) ? SLOW_MOVE : 1) * (now < spinUntil ? SKILLS.whirl.move : 1) * (chargeFrom ? CHARGE.move : 1);
+        * (book.has(ctx.myId(), 'slow', now) ? SLOW_MOVE : 1) * (now < spin.until ? spin.move : 1) * (windy(now) ? PASSIVES.bow.move : 1) * (chargeFrom ? CHARGE.move : 1);
     },
     toLocal,
   };

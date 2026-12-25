@@ -57,6 +57,7 @@ function ringOf(n, radius, make) {
 }
 function buildRoot(look) {
   const g = new THREE.Group();
+  if (look === 'none') return new THREE.Group(); // ท่านั้นวาดของตัวเองที่เท้าแล้ว
   if (look === 'trap') {
     const jaw = new THREE.Mesh(GEO.jaw, MAT.steel);
     jaw.position.y = 0.06;
@@ -90,7 +91,7 @@ const GROUND_Y = { launch: 0.07, slow: 0.06, poison: 0.05, bleed: 0.035, root: 0
 
 export function createBodyFx({ scene, sfx, avatars, book, calm }) {
   const live = new Map(); // `${id}:${kind}` → { obj, nextAt, born }
-  const looks = new Map(); // ไอดี → หน้าตาของการตรึงล่าสุด ('ice' | 'trap')
+  const looks = new Map(); // ไอดี → หน้าตาของการตรึงล่าสุด ('ice' | 'trap' | 'none')
 
   function drop(key) {
     const it = live.get(key);

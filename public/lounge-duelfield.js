@@ -20,13 +20,25 @@ const GEO = {
   beam: new THREE.CylinderGeometry(0.28, 0.5, 3.2, 14, 1, true).translate(0, 1.6, 0),
 };
 const STEEL = new THREE.MeshLambertMaterial({ color: 0x7b8794, emissive: 0x23272f });
-const SIDE_HEX = { mine: 0x63c74d, theirs: 0xe43b44 };
+// ของเรา = วงเขียวเต็ม · ของศัตรู = เสี้ยวส้มแตกเป็นหยัก ต่างกันทั้งรูปและสี (Man ขอเอาวงแดงออก)
+const SIDE_HEX = { mine: 0x63c74d, theirs: 0xffa336 };
+const SHARDS = 9;
 const ORB_HEX = { heal: 0x4ade80, cd: 0x5aa9ff };
+function shardRing() {
+  const pos = [];
+  for (let i = 0; i < SHARDS; i += 1) {
+    const a = (i / SHARDS) * Math.PI * 2;
+    const w = (Math.PI / SHARDS) * 0.62;
+    for (const [t, r] of [[a - w, R - 0.05], [a + w, R - 0.05], [a, R + 0.2]]) pos.push(Math.cos(t) * r, 0, Math.sin(t) * r);
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+}
+const RING_GEO = { mine: GEO.ring, theirs: shardRing() };
 export const ORB_NAMES = { heal: `เลือด +${ORB.heal}`, cd: 'สกิลพร้อมใช้' };
 
 function buildTrap(side) {
   const g = new THREE.Group();
-  const ring = new THREE.Mesh(GEO.ring, flat(SIDE_HEX[side], 0.8));
+  const ring = new THREE.Mesh(RING_GEO[side], flat(SIDE_HEX[side], 0.8));
   ring.position.y = 0.04;
   const jaw = new THREE.Mesh(GEO.jaw, STEEL);
   jaw.position.y = 0.05;
@@ -94,7 +106,6 @@ export function createDuelField({ scene, sfx, fx, toWorld, isMine }) {
     const { x, z } = t.obj.position;
     if (why === 'sprung') {
       fx.spark(x, 0.4, z, { n: 22, speed: 6, hex: 0xffe27a });
-      fx.ring(x, 0.06, z, { hex: 0xe43b44, radius: 1.3, life: 0.35 });
     }
     discard(t.obj);
     traps.delete(id);

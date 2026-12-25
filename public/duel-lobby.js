@@ -4,7 +4,7 @@ import { CLASS_NAMES, TEAM_SIZE, TEAMS } from './arena-rules.js';
 
 const $ = (id) => document.getElementById(id);
 
-export function createTeamLobby({ socket, getClass, toast }) {
+export function createTeamLobby({ socket, getPick, toast }) {
   let teams = [[], []]; // [[{ id, name, cls }], [...]]
 
   const mine = () => {
@@ -12,7 +12,7 @@ export function createTeamLobby({ socket, getClass, toast }) {
     return at < 0 ? null : at;
   };
   const count = () => teams.flat().length;
-  const send = (team) => socket.emit('duel:team', { team, cls: team === null ? undefined : getClass() }, (res) => res?.error && toast(res.error));
+  const send = (team) => socket.emit('duel:team', { team, ...(team === null ? {} : getPick()) }, (res) => res?.error && toast(res.error));
 
   function slot(player) {
     const li = document.createElement('li');
@@ -75,12 +75,13 @@ export function createTeamLobby({ socket, getClass, toast }) {
       teams = next ?? [[], []];
       render();
     },
-    // เปลี่ยนอาชีพระหว่างรอ → ส่งอาชีพใหม่ในทีมเดิม
-    syncClass() {
+    // เปลี่ยนอาชีพหรือสกิลระหว่างรอ → ส่งชุดใหม่ในทีมเดิม
+    syncPick() {
       const team = mine();
       if (team === null) return;
       const me = teams[team].find((p) => p.id === socket.id);
-      if (me.cls !== getClass()) send(team);
+      const { cls, skills } = getPick();
+      if (me.cls !== cls || ['q', 'r', 'v'].some((slot) => me.skills?.[slot] !== skills?.[slot])) send(team);
     },
   };
 }

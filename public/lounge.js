@@ -34,6 +34,7 @@ import { bobberSpot, buildFishModel, buildPond } from './lounge-pond.js';
 import { CAST_MS, cast, createFishing, FISH, logCatch, reel, tick as fishTick } from './lounge-fishing.js';
 import { createFx } from './lounge-fx.js';
 import { ARENA_SPEED, createDuel } from './lounge-duel.js';
+import { dimScene } from './vfx/dim.js';
 import { createCombatInput } from './lounge-lock.js';
 import { actionOf, keyOf, mouseSwapped } from './keybinds.js';
 import { canFly, FLY, flyVy, glideMove, glideVy } from './lounge-glide.js';
@@ -409,6 +410,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     const y = Number.isFinite(pose.y) ? pose.y : home.supportAt(pose.x, pose.z);
     const entry = {
       av,
+      look, // ร่างเงาในลานประลองใช้หน้าตาเดียวกับเจ้าของ
       tag: createTag(layer, name, isMe, bot),
       name,
       pos: new THREE.Vector3(pose.x, y, pose.z),
@@ -1098,6 +1100,8 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     const sp = Math.hypot(vel.x, vel.z);
     if (sp < 0.05 && len === 0) vel.x = vel.z = 0;
     if (sp > 0.01) moveBy(entry, vel.x, vel.z, dt);
+    const drift = duel?.drift(); // โดนพายุ/หลุมดำดูด: บวกเพิ่มจากที่เดิน เดินสวนออกได้
+    if (drift) moveBy(entry, drift.vx, drift.vz, dt);
 
     // ชนจนขยับไม่ได้จริง → ความเร็วที่โชว์ลดลงตาม (ไม่ก้าวขาอยู่กับที่)
     const moved = Math.hypot(entry.pos.x - prevX, entry.pos.z - prevZ) / Math.max(dt, 0.001);
@@ -1257,7 +1261,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   const headPoint = new THREE.Vector3();
   function placeTags(width, height) {
     for (const [id, entry] of avatars) {
-      if (tracks.seats.has(id) || (inSky() && id !== chainMate) || duel?.hides(id)) {
+      if (tracks.seats.has(id) || (inSky() && id !== chainMate) || duel?.hides(id) || duel?.vanished(id)) {
         entry.tag.node.style.visibility = 'hidden';
         continue;
       }
@@ -1295,19 +1299,22 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   async function loadBloom() {
     bloom = 'loading';
     try {
-      const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([
+      const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { createLens }] = await Promise.all([
         import('three/addons/postprocessing/EffectComposer.js'),
         import('three/addons/postprocessing/RenderPass.js'),
         import('three/addons/postprocessing/UnrealBloomPass.js'),
         import('three/addons/postprocessing/OutputPass.js'),
+        import('./vfx/lens.js'),
       ]);
       // bloom วาดฉากลง render target ของตัวเอง ซึ่งไม่ได้ลบรอยหยักตาม renderer → ต้องสั่ง samples เอง ไม่งั้นลานประลองยังแตก
       const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
       const composer = new EffectComposer(renderer, target);
       composer.addPass(new RenderPass(scene, camera));
       composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.3, 0.85));
+      const lens = createLens(); // เฟรมปะทะ/สีซีดของไม้ตาย · ปิดตัวเองเมื่อไม่มีท่า
+      composer.addPass(lens.pass);
       composer.addPass(new OutputPass()); // แปลงสีกลับเป็น sRGB เหมือนตอนวาดตรง
-      bloom = { composer };
+      bloom = { composer, lens };
       sizeBloom();
     } catch (err) {
       console.warn('bloom โหลดไม่ได้ วาดแบบปกติต่อ', err);
@@ -1327,7 +1334,11 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     }
     if (!wantsBloom()) return renderer.render(scene, camera);
     if (bloom === null) loadBloom();
-    if (bloom?.composer) bloom.composer.render();
+    if (bloom?.composer) {
+      const mood = duel.mood();
+      if (mood) bloom.lens.set(mood);
+      bloom.composer.render();
+    }
     else renderer.render(scene, camera);
   }
   // ปรับทุกอย่างที่เป็นแค่ภาพตามระดับ · กติกา/ฟิสิกส์ไม่แตะ
@@ -1612,10 +1623,10 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     notice: (text, iconName) => onNotice(text, iconName), // iconName = ไอคอนใน sprite (ไม่ใช้ emoji)
     send: {
       attack: (ry, extra) => onDuelAttack?.({ ry, ...extra }), // extra.air = กดตอนลอย (กระโดดฟัน)
-      skill: (ry) => onDuelSkill?.({ ry }),
+      skill: (ry, slot) => onDuelSkill?.({ ry, slot }), // slot = q/r/v
       charge: (on, ry) => onDuelCharge?.({ on, ry }),
       act: (type, on) => onDuelAct?.({ type, on }),
-      practiceWeapon: (kind) => onDuelPracticeWeapon?.({ kind }),
+      practiceWeapon: (kind, skills) => onDuelPracticeWeapon?.({ kind, skills }),
       watch: (matchId) => onDuelWatch?.(matchId),
     },
     // เริ่มดูคู่อื่น: ตัวเราหยุดนิ่งบนพื้นลานฟังเพลง (ระหว่างดูไม่อัปเดตตัวเอง → ห้ามค้างกลางอากาศ)
@@ -1890,7 +1901,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     tracks.step(dt);
     for (const [id, entry] of avatars) {
       // คนที่เล่น UNO อยู่ในห้องอวกาศ คนละฉากกับลาน จึงเห็นกันเฉพาะฝั่งเดียวกัน
-      entry.av.root.visible = !duel.hides(id) && tracks.open() === tracks.seats.has(id) && !entry.tooClose;
+      entry.av.root.visible = !duel.hides(id) && !duel.vanished(id) && tracks.open() === tracks.seats.has(id) && !entry.tooClose;
       entry.contact.visible = false;
       if (!entry.av.root.visible) continue;
       // นั่งพื้น = ท่านั่งเดียวกับโซฟา แต่ลดตัวลงจนขาวางราบกับพื้น · ในลานประลองก็ทำท่าค้างได้
@@ -1942,6 +1953,9 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     if (cards) lightCards();
     else if (!inSky()) sky.update(dt, now, { camera, focus, inArena: duel.inArena() || duel.watching(), city: mapId === 'roof', snowy: season === 'snow' && mapId !== 'roof', groundAt: land.groundAt });
     const arenaView = duel.inArena() || duel.watching();
+    // หรี่ฉากตอนออกไม้ตาย · sky.update ตั้งค่าเต็มใหม่ทุกเฟรม จึงคูณทับได้โดยไม่มืดสะสม
+    const mood = arenaView && !cards && !inSky() ? duel.mood() : null;
+    if (mood) dimScene(scene, [hemi, sun], mood.dim);
     underwater.update(camera, dt, Math.min(1, 0.12 + sun.intensity / 3), !arenaView && !inSky() && !cards);
     swimHud.show(inPark() && !arenaView && !cards ? me()?.swim ?? null : null);
     chart.update(now, me(), avatars, arenaView || !inPark() || cards);
@@ -2358,6 +2372,10 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       trapEnd: (ev) => duel.trapEnd(ev),
       zone: (ev) => duel.zone(ev),
       orb: (ev) => duel.orb(ev),
+      rift: (ev) => duel.rift(ev),
+      pull: (ev) => duel.pull(ev),
+      warp: (ev) => duel.warp(ev),
+      kit: (ev) => duel.kit(ev),
       stamina: (values) => duel.stamina(values),
       dodge: (ev) => duel.dodge(ev),
       healed: (ev) => duel.healed(ev),
@@ -2365,6 +2383,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       revive: (ev) => duel.revive(ev),
       revived: (ev) => duel.revived(ev),
       inArena: () => duel.inArena(),
+      practiceKey: (n) => duel.practiceKey(n),
       watch: (m) => duel.watch(m),
       unwatch: () => duel.unwatch(),
       watching: () => duel.watching(),
@@ -2388,7 +2407,10 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       entry.fish = fish === true;
     },
     look(id, look) {
-      avatars.get(id)?.av.setLook(look);
+      const entry = avatars.get(id);
+      if (!entry) return;
+      entry.look = look;
+      entry.av.setLook(look);
     },
     rename(id, name) {
       const entry = avatars.get(id);
@@ -2404,6 +2426,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       if (EMOTES[type]) entry.tag.emote(type);
       if (type === 'punch') checkPunched(entry);
     },
+    softwareGpu, // CPU วาดอยู่ ของที่เปลืองเครื่อง (จอตัวอย่างสกิล) ให้ปิดไว้
     say(id, text) {
       avatars.get(id)?.tag.say(text);
     },
@@ -2418,7 +2441,9 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       keys.clear();
     },
     setMyLook(look) {
-      me()?.av.setLook(look);
+      const entry = me();
+      if (entry) entry.look = look;
+      entry?.av.setLook(look);
       noticeFlyer();
     },
     setScreen(title, isPlaying) {

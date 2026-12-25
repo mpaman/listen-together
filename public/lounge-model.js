@@ -134,6 +134,8 @@ export function createAvatar(look) {
     socket.add(obj);
     held.push(obj);
   }
+  // ขว้างอาวุธออกไปแล้ว มือว่างจนกว่าจะวนกลับ
+  const stow = (on) => held.forEach((o) => { o.visible = !on; });
   // ปีกใช้จุดยึดของตัวเองบนอก เก็บผ้าคลุมและอาวุธเป็นคนละชิ้น
   function syncWings() {
     if (!m?.wingBind) return;
@@ -473,6 +475,7 @@ export function createAvatar(look) {
     setArenaClass,
     setHeld,
     setGuard,
+    stow,
     guarding: () => guardOn,
     // ตำแหน่งมือขวา (ที่ถืออาวุธ) ในฉาก ไว้วางเอฟเฟกต์ที่อาวุธ · โมเดลยังโหลดไม่เสร็จ = false (ให้คนเรียกใช้ตำแหน่งอกแทน)
     handPos: (out) => Boolean(m?.sockets.r && m.sockets.r.getWorldPosition(out)),

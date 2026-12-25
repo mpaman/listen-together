@@ -473,7 +473,7 @@
               <label class="set-label" for="set-sens">ความไวกล้อง/เมาส์</label>
               <div class="set-sens"><input type="range" id="set-sens" aria-describedby="set-sens-val"><input type="number" id="set-sens-num" inputmode="numeric" aria-label="ความไวกล้อง เปอร์เซ็นต์"><span id="set-sens-val">%</span></div>
               <label class="set-label" for="set-quality">คุณภาพภาพ</label>
-              <div><select id="set-quality" aria-describedby="set-quality-note"></select><p class="set-note" id="set-quality-note">ลดแค่ภาพ · ระยะสกิล ดาเมจ และวงเตือนเท่ากันทุกระดับ</p></div>
+              <div><select id="set-quality" aria-describedby="set-quality-note"></select><p class="set-note" id="set-quality-note">ลดแค่ภาพ · ระยะสกิล ดาเมจ และสัญญาณเตือนบนพื้นเท่ากันทุกระดับ</p></div>
             </div>
             <p class="keys-help">กดปุ่มทางขวาของท่าที่จะเปลี่ยน แล้วกดปุ่มบนคีย์บอร์ดที่ถนัด · เลือกปุ่มที่มีท่าอื่นใช้อยู่ = สลับกันให้ · จำไว้ในเครื่องนี้</p>
             <div class="keys-rows" id="keys-rows"></div>
@@ -485,6 +485,27 @@
           </section>
           <section class="lounge-panel duel-menu" id="duel-panel" role="dialog" aria-labelledby="duel-title" hidden>
             <header class="panel-head"><h3 id="duel-title">ลานประลอง</h3><button type="button" class="icon-btn panel-close" aria-label="ปิดเมนูประลอง"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></header>
+            <div class="duel-cols">
+            <div class="class-pick">
+              <div class="class-grid" id="class-grid" role="group" aria-label="อาชีพที่จะใช้ในลาน"></div>
+              <div class="skill-bench" id="skill-bench">
+                <div class="sk-show">
+                  <div class="sk-screen" data-part="screen" data-state="loading"></div>
+                  <div class="sk-caption" data-part="caption" aria-live="polite"></div>
+                </div>
+                <div class="sk-slots" data-part="slots" role="group" aria-label="ช่องสกิล"></div>
+                <p class="loadout-help">ชี้เพื่อดูท่า · กดหรือลากลงช่องเพื่อใส่</p>
+                <div class="sk-pool" data-part="pool"></div>
+                <details class="wd-more"><summary>รายละเอียดอาชีพ</summary><div class="loadout-detail" data-part="more"></div></details>
+              </div>
+            </div>
+            <div class="duel-lobby">
+            <div class="duel-modes">
+            <button type="button" class="duel-option" data-duel="queue"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><span><strong id="duel-queue-label">หาคู่ (คนจริง)</strong><small id="duel-queue-sub">รอเพื่อนในห้องกด</small></span></button>
+            <button type="button" class="duel-option" data-duel="npc"><svg class="icon" aria-hidden="true"><use href="#i-robot"/></svg><span><strong>สู้กับ NPC</strong><small>เริ่มได้ทันที</small></span></button>
+            <button type="button" class="duel-option" data-duel="dummy"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg><span><strong>ลองอาชีพ</strong><small>ตีหุ่น ไม่จับเวลา</small></span></button>
+            </div>
+            <label class="duel-npc-pick"><span>อาชีพของ NPC</span><select id="duel-npc-weapon"></select></label>
             <div class="duel-watch-list" id="duel-watch" hidden>
               <h4>ดูคนอื่นประลอง</h4>
               <div id="duel-watch-rows"></div>
@@ -498,17 +519,8 @@
               <h4>ท้าเฉพาะคน</h4>
               <ul id="duel-player-rows"></ul>
             </div>
-            <div class="class-pick">
-              <p class="loadout-help">เลือกอาชีพ · ชี้ที่การ์ดเพื่อดู</p>
-              <div class="class-grid" id="class-grid" role="group" aria-label="อาชีพที่จะใช้ในลาน"></div>
-              <div class="loadout-detail" id="class-detail" aria-live="polite"></div>
             </div>
-            <div class="duel-modes">
-            <button type="button" class="duel-option" data-duel="queue"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><span><strong id="duel-queue-label">หาคู่ (คนจริง)</strong><small id="duel-queue-sub">รอเพื่อนในห้องกด</small></span></button>
-            <button type="button" class="duel-option" data-duel="npc"><svg class="icon" aria-hidden="true"><use href="#i-robot"/></svg><span><strong>สู้กับ NPC</strong><small>เริ่มได้ทันที</small></span></button>
-            <button type="button" class="duel-option" data-duel="dummy"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg><span><strong>ลองอาชีพ</strong><small>ตีหุ่น ไม่จับเวลา</small></span></button>
             </div>
-            <label class="duel-npc-pick"><span>อาชีพของ NPC</span><select id="duel-npc-weapon"></select></label>
           </section>
         </div>
         <div class="lounge-bar">

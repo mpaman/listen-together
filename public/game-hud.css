@@ -140,8 +140,8 @@
 /* ---------- ช่องอาวุธ/สกิล/ยา ---------- */
 .duel-kit-stam { height: 14px; border-radius: 8px; background: rgb(0 0 0 / 0.3); box-shadow: var(--lift); }
 .duel-kit-stam i { background: #e9b949; }
-.duel-slot, .duel-slot.is-skill, .duel-potion { border-radius: 10px; background: rgb(28 28 30 / 0.86); box-shadow: var(--lift); }
-.duel-slot.is-skill { box-shadow: inset 0 0 0 2px var(--cls, transparent), var(--lift); }
+.duel-slot, .duel-potion { border-radius: 10px; background: rgb(28 28 30 / 0.86); box-shadow: var(--lift); }
+.duel-skill-art { box-shadow: var(--lift); }
 
 /* ---------- ป้ายชื่อบนหัว ---------- */
 .lounge-name {

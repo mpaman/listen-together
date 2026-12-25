@@ -6,7 +6,9 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import { cleanGesture, cleanLook, cleanPose, createPerSecondLimiter, randomLook, spawnPose } from './avatar.js';
+import { slotIn } from './duel-arts.js';
 import { startBotMatch, tickBot } from './duel-bot.js';
+import { SLOTS } from '../public/arena-rules.js';
 import { DEFAULT_MAP, isMap } from '../public/lounge-maps.js';
 import { createItemState, drop, groundList, pickUp } from './items.js';
 import {
@@ -364,7 +366,7 @@ function emitDuelEvents(roomId, room, events, now) {
     else if (ev.type === 'act') audience.emit('duel:act', { id: ev.id, act: ev.act, on: ev.on, ms: ev.ms });
     else if (ev.type === 'dodge') audience.emit('duel:dodge', ev);
     else if (ev.type === 'healed') audience.emit('duel:healed', ev);
-    else if (['status', 'dot', 'trap', 'trapEnd', 'zone', 'orb'].includes(ev.type)) audience.emit(`duel:${ev.type}`, ev);
+    else if (['status', 'dot', 'trap', 'trapEnd', 'zone', 'orb', 'rift', 'pull', 'warp', 'kit'].includes(ev.type)) audience.emit(`duel:${ev.type}`, ev);
     else if (ev.type === 'revive' || ev.type === 'revived') audience.emit(`duel:${ev.type}`, ev);
   }
 }
@@ -979,7 +981,7 @@ io.on('connection', (socket) => {
       return reply({ queued: false });
     }
     const now = Date.now();
-    const res = joinQueue(arena, socket.id, userName, now, payload?.cls ?? payload?.loadout); // loadout = หน้าเว็บรุ่นเก่าที่ยังเปิดค้าง
+    const res = joinQueue(arena, socket.id, userName, now, payload?.cls ?? payload?.loadout, payload?.skills); // loadout = หน้าเว็บรุ่นเก่าที่ยังเปิดค้าง
     if (res.error) return reply(res);
     if (res.match) emitDuelEvents(roomId, room, [{ type: 'start', match: res.match }], now);
     else {
@@ -1001,7 +1003,7 @@ io.on('connection', (socket) => {
     }
     const now = Date.now();
     if (!allowGesture(now)) return reply({ error: 'กดถี่ไป รอแป๊บนึง' });
-    const res = joinTeam(room.arena, { id: socket.id, name: userName, cls: raw?.cls }, raw?.team, now);
+    const res = joinTeam(room.arena, { id: socket.id, name: userName, cls: raw?.cls, skills: raw?.skills }, raw?.team, now);
     if (res.error) return reply(res);
     if (res.match) emitDuelEvents(roomId, room, [{ type: 'start', match: res.match }], now);
     else {
@@ -1017,7 +1019,7 @@ io.on('connection', (socket) => {
     const room = roomId && rooms.get(roomId);
     if (!room || !allowGesture(Date.now())) return reply({ error: 'กดถี่ไป รอแป๊บนึง' });
     const now = Date.now();
-    const res = startBotMatch(room.arena, socket.id, userName, raw?.level, now, randomLook(), Math.random, raw?.cls ?? raw?.loadout, raw?.botWeapon);
+    const res = startBotMatch(room.arena, socket.id, userName, raw?.level, now, randomLook(), Math.random, raw?.cls ?? raw?.loadout, raw?.botWeapon, raw?.skills);
     if (res.error) return reply(res);
     emitDuelEvents(roomId, room, [{ type: 'start', match: res.match }], now);
     return reply({ ok: true });
@@ -1053,14 +1055,15 @@ io.on('connection', (socket) => {
     if (swing) io.to(audienceOf(roomId, match)).emit('duel:swing', { id: socket.id, ...swing });
   });
 
-  // สกิล Q ของอาชีพ · ใช้ไม่ได้ (cooldown/มึน) = บอกคนกดคนเดียว ให้หน้าเว็บคืนสถานะ
+  // สกิลของอาชีพ (slot q/r/v) · ใช้ไม่ได้ (cooldown/มึน) = บอกคนกดคนเดียว ให้หน้าเว็บคืนสถานะ
   socket.on('duel:skill', (raw) => {
     const match = myMatch();
     const now = Date.now();
     if (!match || !allowAttack(now)) return;
-    const res = useSkill(match, socket.id, raw?.ry, now);
-    if (res) io.to(audienceOf(roomId, match)).emit('duel:skill', { id: socket.id, ...res });
-    else socket.emit('duel:skill', { id: socket.id, denied: true, skillIn: Math.max(0, (match.fighters[socket.id]?.skillReadyAt ?? 0) - now) });
+    const slot = SLOTS.includes(raw?.slot) ? raw.slot : 'q'; // หน้าเว็บเก่าที่ยังไม่รีเฟรชไม่ส่ง slot
+    const res = useSkill(match, socket.id, raw?.ry, now, slot);
+    if (res) io.to(audienceOf(roomId, match)).emit('duel:skill', { id: socket.id, slot, ...res });
+    else socket.emit('duel:skill', { id: socket.id, denied: true, slot, skillIn: slotIn(match.fighters[socket.id], slot, now) });
   });
 
   // ท่าชาร์จ: on = เริ่มชาร์จ (กดค้าง) · off = ปล่อย → ออกท่า/ยกเลิก · ทุกเครื่องเห็นท่าง้าง/แสงชาร์จ
@@ -1080,7 +1083,7 @@ io.on('connection', (socket) => {
     const match = myMatch();
     const now = Date.now();
     if (!match || !allowGesture(now)) return;
-    if (setPracticeWeapon(match, socket.id, raw?.kind, now)) io.to(audienceOf(roomId, match)).emit('duel:state', publicMatch(match, now));
+    if (setPracticeWeapon(match, socket.id, raw?.kind, now, raw?.skills)) io.to(audienceOf(roomId, match)).emit('duel:state', publicMatch(match, now));
   });
 
   // ท่าป้องกัน/หลบ: block (ยก/ลดการ์ด) · roll (· dash ปิดไว้) · heal (ดื่มยา) → server เช็ค แล้วบอกทั้งสองคนให้เล่นท่า
@@ -1109,7 +1112,7 @@ io.on('connection', (socket) => {
     if (!allowGesture(now)) return reply({ error: 'กดถี่ไป รอแป๊บนึง' });
     const to = raw?.to;
     if (typeof to !== 'string' || !room.users.has(to)) return reply({ error: 'คนนี้ไม่อยู่ในห้องแล้ว' });
-    const res = sendChallenge(room.arena, { id: socket.id, name: userName, cls: raw?.cls }, to, now);
+    const res = sendChallenge(room.arena, { id: socket.id, name: userName, cls: raw?.cls, skills: raw?.skills }, to, now);
     if (res.error) return reply(res);
     if (res.match) {
       emitDuelEvents(roomId, room, [{ type: 'start', match: res.match }], now);
@@ -1134,7 +1137,7 @@ io.on('connection', (socket) => {
       return reply({ ok: true });
     }
     if (!allowGesture(now)) return reply({ error: 'กดถี่ไป รอแป๊บนึง' });
-    const res = acceptChallenge(room.arena, { id: socket.id, name: userName, cls: raw?.cls }, from, now);
+    const res = acceptChallenge(room.arena, { id: socket.id, name: userName, cls: raw?.cls, skills: raw?.skills }, from, now);
     if (res.error) return reply(res);
     emitDuelEvents(roomId, room, [{ type: 'start', match: res.match }], now);
     return reply({ ok: true });

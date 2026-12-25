@@ -14,7 +14,10 @@ function duel(clsA, clsB = 'sword', gap = 1.5, skill = undefined) {
   const match = arena.match;
   // อาชีพที่พักไว้ (CLASSES_OFF) เลือกผ่านเมนูไม่ได้ แต่กติกายังต้องถูก → ใส่ตรงๆ
   if (CLASSES_OFF.includes(clsA)) Object.assign(match.fighters.a, { cls: clsA, weapon: clsA });
-  if (skill) match.fighters.a.skillKey = skill;
+  // ชุดที่ 2 พักไว้/ย้ายปุ่ม แต่กติกายังต้องถูก → Q ของเทสต์นี้ = ชุดที่ 2
+  const OLD_Q = { sword: 'parry', hammer: 'leap', bow: 'trap', staff: 'icegrip', dagger: 'venom' };
+  match.fighters.a.skillKey = skill ?? OLD_Q[clsA];
+  match.fighters.b.skillKey = OLD_Q[clsB];
   setPose(match, 'a', { x: 0, y: 0, z: 0, ry: 0 });
   setPose(match, 'b', { x: 0, y: 0, z: gap, ry: Math.PI });
   return { arena, match, t };
@@ -345,7 +348,7 @@ test('publicMatch ส่งสถานะที่เหลือ เลือ�
   const pub = publicMatch(match, t);
   assert.equal(pub.fighters[0].hpMax, hpMaxOf('hammer'));
   assert.deepEqual(pub.fighters[1].status, { stun: 500 });
-  assert.deepEqual(pub.field, { traps: [], zones: [], orb: null });
+  assert.deepEqual(pub.field, { traps: [], zones: [], orb: null, rifts: [] });
   assert.ok(STATUS_KINDS.includes('bleed'));
 });
 

@@ -2,8 +2,9 @@
 // ความยากต่างกันที่ "ความไวในการตอบสนอง / ความแม่นในการเล็ง / โอกาสหลบ / ความเร็ว" ไม่ได้โกงดาเมจ
 // ไม่แตะ socket: คืนเหตุการณ์ให้ index.js กระจาย เหมือน duel.js
 import { act, attack, charge, createMatch, MAX_MATCHES, matchOf, specOf, useSkill } from './duel.js';
+import { keyIn, riftsOf, shadowOut, slotReady } from './duel-arts.js';
 import { disabled, held, immune } from './duel-status.js';
-import { BODY_RADIUS, CHARGE, CHARGES, CLASS_CHARGE, CLASS_SKILL, clampArena, cleanClass, hpMaxOf, inPillar, PERFECT_BLOCK, PLUNGES, POTION, ROLL_MS, slideSpeed, SKILLS, SLAM_DODGE_Y, SLOW_MOVE, STAMINA, WEAPON_KINDS, WEAPONS } from '../public/arena-rules.js';
+import { BODY_RADIUS, CHARGE, CHARGES, CLASS_CHARGE, clampArena, hpMaxOf, inPillar, PASSIVES, PERFECT_BLOCK, PLUNGES, POTION, ROLL_MS, slideSpeed, SKILLS, SLAM_DODGE_Y, SLOTS, SLOW_MOVE, STAMINA, WEAPON_KINDS, WEAPONS } from '../public/arena-rules.js';
 
 // kits = อาชีพที่บอทระดับนั้นสุ่มใช้ · skill = โอกาสใช้สกิล Q เมื่อจังหวะเหมาะ (ต่อรอบคิด) · charge = โอกาสกดค้างออกท่าชาร์จ
 export const BOT_LEVELS = {
@@ -70,11 +71,17 @@ export function preferredRange(kind) {
 // ท่าของคู่ที่กำลังจะโดนเรา (ง้างอยู่) → ต้องหลบ · ลูกยิงที่พุ่งมาหาเรา
 function threat(match, botId, me, now) {
   for (const p of match.pending) {
-    if (p.by === botId || p.counterOn || p.at - now > 700) continue;
+    if (p.by === botId || p.counterOn || p.warp) continue;
     const w = specOf(p);
+    if (p.at - now > (w.gauge ? 1000 : 700)) continue; // ไม้ตายวงกว้าง สัญญาณเตือนนาน ต้องเริ่มวิ่งก่อน
     const atk = p.center ? { ...p.center, y: 0 } : match.fighters[p.by].pose; // กระโจน/หอกผุด วงอยู่ที่จุดลง
     // ท่ารอบตัว (หมุนค้อน/วงน้ำแข็ง/ทุบแผ่นดิน) = เหมือนทุบเป็นวง แต่ศูนย์กลางคือตัวคนตี
-    if (w.type === 'around' || w.type === 'leap' || w.type === 'line') {
+    if (w.type === 'strip' || w.type === 'loom') {
+      // แนวฟันข้ามลาน: ออกด้านข้างฝั่งที่ใกล้ขอบกว่า
+      const side = (me.x - atk.x) * Math.cos(p.ry) - (me.z - atk.z) * Math.sin(p.ry);
+      const out = side < 0 ? -1 : 1;
+      if (Math.abs(side) < w.radius + BODY_RADIUS + 0.3) return { kind: 'strip', out: { x: Math.cos(p.ry) * out, z: -Math.sin(p.ry) * out } };
+    } else if (w.type === 'around' || ['burst', 'area', 'path'].includes(w.type) || w.type === 'leap' || w.type === 'line') {
       if (Math.hypot(me.x - atk.x, me.z - atk.z) < w.radius + BODY_RADIUS + 0.4) return { kind: 'slam', from: atk };
     } else if (w.type === 'slam') {
       const cx = atk.x + Math.sin(p.ry) * w.range;
@@ -83,7 +90,7 @@ function threat(match, botId, me, now) {
     } else if (w.type === 'plunge') {
       // กระโดดฟัน: กระโดดหลบไม่ได้ (ฟันจากข้างบน) → นับเป็นท่าประชิด ให้บล็อก/ปัด/กลิ้งแทน
       if (Math.hypot(me.x - atk.x, me.z - atk.z) < w.radius + BODY_RADIUS + 0.4) return { kind: 'melee', from: atk, at: p.at };
-    } else if (w.type === 'melee' && Math.hypot(me.x - atk.x, me.z - atk.z) < w.range + 0.8) {
+    } else if (['melee', 'flurry', 'shadow'].includes(w.type) && Math.hypot(me.x - atk.x, me.z - atk.z) < w.range + 0.8) {
       return { kind: 'melee', from: atk, at: p.at };
     }
   }
@@ -94,7 +101,7 @@ function threat(match, botId, me, now) {
     const ahead = (toMe.x * s.vx + toMe.z * s.vz) / speed; // ลูกจะผ่านเราในอีกกี่เมตร
     const side = Math.abs(toMe.x * s.vz - toMe.z * s.vx) / speed; // ห่างจากแนวลูกด้านข้าง
     // at = ลูกจะถึงตัวตอนไหน (ไว้ให้บอทยกการ์ดปัดให้ตรงจังหวะ)
-    if (ahead > 0 && ahead < 5 && side < specOf(s).radius + 0.7) return { kind: 'shot', dir: { x: s.vx / speed, z: s.vz / speed }, arrow: s.look === 'bow', at: now + (ahead / speed) * 1000 };
+    if (ahead > 0 && ahead < 5 && side < specOf(s).radius + 0.7) return { kind: 'shot', dir: { x: s.vx / speed, z: s.vz / speed }, arrow: ['bow', 'galeshot'].includes(s.look), at: now + (ahead / speed) * 1000 };
   }
   return null;
 }
@@ -135,11 +142,35 @@ export function skillFits(key, d, danger, clearLine) {
     case 'trap': return d < 6;
     case 'icegrip': return d < 2.5;
     case 'venom': return d > 1.8 && d < 9 && clearLine;
+    // ชุดที่ 3
+    case 'riftwave': return d > 1.2 && d < 6 && clearLine;
+    case 'riftburst': return true; // ใช้ได้ทุกระยะ ดูรอยแยกใน wasted
+    case 'riftcut': return d < 8;
+    case 'shadow': return d > 2 && d < 6;
+    case 'bloodrush': return d < 2.1;
+    case 'redmoon': case 'timestop': case 'blackhole': return d < 6.5;
+    case 'thrown': return d > 0.8 && d < 6 && clearLine;
+    case 'cyclone': return d > 2 && d < 8.5 && clearLine;
+    case 'rewind': return true;
     // ชุดที่พักไว้ (SKILLS_OFF)
     case 'bash': return d < 3;
     case 'whirl': return d < 2.3;
     case 'sweep': return d < 2.8;
     case 'frost': return d < 2.6;
+    // ท่าเพิ่ม 2026-12-26
+    case 'daybreak': case 'gravity': case 'loom': return d < 7;
+    case 'bloodweb': return d < 5.4;
+    case 'nightline': return d < 6.5;
+    case 'riftstep': return d > 1.5 && d < 4.8;
+    case 'bloodfan': return d > 1.2 && d < 5 && clearLine;
+    case 'eruption': return d > 1 && d < 6.5;
+    case 'galepush': return d < 4; // ไว้ผลักคนที่เข้ามาใกล้
+    case 'sandglass': return d < 6.8;
+    case 'faultline': return d > 0.8 && d < 6;
+    case 'firewheel': return d < 3;
+    case 'orbit': return d < 2.8;
+    case 'skybeam': return d < 12 && clearLine;
+    case 'stormbird': return d > 1.5 && d < 8.5;
     case 'volley': return d > 3.5 && d < 12 && clearLine;
     case 'knife': return d > 3 && d < 10 && clearLine;
     default: return false;
@@ -148,11 +179,30 @@ export function skillFits(key, d, danger, clearLine) {
 
 // ใช้ไปก็เสียเปล่า: วางกับดักซ้อนจุดเดิม · น้ำแข็งใส่คนที่ยังกันสถานะซ้ำอยู่
 function wasted(match, botId, key, now) {
-  const me = match.fighters[botId].pose;
+  const bot = match.fighters[botId];
+  const me = bot.pose;
+  const foe = match.fighters[match.order.find((id) => id !== botId)];
+  if (key === 'riftburst') return !riftsOf(match, botId).some((r) => Math.hypot(r.x - foe.pose.x, r.z - foe.pose.z) < SKILLS.riftburst.radius + 0.2);
+  if (key === 'rewind') return (bot.past[0]?.hp ?? 0) - bot.hp < 14;
   if (key === 'trap') return match.field.traps.some((t) => t.by === botId && Math.hypot(t.x - me.x, t.z - me.z) < 1.6);
-  if (key === 'icegrip') return immune(match.fighters[match.order.find((id) => id !== botId)], now);
+  if (key === 'icegrip' || key === 'bloodweb') return immune(foe, now);
   return false;
 }
+
+// สกิลที่ควรกดตอนนี้: ไม้ตายก่อน แล้ว R แล้ว Q · เงาที่ปล่อยไว้ใกล้คู่ = กดซ้ำเพื่อสลับ
+function pickSlot(match, botId, now, d, danger, clearLine) {
+  const bot = match.fighters[botId];
+  const foe = match.fighters[match.order.find((id) => id !== botId)].pose;
+  return [...SLOTS].reverse().find((slot) => {
+    const key = keyIn(bot, slot);
+    if (!key) return false;
+    if (key === 'shadow' && shadowOut(bot, now)) return Math.hypot(bot.shadow.x - foe.x, bot.shadow.z - foe.z) < SKILLS.shadow.range;
+    return slotReady(match, bot, slot, now) && skillFits(key, d, danger, clearLine) && !wasted(match, botId, key, now);
+  });
+}
+
+// ความเร็วระหว่างหมุน/ฟันรัว ตามท่าที่ใช้อยู่ (วงล้อเพลิงวิ่งเต็มสปีด หมุนค้อนเดิมช้า)
+const spinMove = (bot) => Math.max(...SLOTS.map((slot) => SKILLS[keyIn(bot, slot)]).filter((s) => s && (s.ticks || s.combo)).map((s) => s.move ?? 1), 0) || SKILLS.whirl.move;
 
 // เดิน 1 tick ของบอท · คืนเหตุการณ์ (swing / state / act) ให้ index.js กระจาย
 export function stepBot(match, botId, now, dt) {
@@ -210,10 +260,10 @@ export function stepBot(match, botId, now, dt) {
   if (now >= brain.nextThinkAt) {
     brain.nextThinkAt = now + cfg.react * (0.7 + brain.rand() * 0.6);
     const danger = threat(match, botId, me, now);
-    const key = bot.skillKey ?? CLASS_SKILL[bot.cls];
-    // สกิล Q: เข้าจังหวะ + สุ่มผ่านตามระดับ → ใช้แทนการหลบรอบนี้ (สวนกลับ = รับท่าที่มา)
-    const skilled = key && !bot.chargeFrom && now >= bot.skillReadyAt && now >= bot.readyAt && skillFits(key, dist, danger, !blockedLine(me, them, match.obstacles)) && !wasted(match, botId, key, now) && brain.rand() < cfg.skill
-      && useBotSkill(match, botId, brain, angleTo(me, them) + (brain.rand() - 0.5) * 2 * cfg.aimErr, now, events);
+    const slot = !bot.chargeFrom && now >= bot.readyAt ? pickSlot(match, botId, now, dist, danger, !blockedLine(me, them, match.obstacles)) : undefined;
+    // สกิล: เข้าจังหวะ + สุ่มผ่านตามระดับ → ใช้แทนการหลบรอบนี้ (สวนกลับ = รับท่าที่มา)
+    const skilled = slot && brain.rand() < cfg.skill
+      && useBotSkill(match, botId, brain, { ry: angleTo(me, them) + (brain.rand() - 0.5) * 2 * cfg.aimErr, slot }, now, events);
     if (!skilled && danger && now >= brain.dodgeUntil && brain.rand() < cfg.dodge) {
       // โล่ใหญ่ (wall) บล็อกได้แทบหมด → ต้องนับว่าการ์ดดีด้วย (เดิมเช็คแค่ guard ≥ 0.6 → บอทถือโล่ไม่เคยยกโล่เลย)
       const sturdy = WEAPONS[bot.weapon].guard >= 0.6 || Boolean(WEAPONS[bot.weapon].wall);
@@ -231,6 +281,7 @@ export function stepBot(match, botId, now, dt) {
         raiseGuard(match, botId, brain, now, events);
       } else {
         if (danger.kind === 'shot') brain.dodgeDir = { x: -danger.dir.z * brain.strafe, z: danger.dir.x * brain.strafe }; // หลบข้าง
+        else if (danger.kind === 'strip') brain.dodgeDir = danger.out;
         else brain.dodgeDir = { x: me.x - danger.from.x, z: me.z - danger.from.z }; // ถอยออก
         const rolled = bot.stamina >= STAMINA.roll + 10 && act(match, botId, 'roll', now);
         if (rolled) {
@@ -259,7 +310,8 @@ export function stepBot(match, botId, now, dt) {
   const orb = wantsOrb(match, bot, me, them);
   const frozen = held(bot, now);
   const speed = (WALK + 1) * cfg.speed * WEAPONS[bot.weapon].move * (bot.blocking ? 0.5 : 1) * (drinking ? POTION.move : 1) * (bot.chargeFrom ? CHARGE.move : 1)
-    * (now < bot.slowUntil ? SLOW_MOVE : 1) * (spinning ? SKILLS.whirl.move : 1) * (frozen || now < bot.parryUntil ? 0 : 1);
+    * (now < bot.slowUntil ? SLOW_MOVE : 1) * (spinning ? spinMove(bot) : 1) * (now < bot.windUntil ? PASSIVES.bow.move : 1)
+    * (frozen || now < bot.parryUntil || now < bot.stillUntil || now < bot.leapUntil ? 0 : 1);
   if (frozen) {
     brain.dodgeUntil = 0;
   } else if (now < brain.dodgeUntil && brain.dodgeDir) {
@@ -374,10 +426,10 @@ function botPlunge(match, botId, brain, cfg, dist, now, events) {
 }
 
 // บอทใช้สกิล: กระแทกโล่ต้องพุ่งเอง (คนจริงพุ่งในเครื่องตัวเอง) → ใช้ทางเดียวกับกลิ้ง (dodgeDir/rollSpeed)
-function useBotSkill(match, botId, brain, ry, now, events) {
-  const res = useSkill(match, botId, ry, now);
+function useBotSkill(match, botId, brain, { ry, slot }, now, events) {
+  const res = useSkill(match, botId, ry, now, slot);
   if (!res) return false;
-  events.push({ type: 'skill', id: botId, ...res });
+  events.push({ type: 'skill', id: botId, slot, ...res });
   if (res.lunge) lungeBot(brain, res, now);
   if (res.skill === 'leap') {
     const { pose } = match.fighters[botId];
@@ -398,7 +450,7 @@ export function botKitFor(kind) {
   return WEAPON_KINDS.includes(kind) ? kind : null;
 }
 
-export function startBotMatch(arena, id, name, level, now, look, rand = Math.random, cls = undefined, botWeapon = undefined) {
+export function startBotMatch(arena, id, name, level, now, look, rand = Math.random, cls = undefined, botWeapon = undefined, skills = undefined) {
   if (matchOf(arena, id)) return { error: 'กำลังประลองอยู่' };
   if (arena.matches.size >= MAX_MATCHES) return { error: 'ลานเต็ม รอแมตช์อื่นจบก่อน' };
   if (!BOT_LEVELS[level]) return { error: 'ไม่มีโหมดนี้' };
@@ -406,7 +458,7 @@ export function startBotMatch(arena, id, name, level, now, look, rand = Math.ran
   const botId = `npc:${arena.seq + 1}`;
   const kits = BOT_LEVELS[level].kits;
   const botKit = botKitFor(botWeapon) ?? kits[Math.floor(rand() * kits.length)];
-  const match = createMatch(arena, [{ id, name, cls: cleanClass(cls) }, { id: botId, name: BOT_LEVELS[level].name, look, cls: botKit }], now, { brain: createBrain(level, rand), botId, ...(level === 'dummy' ? { practice: true } : {}) });
+  const match = createMatch(arena, [{ id, name, cls, skills }, { id: botId, name: BOT_LEVELS[level].name, look, cls: botKit }], now, { brain: createBrain(level, rand), botId, ...(level === 'dummy' ? { practice: true } : {}) });
   return { match };
 }
 

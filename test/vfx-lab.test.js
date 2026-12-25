@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { attackSpec, CHARGES, CLASS_CHARGE, CLASS_SKILL, SKILLS } from '../public/arena-rules.js';
+import { attackSpec, CHARGES, CLASS_CHARGE, SKILL_POOL, SKILLS } from '../public/arena-rules.js';
 import { createCombatVfx } from '../public/vfx/index.js';
 import { Group, Scene, Vector3 } from 'three';
 
@@ -19,7 +19,8 @@ test('ไฟล์ไม่เกิน 400 บรรทัด และไม�
 });
 test('เกมเรียกเอฟเฟกต์ผ่าน duel-vfx.js ที่เดียว · กันภาพเดิมกับใหม่ซ้อนกัน', () => {
   const dir = new URL('../public/', import.meta.url);
-  const users = readdirSync(dir).filter((f) => f.endsWith('.js') && /\/vfx\//.test(readFileSync(new URL(f, dir), 'utf8')));
+  // ยกเว้น lens/dim: ปรับสีทั้งจอ ไม่ได้วาดท่า ลานจึงเรียกตรงได้
+  const users = readdirSync(dir).filter((f) => f.endsWith('.js') && /\/vfx\/(?!lens|dim)/.test(readFileSync(new URL(f, dir), 'utf8')));
   assert.deepEqual(users, ['duel-vfx.js']);
   const duel = readFileSync(new URL('lounge-duel.js', dir), 'utf8');
   assert.doesNotMatch(duel, /lounge-(skillshow|guardfx)/);
@@ -52,8 +53,11 @@ for (const kind of ['sword', 'dagger', 'hammer', 'bow', 'staff']) {
       vfx.chargeFull(e, kind);
       vfx.charge(e, CLASS_CHARGE[kind], CHARGES[CLASS_CHARGE[kind]], 0);
     });
-    const s = SKILLS[CLASS_SKILL[kind]];
-    play(() => vfx.skill(e, CLASS_SKILL[kind], s, 0, { ms: s.windup ?? s.window, at: { x: 0, z: 3 } }));
+    for (const key of Object.values(SKILL_POOL[kind]).flat()) {
+      const s = SKILLS[key];
+      const ms = (s.windup ?? s.window) + (s.hits?.at(-1).at ?? 0);
+      play(() => vfx.skill(e, key, s, 0, { ms, at: { x: 0, z: 3 }, spots: [{ x: 0, z: 3 }, { x: 1, z: 3 }, { x: 2, z: 3 }], reach: s.reach }));
+    }
     play(() => vfx.impact(foe, { weapon: kind, dmg: 10, kx: 0, kz: 1 }, true));
     play(() => vfx.ko(foe, { weapon: kind, kx: 0, kz: 1 }));
     play(() => vfx.roll(e, 0, 450));
@@ -73,6 +77,39 @@ test('การ์ดค้างตลอดที่ยก แล้วหา�
   vfx.attack(e, 'staff', attackSpec('staff', 0), 0);
   vfx.clear();
   run(vfx, 1);
+  assert.equal(vfx.stats().pieces, 0);
+});
+test('สัญญาณเตือน: ขึ้นทันที อยู่จนถึงตอนโดน แล้วหาย · ตรงเวลาแม้ภาพกำลังค้าง · ยกเลิกได้', () => {
+  const vfx = createCombatVfx(new Scene());
+  vfx.omen({ x: 0, z: 0, radius: 2, ms: 1000, cls: 'hammer' });
+  vfx.omen({ x: 0, z: 0, radius: 1, ms: 1000, cls: 'sword', strip: { ry: 0, length: 15 } });
+  run(vfx, 0.9);
+  assert.equal(vfx.stats().pieces, 2);
+  vfx.impact(fighter('sword', 3), { weapon: 'sword', dmg: 30, kx: 0, kz: 1 }, true); // ภาพค้าง
+  run(vfx, 0.2);
+  const draws = vfx.stats().pieces;
+  vfx.omen({ x: 0, z: 0, radius: 2, ms: 1000, cls: 'staff' }).end();
+  vfx.omen({ x: 0, z: 0, radius: 2, ms: 2000, cls: 'staff', wait: 1000 }).end();
+  run(vfx, 5);
+  assert.ok(draws > 0);
+  assert.equal(vfx.stats().pieces, 0);
+});
+test('รอยแยกค้างตามเวลาที่ server บอก · ถูกใช้ไปแล้วหายทันที · พายุ/ย้ายที่จบเอง', () => {
+  const vfx = createCombatVfx(new Scene());
+  const one = vfx.rift({ x: 0, z: 0, ms: 10000 });
+  vfx.rift({ x: 1, z: 0, ms: 10000 });
+  run(vfx, 5);
+  assert.equal(vfx.stats().pieces, 4);
+  one.end();
+  run(vfx, 1);
+  assert.equal(vfx.stats().pieces, 2);
+  run(vfx, 5);
+  assert.equal(vfx.stats().pieces, 0);
+  vfx.storm({ x: 0, z: 0, radius: 2.4, ms: 1200 });
+  for (const key of ['rewind', 'redmoon']) vfx.warp(fighter('staff'), key, { x: 0, z: 0 }, { x: 3, z: 3 });
+  run(vfx, 0.2);
+  assert.ok(vfx.stats().pieces > 0);
+  run(vfx, 5);
   assert.equal(vfx.stats().pieces, 0);
 });
 test('dispose() คืนทุกอย่างออกจากฉาก', () => {

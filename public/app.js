@@ -16,6 +16,7 @@ import { createHostLink } from './host-link.js';
 import { createLyrics } from './lyrics.js';
 import { createChallenges } from './duel-challenge.js';
 import { createTeamLobby } from './duel-lobby.js';
+import { readSkills } from './duel-loadout.js';
 import { createStageView } from './stage-view.js';
 import { createScreenFull } from './screen-full.js';
 import { createVolume } from './volume.js';
@@ -436,7 +437,7 @@ function onDuelButton() {
 }
 function joinDuelQueue() {
   // ส่งอาชีพที่เลือกในเมนูไปด้วย (server เช็คซ้ำ ผิดรูป = ใช้อาชีพเริ่มต้น)
-  socket.emit('duel:join', { cls: duelClass() }, (res) => {
+  socket.emit('duel:join', duelPick(), (res) => {
     if (res?.error) return ui.toast(res.error);
     duelQueued = Boolean(res?.queued);
     renderDuelButton();
@@ -487,29 +488,30 @@ function onDuelMenu(kind) {
   if (kind === 'queue') return joinDuelQueue();
   // สู้ NPC: ส่งอาชีพที่เลือกให้ NPC ไปด้วย (ว่าง = สุ่ม) · ลองอาวุธ (หุ่น) ไม่ตีอยู่แล้ว ไม่ต้องส่ง
   const botWeapon = kind === 'npc' ? panels.npcWeapon() : null;
-  socket.emit('duel:npc', { level: kind === 'dummy' ? 'dummy' : 'normal', cls: duelClass(), botWeapon }, (res) => res?.error && ui.toast(res.error));
+  socket.emit('duel:npc', { level: kind === 'dummy' ? 'dummy' : 'normal', ...duelPick(), botWeapon }, (res) => res?.error && ui.toast(res.error));
 }
 // ท้าเฉพาะคน: รายชื่อในเมนูประลอง + การ์ดคำท้าที่มีคนส่งมา (duel-challenge.js)
 // รับคำท้าได้ก่อนเคยเปิดเกม (แผงยังไม่โหลด) → ใช้อาชีพที่จำไว้ในเครื่อง · server ตรวจซ้ำ ผิดรูป = อาชีพเริ่มต้น
-function duelClass() {
-  if (panels) return panels.duelClass();
+function duelPick() {
+  if (panels) return panels.duelPick();
   try {
-    return localStorage.getItem('duel-class') ?? undefined;
+    const cls = localStorage.getItem('duel-class') ?? undefined;
+    return { cls, skills: readSkills(cls) };
   } catch {
-    return undefined;
+    return {};
   }
 }
 const challenges = createChallenges({
   socket,
   getPlayers: () => lounge?.duel.players() ?? [],
-  getClass: duelClass,
+  getPick: duelPick,
   toast: (text, iconName) => ui.toast(text, iconName),
   canPlay: isDesktop,
 });
 // ห้องรอ 2v2: ช่องทีมแดง/น้ำเงินในเมนูประลอง (duel-lobby.js)
 const teamLobby = createTeamLobby({
   socket,
-  getClass: duelClass,
+  getPick: duelPick,
   toast: (text, iconName) => ui.toast(text, iconName),
 });
 socket.on('duel:lobby', (teams) => {
@@ -562,7 +564,7 @@ socket.on('duel:act', (ev) => lounge?.duel.act(ev));
 socket.on('duel:skill', (ev) => lounge?.duel.skill(ev));
 socket.on('duel:charge', (ev) => lounge?.duel.charge(ev));
 socket.on('duel:parry', (ev) => lounge?.duel.parry(ev));
-for (const name of ['status', 'dot', 'trap', 'trapEnd', 'zone', 'orb']) socket.on(`duel:${name}`, (ev) => lounge?.duel[name](ev));
+for (const name of ['status', 'dot', 'trap', 'trapEnd', 'zone', 'orb', 'rift', 'pull', 'warp', 'kit']) socket.on(`duel:${name}`, (ev) => lounge?.duel[name](ev));
 socket.on('duel:stamina', (values) => lounge?.duel.stamina(values));
 socket.on('duel:dodge', (ev) => lounge?.duel.dodge(ev));
 socket.on('duel:healed', (ev) => lounge?.duel.healed(ev));
@@ -932,7 +934,7 @@ async function changeMap(map) {
 async function initLounge() {
   try {
     const [{ createLounge }, lazyPanels] = await Promise.all([import('./lounge.js'), import('./lounge-panels.js')]);
-    panels ??= lazyPanels.createPanels();
+    panels ??= lazyPanels.createPanels({ look: () => myLook, canPreview: () => !lounge?.softwareGpu });
     lounge = createLounge($('lounge'), {
       socket,
       onPose: (pose) => joined && socket.emit('pose', pose),
@@ -976,7 +978,7 @@ async function initLounge() {
   document.addEventListener('fullscreenchange', () => $('fullscreen-btn').setAttribute('aria-pressed', String(Boolean(document.fullscreenElement))));
   for (const opt of document.querySelectorAll('#duel-panel [data-duel]')) opt.addEventListener('click', () => onDuelMenu(opt.dataset.duel));
   // เปลี่ยนอาชีพตอนรออยู่ในห้องรอ 2v2 → แจ้ง server (การ์ดอาชีพเลือกเสร็จก่อน event ลอยขึ้นมาถึงตรงนี้)
-  $('duel-panel').querySelector('.class-pick').addEventListener('click', () => teamLobby.syncClass());
+  window.addEventListener('chok:duel-pick', () => teamLobby.syncPick());
   renderDuelButton();
   for (const btn of document.querySelectorAll('.lounge-zoom [data-zoom]')) {
     btn.addEventListener('click', () => lounge.zoomBy(btn.dataset.zoom === 'in' ? 1 / 1.15 : 1.15));
@@ -1660,6 +1662,7 @@ document.addEventListener('keydown', (e) => {
   const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1];
   if (!digit || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !lounge || $('game').hidden || $('profile').open) return;
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || actionOf(e.code)) return;
+  if (lounge.duel.practiceKey(Number(digit))) return e.preventDefault(); // ลานทดลอง: เลข 1–6 = ใส่สกิลที่จะลอง
   if (lounge.duel.inArena() || lounge.duel.watching() || lounge.tracks.open() || document.querySelector('.lounge-panel:not([hidden])')) return;
   e.preventDefault();
   document.querySelector(`#emote-pop [data-num="${digit}"]`)?.click();

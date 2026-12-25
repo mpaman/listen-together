@@ -77,7 +77,7 @@ export function createWorld(makeSystem, clock) {
     await Promise.all(actors.flatMap((a) => ['r', 'l'].flatMap((s) => a.av.debugModel().sockets[s].children.map((o) => o.userData.ready))));
     await new Promise((r) => setTimeout(r, 150));
   }
-  // วงเตือนกับกับดักเป็นของกติกาเกม ไม่ใช่ส่วนที่ออกแบบใหม่ ทั้งสองชุดจึงเห็นเหมือนกัน
+  // กับดักเป็นของกติกาเกม ทั้งสองชุดเห็นเหมือนกัน · วงเตือนนี้ใช้กับชุดเดิมเท่านั้น ชุดใหม่ใช้พื้นร้าว (vfx.omen)
   const marks = [];
   const markMat = new THREE.MeshBasicMaterial({ color: 0xe43b44, transparent: true, opacity: 0.8, depthWrite: false });
   const steel = new THREE.MeshLambertMaterial({ color: 0x7b8794, emissive: 0x23272f });

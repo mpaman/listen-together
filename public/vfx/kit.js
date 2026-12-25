@@ -1,6 +1,6 @@
 // คำสั่งสำเร็จรูปที่ทุกอาชีพใช้ประกอบท่า · แต่ละชิ้นทำหน้าที่เดียว
 import { FORM, STYLE } from './bands.js';
-import { EARTH } from './palette.js';
+import { EARTH, PAL } from './palette.js';
 import { FACE, SHAPE } from './quads.js';
 
 export const CHEST = 0.95;
@@ -90,5 +90,5 @@ export function createKit(core) {
     mine[name] = now;
     fn();
   }
-  return { shards, stars, dust, burst, cut, crescent, shock, hoop, lance, crack, stain, groundCut, crown, debris, paced };
+  return { shards, stars, dust, burst, cut, crescent, shock, hoop, lance, crack, stain, groundCut, crown, debris, paced, pal: PAL };
 }

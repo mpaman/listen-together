@@ -21,8 +21,8 @@ function button(text, primary, onClick) {
   return btn;
 }
 
-// canPlay() = เครื่องนี้เล่นลานประลองได้ไหม (คอมเท่านั้น)
-export function createChallenges({ socket, getPlayers, getClass, toast, canPlay }) {
+// getPick() = { cls, skills } ที่จะใช้ลงสนาม · canPlay() = เครื่องนี้เล่นลานประลองได้ไหม (คอมเท่านั้น)
+export function createChallenges({ socket, getPlayers, getPick, toast, canPlay }) {
   let pending = null; // คำท้าของเราที่รอคำตอบ { to, name, timer }
   const invites = new Map(); // ไอดีคนท้า → { card, timer }
   const stack = document.createElement('div');
@@ -40,7 +40,7 @@ export function createChallenges({ socket, getPlayers, getClass, toast, canPlay 
     render();
   }
   function challenge({ id, name }) {
-    socket.emit('duel:challenge', { to: id, cls: getClass() }, (res) => {
+    socket.emit('duel:challenge', { to: id, ...getPick() }, (res) => {
       if (res?.error) return toast(res.error);
       if (!res?.sent) return; // อีกฝ่ายท้าเราอยู่แล้ว = เริ่มเลย (duel:start จัดการต่อ)
       clearTimeout(pending?.timer);
@@ -86,7 +86,7 @@ export function createChallenges({ socket, getPlayers, getClass, toast, canPlay 
   }
   function answer(from, accept, card) {
     for (const btn of card.querySelectorAll('button')) btn.disabled = true;
-    socket.emit('duel:answer', { from, accept, cls: accept ? getClass() : undefined }, (res) => {
+    socket.emit('duel:answer', { from, accept, ...(accept ? getPick() : {}) }, (res) => {
       if (res?.error) {
         toast(res.error);
         // ลานเต็ม = คำท้ายังอยู่ กดใหม่ได้ · หมดอายุ/ถูกยกเลิก การ์ดหายเองตามเวลาหรือ duel:challengeGone

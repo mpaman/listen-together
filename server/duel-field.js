@@ -1,13 +1,14 @@
 // ของที่อยู่บนพื้นลาน: กับดักของนักธนู · พื้นแตกจากกระโจนถล่ม · ลูกแก้วกลางลาน
 // pure ไม่แตะ socket/เวลาเครื่อง · การทำดาเมจส่งกลับไปให้ duel.js (hit) ตัดสินที่เดียว
 import { BODY_RADIUS, ORB, orbSpot, hpMaxOf, SKILLS } from '../public/arena-rules.js';
+import { publicRift } from './duel-arts.js';
 import { immune } from './duel-status.js';
 
 const round = (v) => Math.round(v * 100) / 100;
 const STEP_Y = 0.25; // ลอยสูงกว่านี้ = ข้ามกับดัก/พื้นแตกได้
 const near = (pose, at, r) => Math.hypot(pose.x - at.x, pose.z - at.z) <= r;
 
-export const newField = (now) => ({ traps: [], trapSeq: 0, zones: [], orb: null, orbCount: 0, orbAt: now + ORB.every });
+export const newField = (now) => ({ traps: [], trapSeq: 0, zones: [], rifts: [], riftSeq: 0, pulls: [], orb: null, orbCount: 0, orbAt: now + ORB.every });
 
 // ---------- กับดัก ----------
 // วางที่เท้า · เกินเพดานต่อคน = อันเก่าสุดของคนนั้นหายไป
@@ -77,7 +78,7 @@ function stepOrb(match, now, events) {
   field.orbAt = now + ORB.every;
   const before = taker.hp;
   if (kind === 'heal') taker.hp = Math.min(hpMaxOf(taker.cls), taker.hp + ORB.heal);
-  else taker.skillReadyAt = 0;
+  else taker.skillReadyAt = taker.rReadyAt = 0;
   events.push({ type: 'orb', state: 'taken', kind, x, z, id: taker.id, hp: taker.hp, gain: taker.hp - before });
 }
 
@@ -89,5 +90,6 @@ export function stepField(match, now, events, hit) {
 export const publicField = (match, now) => ({
   traps: match.field.traps.map((t) => publicTrap(t, now)),
   zones: match.field.zones.map((z) => ({ x: round(z.x), z: round(z.z), radius: z.radius, ms: z.until - now })),
+  rifts: match.field.rifts.map((r) => publicRift(r, now)),
   orb: publicOrb(match.field.orb),
 });

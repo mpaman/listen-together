@@ -3,11 +3,14 @@
 // server เป็นคนตัดสินดาเมจทั้งหมด (คนตีแค่บอกว่า "ฟันแล้ว" คนโดนแค่ส่งตำแหน่ง) → โกงยิงโดนเองไม่ได้
 // ฟังก์ชันในไฟล์นี้ไม่แตะ socket/เวลาเครื่อง: รับ now เข้ามา คืนรายการเหตุการณ์ ให้ index.js เป็นคนกระจาย
 import {
-  ARENA_HALF, attackSpec, BLOCK_ARC, BODY_HEIGHT, BODY_RADIUS, CHARGE, chargePower, chargeSpec, CHARGES, CLASS_CHARGE, PERFECT_BLOCK, RIPOSTE, riposteDmg, CLASS_SKILL, COMBO_WINDOW, nextComboStep, clampArena, cleanClass, COUNTDOWN_MS, DASH_ENABLED, DASH_MS, FIGHT_MS, SHIELD,
+  ARENA_HALF, attackSpec, BLOCK_ARC, BODY_HEIGHT, BODY_RADIUS, CHARGE, chargePower, chargeSpec, CHARGES, CLASS_CHARGE, PERFECT_BLOCK, RIPOSTE, riposteDmg, COMBO_WINDOW, nextComboStep, clampArena, cleanClass, cleanSkills, COUNTDOWN_MS, DASH_ENABLED, DASH_MS, FIGHT_MS, SHIELD,
   hpMaxOf, BACKSTAB_BLEED, canPlunge, leapLanding, PLUNGE, plungeBusy, plungeSpec, plungeWindup, linePoints, inPillar, obstaclesOf, pickMap, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHOT_HEIGHT, SKILL_RECOVER_MS, SKILLS, SLAM_DODGE_Y, SPAWNS, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS,
-  REVIVE, TEAM_FIGHT_MS, TEAM_SIZE, TEAM_SPAWNS,
+  REVIVE, SLOTS, TEAM_FIGHT_MS, TEAM_SIZE, TEAM_SPAWNS,
 } from '../public/arena-rules.js';
 import { RESTS } from './avatar.js';
+import {
+  afterHit, canSwap, castArt, freeSkills, hasteOf, countCast, isArt, keyIn, newKit, openPull, publicKit, pushKitChanges, resetKit, resolveArt, shadowOut, skillPower, slotIn, slotReady, spendSlot, staleAfterWarp, stepArts, swapShadow,
+} from './duel-arts.js';
 import { addCrack, newField, placeTrap, publicField, stepField } from './duel-field.js';
 import { applyStatuses, clearStatuses, disabled, held, newStatuses, pushStatusChanges, statusLeft, stepDots } from './duel-status.js';
 import { assistAim, recordTrail, seenPoses, withGrace } from './duel-aim.js';
@@ -47,12 +50,18 @@ export function matchOf(arena, id) {
 // ติดเลขแมตช์ให้ทุกเหตุการณ์ → index.js รู้ว่าต้องส่งให้ใคร · หน้าเว็บกรองเฉพาะแมตช์ตัวเอง
 const tagged = (match, events) => events.map((e) => ({ ...e, matchId: match.id }));
 
+// อาชีพ + สกิลที่เลือกวาง · ตรวจตรงนี้ที่เดียวก่อนเก็บ (ของที่หน้าเว็บส่งมาเชื่อไม่ได้)
+function pickOf(cls, skills) {
+  const kind = cleanClass(cls);
+  return { cls: kind, skills: cleanSkills(kind, skills) };
+}
+
 // ---------- คิว ----------
 // กดเข้าคิว: ถ้ามีคนรออยู่แล้วและลานว่าง → เริ่มแมตช์ทันที · คืน { queued } หรือ { match }
-export function joinQueue(arena, id, name, now, cls) {
+export function joinQueue(arena, id, name, now, cls, skills) {
   if (isFighter(arena, id)) return { error: 'กำลังประลองอยู่' };
   leaveTeam(arena, id); // รอได้ทีละที่: คิว 1v1 หรือห้องรอ 2v2
-  if (!arena.queue.some((q) => q.id === id)) arena.queue.push({ id, name, cls: cleanClass(cls) });
+  if (!arena.queue.some((q) => q.id === id)) arena.queue.push({ id, name, ...pickOf(cls, skills) });
   const match = startIfReady(arena, now);
   return match ? { match } : { queued: true };
 }
@@ -69,14 +78,14 @@ export const isFighter = (arena, id) => Boolean(matchOf(arena, id));
 // ---------- ห้องรอ 2v2 ----------
 const teamCount = (arena, team) => arena.lobby.filter((p) => p.team === team).length;
 // เลือกฝั่ง (0 = แดง, 1 = น้ำเงิน) หรือย้ายฝั่ง · คืน { joined, match? } / { error }
-export function joinTeam(arena, { id, name, cls }, team, now) {
+export function joinTeam(arena, { id, name, cls, skills }, team, now) {
   if (team !== 0 && team !== 1) return { error: 'ไม่มีทีมนี้' };
   if (isFighter(arena, id)) return { error: 'กำลังประลองอยู่' };
   const mine = arena.lobby.find((p) => p.id === id);
   if (mine?.team !== team && teamCount(arena, team) >= TEAM_SIZE) return { error: 'ทีมนี้เต็มแล้ว' };
   leaveTeam(arena, id);
   leaveQueue(arena, id);
-  arena.lobby.push({ id, name, cls: cleanClass(cls), team });
+  arena.lobby.push({ id, name, ...pickOf(cls, skills), team });
   const match = startTeamIfReady(arena, now);
   return { joined: true, ...(match ? { match } : {}) };
 }
@@ -85,7 +94,7 @@ export function leaveTeam(arena, id) {
   arena.lobby = arena.lobby.filter((p) => p.id !== id);
   return arena.lobby.length !== before;
 }
-export const lobbyView = (arena) => [0, 1].map((team) => arena.lobby.filter((p) => p.team === team).map(({ id, name, cls }) => ({ id, name, cls })));
+export const lobbyView = (arena) => [0, 1].map((team) => arena.lobby.filter((p) => p.team === team).map(({ id, name, cls, skills }) => ({ id, name, cls, skills })));
 // ครบสองฝั่งและยังเปิดแมตช์เพิ่มได้ → เริ่ม 2v2 (ลานเต็ม = รออยู่ในห้องรอ แมตช์อื่นจบแล้วเริ่มเอง)
 export function startTeamIfReady(arena, now) {
   if (arena.matches.size >= MAX_MATCHES || arena.lobby.length < TEAM_SIZE * 2) return null;
@@ -114,7 +123,7 @@ export function sendChallenge(arena, from, toId, now) {
   if (openChallenge(arena, from.id, toId, now)) return { repeat: true };
   if (now < (arena.declined.get(pairKey(from.id, toId)) ?? 0)) return { error: 'อีกฝ่ายเพิ่งปฏิเสธ รอแป๊บนึงค่อยท้าใหม่' };
   const replaced = cancelChallenge(arena, from.id);
-  arena.challenges.set(from.id, { from: { id: from.id, name: from.name, cls: cleanClass(from.cls) }, to: toId, at: now });
+  arena.challenges.set(from.id, { from: { id: from.id, name: from.name, ...pickOf(from.cls, from.skills) }, to: toId, at: now });
   return { sent: true, ...(replaced ? { replaced } : {}) };
 }
 // คืนไอดีคนที่เคยถูกท้าไว้ (ไม่ได้ท้าใคร = null)
@@ -131,7 +140,7 @@ export function acceptChallenge(arena, me, fromId, now) {
   if (arena.matches.size >= MAX_MATCHES) return { error: 'ลานเต็มแล้ว รอคู่อื่นจบก่อน' };
   leaveQueue(arena, me.id);
   leaveQueue(arena, fromId);
-  return { match: createMatch(arena, [found.from, { id: me.id, name: me.name, cls: me.cls }], now) };
+  return { match: createMatch(arena, [found.from, { id: me.id, name: me.name, cls: me.cls, skills: me.skills }], now) };
 }
 export function declineChallenge(arena, id, fromId, now) {
   if (!openChallenge(arena, fromId, id, now)) return false;
@@ -162,13 +171,14 @@ export function startIfReady(arena, now) {
 export function createMatch(arena, players, now, extra = {}) {
   arena.seq += 1;
   const fighters = {};
-  players.forEach(({ id, name, look, cls, team }, side) => {
+  players.forEach(({ id, name, look, cls, skills, team }, side) => {
     const spawn = (extra.teams ? TEAM_SPAWNS : SPAWNS)[side];
-    const kind = cleanClass(cls);
+    const { cls: kind, skills: picked } = pickOf(cls, skills);
     // weapon = อาวุธในมือ = อาชีพ (ชื่อเดียวกัน) · skillReadyAt = สกิล Q ใช้ได้อีกเมื่อไหร่
     fighters[id] = {
-      id, name, side, team: extra.teams ? team : side, left: false, safeUntil: 0, reviveBy: null, reviveFrom: 0, hp: hpMaxOf(kind), cls: kind, weapon: kind, readyAt: 0, skillReadyAt: 0, parryUntil: 0, whiffUntil: 0, leapUntil: 0, spinUntil: 0,
+      id, name, side, team: extra.teams ? team : side, left: false, safeUntil: 0, reviveBy: null, reviveFrom: 0, hp: hpMaxOf(kind), cls: kind, weapon: kind, skills: picked, readyAt: 0, skillReadyAt: 0, parryUntil: 0, whiffUntil: 0, leapUntil: 0, spinUntil: 0,
       ...newStatuses(),
+      ...newKit(),
       combo: 0, comboUntil: 0, chargeFrom: 0, perfectUntil: 0, perfectReadyAt: 0, riposteUntil: 0,
       stamina: STAMINA.max, spentAt: 0, blocking: false, rollUntil: 0, potionReadyAt: 0, drinkUntil: 0,
       pose: { x: spawn.x, y: 0, z: spawn.z, ry: spawn.ry }, ...(look ? { look } : {}),
@@ -222,7 +232,7 @@ export function publicMatch(match, now) {
     fighters: match.order.map((id) => {
       const f = match.fighters[id];
       return {
-        id, name: f.name, side: f.side, team: f.team, left: f.left, reviveBy: f.reviveBy, reviveIn: f.reviveFrom ? Math.max(0, f.reviveFrom + REVIVE.ms - now) : 0, hp: f.hp, hpMax: hpMaxOf(f.cls), status: statusLeft(f, now), cls: f.cls, weapon: f.weapon, skillIn: Math.max(0, f.skillReadyAt - now),
+        id, name: f.name, side: f.side, team: f.team, left: f.left, reviveBy: f.reviveBy, reviveIn: f.reviveFrom ? Math.max(0, f.reviveFrom + REVIVE.ms - now) : 0, hp: f.hp, hpMax: hpMaxOf(f.cls), status: statusLeft(f, now), cls: f.cls, weapon: f.weapon, skills: f.skills, skillIn: slotIn(f, 'q', now), rIn: slotIn(f, 'r', now), kit: publicKit(match, f, now),
         stamina: Math.round(f.stamina), blocking: f.blocking, charging: f.chargeFrom > 0, potionIn: Math.max(0, f.potionReadyAt - now), drinking: f.drinkUntil > now, pose: f.pose, ...(f.look ? { look: f.look, npc: true } : {}),
       };
     }),
@@ -244,6 +254,7 @@ export function setPose(match, id, raw, now = 0) {
   if (match.teams && f.hp <= 0 && match.phase !== 'over') return null; // ล้มอยู่ ขยับไม่ได้
   const { ry } = raw;
   if (![raw.x, raw.z, ry].every(Number.isFinite)) return null;
+  if (staleAfterWarp(f, raw, now)) return null;
   // ถูกตรึง: ขยับออกจากจุดที่โดนไม่ได้ (หันได้ · เผื่อเล็กน้อยเพราะเครื่องคนโดนอยู่ล้ำหน้า server นิดนึง)
   const stuck = match.phase === 'fight' && now < f.rootUntil && f.rootAt && Math.hypot(raw.x - f.rootAt.x, raw.z - f.rootAt.z) > ROOT_SLACK;
   const { x, z } = stuck ? f.pose : raw;
@@ -290,33 +301,45 @@ function finishDrinks(match, now, events) {
 
 // โหมดลองอาวุธ: เปลี่ยนอาชีพเป็นอันไหนก็ได้ระหว่างซ้อม (Man ขอ 11-28 ลองให้ครบทุกชิ้นโดยไม่ต้องออกจากลาน)
 // เปลี่ยนแล้วสกิลพร้อมใช้ทันที จะได้ลองสกิลของอาชีพใหม่เลย
-export function setPracticeWeapon(match, id, kind, now) {
+export function setPracticeWeapon(match, id, kind, now, skills) {
   const f = match?.fighters[id];
   if (!f || !match.practice || match.phase !== 'fight' || !WEAPON_KINDS.includes(kind) || busy(f, now)) return null;
   f.cls = f.weapon = kind;
+  f.skills = cleanSkills(kind, skills);
   f.hp = hpMaxOf(kind); // อาชีพใหม่เลือดเต็มไม่เท่ากัน
-  f.skillReadyAt = 0;
+  freeSkills(f);
+  resetKit(f);
+  match.field.rifts = match.field.rifts.filter((r) => r.by !== id);
   breakFlow(f);
   f.blocking = false;
   f.readyAt = Math.max(f.readyAt, now + SWAP_MS);
   return { weapon: kind };
 }
 
-// ---------- สกิล Q ----------
+// ---------- สกิล Q / R / ไม้ตาย V ----------
 // กดสกิล: เช็ค cooldown แล้วตั้งให้ออกผลหลังง้าง (เหมือนท่าตี) · ry = ทิศที่เล็ง
 // คืน { skill, ry, windup, ms, lunge? } ให้ทุกเครื่องเล่นท่า หรือ null ถ้ายังใช้ไม่ได้
 // lunge = ระยะพุ่ง (กระแทกโล่) · ตัวคนพุ่งเองในเครื่อง (ตำแหน่งมากับ pose) · บอทให้ duel-bot.js ขยับเอง
-export function useSkill(match, id, rawRy, now) {
+export function useSkill(match, id, rawRy, now, slot = 'q') {
   const f = match?.fighters[id];
-  if (!f || match.phase !== 'fight' || now < f.skillReadyAt || busy(f, now)) return null;
-  const key = f.skillKey ?? CLASS_SKILL[f.cls]; // skillKey = บังคับสกิล (เทสสกิลที่พักไว้)
+  if (!f || !SLOTS.includes(slot) || match.phase !== 'fight' || busy(f, now)) return null;
+  const key = keyIn(f, slot); // f.skillKey = บังคับสกิล (เทสสกิลที่พักไว้)
   const s = SKILLS[key];
   if (!s || (s.type === 'leap' && held(f, now))) return null; // ขาถูกตรึงอยู่ กระโจนไม่ได้
   const ry = Number.isFinite(rawRy) ? wrapAngle(rawRy) : f.pose.ry;
-  f.skillReadyAt = now + s.cd;
+  if (s.type === 'shadow' && shadowOut(f, now)) {
+    if (!canSwap(f, now)) return null;
+    f.blocking = false;
+    breakFlow(f);
+    return swapShadow(match, f, ry, now);
+  }
+  if (!slotReady(match, f, slot, now)) return null;
+  if (isArt(s)) return useArt(match, f, { key, s, slot, ry, now });
+  spendSlot(f, slot, s, now);
   f.blocking = false;
   breakFlow(f);
   f.pose.ry = round(ry);
+  const power = skillPower(f, s);
   if (s.type === 'parry') {
     f.parryUntil = now + s.window;
     f.whiffUntil = now + s.window + (s.whiff ?? 0); // ไม่มีใครตี = เสียจังหวะต่อ (สวนติดแล้วล้างให้)
@@ -326,24 +349,36 @@ export function useSkill(match, id, rawRy, now) {
   const windup = s.windup ?? 0;
   // ท่าที่กินเวลานาน (หมุนค้อน) ตีปกติไม่ได้จนจบท่า
   const ms = s.ticks ? windup + s.ticks * s.every : windup;
-  f.readyAt = Math.max(f.readyAt, now + ms + (s.recover ?? SKILL_RECOVER_MS));
+  f.readyAt = Math.max(f.readyAt, now + (s.free ? windup : ms) + (s.recover ?? SKILL_RECOVER_MS));
   if (s.type === 'leap') {
     const to = leapLanding(f.pose, ry, s, foesOf(match, id).map((foe) => foe.pose), match.obstacles);
     f.leapUntil = now + windup;
-    match.pending.push({ by: id, skill: key, ry, at: now + windup, center: to });
+    match.pending.push({ by: id, skill: key, ry, at: now + windup, center: to, ...power });
     return { skill: key, ry: round(ry), windup, ms, x: to.x, z: to.z };
   }
   if (s.type === 'line') {
     const struck = new Set(); // ทั้งแนวโดนคนเดิมได้ครั้งเดียว
     const points = linePoints(f.pose, ry, s);
-    points.forEach((center, i) => match.pending.push({ by: id, skill: key, ry, at: now + windup + i * s.every, center, struck }));
+    points.forEach((center, i) => match.pending.push({ by: id, skill: key, ry, at: now + windup + i * s.every, center, struck, ...power }));
     return { skill: key, ry: round(ry), windup, ms, points };
   }
   if (s.ticks) {
-    f.spinUntil = now + ms;
-    for (let i = 1; i <= s.ticks; i += 1) match.pending.push({ by: id, skill: key, ry, at: now + windup + (i - 1) * s.every });
-  } else match.pending.push({ by: id, skill: key, ry, at: now + windup });
+    if (!s.free) f.spinUntil = now + ms;
+    for (let i = 1; i <= s.ticks; i += 1) match.pending.push({ by: id, skill: key, ry, at: now + windup + (i - 1) * s.every, ...(i === s.ticks && s.finish ? { over: s.finish } : {}) });
+  } else match.pending.push({ by: id, skill: key, ry, at: now + windup, ...power });
   return { skill: key, ry: round(ry), windup, ms, ...(s.lunge ? { lunge: s.lunge } : {}) };
+}
+
+// ท่าชุดที่ 3 (รูปแบบต่างกันมาก แยกไว้ duel-arts.js) · เงื่อนไขไม่ครบ = null ไม่เสียคูลดาวน์/เกจ
+function useArt(match, f, { key, s, slot, ry, now }) {
+  const res = castArt(match, f, key, s, ry, now, foesOf(match, f.id).map((foe) => foe.pose));
+  if (!res) return null;
+  spendSlot(f, slot, s, now);
+  f.blocking = false;
+  breakFlow(f);
+  f.pose.ry = round(ry);
+  f.readyAt = Math.max(f.readyAt, now + s.windup + (s.recover ?? SKILL_RECOVER_MS));
+  return res;
 }
 
 // คนเล่นกดท่า: block (on = ยก/ลดการ์ด) · roll · dash
@@ -399,12 +434,12 @@ export function attack(match, id, rawRy, now, { air = false } = {}) {
   const spec = attackSpec(f.weapon, step);
   const windup = riposte ? Math.round(spec.windup * RIPOSTE.speed) : spec.windup;
   f.riposteUntil = 0;
-  f.readyAt = now + spec.cooldown;
+  f.readyAt = now + Math.round(spec.cooldown * hasteOf(f, now));
   f.combo = step;
   f.comboUntil = f.readyAt + COMBO_WINDOW;
   f.blocking = false; // ตีแล้วลดการ์ดลงเอง
   f.pose.ry = round(ry);
-  match.pending.push({ by: id, kind: f.weapon, step, ry, at: now + windup, ...(riposte ? { riposte: true } : {}) });
+  match.pending.push({ by: id, kind: f.weapon, step, ry, at: now + windup, ...countCast(f), ...(riposte ? { riposte: true } : {}) });
   return { weapon: f.weapon, ry: round(ry), windup, step, ...(riposte ? { riposte: true } : {}) };
 }
 
@@ -457,7 +492,7 @@ export function charge(match, id, on, rawRy, now) {
   f.combo = 0;
   f.comboUntil = 0;
   f.pose.ry = round(ry);
-  match.pending.push({ by: id, charge: key, power, ry, at: now + windup });
+  match.pending.push({ by: id, charge: key, power, ry, at: now + windup, ...countCast(f) });
   return { charge: key, ry: round(ry), windup, power: round(power), ...(c.lunge ? { lunge: c.lunge } : {}) };
 }
 
@@ -513,10 +548,14 @@ function guarding(target, from) {
 // ค่าท่าที่ใช้ตัดสินดาเมจ: อาวุธปกติ หรือสกิล (โครงเดียวกัน dmg/knock/pierce + stun/slow ของสกิล) · key = ชื่อท่าที่ส่งให้หน้าเว็บ
 // (export ให้บอทใช้ประเมินท่าที่กำลังมา · ท่าสกิล/ชาร์จไม่มี kind ใช้ WEAPONS ตรงๆ ไม่ได้)
 export function specOf(p) {
+  const spec = baseSpec(p);
+  return p.boost ? { ...spec, dmg: Math.round(spec.dmg * p.boost) } : spec; // เข็มเวลา: ร่ายครั้งที่ 4
+}
+function baseSpec(p) {
   if (p.counterOn) return { key: 'parry', type: 'melee', dmg: SKILLS.parry.counter, knock: 1.2, stun: SKILLS.parry.stun, range: 2.5, arc: 360, counter: true, heavy: true };
   if (p.charge) return chargeSpec(p.charge, p.power ?? 1);
   if (p.plunge) return plungeSpec(p.kind);
-  if (p.skill) return { key: p.skill, ...SKILLS[p.skill] };
+  if (p.skill) return { key: p.skill, ...SKILLS[p.skill], ...p.over }; // over = ค่าเฉพาะจังหวะ/ประจุ
   const spec = attackSpec(p.kind, p.step ?? 0);
   return p.riposte ? { ...spec, dmg: riposteDmg(spec.dmg), riposte: true } : spec;
 }
@@ -619,6 +658,7 @@ function applyHit(match, by, target, spec, from, events, now) {
     ...(guardMiss ? { guardMiss: true } : {}), ...(spec.type === 'plunge' ? { plunge: true } : {}),
     ...knockbackOf(from, target.pose, knock),
   });
+  afterHit(match, by, target, spec, { dmg, blocked, perfect }, now, events);
   if (target.hp > 0) return;
   if (match.teams) {
     knockDown(match, target);
@@ -648,7 +688,7 @@ function knockDown(match, f) {
   breakFlow(f);
   f.pose = { ...f.pose, y: 0 }; // ล้มตอนกำลังกระเด็นลอย: หลังจากนี้ไม่รับตำแหน่งใหม่ จึงต้องวางลงพื้นเอง
   clearStatuses(f);
-  Object.assign(f, { blocking: false, drinkPending: false, drinkUntil: 0, spinUntil: 0, parryUntil: 0, whiffUntil: 0, leapUntil: 0, rollUntil: 0, reviveBy: null, reviveFrom: 0 });
+  Object.assign(f, { blocking: false, drinkPending: false, drinkUntil: 0, spinUntil: 0, parryUntil: 0, whiffUntil: 0, leapUntil: 0, rollUntil: 0, reviveBy: null, reviveFrom: 0, shadow: null, stillUntil: 0 });
   match.pending = match.pending.filter((p) => p.by !== f.id);
 }
 function stopRevive(f, events) {
@@ -715,6 +755,7 @@ function resolvePending(match, now, events) {
     if (match.phase !== 'fight') break;
     const attacker = match.fighters[p.by];
     if (match.teams && attacker.hp <= 0) continue; // ล้มไปก่อนท่าจะออก (เช่น โดนสวนกลับใน tick เดียวกัน)
+    if (resolveArt(match, p, attacker, now, events)) continue;
     const spec = specOf(p);
     if (p.counterOn) {
       const foe = match.fighters[p.counterOn];
@@ -735,7 +776,7 @@ function resolvePending(match, now, events) {
       attacker.leapUntil = 0;
       attacker.pose = { ...attacker.pose, ...p.center, y: 0 };
     }
-    // คนจริง: ชดเชยหน่วง (หันตามเป้าเท่าที่จำกัด) · ค้อนทุบไม่หันตาม เพราะวงแดงเตือนต้องตรงกับที่ทุบจริง
+    // คนจริง: ชดเชยหน่วง (หันตามเป้าเท่าที่จำกัด) · ค้อนทุบไม่หันตาม เพราะพื้นร้าวที่เตือนไว้ต้องตรงกับที่ทุบจริง
     if (!isBot(p.by) && (spec.type === 'shot' || spec.type === 'melee')) p.ry = assistAim(attacker, foesOf(match, p.by), p.ry, spec, now);
     if (spec.type === 'shot') {
       // ยิงกระจาย = หลายลูกแผ่เป็นพัดรอบทิศที่เล็ง · ลูกปกติ count ไม่มี = 1 ลูก
@@ -746,7 +787,7 @@ function resolvePending(match, now, events) {
         match.shotSeq += 1;
         // look = หน้าตาลูก (ธนู/มีด/ลูกไฟ) · ลูกจากสกิลใช้ค่าของสกิล (spec) ตอนโดน ไม่ใช่ค่าอาวุธ
         const shot = {
-          id: match.shotSeq, by: p.by, kind: p.kind ?? null, skill: p.skill ?? null, charge: p.charge ?? null, power: p.power, ...(p.riposte ? { riposte: true } : {}), look: spec.look ?? p.kind, born: p.at,
+          id: match.shotSeq, by: p.by, kind: p.kind ?? null, skill: p.skill ?? null, charge: p.charge ?? null, power: p.power, ...(p.boost ? { boost: p.boost } : {}), ...(p.over ? { over: p.over } : {}), ...(p.riposte ? { riposte: true } : {}), look: spec.look ?? p.kind, born: p.at,
           x: attacker.pose.x + fx * 0.5, y: attacker.pose.y + SHOT_HEIGHT, z: attacker.pose.z + fz * 0.5,
           vx: fx * spec.speed, vz: fz * spec.speed,
         };
@@ -774,7 +815,16 @@ function strikeArea(match, p, spec, attacker, target, events, now) {
   strike(match, p, spec, attacker, target, events, now);
 }
 
+// ท่าชุดที่ 3 ที่โดนเป็นวงรอบจุด (p.center)
+const AREAS = ['burst', 'area', 'path'];
 function touches(p, spec, from, to) {
+  if (AREAS.includes(spec.type)) return Math.hypot(to.x - from.x, to.z - from.z) <= spec.radius + BODY_RADIUS && to.y - from.y <= 1.3;
+  if (spec.type === 'strip' || spec.type === 'loom') {
+    const { fx, fz } = facingOf(p.ry);
+    const along = (to.x - from.x) * fx + (to.z - from.z) * fz;
+    const side = Math.abs((to.x - from.x) * fz - (to.z - from.z) * fx);
+    return along >= -BODY_RADIUS && along <= spec.length + BODY_RADIUS && side <= spec.radius + BODY_RADIUS && to.y - from.y <= 1.3;
+  }
   if (spec.type === 'around' || spec.type === 'leap' || spec.type === 'line' || spec.type === 'plunge') {
     // รอบตัวเป็นวง (หมุนค้อน/วงน้ำแข็ง): อยู่ในรัศมี + ความสูงพอๆ กัน · กระโดดข้ามไม่ได้เพราะไม่ใช่ทุบพื้น
     // ground = ทุบแผ่นดิน: กระโดดลอยพ้นพื้นทันก็รอด (เหมือนค้อนทุบปกติ)
@@ -786,6 +836,12 @@ function touches(p, spec, from, to) {
 
 function strike(match, p, spec, attacker, target, events, now) {
   // แทงหลัง: อยู่ข้างหลังคู่ = ดาเมจคูณ back
+  // หลุมดำ: อยู่ครึ่งนอกของวงโดนแค่ส่วนเดียว (หนีออกขอบแล้วได้ผล)
+  const rim = spec.edge && p.center && Math.hypot(target.pose.x - p.center.x, target.pose.z - p.center.z) > spec.radius / 2;
+  if (rim) {
+    applyHit(match, p.by, target, { ...spec, dmg: Math.round(spec.dmg * spec.edge) }, p.center, events, now);
+    return;
+  }
   const hitSpec = spec.back && behind(target.pose, attacker.pose) ? { ...spec, dmg: Math.round(spec.dmg * spec.back), backstab: true, bleed: BACKSTAB_BLEED } : spec;
   applyHit(match, p.by, target, hitSpec, p.center ?? attacker.pose, events, now);
 }
@@ -828,6 +884,7 @@ function moveShots(match, dt, now, events) {
     }
     if (gone) events.push({ type: 'shotEnd', id: shot.id, x: round(shot.x), z: round(shot.z), why: gone });
     else alive.push(shot);
+    if (gone && gone !== 'reflect' && weapon.pull) openPull(match, shot.by, shot, weapon.pull, shot.skill, now, events);
   }
   match.shots = alive;
 }
@@ -854,6 +911,7 @@ function stepMatch(arena, match, now, dt) {
     for (const f of Object.values(match.fighters)) recordTrail(f, now);
     regen(match, now, dt);
     finishDrinks(match, now, events);
+    stepArts(match, now, dt);
     resolvePending(match, now, events);
     moveShots(match, dt, now, events);
     stepDots(match, now, events);
@@ -861,7 +919,10 @@ function stepMatch(arena, match, now, dt) {
     if (match.teams && match.phase === 'fight') stepRevives(match, now, events);
     if (match.phase === 'fight' && !match.practice && now - match.phaseAt >= fightMs(match)) finishOnTime(match, events, now);
   }
-  if (match.phase === 'fight') pushStatusChanges(match, now, events);
+  if (match.phase === 'fight') {
+    pushStatusChanges(match, now, events);
+    pushKitChanges(match, now, events);
+  }
   if (match.phase === 'over') {
     if (events.some((e) => e.type === 'end')) {
       match.phaseAt = now;

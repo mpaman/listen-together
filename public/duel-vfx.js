@@ -2,14 +2,17 @@
 // ห้าอาชีพที่เปิดใช้ = ชุดใหม่ · อาชีพที่พักไว้ (หอก โล่) ยังใช้ lounge-skillshow.js จนกว่าจะเปิดกลับมา
 import { CHARGES, PLUNGE, SKILLS } from './arena-rules.js';
 import { createSkillShow } from './lounge-skillshow.js';
-import { createCombatVfx, VFX_KINDS } from './vfx/index.js';
+import { createCombatVfx, ghostsFor, VFX_KINDS } from './vfx/index.js';
 
 const isNew = (kind) => VFX_KINDS.includes(kind);
 const REFLECT_MS = 80; // ปัดลูกยิงกลับ: ท่า slice ฟันถึงจุดนี้พอดี
 // จอสั่นของท่าที่กระแทกพื้น (วินาที) · ค่าเดิมทุกตัว เอฟเฟกต์ใหม่ไม่ได้ทำให้สั่นแรงขึ้น
-const SHAKE = { quake: 0.4, leap: 0.35, icegrip: 0.15, meteor: 0.3, plunge: 0.2, slam: 0.12, slamHeavy: 0.2 };
+const SHAKE = { quake: 0.4, leap: 0.35, icegrip: 0.15, meteor: 0.3, plunge: 0.2, slam: 0.12, slamHeavy: 0.2, riftburst: 0.2, riftcut: 0.4, redmoon: 0.35, blackhole: 0.3, timestop: 0.45,
+  daybreak: 0.45, nightline: 0.4, bloodweb: 0.15, faultline: 0.25, gravity: 0.55, firewheel: 0.35, skybeam: 0.45, loom: 0.3, riftstep: 0.12, eruption: 0.22, galepush: 0.18 };
 
-// env = { alive() ยังวาดลานอยู่ไหม, shake(sec), calm() ลดการเคลื่อนไหว }
+const GHOST_CAP = 8; // ร่างเงาทั้งลานรวมกัน (2v2 นักฆ่าหลายคน = แบ่งกันคนละน้อยลง)
+
+// env = { alive() ยังวาดลานอยู่ไหม, shake(sec), calm() ลดการเคลื่อนไหว, makeAvatar(look) สร้างโมเดลร่างเงา }
 export function createDuelVfx({ scene, sfx, fx, env }) {
   const old = createSkillShow(sfx, fx, env);
   let vfx = null; // สร้างตอนเข้าลานครั้งแรก คนที่ไม่เคยประลองไม่ต้องจองหน่วยความจำ
@@ -29,7 +32,7 @@ export function createDuelVfx({ scene, sfx, fx, env }) {
 
   const api = {
     warm() {
-      vfx ??= createCombatVfx(scene, { detail, calm: env.calm });
+      vfx ??= createCombatVfx(scene, { detail, calm: env.calm, makeAvatar: env.makeAvatar, light: Boolean(env.makeAvatar) });
       vfx.warm();
     },
     swing(entry, kind, spec, ry) {
@@ -80,9 +83,21 @@ export function createDuelVfx({ scene, sfx, fx, env }) {
     skill(entry, key, windup, ry, ms, ex) {
       const s = { ...SKILLS[key], windup };
       if (!isNew(s.cls)) return old.skill(entry, key, s, windup, ry, ms, ex);
-      vfx.skill(entry, key, s, ry, { ms, at: ex.at });
-      if (SHAKE[key]) shake(windup, SHAKE[key]);
+      vfx.skill(entry, key, s, ry, { ...ex, ms });
+      if (SHAKE[key]) shake(windup + (s.hits?.at(-1).at ?? 0), SHAKE[key]); // ท่าหลายจังหวะ สั่นตอนทีปิด
     },
+    // คนในลานตอนนี้ [{ e, kind, look, keys }] → เตรียมร่างเงาเฉพาะคนที่ใส่ท่าร่างเงามา
+    cast(list) {
+      const want = list.map((x) => ({ ...x, count: ghostsFor(x.keys) })).filter((x) => x.count);
+      const total = want.reduce((sum, x) => sum + x.count, 0);
+      const share = Math.floor(GHOST_CAP / Math.max(1, want.length));
+      vfx?.cast(total > GHOST_CAP ? want.map((x) => ({ ...x, count: Math.min(x.count, share) })) : want);
+    },
+    mood: () => vfx?.mood() ?? null,
+    omen: (o) => vfx.omen(o),
+    rift: (o) => vfx.rift(o),
+    storm: (o) => vfx.storm(o),
+    warp: (entry, key, from, to) => vfx.warp(entry, key, from, to),
     // สวนกลับสำเร็จ · delay = อีกกี่ ms ดาบสวนถึงตัว
     parried: (entry, ry, delay) => vfx.parried(entry, ry, delay ?? REFLECT_MS),
     shot(s) {

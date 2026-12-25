@@ -4,7 +4,8 @@
 const STORE_KEY = 'duel-keys';
 // v2: กลิ้งย้ายจาก C ไป Shift · เพิ่มล็อกเป้า (Tab) — ค่าที่เก็บไว้ก่อนหน้า (ไม่มี v) ต้องย้ายให้
 // v3: ระบบอาชีพ (2026-11-29) ตัดสลับอาวุธ/ช่อง 1-2 · ปุ่มสลับอาวุธเดิม (Q) กลายเป็นปุ่มสกิล
-const STORE_VERSION = 3;
+// v4: สกิลเพิ่มเป็น 3 ปุ่ม (2026-12-26) R และ V · ค่าเก่าที่ใช้สองปุ่มนี้ทำอย่างอื่นอยู่ → สกิลใหม่ไปหาปุ่มว่างแทน
+const STORE_VERSION = 4;
 
 // ลำดับ = ลำดับแถวในหน้าตั้งค่า · group = หัวข้อ
 export const KEY_ACTIONS = [
@@ -18,9 +19,14 @@ export const KEY_ACTIONS = [
   { id: 'roll', label: 'สไลด์หลบ', group: 'ต่อสู้', def: 'ShiftLeft' },
   { id: 'lockon', label: 'ล็อกเป้า (กดเปิด/ปิด)', group: 'ต่อสู้', def: 'Tab' },
   { id: 'heal', label: 'ดื่มยาเติมเลือด', group: 'ต่อสู้', def: 'KeyE' },
-  { id: 'skill', label: 'ใช้สกิลอาชีพ', group: 'ต่อสู้', def: 'KeyQ' },
+  { id: 'skill', label: 'สกิลที่ 1', group: 'ต่อสู้', def: 'KeyQ' },
+  { id: 'skillR', label: 'สกิลที่ 2', group: 'ต่อสู้', def: 'KeyR' },
+  { id: 'skillV', label: 'ไม้ตาย (เกจเต็ม)', group: 'ต่อสู้', def: 'KeyV' },
   { id: 'fullscreen', label: 'เต็มจอ + ล็อกเมาส์', group: 'ต่อสู้', def: 'Enter' },
 ];
+// ปุ่มของช่องสกิลในลาน q/r/v → ชื่อ action
+export const SLOT_ACTION = { q: 'skill', r: 'skillR', v: 'skillV' };
+const SPARE_KEYS = ['KeyR', 'KeyV', 'KeyG', 'KeyT', 'KeyZ', 'KeyC', 'KeyB', 'KeyH'];
 const DEFAULTS = Object.fromEntries(KEY_ACTIONS.map((a) => [a.id, a.def]));
 const FORBIDDEN = new Set(['Escape', 'MetaLeft', 'MetaRight', 'ContextMenu']);
 // ปุ่มที่มีซ้าย-ขวา: ตั้ง Shift ซ้ายไว้ กด Shift ขวาก็ได้ผลเหมือนกัน (คนถนัดซ้ายกดฝั่งไหนก็ได้)
@@ -39,6 +45,11 @@ function load() {
     if (raw.v !== STORE_VERSION && raw.keys?.roll === 'KeyC') keys.roll = DEFAULTS.roll;
     // คนที่เคยย้ายปุ่มสลับอาวุธไปปุ่มอื่น → ใช้ปุ่มนั้นเป็นปุ่มสกิล (มือชินตำแหน่งเดิม)
     if (typeof raw.keys?.skill !== 'string' && typeof raw.keys?.swap === 'string' && !FORBIDDEN.has(raw.keys.swap)) keys.skill = raw.keys.swap;
+    // สกิลใหม่ที่ผู้เล่นยังไม่เคยตั้ง แต่ปุ่มเริ่มต้นโดนท่าอื่นใช้ไปแล้ว → เลื่อนไปปุ่มว่าง ไม่ล้างค่าที่เขาตั้งไว้ทั้งชุด
+    for (const id of ['skillR', 'skillV']) {
+      const taken = new Set(Object.keys(keys).filter((other) => other !== id).map((other) => keys[other]));
+      if (typeof raw.keys?.[id] !== 'string' && taken.has(keys[id])) keys[id] = SPARE_KEYS.find((code) => !taken.has(code)) ?? keys[id];
+    }
     // ค่าที่เก็บไว้ชนกันเอง (แก้ localStorage มือ) → ใช้ค่าเริ่มต้นทั้งชุด ดีกว่าปุ่มเดียวทำสองอย่าง
     const unique = new Set(Object.values(keys)).size === Object.keys(keys).length;
     return { v: STORE_VERSION, keys: unique ? keys : { ...DEFAULTS }, mouseSwap: raw.mouseSwap === true };
@@ -106,3 +117,5 @@ export function keyLabel(code) {
   return code;
 }
 export const labelOf = (action) => keyLabel(keyOf(action));
+// ชื่อปุ่มสกิลทั้งสามช่อง { q, r, v }
+export const skillKeys = () => Object.fromEntries(Object.entries(SLOT_ACTION).map(([slot, action]) => [slot, labelOf(action)]));

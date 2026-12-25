@@ -4,7 +4,7 @@ import { ahead, chestY } from './kit.js';
 import { classOf, EARTH, PAL, paletteKey } from './palette.js';
 import { SHAPE } from './quads.js';
 
-export function createShared(core, kit, classes) {
+export function createShared(core, kit, classes, artImpact = () => false) {
   const { rand } = core;
   const dirOf = (ev) => ({ x: ev.kx ?? 0, z: ev.kz ?? 0 });
 
@@ -17,6 +17,7 @@ export function createShared(core, kit, classes) {
     const x = e.pos.x - dir.x * 0.32;
     const z = e.pos.z - dir.z * 0.32;
     const key = paletteKey(ev.weapon);
+    if (artImpact(ev.weapon, x, y, z, { ry, heavy })) return;
     if (key === 'venom') classes.dagger.venomHit(x, y, z, ev);
     else if (key === 'ice') classes.staff.iceHit(x, y, z, ev);
     else classes[classOf(ev.weapon)].impact(x, y, z, { ry, heavy, dir });

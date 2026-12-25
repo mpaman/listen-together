@@ -2,7 +2,7 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene, Vector3 } from 'three';
-import { attackSpec, CHARGES, CLASS_CHARGE, CLASS_SKILL, PLUNGES, plungeWindup, SKILLS, SKILLS_OFF } from '../public/arena-rules.js';
+import { attackSpec, CHARGES, CLASS_CHARGE, PLUNGES, plungeWindup, SKILL_POOL, SKILLS, SKILLS_OFF } from '../public/arena-rules.js';
 import { createDuelVfx } from '../public/duel-vfx.js';
 import { VFX_KINDS } from '../public/vfx/index.js';
 
@@ -46,9 +46,11 @@ for (const kind of VFX_KINDS) test(`${kind}: ทุกท่าที่เก�
     vfx.chargeStop(e);
     vfx.charge(e, charge, CHARGES[charge].windup, 0);
   });
-  const skill = CLASS_SKILL[kind];
-  assert.ok(!SKILLS_OFF.includes(skill), `${skill} เป็นท่าที่พักไว้`);
-  play('สกิล Q', () => vfx.skill(e, skill, SKILLS[skill].windup ?? 0, 0, 500, { at: { x: 0, z: 2 } }));
+  for (const skill of Object.values(SKILL_POOL[kind]).flat()) {
+    assert.ok(!SKILLS_OFF.includes(skill), `${skill} เป็นท่าที่พักไว้`);
+    play(`สกิล ${skill}`, () => vfx.skill(e, skill, SKILLS[skill].windup ?? 0, 0, 500, { at: { x: 0, z: 2 }, spots: [{ x: 0, z: 2 }] }));
+    play(`โดน ${skill}`, () => vfx.impact(e, { weapon: skill, dmg: 9, kx: 0, kz: 1 }, true));
+  }
   if (PLUNGES[kind]) play('ดิ่ง', () => vfx.plunge(e, kind, PLUNGES[kind], 0, { x: 0, z: 1 }, plungeWindup()));
   play('โดนตี', () => vfx.impact(e, { weapon: kind, dmg: 9, kx: 0, kz: 1 }, true));
   play('กันได้', () => vfx.block(e, { kx: 0, kz: 1, plunge: true }));
@@ -80,7 +82,7 @@ test('ลูกยิงจบแล้วไม่ค้าง · อุกก�
     run(vfx, 4);
     assert.equal(vfx.stats().pieces, 0, kind);
   };
-  for (const kind of ['bow', 'staff', 'knife']) fire(kind, 1);
+  for (const kind of ['bow', 'staff', 'knife', 'riftwave']) fire(kind, 1);
   assert.deepEqual(shakes, []);
   fire('staff', 1.8);
   assert.equal(shakes.length, 1);

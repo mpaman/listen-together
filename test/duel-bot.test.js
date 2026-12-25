@@ -191,9 +191,9 @@ test('บอทใช้สกิล Q ของอาชีพเมื่อ�
     let used = null;
     run(arena, 0, COUNTDOWN_MS + 6000, (now) => {
       me.pose.x = bot.pose.x;
-      me.pose.z = bot.pose.z + (far ? 6 : 1.6);
+      me.pose.z = bot.pose.z + (far ? 6 : cls === 'bow' ? 3.5 : 1.6); // พายุใช้ตอนห่างกว่า 2 m
       me.hp = 100;
-      if (!used && bot.skillReadyAt > 0) used = now;
+      if (!used && Math.max(bot.skillReadyAt, bot.rReadyAt) > 0) used = now;
     });
     assert.ok(used, `${cls} ไม่ได้ใช้สกิล`);
   }

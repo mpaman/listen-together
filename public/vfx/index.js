@@ -1,5 +1,7 @@
 // เอฟเฟกต์ตอนสู้ของห้าอาชีพ · เกมเรียกผ่าน duel-vfx.js · เรียกตอนเริ่มท่า แล้วจัดจังหวะถึงจุดโดนเองจาก windup ของ arena-rules.js
 // entry = { pos, viewY, ry, av } โครงเดียวกับที่ lounge-duel.js ใช้อยู่
+import { createArtFx } from './art-fx.js';
+import { createArts } from './arts.js';
 import { createBow } from './bow.js';
 import { createVfxCore } from './core.js';
 import { createDagger } from './dagger.js';
@@ -7,19 +9,26 @@ import { createGuard } from './guard.js';
 import { createHammer } from './hammer.js';
 import { createKit } from './kit.js';
 import { createShared } from './shared.js';
+import { createVfxStage } from './stage.js';
 import { createStaff } from './staff.js';
 import { createSword } from './sword.js';
 
 const OWNER = { thrust: 'sword', backstab: 'dagger', quake: 'hammer', snipe: 'bow', meteor: 'staff', parry: 'sword', storm: 'sword', venom: 'dagger', knife: 'dagger', leap: 'hammer', whirl: 'hammer', trap: 'bow', volley: 'bow', icegrip: 'staff', frost: 'staff' };
 export const VFX_KINDS = ['sword', 'dagger', 'hammer', 'bow', 'staff'];
+// ท่าที่ใช้ร่างเงา ต้องเตรียมโมเดลไว้กี่ตัว
+const GHOSTS = { shadow: 2, redmoon: 4, nightline: 4, rewind: 1, riftstep: 2 };
+export const ghostsFor = (keys) => Math.max(0, ...keys.map((key) => GHOSTS[key] ?? 0));
 const SHOT_OWNER = { bow: 'bow', staff: 'staff', knife: 'dagger' };
 
 export function createCombatVfx(scene, options = {}) {
   const core = createVfxCore(scene, options);
   const kit = createKit(core);
   const classes = { sword: createSword(core, kit), dagger: createDagger(core, kit), hammer: createHammer(core, kit), bow: createBow(core, kit), staff: createStaff(core, kit) };
-  const shared = createShared(core, kit, classes);
+  const shared = createShared(core, kit, classes, (...a) => arts.impact(...a));
   const guard = createGuard(core, kit);
+  const stage = createVfxStage(scene, core, options);
+  const artFx = createArtFx(scene, core, kit, stage);
+  const arts = createArts(artFx, core, stage, kit);
   const auras = new Map(); // คนที่กำลังชาร์จ → ของที่เกาะใต้เท้า
 
   function chargeStop(e) {
@@ -42,15 +51,25 @@ export function createCombatVfx(scene, options = {}) {
       chargeStop(e);
       classes[OWNER[key]]?.charge[key](e, c, ry);
     },
-    skill: (e, key, s, ry, ex) => classes[OWNER[key]]?.skill[key](e, s, ry, ex),
-    parried: (e, ry, delay) => classes.sword.parried(e, ry, delay),
+    skill: (e, key, s, ry, ex) => (arts.skill[key] ?? classes[OWNER[key]]?.skill[key])?.(e, s, ry, ex),
+    // สัญญาณเตือนบนพื้น { x, z, radius, ms, cls, wait?, strip? { ry, length } } · คืน { end() }
+    omen: arts.omen,
+    rift: arts.rift,
+    storm: arts.storm,
+    warp: arts.warp,
+    parried: arts.parried,
+    // ร่างเงาของคนในลาน [{ e, kind, look, count }] เรียกตอนเข้าลาน/เปลี่ยนอาชีพ
+    cast: stage.cast,
+    castReady: stage.ready,
+    // ฉากควรมืด/ซีด/เหลื่อมแค่ไหนในเฟรมนี้ (ดู lens.js)
+    mood: stage.mood,
     // แยกตอนพุ่งลงกับตอนถึงพื้น ให้ตรงกับช่วงค้างกลางอากาศ (hang) ของเกม
     plunge(e, kind, p, ry, land, { hang, windup }) {
       core.after(hang / 1000, () => classes[kind]?.plungeFall?.(e, ry, land, e.viewY));
       core.after(windup / 1000, () => classes[kind]?.plungeLand?.(e, ry, land, p));
     },
     // s = { kind, size, pos, vx, vz, venom } · คืน { move(dt), end() } เรียก move ทุกเฟรมหลังขยับ s.pos
-    shot: (s) => classes[SHOT_OWNER[s.kind]].shot(s),
+    shot: (s) => (arts.shot[s.kind]?.(s) ?? classes[SHOT_OWNER[s.kind]].shot(s)),
     impact(e, ev, heavy) {
       shared.impact(e, ev, heavy);
       core.hold(heavy ? 0.1 : 0.04);
@@ -69,16 +88,32 @@ export function createCombatVfx(scene, options = {}) {
       core.hold(0.16);
     },
     guards: guard.tick,
-    update: core.update,
+    update(dt) {
+      core.update(dt);
+      artFx.update();
+      stage.update(dt);
+    },
     clear() {
       for (const a of auras.values()) a.end();
       auras.clear();
       guard.clear();
       core.clear();
+      artFx.clear();
+      stage.clear();
     },
-    warm: core.warm,
+    warm() {
+      core.warm();
+      artFx.warm();
+    },
     setDetail: core.setDetail,
-    stats: core.stats,
-    dispose: core.dispose,
+    stats() {
+      const { pieces, draws } = core.stats();
+      return { pieces: pieces + artFx.alive(), draws: draws + artFx.draws() };
+    },
+    dispose() {
+      stage.dispose();
+      artFx.dispose();
+      core.dispose();
+    },
   };
 }
