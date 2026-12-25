@@ -34,6 +34,7 @@ import { CAST_MS, cast, createFishing, FISH, logCatch, reel, tick as fishTick } 
 import { createFx } from './lounge-fx.js';
 import { ARENA_SPEED, createDuel } from './lounge-duel.js';
 import { createCombatInput } from './lounge-lock.js';
+import { createSleeper, SLEEP_AFTER_MS } from './lounge-sleep.js';
 import { actionOf, keyOf, mouseSwapped } from './keybinds.js';
 import { canFly, FLY, flyVy, glideMove, glideVy } from './lounge-glide.js';
 import { createContacts } from './lounge-contact.js';
@@ -1408,6 +1409,11 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   let onScreen = true; // เห็นลานเกินครึ่งเมื่อไหร่ ปุ่มลูกศร/Space ถึงเป็นของตัวละคร (ไม่งั้นปล่อยให้เลื่อนหน้าได้ตามปกติ)
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
+    if (visible) sleeper.wake();
+    else { // ปิดเกมแล้วสลับแท็บ เฟรมหยุดเดิน ต้องเริ่มนับตอนนี้และให้นาฬิกาสั่งหลับแทน
+      nap();
+      setTimeout(() => nap(), SLEEP_AFTER_MS + 500);
+    }
     onScreen = e.intersectionRatio >= 0.5;
     if (!onScreen) keys.clear();
   }, { threshold: [0, 0.5] }).observe(container);
@@ -1840,7 +1846,37 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   });
   landscape.adopt(mapRoot); // หลังสร้างของครบทุกชิ้น
 
+  // ปิดหน้าเกมแล้วคืนการ์ดจอและหยุดวน (lounge-sleep.js)
+  const loading = document.getElementById('game-loading');
+  const waitText = loading.textContent;
+  const sleeper = createSleeper(renderer, {
+    onSleep() {
+      keys.clear();
+      loading.hidden = false; // เปิดกลับมาจะเห็นข้อความรอ แทนจอว่างระหว่างส่งฉากขึ้นการ์ดจอ
+    },
+    onWake() {
+      last = performance.now();
+      renderer.shadowMap.needsUpdate = true;
+      requestAnimationFrame((now) => {
+        frame(now);
+        loading.hidden = true;
+        loading.textContent = waitText; // เครื่องช้าอาจขึ้นว่าเปิดไม่ได้ไปก่อนแล้ว
+      });
+    },
+    onFail: () => (loading.textContent = 'เปิดลานไม่ได้ รีเฟรชหน้านี้แล้วลองใหม่'),
+  });
+  const seenAt = new THREE.Vector3();
+  function napState() {
+    const pos = me()?.pos;
+    const still = !pos || seenAt.distanceTo(pos) < 0.001;
+    if (pos) seenAt.copy(pos);
+    // คู่ประลองหรือคู่ผูกโซ่ยังต้องเห็นเราตอบสนอง · วัดความสูงของแมพค้างอยู่ต้องรออ่านผลจากการ์ดจอก่อน
+    const busy = climbBusy || Boolean(parkour.link.mate()) || (duel.inArena() && !duel.isPractice());
+    return { visible, still: still && !walkTo, busy };
+  }
+  const nap = (now = performance.now()) => sleeper.tick(now, napState());
   function frame(now) {
+    if (nap(now)) return;
     requestAnimationFrame(frame);
     step(now);
   }
@@ -2268,7 +2304,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       const ms = (performance.now() - t0) / n;
       return { ms: +ms.toFixed(2), fps: Math.round(1000 / ms), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, px: [renderer.domElement.width, renderer.domElement.height], bloom: Boolean(bloom?.composer) };
     },
-    debugRender: () => ({ visible, calls: renderer.info.render.calls, frame: renderer.info.render.frame, cam: camera.position.toArray(), bloom: Boolean(bloom?.composer) }),
+    debugRender: () => ({ visible, asleep: sleeper.asleep(), calls: renderer.info.render.calls, frame: renderer.info.render.frame, cam: camera.position.toArray(), bloom: Boolean(bloom?.composer) }),
     debugAv: (id) => avatars.get(id ?? myId)?.av, // ตรวจท่า/กระดูกของโมเดล (เฉพาะ ?debug)
     debugScene: () => ({ scene, camera, renderer, render }), // ส่องใกล้ๆ ด้วยกล้องเอง (เฉพาะ ?debug)
     // ตั้งเวลา/อากาศปลอม (เฉพาะ ?debug): debugSky({ now: ms, weather: { code, cloud, wind, temp } }) · null = กลับของจริง

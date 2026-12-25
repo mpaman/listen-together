@@ -1013,6 +1013,7 @@ skyU.uTop.value.set(0x1250a4); skyU.uMid.value.set(0x4b95dc);
 renderer.domElement.addEventListener('webglcontextrestored', () => {
   schedule(size, true);
   previousLight.setRGB(-1, -1, -1);
+  lastBake = -Infinity; // ไม่งั้นโลหะกับกระจกไม่มีแสงสะท้อนจนกว่าจะครบรอบ 20 วินาที
   envRT?.dispose();
   envRT = null;
   pmrem?.dispose();

@@ -306,6 +306,8 @@ export function buildSpace(scene, renderer) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(FAR, 48, 24), new THREE.MeshBasicMaterial({ map: bakeSky(renderer), side: THREE.BackSide, depthWrite: false, fog: false }));
   sky.renderOrder = -2;
   heavens.add(sky);
+  // ท้องฟ้าอยู่ในการ์ดจออย่างเดียว ปิดเกมแล้วหาย (lounge-sleep.js)
+  renderer.domElement.addEventListener('webglcontextrestored', () => { sky.material.map = bakeSky(renderer); });
   const starTime = buildStars(heavens);
   const worlds = buildWorlds(group);
   const { orbits, glow } = buildPlatform(group);

@@ -845,7 +845,7 @@ function sendChat(input) {
 }
 
 // ---------- มินิเกม (ลาน 3D แบบเปิดทับจอ) ----------
-// ไม่ย้าย/ซ่อนตัวเล่น YouTube → เพลงเล่นต่อตลอด · ปิดแล้วลานหยุดวาด (IntersectionObserver ใน lounge.js) ประหยัดแบต
+// ไม่ย้าย/ซ่อนตัวเล่น YouTube → เพลงเล่นต่อตลอด · ปิดแล้วลานหยุดวาดทันที อีก 5 วินาทีหยุดวนและคืนการ์ดจอ (lounge-sleep.js)
 function setGameOpen(open) {
   const game = $('game');
   if (game.hidden === !open) return;
