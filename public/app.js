@@ -21,6 +21,7 @@ import { createScreenFull } from './screen-full.js';
 import { createVolume } from './volume.js';
 import { canRecord, createRecorder, createVoicePlayer, formatDur } from './voice.js';
 import { createMediaSession, createSilence } from './media-session.js';
+import { createMiniPlayer } from './mini-player.js';
 import { registerServiceWorker } from './pwa.js';
 import { createShell } from './shell.js';
 import { createQueueView } from './queue-view.js';
@@ -91,6 +92,7 @@ let autoMuted = false;
 const volume = createVolume({ getPlayer: () => player, forcedMute: () => isHosting || autoMuted });
 let wakeLock = null;
 let mediaSession = null;
+let mini = null; // หน้าต่างเพลงลอย
 let shell = null;
 let home = null;
 let friends = null;
@@ -341,8 +343,10 @@ function renderQueue() {
 
 socket.on('connect', () => {
   mySocketIds.add(socket.id);
+  mini?.setOnline(true);
   if (joined) join();
 }); // หลุดแล้วต่อใหม่ → server ลืมเราแล้ว ต้อง join ซ้ำ
+socket.on('disconnect', () => mini?.setOnline(false));
 socket.on('state', (state) => applyState(state));
 let roomUsers = [];
 function renderUsers(users = roomUsers) {
@@ -621,6 +625,7 @@ function renderStage() {
   stageView?.setItem(item);
   lyrics?.setSong(item);
   mediaSession?.update(item, room.isPlaying, { mine: !room.host });
+  mini?.update(room);
   paintCover(item?.videoId ?? null);
   flowCover(item?.videoId ?? null);
 }
@@ -655,6 +660,21 @@ function initStage() {
     // ปุ่มในแถบสื่อและหน้าจอล็อกส่งคำสั่งเข้าห้อง เหมือนกดปุ่มในเว็บ (ทุกคนในห้องเห็นตาม)
     // ส่งตรงตามปุ่ม ไม่สลับสถานะ เพราะตัวซิงก์อาจส่งคำสั่งเดียวกันมาด้วย (pressedOutside) สลับแล้วจะหักล้างกัน
     onAction: (action) => joined && !room?.host && send(action),
+  });
+  mini = createMiniPlayer({
+    button: $('mini-open'),
+    on: {
+      room: () => room,
+      send,
+      search: lookUp,
+      add(item) {
+        if (room?.host) return `ฟังตาม ${room.host.name} อยู่ เพิ่มเพลงไม่ได้`;
+        if (upcomingVideoIds().has(item.videoId)) return 'เพลงนี้อยู่ในคิวแล้ว';
+        send({ type: 'add', item: songOf(item) });
+        return '';
+      },
+      fail: (text) => ui.toast(text),
+    },
   });
   // ปุ่ม "จอไม่ดับ" ปิดไว้ก่อน (ดูคอมเมนต์ใน index.html) — wakeLock เป็น null แล้ว wakeLock?.resume() เลยไม่ทำอะไร
   // wakeLock = createWakeLock($('wake-toggle'), { onNotice: (text) => ui.toast(text) });
@@ -1117,6 +1137,7 @@ function tick() {
   if (room.isPlaying && duration > 0 && ended) reportEnd();
   ui.renderProgress(room, duration, now, isDragging);
   mediaSession?.progress({ position: expectedPosition(room, now), duration, isPlaying: room.isPlaying, now });
+  mini?.progress(Math.min(expectedPosition(room, now), duration || Infinity), duration);
   const playingId = currentItem(room)?.videoId;
   if (duration > 0 && playingId && player.isLoaded(playingId)) learnLength(playingId, duration);
   library.checkpoint(expectedPosition(room, now));
@@ -1217,17 +1238,27 @@ const hasPlaylist = (text) => /[?&]list=[A-Za-z0-9_-]{10,}/.test(text);
 
 // ลิงก์ที่มี list= → แสดงทั้ง playlist ให้กด "เพิ่มทั้งหมด" ได้
 // ถ้าดึงไม่ได้ (Mix อัตโนมัติ / ส่วนตัว) แต่ลิงก์มีเพลงเดี่ยวอยู่ด้วย → ถอยไปเพิ่มเพลงเดี่ยวนั้นแทน
-async function showPlaylist(q) {
+async function lookUpPlaylist(q) {
   try {
     const { items } = await getJson(`/api/playlist?u=${encodeURIComponent(q)}`);
-    ui.renderResults(items, `Playlist · ${items.length} เพลง`, addToQueue, { onAddAll: () => addAllToQueue(items) });
-    return '';
+    return { items, label: `Playlist · ${items.length} เพลง`, options: { onAddAll: () => addAllToQueue(items) } };
   } catch (err) {
     if (!/[?&]v=/.test(q)) throw err;
     const { item } = await getJson(`/api/resolve?u=${encodeURIComponent(q)}`);
-    ui.renderResults([item], 'จากลิงก์ (เพลงเดียว)', addToQueue);
-    return `${err.message} — แสดงเฉพาะเพลงในลิงก์`;
+    return { items: [item], label: 'จากลิงก์ (เพลงเดียว)', note: `${err.message} — แสดงเฉพาะเพลงในลิงก์` };
   }
+}
+
+// หาเพลงจากคำค้นหรือลิงก์ · หน้าค้นหาและหน้าต่างเพลงลอยใช้ตัวเดียวกัน
+async function lookUp(q) {
+  if (hasPlaylist(q)) return lookUpPlaylist(q);
+  if (looksLikeLink(q)) {
+    const { item } = await getJson(`/api/resolve?u=${encodeURIComponent(q)}`);
+    return { items: [item], label: 'จากลิงก์' };
+  }
+  if (!searchEnabled) throw new Error('ระบบค้นหายังไม่เปิด — คัดลอกลิงก์เพลงจาก YouTube Music มาวางแทน');
+  const { results } = await getJson(`/api/search?q=${encodeURIComponent(q)}`);
+  return { items: results, label: `ผลการค้นหา “${q}”`, options: { kinds: true } };
 }
 
 function searchFor(term) {
@@ -1263,18 +1294,9 @@ async function runSearch(text) {
   termsSeq += 1;
   ui.setHint('กำลังค้น…');
   try {
-    if (hasPlaylist(q)) {
-      return ui.setHint(await showPlaylist(q));
-    } else if (looksLikeLink(q)) {
-      const { item } = await getJson(`/api/resolve?u=${encodeURIComponent(q)}`);
-      ui.renderResults([item], 'จากลิงก์', addToQueue);
-    } else if (searchEnabled) {
-      const { results } = await getJson(`/api/search?q=${encodeURIComponent(q)}`);
-      ui.renderResults(results, `ผลการค้นหา “${q}”`, addToQueue, { kinds: true });
-    } else {
-      throw new Error('ระบบค้นหายังไม่เปิด — คัดลอกลิงก์เพลงจาก YouTube Music มาวางแทน');
-    }
-    ui.setHint('');
+    const { items, label, note = '', options } = await lookUp(q);
+    ui.renderResults(items, label, addToQueue, options);
+    ui.setHint(note);
   } catch (err) {
     ui.setPopover(false);
     ui.setHint(err.message, true);

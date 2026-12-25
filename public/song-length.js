@@ -30,8 +30,12 @@ function save() {
   } catch { /* เครื่องเต็มหรือปิดที่เก็บ: ครั้งหน้าแค่ถามใหม่ */ }
 }
 
+// หน้าต่างเพลงลอยเป็นคนละเอกสารกับหน้าเว็บ ต้องเติมเวลาให้ทั้งสองที่
+const pages = () => [document, globalThis.documentPictureInPicture?.window?.document].filter(Boolean);
 function show(videoId) {
-  for (const cell of document.querySelectorAll(`.song-len[data-video="${CSS.escape(videoId)}"]`)) cell.textContent = formatTime(known.get(videoId));
+  for (const page of pages()) {
+    for (const cell of page.querySelectorAll(`.song-len[data-video="${CSS.escape(videoId)}"]`)) cell.textContent = formatTime(known.get(videoId));
+  }
 }
 
 async function ask() {

@@ -1,0 +1,78 @@
+/* หน้าต่างเพลงลอย (mini-player.js) · โหลดเฉพาะในหน้าต่างนั้น จึงไม่มีผลกับหน้าเว็บ
+   สีชุดเดียวกับ shell.css ทั้งสว่าง มืด และสีตามปก */
+:root { --bg: #ffffff; --text: #1c1c1e; --muted: #636368; --accent: #b0341d; background: #fff; }
+:root[data-theme='dark'] { --bg: #1f1f1f; --text: #f3f3f3; --muted: #adadb2; --accent: #ff8468; background: #1f1f1f; color-scheme: dark; }
+:root[data-theme='light'] .mini[data-tint] {
+  --bg: hsl(var(--ch) calc(var(--cs) * 0.7) 87%); --text: hsl(var(--ch) calc(var(--cs) * 0.6) 11%);
+  --muted: hsl(var(--ch) calc(var(--cs) * 0.5) 28%); --accent: hsl(var(--ch) var(--ca) 24%);
+}
+:root[data-theme='dark'] .mini[data-tint] {
+  --bg: hsl(var(--ch) var(--cs) 15%); --text: #fff; --muted: hsl(var(--ch) min(var(--cs), 25%) 78%); --accent: #fff;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { height: 100vh; margin: 0; overflow: hidden; }
+button, input { margin: 0; border: 0; padding: 0; background: none; color: inherit; font: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.icon { display: block; flex: none; width: 20px; height: 20px; }
+
+.mini {
+  --soft: color-mix(in srgb, var(--text) 8%, transparent);
+  --soft-2: color-mix(in srgb, var(--text) 15%, transparent);
+  display: flex; flex-direction: column; height: 100%; overflow: hidden;
+  background: var(--bg); color: var(--text);
+  font: 400 14px/1.35 'Prompt', system-ui, sans-serif;
+  transition: background-color 400ms, color 400ms;
+}
+.mini-line { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mini-name { font-weight: 500; }
+.mini-by { color: var(--muted); font-size: 12px; }
+.mini-words { flex: 1; min-width: 0; }
+
+.mini-bar { position: relative; display: flex; flex: none; gap: 10px; align-items: center; height: 76px; padding: 0 8px 4px 12px; }
+.mini-cover { flex: none; width: 50px; height: 50px; border-radius: 7px; object-fit: cover; }
+.mini-keys { display: flex; flex: none; align-items: center; }
+.mini-key { display: grid; flex: none; place-items: center; width: 40px; height: 44px; border-radius: 12px; transition: background-color 150ms, transform 120ms; }
+.mini-key:hover:not(:disabled) { background: var(--soft); }
+.mini-key[aria-expanded='true'] { background: var(--soft-2); }
+.mini-key:active:not(:disabled) { transform: scale(0.9); }
+.mini-key:disabled { opacity: 0.4; cursor: default; }
+.mini-main .icon { width: 24px; height: 24px; }
+
+/* เส้นเวลา: บาง ชี้แล้วหนาขึ้นให้ลากง่าย */
+.mini-seek { position: absolute; right: 0; bottom: 0; left: 0; height: 14px; }
+.mini-seek i { position: absolute; right: 0; bottom: 0; left: 0; height: 3px; background: linear-gradient(to right, var(--accent) var(--pct, 0%), var(--soft-2) 0); transition: height 140ms; }
+.mini-seek:is(:hover, :focus-within):not(:has(:disabled)) i { height: 8px; }
+.mini-seek input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.mini-seek input:disabled { cursor: default; }
+
+.mini-sheet { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.mini-find { position: relative; display: flex; flex: none; align-items: center; margin: 8px 12px 6px; border-radius: 12px; background: var(--soft); }
+.mini-find > .icon { position: absolute; left: 12px; width: 17px; height: 17px; color: var(--muted); pointer-events: none; }
+.mini-find input { flex: 1; min-width: 0; height: 42px; padding: 0 40px 0 38px; border-radius: 12px; }
+.mini-find input::placeholder { color: var(--muted); opacity: 1; }
+.mini-find input::-webkit-search-cancel-button { display: none; }
+.mini-find .mini-key { position: absolute; right: 0; height: 42px; }
+.mini-find .mini-key .icon { width: 15px; height: 15px; }
+.mini-head { flex: none; overflow: hidden; min-height: 18px; margin: 6px 16px 2px; color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.mini-rows { flex: 1; min-height: 0; margin: 0; padding: 0 6px 8px; overflow-y: auto; list-style: none; scrollbar-width: thin; scrollbar-color: var(--soft-2) transparent; }
+.mini-row { position: relative; display: flex; align-items: center; border-radius: 10px; content-visibility: auto; contain-intrinsic-size: auto 54px; }
+.mini-row:is(:hover, :focus-within) { background: var(--soft); }
+.mini-pick { display: flex; flex: 1; align-items: center; min-width: 0; height: 54px; padding: 0 8px 0 64px; border-radius: 10px; text-align: left; }
+.mini-art { position: absolute; left: 8px; overflow: hidden; width: 44px; height: 44px; border-radius: 6px; }
+span.mini-art { pointer-events: none; }
+.mini-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mini-art::after { position: absolute; inset: 0; background: #000; opacity: 0; content: ''; transition: opacity 120ms; }
+.mini-art .icon { position: absolute; z-index: 1; inset: 0; margin: auto; color: #fff; opacity: 0; }
+.mini-row:is(:hover, :focus-within) button.mini-art::after { opacity: 0.5; }
+.mini-row:is(:hover, :focus-within) button.mini-art .icon { opacity: 1; }
+/* ท้ายแถว: เวลา · ชี้แล้วเป็นบวก · เข้าคิวแล้วเป็นถูกชั่วครู่ */
+.mini-end { display: grid; flex: none; justify-items: end; min-width: 34px; margin-right: 10px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.mini-end > * { grid-area: 1 / 1; align-self: center; }
+.mini-end .icon { width: 18px; height: 18px; color: var(--text); opacity: 0; }
+.mini-row:hover:not(.is-added) .mini-plus, .is-added .mini-tick { opacity: 1; }
+.mini-row:hover:has(.mini-plus) .song-len, .is-added .song-len { opacity: 0; }
+.mini-none { margin: 28px 24px; color: var(--muted); text-align: center; text-wrap: balance; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

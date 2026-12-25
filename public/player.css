@@ -104,6 +104,8 @@ body.is-solo .sync { display: none; }
 .ctrl:hover:not(:disabled) { background: var(--soft); }
 .ctrl:active:not(:disabled) { transform: scale(0.88); }
 .ctrl:disabled { opacity: 0.4; }
+.ctrl[hidden] { display: none; }
+#mini-open[aria-pressed='true'] { background: var(--soft-2); color: var(--accent-text); }
 .ctrl .icon { width: 20px; height: 20px; }
 .ctrl-main .icon { position: absolute; width: 24px; height: 24px; transition: opacity var(--t-med), transform var(--t-med) var(--ease-out); }
 .ctrl-main .icon-pause, body.is-playing .ctrl-main .icon-play { opacity: 0; transform: scale(0.6); }
@@ -229,6 +231,10 @@ body.is-following .queue .song-in { pointer-events: none; }
 .queue.is-sorting .song.is-dragging { z-index: 2; transition: none; cursor: grabbing; }
 .queue.is-sorting .song.is-dragging .song-in { background: var(--side); box-shadow: 0 8px 24px #0003, inset 0 0 0 1px var(--rule); }
 
+/* คิวกางอยู่ที่ก็แคบ และหัวคิวมีปุ่มหุบอยู่แล้ว: เอาที่ให้ปุ่มหน้าต่างลอยแทน ไม่งั้นปกเพลงถูกบีบหาย */
+@media (max-width: 1200px) {
+  body[data-panel='on'] #mini-open:not([hidden]) + #panel-toggle { display: none; }
+}
 @media (max-width: 1080px) and (min-width: 701px) {
   .transport .ctrl-side { display: none; }
   .now-row { flex-wrap: wrap; } /* ที่แคบ: ปุ่มสลับลงแถวใหม่ ไม่เบียดชื่อเพลงจนหาย */
