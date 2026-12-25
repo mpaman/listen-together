@@ -22,6 +22,7 @@ import { animateItem, buildItem, ITEM_NAMES } from './lounge-items.js';
 import { DEFAULT_MAP, isMap, SEATS } from './lounge-maps.js';
 import { LIFT } from './climb-core.js';
 import { captureClimb } from './climb-map.js';
+import { mergeStatic, sleepWhenHidden } from './lounge-batch.js';
 import { buildWorld, HALF_X, HALF_Z, pushOutOfBlocks } from './lounge-world.js';
 import { boomLimit, clampPitch, clearAt, easeBoom, orbit as orbitView, PITCH_ARENA } from './lounge-orbit.js';
 import { BLOCKS as ROOF_BLOCKS, ROOF, ROOF_CAMERA, roofLand } from './roof-land.js';
@@ -309,6 +310,8 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   const mapRoot = new THREE.Group();
   scene.add(mapRoot);
   const { landscape, updateSeason, floor, seatHits, speakers, blocks, lamps, chill } = buildWorld(mapRoot, { renderer, camera, sun, softwareGpu });
+  const scenery = [...mapRoot.children]; // ของที่เพิ่มหลังจากนี้ (เบ็ด ด่านปีก ร้านช่าง) มีเจ้าของคอยขยับเอง
+  sleepWhenHidden(mapRoot);
   // จอหนังกับของที่วางบนพื้นใช้ร่วมกันทุกแมพ จึงแยกจากฉากของแมพ
   const sharedRoot = new THREE.Group();
   scene.add(sharedRoot);
@@ -1839,6 +1842,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     mates: () => [...avatars].filter(([id]) => id !== myId).map(([id, { name }]) => ({ id, name })),
   });
   landscape.adopt(mapRoot); // หลังสร้างของครบทุกชิ้น
+  mergeStatic(mapRoot, { only: scenery, lists: [floor], onMaterial: landscape.shine }); // หลัง adopt เพราะ adopt เปลี่ยนวัสดุของแต่ละชิ้น
 
   function frame(now) {
     requestAnimationFrame(frame);

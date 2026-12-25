@@ -239,11 +239,14 @@ const GLSL_GROUND = `
 function surf(tex, { size = 1, axis = 1, tint = 0xffffff, bump = 0.02, rough = 0.85, moss = 0, snow = 1, vertexColors = false, flat = false, fade = 0, side = THREE.FrontSide, pieces = false, metal = 0 } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: tint, roughness: rough, metalness: metal, vertexColors, flatShading: flat, side });
   if (pieces) m.defines.PIECES = ''; // ของที่รวมก้อนแล้ว: แต่ละชิ้นต้องหยิบลายคนละช่วง ไม่งั้นไม้ทุกแผ่นลายต่อกันเป็นผืนเดียว
+  m.userData.tint = !vertexColors;
+  m.userData.look = [tex.uuid, size, axis, bump, moss, snow, fade, pieces].join();
+  m.userData.ownSpace = true; // ลายผูกกับพิกัดของชิ้น ก้อนรวม (lounge-batch.js) จึงต้องพกพิกัดเดิมมาใน aLp
   reflective.add(m);
   const own = { tMap: V(tex), uSize: V(1 / size), uAxis: V(axis), uBumpM: V(bump), uMoss: V(moss), uFade: V(fade), uSnowK: V(snow) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, own);
-    s.vertexShader = `varying vec3 vLp, vLn, vSeed; varying float vPiece;\n#ifdef PIECES\n attribute float aPiece;\n#endif\n${s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    s.vertexShader = `varying vec3 vLp, vLn, vSeed; varying float vPiece;\n#ifdef PIECES\n attribute float aPiece;\n#endif\n attribute vec4 aLp; attribute vec3 aLn, aSeed;\n${s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 sc = vec3(1.0); vSeed = fract(modelMatrix[3].xyz * 0.37) * 7.0;
       #ifdef USE_INSTANCING
         sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vSeed = fract(instanceMatrix[3].xyz * 0.37) * 7.0;
@@ -252,7 +255,8 @@ function surf(tex, { size = 1, axis = 1, tint = 0xffffff, bump = 0.02, rough = 0
       #ifdef PIECES
         vSeed += aPiece * vec3(31.0, 53.0, 17.0); vPiece = aPiece;
       #endif
-      vLp = position * sc; vLn = normal / sc;`)}`;
+      vLp = position * sc; vLn = normal / sc;
+      if (aLp.w < 0.5) { vLp = aLp.xyz; vLn = aLn; vSeed = aSeed; } // ชิ้นที่ไม่ได้รวมไม่มี aLp ค่าเริ่มต้นของ WebGL คือ w = 1`)}`;
     s.fragmentShader = `varying vec3 vLp, vLn, vSeed; varying float vPiece; uniform sampler2D tMap, tNoise, tSnow; uniform float uSnowK, uFade, uSize, uBumpM, uMoss, uSnow, uBump; uniform int uAxis; ${GLSL_BUMP}
       vec3 sw(vec3 p){ return uAxis == 0 ? p.yxz : uAxis == 2 ? p.xzy : p; }
       vec4 tri(vec3 p, vec3 w){ return texture2D(tMap, p.zy) * w.x + texture2D(tMap, p.xy) * w.z + texture2D(tMap, p.xz) * w.y; }\n${s.fragmentShader
@@ -783,33 +787,28 @@ const trees = [];
   trees.forEach((t) => { t.y = terrainY(t.x, t.z) - 0.05; });
 }
 const barkMat = surf(TX.bark, { size: 1.5, axis: 1, bump: 0.07, moss: 0.25, fade: 5, vertexColors: true });
-// ให้ต้นไม้คงทรงเดิมขณะเดิน และให้กล้องกับแสงคัดกลุ่มที่ต้องวาดแยกกัน
-const TREE_CHUNK_SIZE = 28;
+// ต้นพันธุ์เดียวกันวาดครั้งเดียวทั้งแมพ: ทั้งป่ามีราวแสนสามเหลี่ยม ซอยเป็นช่องแล้วคำสั่งวาด 200 กว่าครั้งแพงกว่าของที่คัดออกได้
 const treeVariants = new Map();
 for (const t of trees) {
   const key = `${t.k}|${t.v}|${Boolean(t.pink)}`;
-  if (!treeVariants.has(key)) treeVariants.set(key, { sample: t, chunks: new Map() });
-  const { chunks } = treeVariants.get(key);
-  const cell = `${Math.floor(t.x / TREE_CHUNK_SIZE)}|${Math.floor(t.z / TREE_CHUNK_SIZE)}`;
-  if (!chunks.has(cell)) chunks.set(cell, []);
-  chunks.get(cell).push(t);
+  if (!treeVariants.has(key)) treeVariants.set(key, []);
+  treeVariants.get(key).push(t);
   stampAO(t.x, t.z, (t.k === 'bush' ? 1.1 : 2.2) * t.s, t.k === 'bush' ? 0.5 : 0.55);
 }
 const leafMats = [];
-for (const { sample: { k, v, pink }, chunks } of treeVariants.values()) {
+for (const list of treeVariants.values()) {
+  const { k, v, pink } = list[0];
   const simplified = softwareGpu || (k !== 'giant' && !pink);
   const model = MAKE[k](100 + v * 17 + k.length, simplified);
   const leaf = leafMaterial(TEX[model.tex]);
   leaf.userData.kind = pink ? 'sakura' : k === 'pine' ? 'pine' : null;
   leaf.userData.v = v;
   leafMats.push(leaf);
-  for (const list of chunks.values()) {
-    const canopy = inst(model.leaf, leaf, list, k !== 'bush');
-    canopy.receiveShadow = false;
-    canopy.computeBoundingSphere();
-    canopy.boundingSphere.radius += 1; // ใบเปลี่ยนตำแหน่งใน shader ตามลม
-    if (model.wood) inst(model.wood, barkMat, list);
-  }
+  const canopy = inst(model.leaf, leaf, list, k !== 'bush');
+  canopy.receiveShadow = false;
+  canopy.computeBoundingSphere();
+  canopy.boundingSphere.radius += 1; // ใบเปลี่ยนตำแหน่งใน shader ตามลม
+  if (model.wood) inst(model.wood, barkMat, list);
 }
 
 
@@ -841,6 +840,7 @@ for (const { sample: { k, v, pink }, chunks } of treeVariants.values()) {
 }
 // ดอกไม้: กลีบ เกสร ก้าน เป็นแปลงตามทุ่ง
 const flowers = new THREE.Group();
+flowers.userData.live = true; // ซ่อนทั้งกลุ่มตอนหิมะ
 {
   const r = rng(63), petals = [], stem = [], eye = [];
   for (let i = 0; i < 7; i += 1) petals.push(new THREE.CircleGeometry(0.05, 7).scale(1, 0.48, 1).translate(0.05, 0, 0).rotateX(-1.25).rotateZ(0.22).rotateY(i * 0.8976));
@@ -870,6 +870,7 @@ function palette(season) {
 }
 // กังหันลม: ฐานหินก่อ ตัวฉาบปูน หลังคากระเบื้องไม้ ใบผ้า
 const blades = new THREE.Group();
+blades.userData.live = true;
 {
   const { x, z } = MILL, y = terrainY(x, z) - 0.3;
   put(new THREE.CylinderGeometry(1.05, 1.62, 4.6, 36, 8), PLASTER, x, y + 4, z);
@@ -910,6 +911,7 @@ const blades = new THREE.Group();
   put(beam, REDX, VIEW.x, y + 3.95, vz); put(beam.clone().scale(1.04, 0.6, 1.2), surf(TX.shingle, { size: 1.2, bump: 0.04, tint: 0x6b6460 }), VIEW.x, y + 4.16, vz); put(new THREE.BoxGeometry(5.6, 0.2, 0.2), REDX, VIEW.x, y + 3.2, vz); put(new THREE.BoxGeometry(0.3, 0.55, 0.12), REDW, VIEW.x, y + 3.55, vz);
 }
 const boat = new THREE.Group();
+boat.userData.live = true;
 {
   const g = new THREE.SphereGeometry(1, 30, 14, 0, 6.283, Math.PI / 2, Math.PI / 2).scale(1.8, 0.55, 0.7);
   put(g, surf(TX.plank, { size: 0.9, axis: 0, bump: 0.02, rough: 0.6, side: THREE.DoubleSide }), 0, 0.28, 0, { parent: boat });
@@ -1057,6 +1059,7 @@ return {
           roughness: old.isMeshPhongMaterial ? 0.35 : 0.88, metalness: old.isMeshPhongMaterial ? 0.45 : 0,
         });
         if (next !== old && kind) withSurface(next, kind);
+        next.userData.tint = next !== old; // วัสดุใหม่ไม่มีใครถือไว้เปลี่ยนสีทีหลัง
         if (envRT) Object.assign(next, { envMap: envRT.texture, envMapIntensity: 0.4 });
         reflective.add(next);
         made.set(old, next);

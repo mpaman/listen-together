@@ -318,6 +318,7 @@ function birds(root, rand) {
     s.vertexShader = `uniform float clock;\n${s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += abs(position.x) * (0.25 + 0.75 * sin(clock * 9.0 + instanceMatrix[3].x * 1.7 + instanceMatrix[3].z));')}`;
   };
   const mesh = instanced(root, g, m, Array.from({ length: 17 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.5 + rand(), y: rand() * 1.5, z: -Math.ceil(i / 2) * 1.3 + rand(), s: 0.8 + rand() * 0.4 })));
+  mesh.userData.live = true;
   return (time, night) => {
     clock.value = time;
     const a = time * 0.05;

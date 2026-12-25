@@ -62,6 +62,7 @@ export function createRoofKit(root, { landscape }) {
   const mat = (color, kind = '', extra = {}) => keep([color, kind, JSON.stringify(extra)].join(), () => {
     if (!kind) {
       const m = new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra });
+      m.userData.tint = true;
       landscape.shine(m);
       return m;
     }

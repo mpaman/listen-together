@@ -125,6 +125,7 @@ function buildSnowfall(decor) {
 
 function buildChristmasStage(scene, { setSeason, fir }, blocks) {
   const decor = new THREE.Group();
+  decor.userData.live = true;
   const gold = new THREE.MeshBasicMaterial({ color: 0xffcf6b });
   const red = new THREE.MeshBasicMaterial({ color: 0xe84d55 });
   const bulb = new THREE.SphereGeometry(0.075, 8, 6);

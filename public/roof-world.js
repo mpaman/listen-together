@@ -1,6 +1,7 @@
 // ดาดฟ้ากลางเมือง (Man เลือก 12-24): ชานไม้ จอหนังใต้ซุ้มเลื้อย สวนกระถาง ไฟราว กับเมืองทั้งเมืองเป็นฉากหลัง
 // ตำแหน่งของทุกชิ้นที่ชนหรือนั่งได้อยู่ใน roof-land.js ที่นี่มีแต่ภาพ
 import * as THREE from 'three';
+import { mergeStatic, sleepWhenHidden } from './lounge-batch.js';
 import { buildCat } from './lounge-cat.js';
 import { createContacts } from './lounge-contact.js';
 import { SEATS } from './lounge-maps.js';
@@ -281,6 +282,9 @@ export function buildRoof(scene, env) {
   ground(TREE.x, TREE.z, TREE.w + 0.7, TREE.w + 0.7, false);
   const seatHits = addSeatHits(root);
   scene.add(root);
+  for (const o of [record, ...speakers.flatMap(({ cone, box }) => [cone, box])]) o.userData.live = true; // หมุนหรือขยายตามเพลง
+  mergeStatic(root, { lists: [floor], onMaterial: landscape.shine });
+  sleepWhenHidden(root);
   let time = 0;
   return {
     root, floor, seatHits, speakers,

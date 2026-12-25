@@ -70,6 +70,7 @@ function buildTrain(root, env, side) {
   }
   k.finish();
   train.position.set(0, RAIL.y + 1.95, RAIL.z + side * 1.3);
+  train.userData.live = true;
   root.add(train);
   return { train, k, side };
 }

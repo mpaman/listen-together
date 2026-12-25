@@ -1,6 +1,7 @@
 // แมวส้มใส่หูฟัง: ผู้ช่วยประจำแมพแทนคน (Man 12-24) · ใช้ทั้งบนดาดฟ้าและโรงช่างปีกในลานเดิม
 // ตัวปั้นจากสนามระยะ (SDF) แล้วดึงเป็นผิวผืนเดียว หัว คอ ขา จึงต่อกันเนียนไม่เห็นรอยต่อ
 import * as THREE from 'three';
+import { mergeStatic } from './lounge-batch.js';
 
 const len = Math.hypot;
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
@@ -72,7 +73,7 @@ function body(sx, y, z) {
   return -smin(-d, y, 0.01); // ตัดก้นให้แบนนั่งติดพื้น
 }
 
-const paint = (color, more = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...more });
+const paint = (color, more = {}) => Object.assign(new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...more }), { userData: { tint: true } });
 function furMaterial() {
   const m = paint(0xe3a15c);
   // ลายขนคิดจากตำแหน่งบนตัว ไม่ต้องคลี่ UV
@@ -127,6 +128,8 @@ export function buildCat(size = 1.25) {
   add(new THREE.SphereGeometry(0.03, 12, 10), fur).position.copy(curve.getPoint(1)).sub(tail.position);
   tail.add(root.children.at(-1)); // ปลายหางมน ติดไปกับหาง
   root.scale.setScalar(size);
+  for (const o of [root, tail, ...lids]) o.userData.live = true;
+  mergeStatic(root);
 
   let time = 0, happy = 0;
   return {

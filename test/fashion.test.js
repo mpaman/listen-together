@@ -74,3 +74,52 @@ test('ชุดลำลอง: รูปทรงครบทุกชิ้น
 test('ปุ่มสีไม่พังเมื่อช่องนั้นถอดออก', () => {
   for (const option of EDITOR_OPTIONS.filter(o => o.color)) for (let c = 0; c <= 10; c += 1) assert.doesNotThrow(() => colorPreview(option, { cls: 0, helm: 1, armor: 1, arms: 1, legs: 1, mantle: 1 }, c));
 });
+
+test('ชุดที่รวมเป็นผิวเดียวอยู่ตรงกับชิ้นเดิมทุกจุด แม้บิดกระดูก และวาดไม่กี่ครั้งต่อคน', () => {
+  const { model, rig } = dummy();
+  rig.dress({ cls: 1, mood: 1, glasses: 1 });
+  model.scale.setScalar(0.8);
+  model.position.set(3, 1, -2);
+  model.traverse((o) => { if (o.isBone) { o.rotation.set(0.4, 0.3, -0.5); o.position.x += 0.1; } });
+  model.updateMatrixWorld(true);
+  const suits = [], pieces = [];
+  model.traverse((o) => {
+    if (o.isSkinnedMesh) suits.push(o);
+    else if (o.isMesh && o.userData.bone !== undefined && o.visible) pieces.push(o);
+  });
+  pieces.sort((a, b) => a.id - b.id); // ก้อนรวมเรียงตามลำดับที่สวม ไม่ใช่ลำดับกระดูก
+  assert.ok(pieces.length > 12 && suits.length <= 8, `${pieces.length} ชิ้น เหลือ ${suits.length}`);
+  assert.ok(pieces.every((o) => o.layers.mask === 0), 'ชิ้นเดิมต้องไม่ถูกวาดซ้ำ');
+  const at = new T.Vector3(), want = new T.Vector3();
+  for (const suit of suits) {
+    let i = 0;
+    for (const o of pieces.filter((piece) => piece.material === suit.material)) {
+      const { position } = o.geometry.attributes;
+      for (let k = 0; k < position.count; k += 7) {
+        want.fromBufferAttribute(position, k).applyMatrix4(o.matrixWorld);
+        suit.getVertexPosition(i + k, at).applyMatrix4(suit.matrixWorld);
+        assert.ok(at.distanceTo(want) < 1e-4, `${o.name} จุด ${k}`);
+      }
+      i += position.count;
+    }
+    assert.equal(i, suit.geometry.attributes.position.count);
+  }
+  // เปลี่ยนชุดแล้วก้อนเก่าต้องหายไป ไม่ซ้อนกัน
+  rig.dress({ cls: 2 });
+  let now = 0;
+  model.traverse((o) => { now += Number(Boolean(o.isSkinnedMesh)); });
+  assert.ok(now <= 8);
+});
+
+test('ลองชุดหลายร้อยแบบ ก้อนชุดในการ์ดจอมีเพดาน และออกห้องแล้วคืนกระดูก', () => {
+  const { model, rig } = dummy(), made = new Set();
+  for (let i = 0; i < 625; i += 1) {
+    rig.dress({ cls: i % 5, helm: 2 + (Math.trunc(i / 5) % 5), legs: 2 + (Math.trunc(i / 25) % 5), arms: 2 + Math.trunc(i / 125) });
+    for (const o of model.children) if (o.name === 'suit') made.add(o.geometry);
+  }
+  assert.ok(made.size < 60, `${made.size} ก้อน`);
+  let freed = 0;
+  model.children.find((o) => o.name === 'suit').skeleton.dispose = () => { freed += 1; };
+  rig.dispose();
+  assert.equal(freed, 1);
+});
