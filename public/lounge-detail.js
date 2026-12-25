@@ -77,14 +77,14 @@ const C = () => ({ value: new THREE.Color() });
 
 // ==================== อบลายผิว: สร้างจากสูตรตอนเปิดหน้า ไม่มีไฟล์รูป ====================
 // rgb = รากที่สองของสี (กันสีมืดเป็นขั้น) · a = ความนูน ใช้ทำผิวขรุขระรับแสงจริง
-const KIND = { grass: 0, dirt: 1, sand: 2, rock: 3, bark: 4, plank: 5, deck: 6, brick: 7, plaster: 8, shingle: 9, noise: 10, snow: 11 };
+const KIND = { grass: 0, dirt: 1, sand: 2, rock: 3, bark: 4, plank: 5, deck: 6, brick: 7, plaster: 8, shingle: 9, noise: 10, snow: 11, tile: 12, weave: 13, concrete: 14 };
 
 const queue = [];
 let size = 0;
 const TX = (() => {
   const out = {};
   for (const name of Object.keys(KIND)) {
-    const color = col(({ grass: 0xbac398, dirt: 0xa88863, sand: 0xdec292, rock: 0x898379, bark: 0x664633, snow: 0xf2f6ff, noise: 0x777777 })[name] ?? 0xb88e65);
+    const color = col(({ grass: 0xbac398, dirt: 0xa88863, sand: 0xdec292, rock: 0x898379, bark: 0x664633, snow: 0xf2f6ff, noise: 0x777777, tile: 0xcfcac2, weave: 0xd8d8d8, concrete: 0xc9c6c0 })[name] ?? 0xb88e65);
     const bytes = new Uint8Array([...color.toArray().map(v => Math.sqrt(v) * 255), 128]);
     const flat = new THREE.DataTexture(bytes, 1, 1);
     flat.needsUpdate = true;
@@ -183,6 +183,19 @@ const bakeOne = (() => {
       } else if (uKind == 11){ // หิมะ: ผิวนุ่มกับเกล็ด
         float f = pf(uv, vec2(4.0), 6), g = pn(uv * 300.0, vec2(300.0)); h = f * 0.7 + g * 0.1; c = mix(vec3(0.72, 0.79, 0.88), vec3(0.95, 0.97, 1.0), f * 0.8 + g * 0.25);
       }
+      else if (uKind == 12){ // กระเบื้องปูนบนดาดฟ้า 4 แผ่นต่อผืน: สีไม่เท่ากันทุกแผ่น มุมบิ่น คราบน้ำขัง ร่องมีตะไคร่
+        vec2 p = uv * 4.0, id = mod(floor(p), 4.0), f = fract(p); float g = pf(uv, vec2(48.0), 4), b = pf(uv + 0.3, vec2(5.0), 6); vec2 e = min(f, 1.0 - f); float wob = (pn(uv * 90.0, vec2(90.0)) - 0.5) * 0.012;
+        float chip = smoothstep(0.10, 0.02, e.x + e.y) * step(0.55, h1(id + step(0.5, f) * 5.0)), m = smoothstep(0.012, 0.028, min(e.x, e.y) + wob) * (1.0 - chip * 0.8); vec4 s = wor(uv, vec2(70.0));
+        float speck = smoothstep(0.34, 0.2, s.x) * step(0.6, s.z); c = vec3(0.52, 0.505, 0.475) * (0.80 + h1(id + 2.0) * 0.30) * (0.72 + g * 0.5); c = mix(c, vec3(0.30, 0.29, 0.27) + s.w * 0.4, speck * 0.45);
+        c *= mix(0.68, 1.05, smoothstep(0.34, 0.56, b)); c = mix(mix(vec3(0.16, 0.155, 0.14), vec3(0.17, 0.20, 0.10), smoothstep(0.45, 0.6, b)), c, m); h = mix(0.12, 0.62 + h1(id + 9.0) * 0.08 + g * 0.16 - speck * 0.04, m);
+      } else if (uKind == 13){ // ผ้าทอ: เส้นยืนสลับเส้นพุ่ง เส้นด้ายหนาบางไม่เท่ากัน สีกลางเกือบขาวเพื่อให้ย้อมได้ทุกสี
+        vec2 p = uv * 32.0, id = mod(floor(p), 32.0), f = fract(p) - 0.5; float over = mod(id.x + id.y, 2.0); float a = over > 0.5 ? f.x : f.y, l = over > 0.5 ? f.y : f.x;
+        float rnd = h1(vec2(over > 0.5 ? id.x : id.y + 40.0, 3.0)), wd = 0.40 + rnd * 0.08, body = sqrt(max(0.0, 1.0 - a * a / (wd * wd))) * (0.55 + 0.45 * cos(l * 2.8)), fib = pn(uv * vec2(256.0), vec2(256.0));
+        h = body * 0.85 + fib * 0.12; c = vec3(0.72) * (0.55 + body * 0.42) * (0.88 + rnd * 0.2) * (0.9 + fib * 0.2) * (0.9 + pf(uv, vec2(3.0), 4) * 0.2);
+      } else if (uKind == 14){ // คอนกรีตหล่อ: รอยแบบไม้ ฟองอากาศ คราบน้ำไหลลง
+        float f = pf(uv, vec2(4.0), 7), g = pf(uv, vec2(80.0), 3), st = pf(uv, vec2(30.0, 2.0), 4), line = smoothstep(0.012, 0.0, abs(fract(uv.y * 3.0) - 0.5) / 3.0); vec4 s = wor(uv, vec2(38.0)); float hole = smoothstep(0.2, 0.08, s.x) * step(0.86, s.z);
+        h = 0.55 + f * 0.14 + g * 0.16 - hole * 0.45 - line * 0.2; c = vec3(0.60, 0.59, 0.565) * (0.68 + f * 0.42 + g * 0.16) * (0.78 + smoothstep(0.28, 0.6, st) * 0.22) * (1.0 - hole * 0.5 - line * 0.25);
+      }
       if (uKind == 10){ vec4 w = wor(uv, vec2(8.0)), w2 = wor(uv, vec2(20.0)); gl_FragColor = vec4(pf(uv, vec2(4.0), 7), pf(uv + 0.5, vec2(12.0), 5), 1.0 - clamp(w.x * 0.65 + w2.x * 0.35, 0.0, 1.0), pf(uv + 0.23, vec2(32.0), 3)); }
       else gl_FragColor = vec4(sqrt(clamp(c, 0.0, 1.0)), clamp(h, 0.0, 1.0));
     }` });
@@ -223,26 +236,35 @@ const GLSL_GROUND = `
   float cloudShade(vec2 p){ return 1.0 - uShade * smoothstep(0.50, 0.62, texture2D(tNoise, p * 0.0065 + vec2(uT * 0.0016, uT * 0.0007)).r); }`;
 
 // วัสดุมีลายแบบฉายสามด้าน: ใช้กับไม้ หิน ผนัง ทุกชิ้นโดยไม่ต้องกาง UV · axis = แนวเสี้ยน (0 x, 1 y, 2 z)
-function surf(tex, { size = 1, axis = 1, tint = 0xffffff, bump = 0.02, rough = 0.85, moss = 0, snow = 1, vertexColors = false, flat = false, fade = 0, side = THREE.FrontSide } = {}) {
-  const m = new THREE.MeshStandardMaterial({ color: tint, roughness: rough, vertexColors, flatShading: flat, side });
+function surf(tex, { size = 1, axis = 1, tint = 0xffffff, bump = 0.02, rough = 0.85, moss = 0, snow = 1, vertexColors = false, flat = false, fade = 0, side = THREE.FrontSide, pieces = false, metal = 0 } = {}) {
+  const m = new THREE.MeshStandardMaterial({ color: tint, roughness: rough, metalness: metal, vertexColors, flatShading: flat, side });
+  if (pieces) m.defines.PIECES = ''; // ของที่รวมก้อนแล้ว: แต่ละชิ้นต้องหยิบลายคนละช่วง ไม่งั้นไม้ทุกแผ่นลายต่อกันเป็นผืนเดียว
+  m.userData.tint = !vertexColors;
+  m.userData.look = [tex.uuid, size, axis, bump, moss, snow, fade, pieces].join();
+  m.userData.ownSpace = true; // ลายผูกกับพิกัดของชิ้น ก้อนรวม (lounge-batch.js) จึงต้องพกพิกัดเดิมมาใน aLp
   reflective.add(m);
   const own = { tMap: V(tex), uSize: V(1 / size), uAxis: V(axis), uBumpM: V(bump), uMoss: V(moss), uFade: V(fade), uSnowK: V(snow) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, own);
-    s.vertexShader = `varying vec3 vLp, vLn, vSeed;\n${s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    s.vertexShader = `varying vec3 vLp, vLn, vSeed; varying float vPiece;\n#ifdef PIECES\n attribute float aPiece;\n#endif\n attribute vec4 aLp; attribute vec3 aLn, aSeed;\n${s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 sc = vec3(1.0); vSeed = fract(modelMatrix[3].xyz * 0.37) * 7.0;
       #ifdef USE_INSTANCING
         sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vSeed = fract(instanceMatrix[3].xyz * 0.37) * 7.0;
       #endif
-      vLp = position * sc; vLn = normal / sc;`)}`;
-    s.fragmentShader = `varying vec3 vLp, vLn, vSeed; uniform sampler2D tMap, tNoise, tSnow; uniform float uSnowK, uFade, uSize, uBumpM, uMoss, uSnow, uBump; uniform int uAxis; ${GLSL_BUMP}
+      vPiece = 0.5;
+      #ifdef PIECES
+        vSeed += aPiece * vec3(31.0, 53.0, 17.0); vPiece = aPiece;
+      #endif
+      vLp = position * sc; vLn = normal / sc;
+      if (aLp.w < 0.5) { vLp = aLp.xyz; vLn = aLn; vSeed = aSeed; } // ชิ้นที่ไม่ได้รวมไม่มี aLp ค่าเริ่มต้นของ WebGL คือ w = 1`)}`;
+    s.fragmentShader = `varying vec3 vLp, vLn, vSeed; varying float vPiece; uniform sampler2D tMap, tNoise, tSnow; uniform float uSnowK, uFade, uSize, uBumpM, uMoss, uSnow, uBump; uniform int uAxis; ${GLSL_BUMP}
       vec3 sw(vec3 p){ return uAxis == 0 ? p.yxz : uAxis == 2 ? p.xzy : p; }
       vec4 tri(vec3 p, vec3 w){ return texture2D(tMap, p.zy) * w.x + texture2D(tMap, p.xy) * w.z + texture2D(tMap, p.xz) * w.y; }\n${s.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
         // ของที่คั่นระหว่างกล้องกับผู้เล่นโปร่งเป็นจุด
         if (length(vViewPosition) < uFade * (0.5 + 0.5 * fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453))) discard;
         vec3 tw = pow(abs(sw(normalize(vLn))), vec3(5.0)); tw /= tw.x + tw.y + tw.z; vec3 tp = sw(vLp) * uSize + vSeed;
-        vec4 tx = tri(tp, tw); diffuseColor.rgb *= tx.rgb * tx.rgb * mix(0.55, 1.12, smoothstep(0.1, 0.7, tx.a));
+        vec4 tx = tri(tp, tw); diffuseColor.rgb *= tx.rgb * tx.rgb * mix(0.55, 1.12, smoothstep(0.1, 0.7, tx.a)) * (0.86 + 0.28 * vPiece);
         float capK = 0.0;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + (0.5 - tx.a) * 0.25, 0.3, 1.0);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -455,7 +477,7 @@ function bakeEnv() {
   skyU.uSteps.value = keep; skyU.uEnv.value = 0;
   envRT?.dispose(); envRT = next; for (const m of reflective) {
     m.envMap = next.texture;
-    m.envMapIntensity = 0.4;
+    m.envMapIntensity = m.userData.env ?? 0.4; // กระจกกับโลหะต้องเห็นฟ้าชัดกว่าไม้
     m.needsUpdate = true;
   }
 }
@@ -616,9 +638,9 @@ function leafTexture(pointed, seed) {
   return t;
 }
 const TEX = { pointed: leafTexture(true, 5), round: leafTexture(false, 9) };
-function leafMaterial(map) {
+function leafMaterial(map, extra) {
   const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide });
-  const own = { lD: C(), lM: C(), lL: C() };
+  const own = { lD: C(), lM: C(), lL: C(), ...extra };
   m.userData.pal = own;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, own);
@@ -765,33 +787,28 @@ const trees = [];
   trees.forEach((t) => { t.y = terrainY(t.x, t.z) - 0.05; });
 }
 const barkMat = surf(TX.bark, { size: 1.5, axis: 1, bump: 0.07, moss: 0.25, fade: 5, vertexColors: true });
-// ให้ต้นไม้คงทรงเดิมขณะเดิน และให้กล้องกับแสงคัดกลุ่มที่ต้องวาดแยกกัน
-const TREE_CHUNK_SIZE = 28;
+// ต้นพันธุ์เดียวกันวาดครั้งเดียวทั้งแมพ: ทั้งป่ามีราวแสนสามเหลี่ยม ซอยเป็นช่องแล้วคำสั่งวาด 200 กว่าครั้งแพงกว่าของที่คัดออกได้
 const treeVariants = new Map();
 for (const t of trees) {
   const key = `${t.k}|${t.v}|${Boolean(t.pink)}`;
-  if (!treeVariants.has(key)) treeVariants.set(key, { sample: t, chunks: new Map() });
-  const { chunks } = treeVariants.get(key);
-  const cell = `${Math.floor(t.x / TREE_CHUNK_SIZE)}|${Math.floor(t.z / TREE_CHUNK_SIZE)}`;
-  if (!chunks.has(cell)) chunks.set(cell, []);
-  chunks.get(cell).push(t);
+  if (!treeVariants.has(key)) treeVariants.set(key, []);
+  treeVariants.get(key).push(t);
   stampAO(t.x, t.z, (t.k === 'bush' ? 1.1 : 2.2) * t.s, t.k === 'bush' ? 0.5 : 0.55);
 }
 const leafMats = [];
-for (const { sample: { k, v, pink }, chunks } of treeVariants.values()) {
+for (const list of treeVariants.values()) {
+  const { k, v, pink } = list[0];
   const simplified = softwareGpu || (k !== 'giant' && !pink);
   const model = MAKE[k](100 + v * 17 + k.length, simplified);
   const leaf = leafMaterial(TEX[model.tex]);
   leaf.userData.kind = pink ? 'sakura' : k === 'pine' ? 'pine' : null;
   leaf.userData.v = v;
   leafMats.push(leaf);
-  for (const list of chunks.values()) {
-    const canopy = inst(model.leaf, leaf, list, k !== 'bush');
-    canopy.receiveShadow = false;
-    canopy.computeBoundingSphere();
-    canopy.boundingSphere.radius += 1; // ใบเปลี่ยนตำแหน่งใน shader ตามลม
-    if (model.wood) inst(model.wood, barkMat, list);
-  }
+  const canopy = inst(model.leaf, leaf, list, k !== 'bush');
+  canopy.receiveShadow = false;
+  canopy.computeBoundingSphere();
+  canopy.boundingSphere.radius += 1; // ใบเปลี่ยนตำแหน่งใน shader ตามลม
+  if (model.wood) inst(model.wood, barkMat, list);
 }
 
 
@@ -823,6 +840,7 @@ for (const { sample: { k, v, pink }, chunks } of treeVariants.values()) {
 }
 // ดอกไม้: กลีบ เกสร ก้าน เป็นแปลงตามทุ่ง
 const flowers = new THREE.Group();
+flowers.userData.live = true; // ซ่อนทั้งกลุ่มตอนหิมะ
 {
   const r = rng(63), petals = [], stem = [], eye = [];
   for (let i = 0; i < 7; i += 1) petals.push(new THREE.CircleGeometry(0.05, 7).scale(1, 0.48, 1).translate(0.05, 0, 0).rotateX(-1.25).rotateZ(0.22).rotateY(i * 0.8976));
@@ -852,6 +870,7 @@ function palette(season) {
 }
 // กังหันลม: ฐานหินก่อ ตัวฉาบปูน หลังคากระเบื้องไม้ ใบผ้า
 const blades = new THREE.Group();
+blades.userData.live = true;
 {
   const { x, z } = MILL, y = terrainY(x, z) - 0.3;
   put(new THREE.CylinderGeometry(1.05, 1.62, 4.6, 36, 8), PLASTER, x, y + 4, z);
@@ -892,6 +911,7 @@ const blades = new THREE.Group();
   put(beam, REDX, VIEW.x, y + 3.95, vz); put(beam.clone().scale(1.04, 0.6, 1.2), surf(TX.shingle, { size: 1.2, bump: 0.04, tint: 0x6b6460 }), VIEW.x, y + 4.16, vz); put(new THREE.BoxGeometry(5.6, 0.2, 0.2), REDX, VIEW.x, y + 3.2, vz); put(new THREE.BoxGeometry(0.3, 0.55, 0.12), REDW, VIEW.x, y + 3.55, vz);
 }
 const boat = new THREE.Group();
+boat.userData.live = true;
 {
   const g = new THREE.SphereGeometry(1, 30, 14, 0, 6.283, Math.PI / 2, Math.PI / 2).scale(1.8, 0.55, 0.7);
   put(g, surf(TX.plank, { size: 0.9, axis: 0, bump: 0.02, rough: 0.6, side: THREE.DoubleSide }), 0, 0.28, 0, { parent: boat });
@@ -1039,6 +1059,7 @@ return {
           roughness: old.isMeshPhongMaterial ? 0.35 : 0.88, metalness: old.isMeshPhongMaterial ? 0.45 : 0,
         });
         if (next !== old && kind) withSurface(next, kind);
+        next.userData.tint = next !== old; // วัสดุใหม่ไม่มีใครถือไว้เปลี่ยนสีทีหลัง
         if (envRT) Object.assign(next, { envMap: envRT.texture, envMapIntensity: 0.4 });
         reflective.add(next);
         made.set(old, next);
@@ -1074,10 +1095,34 @@ return {
       if (m.userData.tiny) m.count = Math.ceil(m.instanceMatrix.count * q.decor);
     });
   },
-  tick(now, focus, fog, state) {
-    if (renderer.getContext().isContextLost()) return;
+  // ท้องฟ้า แสงสะท้อน และลายผิว ใช้ร่วมกับดาดฟ้า จึงเดินแยกจากของที่มีเฉพาะในลาน
+  sky,
+  surface: (name, options) => surf(TX[name], options),
+  shared: U,
+  // พุ่มใบสำหรับของที่ปลูกนอกลาน: ไม่รับหิมะ เพราะดาดฟ้าไม่มีฤดู
+  leaves: (puffs, seed, center = { x: 0, y: 0, z: 0 }, lod = true) => foliage(puffs, rng(seed), center, lod),
+  leafCards(kind, [dark, middle, light]) {
+    const m = leafMaterial(TEX[kind], { uSnow: V(0) }), { lD, lM, lL } = m.userData.pal;
+    lD.value.set(dark); lM.value.set(middle); lL.value.set(light);
+    return m;
+  },
+  shine: (material) => reflective.add(material),
+  tickSky(now, fog, state) {
+    if (renderer.getContext().isContextLost()) return false;
     bakeOne();
     U.uT.value = now / 1000;
+    U.uSun.value.subVectors(sun.position, sun.target.position).normalize();
+    U.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity);
+    waterU.uFogC.value.copy(fog.color);
+    waterU.uFogR.value.set(fog.near, fog.far);
+    skyU.uLow.value.copy(fog.color);
+    skyU.uDisc.value.copy(sun.color);
+    U.uShade.value = 0.35 - 0.2 * state.star;
+    updateDome(now, state);
+    return true;
+  },
+  tick(now, focus, fog, state) {
+    if (!this.tickSky(now, fog, state)) return;
     U.uPlayer.value.copy(focus);
     blades.rotation.z = now * 0.0005 * U.uWind.value;
     // เรือลอยตามคลื่นที่เห็น: เอียงตามผิวน้ำหัวเรือกับท้ายเรือ
@@ -1085,16 +1130,8 @@ return {
     boat.position.y = WATER_Y + 0.05 + (bow + stern) / 2;
     boat.rotation.z = (bow - stern) * 0.4;
     seabed.update(time, focus);
-    U.uSun.value.subVectors(sun.position, sun.target.position).normalize();
-    U.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity);
-    waterU.uFogC.value.copy(fog.color);
-    waterU.uFogR.value.set(fog.near, fog.far);
-    skyU.uLow.value.copy(fog.color);
-    skyU.uDisc.value.copy(sun.color);
     U.uLamp.value.set(0xffa04a).multiplyScalar(2.2 * state.lamp ** 2);
     bulbMat.color.set(0xe9dcc0).lerp(tempColor.set(0xffb85c), state.lamp).multiplyScalar(0.8 + 2.2 * state.lamp);
-    U.uShade.value = 0.35 - 0.2 * state.star;
-    updateDome(now, state);
   },
 };
 }

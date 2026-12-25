@@ -333,6 +333,7 @@ function buildWaterLanterns(scene, { bulb }) {
   const spots = [[1.6, -1.2], [2.3, 0.6], [0.4, 1.7], [1.2, 1.4], [-0.4, -1.7]].map(([dx, dz]) => [POND_SHAPE.x + dx, POND_SHAPE.z + dz]);
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.24, 0.2), bulb, spots.length);
   const base = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.17, 0.05, 10), lam(0x8f563b), spots.length);
+  mesh.userData.live = base.userData.live = true;
   scene.add(mesh, base);
   const m = new THREE.Matrix4();
   return (t) => {
@@ -366,6 +367,7 @@ export function buildChill(scene, { blocks, instanced }) {
   const petals = buildPetals(scene);
   const notes = buildNotes(scene);
   const plaza = buildPlaza(scene, env);
+  record.userData.live = plaza.userData.live = true; // หมุนตอนเพลงเล่น
 
   const float = buildWaterLanterns(scene, env);
   let t = 0;

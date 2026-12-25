@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { SKY_ROUTE, WINGWRIGHT, groundAt, PATHS, polyDist } from '../public/lounge-terrain.js';
 import { aim, beatOf, climbs, climbStep, fans, islands, islandAt, ladderAt, minStepMs, posOf, SAVES, setClock, skyLand } from '../public/sky-land.js';
-import { ARM, armAngle, forces, gustOf, jumpSpeed, obstacleHint, pendulums, shutters, gateOf, springs, trapHit } from '../public/sky-trials.js';
+import { ARM, armAngle, forces, gustOf, jumpSpeed, obstacleHint, PENDULUM, pendulums, PRESS, pressOf, shutters, gateOf, springs, trapHit } from '../public/sky-trials.js';
 import { earliest, finished, startRun, stepRun } from '../server/parkour.js';
 import { G, openGame, playThrough, standing, windows } from './sky-bot.js';
 
@@ -98,7 +98,7 @@ test('กับดักโดนเฉพาะตอนที่ภาพโ�
   const [ball] = pendulums;
   const pos = { x: ball.x, y: ball.bridge.a.y, z: ball.z };
   assert.ok(trapHit(ball.index, pos, 0), 'ลูกตุ้มอยู่กลางสะพาน');
-  assert.equal(trapHit(ball.index, pos, 750), '', 'แกว่งสุดข้างแล้วเดินผ่านได้');
+  assert.equal(trapHit(ball.index, pos, PENDULUM.period / 4), '', 'แกว่งสุดข้างแล้วเดินผ่านได้');
   const r = islands.findIndex(p => p.kind === 'record');
   const at = a => ({ x: islands[r].x + Math.cos(a) * 1.4, y: islands[r].y, z: islands[r].z + Math.sin(a) * 1.4 });
   const a = armAngle(islands[r], 500);
@@ -109,6 +109,31 @@ test('กับดักโดนเฉพาะตอนที่ภาพโ�
     const times = Array.from({ length: 34 }, (_, k) => k * 100);
     for (const t of times) assert.equal(Boolean(trapHit(s.index, s, t)), gateOf(s, t).locked);
     assert.ok(times.some(t => gateOf(s, t).locked) && times.some(t => !gateOf(s, t).locked));
+  }
+});
+
+test('เครื่องตอก: มีเตือนก่อนทุบ โดนเฉพาะตอนหัวค้อนลงกลางแท่น และขอบแท่นยืนได้ตลอด', () => {
+  for (const [i, p] of islands.entries()) {
+    if (p.kind !== 'press') continue;
+    let hits = 0, warned = false;
+    for (let t = 0; t < p.period; t += 20) {
+      const s = pressOf(p, t);
+      warned ||= s.warn;
+      const hit = trapHit(i, p, t) === 'โดนเครื่องตอก';
+      assert.equal(hit, s.height < 1.1, `t ${t}`);
+      hits += hit;
+      assert.equal(trapHit(i, { x: p.x + p.r * PRESS.reach + 0.15, y: p.y, z: p.z }, t), '');
+    }
+    assert.ok(warned && hits > 0 && hits * 20 < p.period * 0.45);
+  }
+});
+
+test('สายพานพาคนยืนเฉย ๆ เลื่อนไป แต่วิ่งต้านได้', () => {
+  for (const [i, p] of islands.entries()) {
+    if (p.kind !== 'belt') continue;
+    setClock(0, i, 0);
+    const f = forces(standing(i, 0), 0, 100);
+    assert.ok(Math.hypot(f.dx, f.dz) > 0.1 && Math.hypot(...p.belt) < G.RUN_SPEED * 0.45);
   }
 });
 

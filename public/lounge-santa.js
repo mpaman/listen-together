@@ -1,5 +1,6 @@
 // ซานต้าประจำลานช่วงหิมะ: ร่างเดียวกับผู้เล่น สวมชุดซานต้า ยืนโบกมือข้างถุงของขวัญ
 import * as THREE from 'three';
+import { mergeStatic } from './lounge-batch.js';
 import { createAvatar } from './lounge-model.js';
 import { withSurface } from './lounge-surface.js';
 import { FITS } from './people-catalog.js';
@@ -30,7 +31,7 @@ function buildSack(parent) {
   put(body, cloth, 0, 0, 0);
   put(new THREE.TorusGeometry(0.265, 0.028, 8, 28).rotateX(Math.PI / 2), rope, 0, 0.79, 0);
   const gift = (size, color, x, y, z, turn) => {
-    const box = put(new THREE.BoxGeometry(size, size, size), new THREE.MeshLambertMaterial({ color }), x, y, z, turn);
+    const box = put(new THREE.BoxGeometry(size, size, size), Object.assign(new THREE.MeshLambertMaterial({ color }), { userData: { tint: true } }), x, y, z, turn);
     for (const [w, d] of [[1.03, 0.2], [0.2, 1.03]]) {
       const band = new THREE.Mesh(new THREE.BoxGeometry(size * w, size * 1.03, size * d), rope);
       box.add(band);
@@ -39,6 +40,7 @@ function buildSack(parent) {
   gift(0.24, 0x3f7a4c, -0.08, 0.96, 0.04, 0.4);
   gift(0.2, 0x35609a, 0.12, 0.93, -0.06, -0.5);
   gift(0.34, 0xb3202b, 0.52, 0.17, 0.26, 0.5);
+  mergeStatic(parent);
 }
 
 export function createSanta(parent, x, z, turn) {

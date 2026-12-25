@@ -215,6 +215,7 @@ export function buildSeabed(scene, { rock, brick, metal, blocks }) {
   const clock = { value: 0 };
   const root = new THREE.Group();
   root.name = 'seabed';
+  root.userData.live = true; // ซ่อนทั้งกลุ่มเมื่อมองไม่เห็นก้นน้ำ
   scene.add(root);
   buildReef(root, rand, rock);
   buildKelp(root, rand, clock);

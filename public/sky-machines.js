@@ -1,18 +1,18 @@
 // ส่วนที่ขยับของด่าน: ทุกชิ้นอ่านตำแหน่งจากสูตรเดียวกับฟิสิกส์ (sky-land.js, sky-trials.js) จึงโดนเมื่อเห็นว่าโดนเท่านั้น
-import { BEAT, beatOf, bridges, fanOf, fans, islands, posOf } from './sky-land.js';
-import { ARM, armAngle, gateOf, gustOf, PENDULUM, pendulums, shutters, springs, swingOf } from './sky-trials.js';
+import { BEAT, beatOf, bridges, fanOf, fans, islands, posOf, SAVES } from './sky-land.js';
+import { ARM, armAngle, gateOf, gustOf, PRESS, pressOf, PENDULUM, pendulums, shutters, springs, swingOf } from './sky-trials.js';
 import { createPool, HUE, TAU } from './sky-kit.js';
 
 const SEEN = 5; // วาดเฉพาะแท่นใกล้ตัว ข้างหน้าไกลกว่านี้หมอกกลบแล้ว
 const windy = bridges.find(b => b.wind);
 const byKind = kind => islands.flatMap((p, i) => (p.kind === kind ? [i] : []));
-const KIND = Object.fromEntries(['glider', 'record', 'feather', 'beat'].map(k => [k, byKind(k)]));
+const KIND = Object.fromEntries(['glider', 'record', 'feather', 'beat', 'belt', 'press'].map(k => [k, byKind(k)]));
 
-export function buildMachines(scene) {
+export function buildMachines(scene, look) {
   const pool = createPool(scene, {
-    'disc|wood': 60, 'disc|metal': 70, 'disc|glow': 40, 'hoop|metal': 60, 'hoop|glow': 40, 'rod|wood': 60, 'rod|metal': 60,
-    'box|wood': 90, 'box|metal': 40, 'box|glow': 90, 'ball|metal': 30, 'feather|feather': 170, 'sail|cloth': 60, 'cone|metal': 30,
-  });
+    'disc|wood': 60, 'disc|metal': 80, 'disc|glow': 40, 'hoop|metal': 60, 'hoop|glow': 60, 'rod|wood': 60, 'rod|metal': 60,
+    'box|wood': 120, 'box|metal': 40, 'box|glow': 120, 'ball|metal': 30, 'ball|glow': 12, 'feather|feather': 170, 'sail|cloth': 70, 'cone|metal': 30,
+  }, look);
   const { put } = pool;
 
   function glider(i, t, time) {
@@ -87,6 +87,50 @@ export function buildMachines(scene) {
     } else {
       const k = 1 - s.left / (BEAT.period - BEAT.on);
       put('hoop', 'glow', p.phase ? HUE.teal : HUE.rust, [p.x, p.y - 0.02, p.z], [p.r * k, p.r * k, 0.4], [Math.PI / 2]);
+    }
+  }
+
+  // สายพาน: แผ่นไม้ไหลจริงด้วยความเร็วเดียวกับที่พาคนไป มีลูกศรสว่างบอกทาง
+  function belt(i, t) {
+    const p = islands[i], [vx, vz] = p.belt, v = Math.hypot(vx, vz), ux = vx / v, uz = vz / v, yaw = Math.atan2(ux, uz);
+    const gap = 0.24, n = Math.floor(p.r * 2 / gap), slide = (t / 1000 * v) % (gap * 2);
+    for (let k = -2; k < n; k += 1) {
+      const u = -p.r + 0.1 + k * gap + slide;
+      if (Math.abs(u) > p.r - 0.08) continue;
+      const w = Math.sqrt(p.r * p.r - u * u) * 1.94;
+      put('box', 'wood', k % 2 ? HUE.walnut : 0x9a6a42, [p.x + ux * u, p.y - 0.03, p.z + uz * u], [w, 0.06, gap * 0.86], [0, yaw]);
+    }
+    for (let k = 0; k < 3; k += 1) {
+      const u = ((t / 1000 * v + k * 0.8) % 2.4) - 1.2;
+      if (Math.abs(u) > p.r - 0.35) continue;
+      for (const s of [-1, 1]) put('box', 'glow', HUE.glow, [p.x + ux * u + uz * s * 0.13, p.y + 0.012, p.z + uz * u - ux * s * 0.13], [0.36, 0.02, 0.07], [0, yaw + s * 0.7]);
+    }
+    for (const s of [-1, 1]) for (const k of [-0.5, 0, 0.5]) put('disc', 'metal', HUE.brass, [p.x + ux * k * p.r + uz * s * p.r * 0.7, p.y - 0.32, p.z + uz * k * p.r - ux * s * p.r * 0.7], [0.17, 0.12, 0.17], [0, yaw + t / 1000 * v * 3, Math.PI / 2]);
+  }
+
+  // เครื่องตอก: วงแดงบนพื้น = เขตที่โดนทุบ ขยายเต็มเมื่อใกล้ทุบ
+  function press(i, t) {
+    const p = islands[i], s = pressOf(p, t), shake = s.warn ? Math.sin(t * 0.09) * 0.025 : 0, y = p.y + s.height, r = p.r * PRESS.reach;
+    put('disc', 'metal', HUE.iron, [p.x + shake, y + 0.2, p.z], [r, 0.4, r]);
+    put('hoop', 'metal', HUE.brass, [p.x + shake, y + 0.06, p.z], [r, r, 1.6], [Math.PI / 2]);
+    put('disc', 'metal', HUE.copper, [p.x + shake, y + 0.52, p.z], [r * 0.6, 0.26, r * 0.6]);
+    const top = p.y + PRESS.up + 1.15;
+    put('rod', 'metal', HUE.brass, [p.x + shake, (y + 0.6 + top) / 2, p.z], [0.11, Math.max(0.1, top - y - 0.6), 0.11]);
+    const danger = s.warn || s.height < PRESS.up, k = danger ? 1 : Math.max(0.12, 1 - s.left / (p.period * 0.6));
+    put('hoop', 'glow', danger ? HUE.red : HUE.glow, [p.x, p.y + 0.016, p.z], [r, r, danger ? 0.9 : 0.4], [Math.PI / 2]);
+    put('hoop', 'glow', danger ? HUE.red : HUE.rust, [p.x, p.y + 0.014, p.z], [r * k, r * k, 0.5], [Math.PI / 2]);
+    if (s.height > 0.02 || s.left) return;
+    for (let n = 0; n < 10; n += 1) put('box', 'glow', 0xffe2a8, [p.x + Math.sin(n * 0.63) * r * 1.12, p.y + 0.06, p.z + Math.cos(n * 0.63) * r * 1.12], [0.05, 0.05, 0.26], [0, n * 0.63]);
+  }
+
+  // ธงจุดเซฟ: ชักขึ้นและติดไฟเมื่อไปถึง จะได้รู้ว่าตกแล้วกลับมาตรงไหน
+  function saves(index, time) {
+    for (const i of SAVES) {
+      if (i < index - 6 || i > index + SEEN) continue;
+      const p = islands[i], on = index >= i, x = p.x + p.r * 0.8, z = p.z + p.r * 0.34, up = on ? 1.5 : 0.55;
+      put('rod', 'metal', HUE.brass, [x, p.y + 0.95, z], [0.028, 1.9, 0.028]);
+      put('ball', on ? 'glow' : 'metal', on ? HUE.mint : HUE.iron, [x, p.y + 1.95, z], [0.08]);
+      put('sail', 'cloth', on ? HUE.teal : 0x8b8494, [x, p.y + up, z], [0.66, 0.44, 1.6], [0, Math.sin(time * 2.4 + i) * 0.3 - 0.4, 0]);
     }
   }
 
@@ -172,6 +216,9 @@ export function buildMachines(scene) {
     KIND.record.filter(near).forEach(i => record(i, t, i === index || i === index + 1));
     KIND.feather.filter(near).forEach(i => feather(i, trial, time));
     KIND.beat.filter(near).forEach(i => beat(i, t));
+    KIND.belt.filter(near).forEach(i => belt(i, t));
+    KIND.press.filter(near).forEach(i => press(i, t));
+    saves(index, time);
     if (near(pendulums[0].index)) swing(t);
     fans.filter(f => near(f.index)).forEach(f => blow(f, t, time));
     if (near(windy.index)) gust(t, time);

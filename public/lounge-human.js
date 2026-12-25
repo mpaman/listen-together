@@ -6,6 +6,7 @@ import { FASHION_START } from './lounge-fashion-tones.js';
 import { glasses, mood } from './lounge-face.js';
 import { santaSuit as santa } from './lounge-santa-suit.js';
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GEAR_COLOR_KEYS, hidesFace } from './gear-slots.js';
 
 const V = T.Vector3;
@@ -991,17 +992,36 @@ function parts(slot,id) {
   }
   return cache.get(key);
 }
+// ชุดหนึ่งช่องแยกเป็นหลายชิ้นตามกระดูก รวมเป็นผิวเดียวที่แต่ละจุดเกาะกระดูกของตัวเอง
+// คนหนึ่งคนจึงใช้คำสั่งวาดไม่กี่ครั้ง ห้องที่มีหลายคนเฟรมเรตไม่ตกตามจำนวนชิ้นเสื้อผ้า
+const suits=new Map(); // ใช้ร่วมกันทุกคน · รวมทีละช่องชุด จำนวนแบบจึงมีเพดาน ไม่โตตามจำนวนครั้งที่ลองชุด
+function suitGeometry(list) {
+  const key=list.map(o=>o.geometry.uuid+o.userData.bone).join();
+  if(!suits.has(key)) suits.set(key,mergeGeometries(list.map(o=>{
+    const g=o.geometry.clone(),n=g.attributes.position.count;
+    const joint=new Uint16Array(n*4),weight=new Float32Array(n*4);
+    for(let i=0;i<n;i++) {joint[i*4]=o.userData.bone;weight[i*4]=1;}
+    g.setAttribute('skinIndex',new T.BufferAttribute(joint,4));
+    g.setAttribute('skinWeight',new T.BufferAttribute(weight,4));
+    return g;
+  })));
+  return suits.get(key);
+}
 export function createHuman(model) {
   model.updateMatrixWorld(true);
+  const bones=[], joined=[];
   const mounts=new Map(), worn=new Map(), materials={};
   model.traverse(b=>{
     if(!b.isBone) return;
+    bones.push(b);
     const anchor=new T.Group();
     anchor.matrixAutoUpdate=false;
     anchor.matrix.copy(b.matrixWorld).invert().multiply(model.matrixWorld);
     mounts.set(b.name,anchor);
   });
   for(const [name,anchor] of mounts) model.getObjectByName(name).add(anchor);
+  const boneNames=bones.map(b=>b.name);
+  const skeleton=new T.Skeleton(bones,bones.map(b=>mounts.get(b.name).matrix.clone()));
   for(const key of [...Object.keys(builders).filter(slot=>!materialOf[slot]),'mantle']) materials[key]=costumeMaterial(key==='mantle');
   const mantle=cape(model,mounts,materials.mantle);
   function equip(slot,id) {
@@ -1013,9 +1033,29 @@ export function createHuman(model) {
     for(const [bone,g] of parts(slot,id)) {
       const obj=new T.Mesh(g,materials[materialOf[slot]??slot]);
       obj.name=slot+'-'+bone;
+      obj.userData.bone=boneNames.indexOf(bone);
+      obj.layers.disableAll(); // เก็บไว้เลือกซ่อน/แสดง ตัวที่วาดจริงคือก้อนใน join()
       obj.castShadow=obj.receiveShadow=true;
       mounts.get(bone).add(obj);
       items.push(obj);
+    }
+  }
+  function join() {
+    for(const mesh of joined.splice(0)) mesh.removeFromParent();
+    const groups=new Map();
+    for(const {items} of worn.values()) for(const obj of items) {
+      if(!obj.visible) continue;
+      if(!groups.has(obj.material)) groups.set(obj.material,[]);
+      groups.get(obj.material).push(obj);
+    }
+    for(const [material,list] of groups) {
+      const mesh=new T.SkinnedMesh(suitGeometry(list),material);
+      mesh.name='suit';
+      mesh.castShadow=mesh.receiveShadow=true;
+      mesh.bind(skeleton,new T.Matrix4());
+      mesh.boundingSphere=new T.Sphere(new V(0,1,0),2.4); // เผื่อท่านอนกับแขนเหยียด ไม่ต้องวัดใหม่จากกระดูก
+      model.add(mesh);
+      joined.push(mesh);
     }
   }
   equip('person',0);
@@ -1027,6 +1067,7 @@ export function createHuman(model) {
     equip('mood',0);
     for(const obj of worn.get('person').items) obj.visible=obj.name==='person-head';
     mantle.dress(-1,0);
+    join();
   }
   function dress(look) {
     if(look.santa) return dressSanta();
@@ -1051,6 +1092,7 @@ export function createHuman(model) {
       paintCostume(materials[slot],bare?hairway(look[key]):colorway(id,look[key],slot));
     }
     mantle.dress(look.back?-1:pick('mantle'),look.outfit);
+    join();
   }
   // วัดขอบล่างของพื้นรองเท้าทรงรีหลังบิดข้อเท้า เฉพาะเฟรมที่จมจึงยกทั้งตัว
   const feet=[mounts.get('footl'),mounts.get('footr')];
@@ -1075,6 +1117,7 @@ export function createHuman(model) {
   function dispose() {
     for(const mat of Object.values(materials)) mat.dispose();
     mantle.dispose();
+    skeleton.dispose();
   }
   return {dress,pose,lift,dispose,update:mantle.update,mats:Object.values(materials)};
 }

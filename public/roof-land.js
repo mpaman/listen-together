@@ -24,6 +24,8 @@ export const LINE = { x: 8.3, z: -3.6, ry: -0.5, half: 2 };
 export const BEDS = [{ x: 9.3, z: 2.6, w: 2.4, d: 1 }, { x: -8.4, z: 6.4, w: 3.4, d: 1 }];
 export const TREE = { x: 9.5, z: -7, w: 1.6 };
 export const POLES = [{ x: -6.3, z: 4.9 }, { x: 6.3, z: 4.9 }];
+export const SCOPE = { x: 4.9, z: 6.75, ry: 0.5 }; // กล้องดูดาว
+export const CRATE = { x: -2, z: -3.7, ry: 0.35 }; // ลังแผ่นเสียง
 // [x, z, รัศมีปาก, สีกระถาง, สีใบ, ความสูงพุ่ม]
 export const POTS = [
   [-5.75, -6.3, 0.38, 0xb8694a, 0x5f8048, 1.7], [6.1, -7.4, 0.42, 0xe3ded6, 0x6d8a4a, 1.6], [-7.1, 3.9, 0.34, 0x4f6f78, 0x7a9450, 1.2],
@@ -40,6 +42,8 @@ export const BLOCKS = [
   ...SPEAKERS.map((s) => disc(s, 0.45, 1.5)),
   disc(RECORD, RECORD.r + 0.1, DECK.h + 0.24),
   disc(TABLE, TABLE.r - 0.08, DECK.h + 0.5),
+  disc(SCOPE, 0.4, 1.7),
+  disc(CRATE, 0.36, DECK.h + 0.5),
   disc(CAT, 0.28, DECK.h + 0.7),
   ...SOFAS.flatMap((s) => [-0.95, -0.32, 0.32, 0.95].map((u) => disc(at(s, u, 0), 0.44, DECK.h + 0.85))),
   ...BEANBAGS.map((b) => disc(b, 0.45, DECK.h + 0.7)),
@@ -52,6 +56,9 @@ export const BLOCKS = [
   ...POLES.map((p) => disc(p, 0.12, 3.5)),
   ...POTS.map(([x, z, r]) => disc({ x, z }, r, 1.4)),
 ];
+
+// ของทรงกล่องที่กล้องห้ามเข้าไปอยู่ข้างใน (สูงกว่าของแล้วข้ามไปได้)
+export const ROOF_CAMERA = { ...ROOF, walls: BLOCKS.filter((b) => b.box) };
 
 const seat = (kind, o, top, y, more) => ({ kind, x: o.x, z: o.z, ry: o.ry, y, h: top + HIP, ...more });
 export const ROOF_SEATS = [

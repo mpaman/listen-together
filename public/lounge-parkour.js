@@ -6,13 +6,18 @@ import { aim, islandAt, islands, ladderAt, posOf, SAVES, setClock, skyLand } fro
 import { forces, jumpSpeed, obstacleHint, trapHit } from './sky-trials.js';
 import { WINGWRIGHT, groundAt } from './lounge-terrain.js';
 import { WINGS_FOR_ALL } from './wing-options.js';
+import { CHAIN } from './sky-chain.js';
 
 const FINISH = islands.length - 1;
-const BEST_KEY = 'chok.parkour.wingwright.v1';
+const BEST_KEY = 'chok.parkour.wingwright.v2';
+const DUO_KEY = 'chok.parkour.duo.v1';
 export const PASS_KEY = 'chok.parkour.pass.v1';
 const TALK_RANGE = 1.5;
 const FALL_LIMIT = 3;
 const ACK_MS = 5000;
+// โหมดผูกโซ่: โดนกับดักแล้วกระเด็น เพื่อนมีโอกาสดึงกลับ ไม่ใช่กลับจุดเซฟทันที
+const KNOCK = { out: 5.5, up: 5, rest: 1100, loose: 480 };
+const SIDE = 0.65; // ยืนคนละฝั่งตอนเริ่มกับกลับจุดเซฟ ไม่ซ้อนกัน
 
 const lastSave = i => SAVES.findLast(point => point <= i);
 const gate = new THREE.Vector3(WINGWRIGHT.gate.x, groundAt(WINGWRIGHT.gate.x, WINGWRIGHT.gate.z), WINGWRIGHT.gate.z);
@@ -26,7 +31,7 @@ function keep(key, value) {
   try { localStorage.setItem(key, String(value)); } catch { /* ปิดพื้นที่เก็บข้อมูล: ยังใช้ค่าในหน้านี้ได้ */ }
 }
 
-export function createParkour(scene, container, move, { socket = null, guide = null, onNotice = () => {} } = {}) {
+export function createParkour(scene, container, move, { socket = null, link = null, guide = null, onNotice = () => {} } = {}) {
   const panel = document.createElement('div');
   panel.className = 'parkour';
   panel.innerHTML = '<span></span><button type="button">Parkour</button><button type="button" hidden>ออก</button>';
@@ -42,6 +47,10 @@ export function createParkour(scene, container, move, { socket = null, guide = n
 
   const trial = { index: 0, elapsed: 0, age: 0 };
   let best = Number(recall(BEST_KEY)) || 0;
+  let duoBest = Number(recall(DUO_KEY)) || 0;
+  let sent = 0;
+  let knockedAt = -Infinity;
+  let clockNow = 0; // เวลาของเฟรมล่าสุด ใช้ตอนมีข้อความจากเซิร์ฟเวอร์เข้ามาระหว่างเฟรม
   let available = false;
   let started = null;
   let landedAt = 0;
@@ -61,6 +70,14 @@ export function createParkour(scene, container, move, { socket = null, guide = n
     if (socket.connected) claim();
   }
 
+  const duo = () => Boolean(link?.active());
+  // โดนโซ่เหวี่ยงข้ามแท่นได้ในโหมดคู่ เซิร์ฟเวอร์นับทีละแท่น จึงรายงานแท่นที่ข้ามให้ครบ
+  function reportUpTo(step) {
+    for (let i = sent + 1; i < step; i += 1) report(i);
+    report(step);
+    sent = Math.max(sent, step);
+  }
+
   function report(step) {
     if (!socket) return;
     if (step < FINISH) return socket.emit('parkour:step', step);
@@ -74,16 +91,19 @@ export function createParkour(scene, container, move, { socket = null, guide = n
 
   function syncClock(now) {
     trial.index = index;
-    trial.elapsed = now - started;
+    trial.elapsed = duo() ? link.elapsed() : now - started; // สองเครื่องต้องเห็นกลไกจังหวะเดียวกัน
     trial.age = Math.max(0, now - landedAt);
     setClock(trial.elapsed, index, trial.age);
   }
 
   function spot(i) {
-    return vec(posOf(i, trial.elapsed));
+    const p = vec(posOf(i, trial.elapsed));
+    if (duo()) p.x += (link.mate().side ? 1 : -1) * Math.min(SIDE, islands[i].r * 0.5);
+    return p;
   }
 
   function reset(now, reason = 'ตกจากทาง') {
+    if (duo()) return link.fall(index); // เซิร์ฟเวอร์เลือกจุดเซฟที่ถึงแล้วทั้งคู่ แล้วสั่งกลับพร้อมกัน
     notice = reason;
     landedAt = now;
     index = lastSave(index);
@@ -102,17 +122,26 @@ export function createParkour(scene, container, move, { socket = null, guide = n
 
   function paint(now, message) {
     const warning = trial.age < 1300 && notice;
-    const hint = obstacleHint(index, trial.elapsed, trial.age, player.pos)
+    const hint = (duo() && chainHint()) || obstacleHint(index, trial.elapsed, trial.age, player.pos)
       || 'จุดเซฟถัดไป ' + ((SAVES.find(s => s > index) ?? FINISH) + 1);
-    label.textContent = (message || warning || hint) + ' · ' + (index + 1) + '/' + islands.length + ' · ' + seconds(now - started)
-      + (best ? ' · ดีสุด ' + seconds(best) : '');
+    label.textContent = (message || warning || hint) + ' · ' + (index + 1) + '/' + islands.length + ' · ' + seconds(trial.elapsed)
+      + (record() ? ' · ดีสุด ' + seconds(record()) : '');
     lastPaint = now;
+  }
+  const record = () => (duo() ? duoBest : best);
+  function chainHint() {
+    const { hanging, holding, taut } = link.state(), mate = link.mate();
+    if (hanging) return 'ห้อยโซ่อยู่ กดกระโดดค้างเพื่อปีนกลับ';
+    if (holding) return mate.name + ' ห้อยอยู่ เดินต้านไว้ แล้วกด E หรือปุ่มดึงโซ่ค้าง';
+    if (index === FINISH) return 'รอ ' + mate.name + ' ขึ้นมาด้วย';
+    return taut ? 'โซ่ตึงแล้ว รอ ' + mate.name : '';
   }
 
   const nearGate = () => Boolean(player?.grounded && player.pos.distanceTo(gate) <= TALK_RANGE);
 
   function begin() {
     if (!player || !available) return;
+    sent = 0;
     panel.hidden = false;
     index = 0;
     started = performance.now();
@@ -128,22 +157,22 @@ export function createParkour(scene, container, move, { socket = null, guide = n
     container.focus({ preventScroll: true });
   }
   start.onclick = () => {
-    if (!exit.hidden || nearGate()) begin();
+    if (duo()) link.again();
+    else if (!exit.hidden || nearGate()) begin();
   };
   exit.onclick = () => {
     if (player && !exit.hidden) move(gate.clone(), vec(WINGWRIGHT), true);
+    link?.leave();
     close();
     container.focus({ preventScroll: true });
   };
 
   function complete(now) {
-    const elapsed = now - started;
-    const record = !best || elapsed < best;
-    if (record) {
-      best = elapsed;
-      keep(BEST_KEY, best);
-    }
-    paint(now, record ? 'สถิติใหม่!' : 'ถึงยอดแล้ว');
+    const elapsed = duo() ? trial.elapsed : now - started;
+    const fastest = !record() || elapsed < record();
+    if (fastest && duo()) keep(DUO_KEY, duoBest = elapsed);
+    else if (fastest) keep(BEST_KEY, best = elapsed);
+    paint(now, fastest ? 'สถิติใหม่!' : 'ถึงยอดแล้ว');
     started = null;
     ring.visible = false;
   }
@@ -167,28 +196,60 @@ export function createParkour(scene, container, move, { socket = null, guide = n
     if (f.lifted && f.vy > 0) entry.grounded = false;
   }
 
+  // กระเด็นออกจากกลางแท่น แล้วปล่อยให้โซ่กับเพื่อนตัดสินว่ารอดไหม
+  function knock(entry, now, reason) {
+    if (now - knockedAt < KNOCK.rest) return;
+    knockedAt = now;
+    landedAt = Math.min(landedAt, now);
+    const c = posOf(index), x = entry.pos.x - c.x, z = entry.pos.z - c.z || 0.01, d = Math.hypot(x, z);
+    entry.vel.x = x / d * KNOCK.out;
+    entry.vel.z = z / d * KNOCK.out;
+    entry.vy = KNOCK.up;
+    entry.grounded = false;
+    paint(now, reason);
+  }
+  // ตกแล้วจริงไหม: ห้อยโซ่อยู่ลึกได้เท่าความยาวโซ่ แต่ถ้าร่วงทั้งคู่ไม่ต้องรอ
+  function fallen(entry) {
+    const low = Math.min(posOf(index).y, islands[index].y);
+    if (!duo()) return entry.pos.y < low - FALL_LIMIT;
+    const mate = link.mate(), floor = Math.min(low, posOf(mate.index).y);
+    return entry.pos.y < floor - FALL_LIMIT && (!mate.grounded || entry.pos.y < floor - CHAIN.length - 2.5);
+  }
+
   function tick(entry, blocked, now) {
-    if (player !== entry || blocked || !entry) close();
+    if (player !== entry || blocked || !entry) {
+      link?.leave();
+      close();
+    }
     player = entry;
+    clockNow = now;
     available = Boolean(entry && !blocked);
     if (blocked || !entry) return;
     if (exit.hidden) return invite(entry);
     if (started === null) {
+      if (duo()) link.step(entry, index, 1 / 60, now); // เพื่อนต้องได้รับข่าวว่าเราถึงยอดแล้ว
       if (entry.pos.y < islands[FINISH].y - FALL_LIMIT) move(vec(islands[FINISH]), gate);
       return;
     }
     const before = trial.elapsed;
     syncClock(now);
     if (trial.elapsed > before) carry(entry, before, trial.elapsed);
-    const next = posOf(index + 1);
+    const next = posOf(Math.min(FINISH, index + 1));
     ring.position.set(next.x, next.y + 0.03, next.z);
-    if (entry.pos.y < Math.min(posOf(index).y, islands[index].y) - FALL_LIMIT) return reset(now);
+    if (duo()) link.step(entry, index, Math.min(0.1, Math.max(0, trial.elapsed - before) / 1000), now);
+    if (fallen(entry)) return reset(now);
     const hit = trapHit(index, entry.pos, trial.elapsed);
-    if (hit) return reset(now, hit);
+    if (hit && !duo()) return reset(now, hit);
+    if (hit) knock(entry, now, hit);
+    if (index === FINISH && entry.grounded && (!duo() || link.mate().index === FINISH)) return summit(now);
     if (now - lastPaint >= 100) paint(now);
     if (entry.grounded) land(entry, now);
   }
 
+  function summit(now) {
+    reportUpTo(FINISH);
+    complete(now);
+  }
   function land(entry, now) {
     // ตรวจระดับเท้าด้วย เพราะยืนชิดหน้าผาจากพื้นด้านล่างได้
     const { x, y, z } = entry.pos;
@@ -196,14 +257,36 @@ export function createParkour(scene, container, move, { socket = null, guide = n
     const landed = islandAt(x, z);
     if (landed < 0 || landed === index) return;
     if (Math.abs(posOf(landed).y - y) > 0.2) return;
-    if (landed !== index + 1) return reset(now, 'ข้ามแท่นไม่ได้');
+    if (landed !== index + 1 && !duo()) return reset(now, 'ข้ามแท่นไม่ได้');
     index = landed;
     landedAt = now;
     notice = '';
-    report(index);
-    if (index === FINISH) return complete(now);
+    if (index < FINISH) reportUpTo(index);
+    else if (!duo()) return summit(now);
     syncClock(now);
     paint(now);
+  }
+
+  if (link) {
+    link.on.start = () => {
+      if (player && available) return begin();
+      return link.leave();
+    };
+    link.on.reset = (save, byMate) => {
+      if (started === null) return;
+      const now = clockNow;
+      index = save;
+      landedAt = now;
+      notice = byMate ? link.mate().name + ' ตก ดึงเราลงไปด้วย' : 'ตกแล้ว กลับมาเริ่มพร้อมกัน';
+      syncClock(now);
+      move(spot(index), spot(Math.min(FINISH, index + 1)));
+      paint(now, notice);
+    };
+    // เพื่อนไปแล้ว: วิ่งต่อคนเดียวจากตรงนี้ได้เลย เวลานับต่อจากเดิม
+    link.on.end = ({ name, reason }) => {
+      if (started !== null) started = clockNow - trial.elapsed;
+      onNotice(reason === 'lost' ? 'ติดต่อ ' + name + ' ไม่ได้ ปลดโซ่แล้ว ไปต่อคนเดียวได้' : name + ' ออกจากด่านแล้ว ไปต่อคนเดียวได้');
+    };
   }
 
   function enter() {
@@ -221,6 +304,11 @@ export function createParkour(scene, container, move, { socket = null, guide = n
     jump: normal => jumpSpeed(index, normal),
     next: () => (index < FINISH ? aim(index, player.pos) : islands[FINISH]),
     inside: () => !exit.hidden,
+    canJoin: () => available && exit.hidden,
+    // เท้าไม่ได้ยันพื้น: ห้อยโซ่หรือเพิ่งโดนกระแทก เกมต้องไม่เบรกความเร็วแนวราบ ไม่งั้นแกว่งไม่ได้
+    loose: () => duo() && (link.state().hanging || clockNow - knockedAt < KNOCK.loose),
+    hanging: () => duo() && link.state().hanging,
+    panel, link,
     active: () => started !== null,
     debugAt(i) {
       index = i;

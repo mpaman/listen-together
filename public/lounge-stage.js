@@ -338,6 +338,7 @@ export function buildStage(scene, { blocks, seats, mats, shrub, floor }) {
   const lamps = buildGateLamps(scene, kit);
   const speakers = [-1, 1].map((side) => {
     const speaker = buildSpeaker(side, mats);
+    speaker.box.userData.live = speaker.cone.userData.live = true; // ขยายตามจังหวะเพลง
     scene.add(speaker.box);
     return speaker;
   });

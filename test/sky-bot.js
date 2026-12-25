@@ -10,8 +10,9 @@ import { createParkour } from '../public/lounge-parkour.js';
 const source = readFileSync(new URL('../public/lounge.js', import.meta.url), 'utf8');
 const read = name => Number(source.match(new RegExp(`${name} = ([\\d.]+)`))[1]);
 export const G = Object.fromEntries(['GRAVITY', 'JUMP_SPEED', 'RUN_SPEED', 'COYOTE_MS', 'SNAP_DOWN'].map(n => [n, read(n)]));
+const LOOSE = read('LOOSE_GRIP');
 
-export function openGame(socket = null) {
+export function openGame(socket = null, link = null) {
   const panel = { children: [{ textContent: '' }, {}, { hidden: true }] };
   globalThis.document ??= {};
   globalThis.document.createElement = () => panel;
@@ -22,21 +23,21 @@ export function openGame(socket = null) {
     p.vel.x = p.vel.z = p.vy = 0;
     p.grounded = true;
     log.push(point.clone());
-  }, { socket });
+  }, { socket, link });
   return { game, p, panel, moves: log };
 }
 
 // หนึ่งเฟรมของเกม: ลำดับเดียวกับ step() → parkour.tick → updateMe → updateVertical
-export function frame({ game, p }, now, dt, { run, jump }) {
+export function frame({ game, p }, now, dt, { run, jump, at }) {
   game.tick(p, false, now);
   if (jump && now - p.groundedAt <= G.COYOTE_MS && !ladderAt(p.pos.x, p.pos.z)) {
     p.vy = game.jump(G.JUMP_SPEED);
     p.groundedAt = -Infinity;
   }
-  const to = run ? game.next() : null;
+  const to = at ?? (run ? game.next() : null);
   const dx = to ? to.x - p.pos.x : 0, dz = to ? to.z - p.pos.z : 0, len = Math.hypot(dx, dz);
   const want = Math.min(G.RUN_SPEED, len * 6);
-  const k = 1 - Math.exp(-dt * (len > 0 ? 10 : 7));
+  const k = 1 - Math.exp(-dt * (game.loose?.() ? LOOSE : len > 0 ? 10 : 7));
   p.vel.x += ((len > 0 ? dx / len * want : 0) - p.vel.x) * k;
   p.vel.z += ((len > 0 ? dz / len * want : 0) - p.vel.z) * k;
   const [mx, mz] = climbStep(p.pos, p.vel.x, p.vel.z, dt);
@@ -52,7 +53,7 @@ export function frame({ game, p }, now, dt, { run, jump }) {
   }
 }
 
-function slide(p, nx, nz) {
+export function slide(p, nx, nz) {
   const step = p.grounded ? STEP_UP : AIR_STEP, free = (x, z) => !skyLand.blockedAt(x, z, p.pos.y, step);
   if (free(nx, nz)) [p.pos.x, p.pos.z] = [nx, nz];
   else if (free(nx, p.pos.z)) p.pos.x = nx;
@@ -68,6 +69,7 @@ export function press(index, p, elapsed) {
   if (next.climb || next.bridge) return { run: true, jump: false };
   const here = posOf(index, elapsed), to = aim(index, p.pos);
   const x = p.pos.x - here.x, z = p.pos.z - here.z;
+  if (Math.hypot(x, z) > here.r + 0.2) return { run: true, jump: false }; // เฟรมที่เพิ่งแตะแท่นใหม่ ยังไม่กดกระโดดซ้ำ
   const leaving = (to.x - p.pos.x) * x + (to.z - p.pos.z) * z > -0.05;
   const seen = { x: p.pos.x + p.vel.x * SEE_MS / 1000, y: p.pos.y, z: p.pos.z + p.vel.z * SEE_MS / 1000 };
   const danger = here.y !== undefined && islands[index].kind === 'record' && trapHit(index, seen, elapsed + SEE_MS);
@@ -98,7 +100,7 @@ export function attempt(index, from, elapsed, age, wait, dt = 1 / 60) {
   p.groundedAt = elapsed;
   for (let t = dt * 1000; t < wait + 5000; t += dt * 1000) {
     const now = elapsed + t;
-    const keys = t < wait ? { run: false, jump: dodge(index, p, now) } : press(index, p, now);
+    const keys = t < wait ? { run: false, jump: dodge(index, p, now), at: rim(index, p) } : press(index, p, now);
     frame({ game, p }, now, dt, keys);
     if (trapHit(index, p.pos, now)) return null;
     if (p.pos.y < islands[index].y - 3) return null;
@@ -106,6 +108,13 @@ export function attempt(index, from, elapsed, age, wait, dt = 1 / 60) {
     if (islandAt(p.pos.x, p.pos.z) === index + 1) return { p, took: t };
   }
   return null;
+}
+// รอบนแท่นเครื่องตอก = ถอยไปยืนขอบแบบที่คนทำ ไม่ยืนใต้หัวค้อน
+function rim(index, p) {
+  const c = islands[index];
+  if (c.kind !== 'press') return null;
+  const x = p.pos.x - c.x, z = p.pos.z - c.z || 0.01, k = c.r * 0.86 / Math.hypot(x, z);
+  return { x: c.x + x * k, z: c.z + z * k };
 }
 export const dodge = (index, p, now) => p.grounded && islands[index].kind === 'record' && Boolean(trapHit(index, p.pos, now + SEE_MS));
 
@@ -127,17 +136,19 @@ export function playThrough(opened, { dt = 1 / 60, startAt = performance.now() }
   let now = startAt;
   let index = -1, goAt = 0, falls = 0;
   const reached = [];
-  for (let n = 0; n < 60 * 240 && game.active(); n += 1) {
+  for (let n = 0; n < 240 / dt && game.active() && falls < 12; n += 1) {
     now += dt * 1000;
     if (game.trial.index !== index) {
       if (game.trial.index < index) falls += 1;
       index = game.trial.index;
       reached.push(index);
       const limit = islands[index].fall ? islands[index].fall - 200 : 6000;
-      const best = windows(index, p, game.trial.elapsed, game.trial.age, { limit, dt }).find(([a, b]) => b - a >= 100) ?? [0, 0];
-      goAt = now + Math.min((best[0] + best[1]) / 2, best[0] + 100);
+      const open = windows(index, p, game.trial.elapsed, game.trial.age, { limit, dt });
+      // คนไม่เสี่ยงกับช่องแคบถ้ารออีกนิดแล้วได้ช่องกว้าง
+      const best = open.find(([a, b]) => b - a >= 250) ?? open.toSorted((a, b) => b[1] - b[0] - a[1] + a[0])[0] ?? [0, 0];
+      goAt = now + Math.min((best[0] + best[1]) / 2, best[0] + 150);
     }
-    const keys = now < goAt ? { run: false, jump: dodge(index, p, game.trial.elapsed) } : press(index, p, game.trial.elapsed);
+    const keys = now < goAt ? { run: false, jump: dodge(index, p, game.trial.elapsed), at: rim(index, p) } : press(index, p, game.trial.elapsed);
     frame(opened, now, dt, keys);
   }
   return { reached, falls, time: now - startAt };
