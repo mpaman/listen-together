@@ -1032,13 +1032,25 @@ function reportBlocked() {
   if (item) send({ type: 'blocked', id: item.id });
 }
 
+// กดหยุด/เล่นจากแถบสื่อของเบราว์เซอร์ → ส่งเข้าห้องเหมือนกดปุ่มในเว็บ
+// มือถือหยุดเพลงให้เองตอนพับจอหรือมีสายเข้า แยกจากคนกดไม่ออก จึงไม่ให้หยุดเพลงของเพื่อนทั้งห้อง
+const HIDE_PAUSE_MS = 4000;
+let hiddenAt = 0;
+function pressedOutside(type) {
+  if (!joined || room?.host) return false;
+  const byPhone = matchMedia('(pointer: coarse)').matches && (!solo || (document.hidden && Date.now() - hiddenAt < HIDE_PAUSE_MS));
+  if (type === 'pause' && byPhone) return false;
+  if (socket.connected) send({ type }); // เน็ตหลุดอยู่ก็ยังหยุดไว้ ตัวซิงก์จะถามซ้ำเอง
+  return true;
+}
+
 // ตัวเล่น YouTube หนักเป็น MB → เริ่มโหลดเมื่อเห็นว่าจะเข้าห้องแน่ (แตะฟอร์ม) ไม่ใช่ตั้งแต่เปิดหน้าแรก
 let playerJob = null;
 const startPlayer = () => (playerJob ??= initPlayer());
 
 async function initPlayer() {
   player = await createPlayer('player', { onEnded: reportEnd, onBlocked: reportBlocked });
-  syncer = createSyncer(player, { onDrift: (id, position) => send({ type: 'drift', id, position }) });
+  syncer = createSyncer(player, { onDrift: (id, position) => send({ type: 'drift', id, position }), onOutside: pressedOutside });
   syncer.setFree(solo);
   volume.apply(); // ระดับเสียงที่จำไว้ + ปิดเสียงถ้ากดเป็น host ก่อนตัวเล่นโหลดเสร็จ
   // เปิด ?debug=1 แล้วพิมพ์ __lt.drift() ใน console เพื่อดูว่าเครื่องนี้คลาดจากห้องกี่วินาที
@@ -1161,6 +1173,7 @@ function renderTapHint(on) {
 
 // พับจอ/สลับแอปแล้วกลับมา: iOS หยุดเพลงกับตัวจับเวลาไว้ → วัดนาฬิกาใหม่แล้วตามห้องทันที
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now();
   if (document.hidden || !syncer) return;
   syncer.resume();
   if (socket.connected) clock.measure();

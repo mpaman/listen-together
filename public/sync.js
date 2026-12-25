@@ -19,6 +19,7 @@ const MAX_LEAD_SEC = 2.5;
 const CONFIRM_TICKS = 2; // คลาดติดกันกี่รอบถึงกรอ (กันค่ากระโดดครั้งเดียว)
 const TAP_AFTER_MS = 4500; // สั่งเล่นแล้วไม่เริ่มนานเท่านี้ = เบราว์เซอร์ไม่ยอมให้เริ่มเสียงเอง (iPhone) ต้องให้ผู้ใช้แตะวิดีโอ
 const PAUSED_DRIFT_SEC = 1;
+const OUTSIDE_RETRY_MS = 3000; // คนกดหยุดจากนอกเว็บแล้วห้องยังไม่รับ (เน็ตหลุด) ส่งซ้ำทุกเท่านี้
 const JUMP_SEC = 0.5; // เวลาของห้องกระโดดเกินนี้ = มีคนเลื่อนเพลงจริง
 const SAME_SONG_SEC = 3; // รหัสเปลี่ยนแต่เพลงเดิมและห่างไม่เกินนี้ = เล่นต่อได้เลย
 const SAME_SONG_FREE_SEC = 20; // ฟังคนเดียวเก็บตำแหน่งทุก 15 วิ ต่อเน็ตใหม่จึงห่างได้มากกว่า
@@ -32,8 +33,11 @@ export function currentItem(room) {
   return room.queue.find((item) => item.id === room.currentId) ?? null;
 }
 
-/** onDrift(id, position) = ฟังคนเดียวแล้วตัวเล่นคลาดจากห้อง ให้ห้องขยับตาม */
-export function createSyncer(player, { now: clockNow = Date.now, onDrift = () => {} } = {}) {
+/**
+ * onDrift(id, position) = ฟังคนเดียวแล้วตัวเล่นคลาดจากห้อง ให้ห้องขยับตาม
+ * onOutside('pause' | 'play') = มีคนกดจากนอกเว็บ (แถบสื่อของ Chrome ปุ่มคีย์บอร์ด หูฟัง) คืน false ถ้าห้องไม่รับ
+ */
+export function createSyncer(player, { now: clockNow = Date.now, onDrift = () => {}, onOutside = () => false } = {}) {
   let free = false; // ฟังคนเดียว: ไม่ต้องตรงกับใคร จึงไม่กรอเพื่อไล่เวลา
   let lastRoom = null;
   let loadedVideoId = null;
@@ -48,6 +52,8 @@ export function createSyncer(player, { now: clockNow = Date.now, onDrift = () =>
   let silentSince = null; // ห้องเล่นอยู่แต่เครื่องนี้ไม่เริ่มสักที ตั้งแต่เมื่อไหร่
   let held = false; // เพลงนี้เคยตรงกับห้องแล้ว
   let started = false; // เพลงนี้เคยเล่นได้จริงแล้วหรือยัง (แยก "เล่นไม่ได้เลย" ออกจาก "เน็ตกระตุกกลางเพลง")
+  let outside = null; // { type, askedAt } คำสั่งจากนอกเว็บที่เห็นแล้วแต่ห้องยังไม่ขยับตาม
+  let restedPaused = false; // ห้องหยุดและตัวเล่นหยุดนิ่งแล้ว ถ้าเล่นขึ้นมาอีกแปลว่ามีคนกด
   let anchor = { pos: null, at: 0 }; // เวลาล่าสุดที่ตัวเล่นรายงาน (มือถืออัปเดตเป็นช่วงๆ)
   const S = player.states;
 
@@ -69,6 +75,8 @@ export function createSyncer(player, { now: clockNow = Date.now, onDrift = () =>
     offTicks = 0;
     awaiting = true;
     held = false;
+    outside = null;
+    restedPaused = false;
     seek(target);
   }
 
@@ -115,6 +123,28 @@ export function createSyncer(player, { now: clockNow = Date.now, onDrift = () =>
     return Math.abs(expected - expectedPosition(before, serverNow)) > JUMP_SEC && Math.abs(expected - position()) > JUMP_SEC;
   }
 
+  // เสียงอยู่ในกรอบของ YouTube เบราว์เซอร์จึงส่งปุ่มสื่อไปที่กรอบนั้น ไม่ผ่านเว็บเรา เห็นได้แค่ว่าตัวเล่นเปลี่ยนสถานะเอง
+  // ต้องเห็นติดกันสองรอบ เพราะ YouTube หยุดแวบเดียวเองตอนกรอและก่อนจบเพลง
+  // คืน true = ปล่อยตัวเล่นไว้ตามที่คนกด อย่าเพิ่งดึงกลับไปตามห้อง
+  function followOutside(type) {
+    const at = clockNow();
+    if (outside?.type !== type) {
+      outside = { type, askedAt: null };
+      return true;
+    }
+    if (outside.askedAt !== null && at - outside.askedAt < OUTSIDE_RETRY_MS) return true;
+    if (onOutside(type)) {
+      outside = { type, askedAt: at };
+      return true;
+    }
+    outside = null;
+    restedPaused = false;
+    return false;
+  }
+
+  // เล่นนิ่งมาสักพักแล้วหยุดเอง = มีคนกด · หยุดตอนเพิ่งเริ่มหรือเพิ่งกลับมาที่หน้า = ระบบไม่ยอมให้เล่น (iPhone)
+  const pausedOutside = () => outside?.type === 'pause' || (playingSince !== null && clockNow() - playingSince >= SETTLE_MS);
+
   function reconcile(room, serverNow) {
     const item = currentItem(room);
     const before = lastRoom;
@@ -150,6 +180,9 @@ export function createSyncer(player, { now: clockNow = Date.now, onDrift = () =>
 
     const state = player.state();
     if (room.isPlaying) {
+      restedPaused = false;
+      if (state === S.PAUSED && pausedOutside() && followOutside('pause')) return;
+      outside = null;
       // เล่นจบไปแล้วแต่ห้องสั่งเล่นอีก (กด play หลังคิวจบ / ย้อนต้นเพลง) → กรอกลับแล้วเล่น
       if (state === S.ENDED && expected < player.duration() - 1) {
         player.seek(expected);
@@ -176,9 +209,16 @@ export function createSyncer(player, { now: clockNow = Date.now, onDrift = () =>
 
     silentSince = null;
     playingSince = null;
-    if (state === S.PLAYING || state === S.BUFFERING) player.pause();
+    if (state === S.PLAYING || state === S.BUFFERING) {
+      if (restedPaused && followOutside('play')) return;
+      player.pause();
+      return;
+    }
+    outside = null;
+    restedPaused = state === S.PAUSED;
     if (!free && state === S.PAUSED && Math.abs(player.currentTime() - expected) > PAUSED_DRIFT_SEC && clockNow() - lastSeekAt >= SEEK_COOLDOWN_MS) {
       lastSeekAt = clockNow();
+      restedPaused = false; // กรอตอนหยุดอยู่ ตัวเล่นขยับเองได้ อย่านับว่ามีคนกด
       player.seek(expected);
     }
   }
@@ -197,6 +237,7 @@ export function createSyncer(player, { now: clockNow = Date.now, onDrift = () =>
       lastSeekAt = 0;
       playingSince = null;
       silentSince = null;
+      outside = null;
     },
   };
 }

@@ -191,3 +191,83 @@ test('ในห้อง: เพลงใหม่ที่โหลดช้า
   assert.equal(p.log.seeks, before);
   assert.ok(Math.abs(drift) <= 0.6, `คลาด ${drift}`);
 });
+
+// ---------- กดหยุด/เล่นจากนอกเว็บ (แถบสื่อของ Chrome ปุ่มบนคีย์บอร์ด หูฟัง) ----------
+// ปุ่มพวกนี้สั่งตัวเล่นของ YouTube ตรง ๆ เว็บเห็นแค่ว่าเพลงหยุดเอง (วัดจริงใน Chrome 159 เมื่อ 2026-12-25)
+function outsideRun(player, seconds, { playing = true, answer = () => true, onTick } = {}) {
+  let now = 1_000_000;
+  const asked = [];
+  let room = { isPlaying: playing, position: 20, refTime: now, currentId: 'a', queue: [{ id: 'a', videoId: 'v' }] };
+  const set = (patch) => { room = { ...room, ...patch, refTime: now }; };
+  const syncer = createSyncer(player, { now: () => now, onOutside: (type) => { asked.push(type); return answer(type, set); } });
+  for (let ms = 0; ms < seconds * 1000; ms += 100) {
+    now += 100;
+    player.advance(100);
+    onTick?.(ms, { set, syncer });
+    if (ms % 400 === 0) syncer.reconcile(room, now);
+  }
+  return { asked, room };
+}
+const obey = (type, set) => { set({ isPlaying: type === 'play' }); return true; };
+
+test('กดหยุดจากแถบสื่อ: เพลงหยุดค้างและห้องหยุดตาม ไม่เล่นต่อเอง', () => {
+  const p = fakePlayer();
+  let before;
+  const { asked, room } = outsideRun(p, 20, { answer: obey, onTick: (ms) => { if (ms === 10_000) { before = p.log.plays; p.pause(); } } });
+  assert.deepEqual(asked, ['pause']);
+  assert.equal(room.isPlaying, false);
+  assert.equal(p.state(), S.PAUSED);
+  assert.equal(p.log.plays, before);
+});
+
+test('กดเล่นจากแถบสื่อหลังหยุดไว้: ห้องเล่นต่อ ไม่โดนสั่งหยุดกลับ', () => {
+  const p = fakePlayer();
+  const { asked, room } = outsideRun(p, 20, {
+    answer: obey,
+    onTick: (ms) => { if (ms === 6000) p.pause(); if (ms === 12_000) p.play(); },
+  });
+  assert.deepEqual(asked, ['pause', 'play']);
+  assert.equal(room.isPlaying, true);
+  assert.equal(p.state(), S.PLAYING);
+});
+
+test('กดหยุดและเล่นจากปุ่มในเว็บ: ไม่นับเป็นการกดจากนอกเว็บ', () => {
+  const p = fakePlayer();
+  const { asked } = outsideRun(p, 20, { onTick: (ms, { set }) => { if (ms === 6000) set({ isPlaying: false }); if (ms === 12_000) set({ isPlaying: true }); } });
+  assert.deepEqual(asked, []);
+  assert.equal(p.state(), S.PLAYING);
+});
+
+test('ห้องไม่รับคำสั่ง (มี host คุมอยู่): กลับไปตามห้องเหมือนเดิม', () => {
+  const p = fakePlayer();
+  outsideRun(p, 20, { answer: () => false, onTick: (ms) => { if (ms === 10_000) p.pause(); } });
+  assert.equal(p.state(), S.PLAYING);
+  const q = fakePlayer();
+  outsideRun(q, 20, { playing: false, answer: () => false, onTick: (ms) => { if (ms === 2000) q.pause(); if (ms === 10_000) q.play(); } });
+  assert.equal(q.state(), S.PAUSED);
+});
+
+test('คำสั่งหายระหว่างทาง: เพลงยังหยุดอยู่และส่งซ้ำจนห้องรับ', () => {
+  const p = fakePlayer();
+  let tries = 0;
+  const { asked, room } = outsideRun(p, 25, {
+    answer: (type, set) => { tries += 1; return tries < 3 ? true : obey(type, set); },
+    onTick: (ms) => { if (ms === 10_000) p.pause(); },
+  });
+  assert.deepEqual(asked, ['pause', 'pause', 'pause']);
+  assert.equal(room.isPlaying, false);
+  assert.equal(p.state(), S.PAUSED);
+});
+
+test('หยุดแวบเดียวแล้วเล่นต่อเอง (YouTube ทำตอนกรอและก่อนจบเพลง): ไม่หยุดห้อง', () => {
+  const p = fakePlayer();
+  const { asked } = outsideRun(p, 20, { onTick: (ms) => { if (ms === 10_000) p.pause(); if (ms === 10_300) p.play(); } });
+  assert.deepEqual(asked, []);
+});
+
+test('เพิ่งกลับมาที่หน้าเว็บหรือเพิ่งเปิดเสียง แล้วระบบหยุดให้เอง (iPhone): สั่งเล่นต่อ ไม่หยุดห้อง', () => {
+  const p = fakePlayer();
+  const { asked } = outsideRun(p, 20, { onTick: (ms, { syncer }) => { if (ms === 10_000) { syncer.resume(); p.pause(); } } });
+  assert.deepEqual(asked, []);
+  assert.equal(p.state(), S.PLAYING);
+});
