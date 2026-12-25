@@ -10,7 +10,7 @@ export const FITS = [
   { id: 'track', name: 'ชุดวอร์ม', group: 'กีฬา' },
   { id: 'hoops', name: 'บาสเกตบอล', group: 'กีฬา' },
   { id: 'suit', name: 'สูทสามชิ้น', group: 'สูทและปาร์ตี้' },
-  { id: 'gown', name: 'เดรสราตรี', group: 'สูทและปาร์ตี้' },
+  { id: 'gown', name: 'ชุดราตรี', group: 'สูทและปาร์ตี้' },
   { id: 'glam', name: 'ปาร์ตี้ค็อกเทล', group: 'สูทและปาร์ตี้' },
   { id: 'santa', name: 'คริสต์มาส', group: 'เทศกาลและชุดนอน' },
   { id: 'songkran', name: 'สงกรานต์', group: 'เทศกาลและชุดนอน' },

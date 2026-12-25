@@ -1,6 +1,6 @@
 """เขียนชิ้นงานลงไฟล์ .bin ขนาดเล็กที่ public/people-pack.js อ่าน
 หัวไฟล์ JSON + ข้อมูลจุดละ 20 ไบต์: ตำแหน่ง i16x3, สี u8, เงาซอก u8, ตั้งฉาก i8x3, แต้มแดง u8, กระดูก u8x4, น้ำหนัก u8x4"""
-import json, struct
+import hashlib, json, os, struct
 import numpy as np
 SCALE = 1 / 12000  # หน่วยของตำแหน่ง ละเอียดราว 0.08 มม.
 
@@ -31,6 +31,9 @@ class Pack:
             at = np.nonzero(group == g)[0]; ranges.append([int(g), int((start + at[0]) * 3), int(len(at) * 3)])
         self.parts.append(dict(name=name, ranges=ranges)); self.verts.append(rec); self.tris.append(t + self.count); self.count += len(v)
     def save(self, path):
+        if 'cover' in self.meta:  # ผิวที่ซ่อนอ้างเลขสามเหลี่ยมของร่าง จึงจดลายนิ้วมือร่างไว้ ร่างเปลี่ยนเมื่อไหร่เทสต์จะเตือนให้ปั้นชุดใหม่
+            body = os.path.join(os.path.dirname(path), 'body-' + os.path.basename(path)[:-4].rsplit('-', 1)[1] + '.bin')
+            self.meta['body'] = hashlib.sha1(open(body, 'rb').read()).hexdigest()[:12]
         t = np.concatenate(self.tris).astype('<u2' if self.count < 65536 else '<u4')
         head = json.dumps(dict(self.meta, parts=self.parts, verts=self.count, index=int(t.size), wide=t.itemsize == 4), ensure_ascii=False, separators=(',', ':')).encode()
         head += b' ' * (-(len(head) + 8) % 4)

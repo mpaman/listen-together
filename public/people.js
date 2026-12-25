@@ -10,6 +10,8 @@ import { FLOOR } from './lounge-motion-pose.js';
 const HOME = '/models/people/';
 const HANDS = [9, 15]; // เลขกลุ่มมือซ้ายและขวาในไฟล์ร่าง (BANDS ใน tools/bodies/human.py)
 const url = (name) => `${HOME}${name}.bin`;
+// ช่อผมมีเงา กลาง และสว่างต่างกัน คิดจากสีที่ผู้เล่นเลือก ไม่งั้นผมทองหรือชมพูจะมีร่องสีน้ำตาล
+const HAIR_TINT = { shade: .68, mid: .88, light: 1.25 };
 const shade = (hex, k) => `#${new T.Color(hex).multiplyScalar(k).getHexString()}`;
 
 export function createPerson() {
@@ -48,7 +50,12 @@ export function createPerson() {
     paintOf('skin').paint(0, SKINS[look.skin].hex, 'skin', .07);
     const apply = (slot, pack, change) => pack?.head.tones.forEach(([hex, finish, glow, key, pattern], i) => paintOf(slot).paint(i, change?.(i, key) ?? hex, finish, glow, pattern));
     apply('fit', fit, (i, key) => (tint && key ? tint[key] : null));
-    apply('hair', hair, (i, key) => (i === 0 && key !== 'fixed' ? HAIR_COLORS[look.hairColor].hex : null)); // เคราซานต้าขาวเสมอ
+    const hairColor = HAIR_COLORS[look.hairColor].hex;
+    apply('hair', hair, (i, key) => {
+      if (key === 'fixed') return null; // เคราซานต้าขาวเสมอ
+      if (i === 0) return hairColor;
+      return HAIR_TINT[key] ? shade(hairColor, HAIR_TINT[key]) : null;
+    });
     apply('glasses', glasses);
     face = null;
     showFace();

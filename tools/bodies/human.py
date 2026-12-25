@@ -98,18 +98,31 @@ def foot(sex, toes=True):
 
 def head(sex):
     """กะโหลกกลม แก้มป่อง คางเล็ก ตามหลักหัวเป็นลูกบอลก่อนแล้วค่อยเติมหน้า"""
-    c = SKULL
+    c = SKULL; m = sex == 'm'
     f = union(ball(c + [0, .035, -.012], (.352, .335, .335)),
-              ball(c + [0, -.100, .028], (.305, .232, .278) if sex == 'm' else (.292, .232, .272)),
-              ball(c + [0, -.215, .075], (.150, .105, .150) if sex == 'm' else (.120, .105, .145)), k=.18)
+              ball(c + [0, -.100, .028], (.305, .232, .278) if m else (.292, .232, .272)),
+              ball(c + [0, -.215, .075], (.150, .105, .150) if m else (.120, .105, .145)), k=.18)
     cheeks = mirror(ball(c + [.165, -.150, .150], (.120, .100, .110)))
     f = union(f, cheeks, k=.12)
-    nose = ball(c + [0, -.092, .318], (.030, .024, .030) if sex == 'm' else (.024, .020, .026))
-    return union(f, nose, k=.060)
+    chin = ball(c + [0, -.262, .165], (.060, .036, .052) if m else (.044, .032, .046))  # คางเป็นปุ่มเล็ก เห็นรูปหน้าจากด้านข้าง
+    f = union(f, chin, k=.075)
+    nose = union(ball(c + [0, -.094, .322], (.030, .023, .028) if m else (.024, .019, .025)), cone(c + [0, -.075, .316], c + [0, .015, .306], .017 if m else .013, .010), k=.03)
+    f = union(f, nose, k=.050)
+    def g(p):  # เบ้าตาตื้น ๆ รับเงา ดวงตาที่วาดจึงดูนั่งอยู่ในหน้า ไม่แปะบนลูกบอล
+        x = np.abs(p[:, 0]) - .138; y = p[:, 1] - c[1] + .052; d = f(p); on = (p[:, 2] > .1) & (np.abs(d) < .1)
+        return d + np.where(on, .0085 * np.exp(-(x / .062) ** 2 - (y / .058) ** 2), 0)
+    return g
 def ears(sex):
-    c = SKULL + [.338, -.070, -.010]; r = np.array((.045, .078, .060)) * (1 if sex == 'm' else .92)
-    ear = minus(ball(c, r), ball(c + [.040, .004, .014], (.030, .050, .036)), k=.02)
-    return mirror(ear)
+    """ใบหูมีขอบม้วน แอ่งหู สันใน ติ่งหน้ารูหู และติ่งหู · แกนในหู: x ออกจากหน้าใบหู y ขึ้น z ไปหน้า"""
+    k = 1 if sex == 'm' else .92; out = np.array([.86, .06, .50]); out /= np.linalg.norm(out); up = np.array([-.10, 1, -.10])
+    up = up - out * (up @ out); up /= np.linalg.norm(up); m = np.eye(4); m[:3, 0], m[:3, 1], m[:3, 2] = out, up, np.cross(out, up); m[:3, 3] = SKULL + [.352, -.064, -.022]
+    p = lambda *q: np.array(q) * k
+    shape = union(ball(p(0, .012, 0), np.array((.026, .076, .056)) * k), ball(p(.002, -.056, .012), np.array((.021, .032, .030)) * k), k=.03)
+    shape = minus(shape, ball(p(.034, .006, .006), np.array((.030, .054, .038)) * k), k=.014)
+    a = np.radians([-35, 5, 45, 90, 135, 180, 215, 238]); rim = tube([p(.013, .014 + .064 * np.sin(q), -.046 * -np.cos(q)) for q in a], np.array([.007, .010, .012, .013, .013, .012, .010, .006]) * k)
+    fold = tube([p(.010, .046, .008), p(.013, .024, -.016), p(.014, -.004, -.021), p(.011, -.030, -.008)], np.array([.006, .009, .010, .007]) * k)
+    tragus = ball(p(.012, -.006, .038), np.array((.012, .016, .010)) * k)
+    return mirror(moved(union(union(shape, rim, k=.010), fold, tragus, k=.012), m))
 
 def body(sex, grip=False):
     """ร่างเต็มตัวไม่มีชุด"""

@@ -3,7 +3,9 @@
 import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fit_street import *
+from fit_sport import *
 from fit_party import *
+from fit_festive import *
 from fit_melee import *
 from fit_ranged import *
 

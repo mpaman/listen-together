@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { Box3, Vector3 } from 'three';
 import { BONE_NAMES, partGeometry, readPack } from '../public/people-pack.js';
@@ -43,7 +44,9 @@ test('ชุดทุกชุดซ่อนผิวใต้ผ้าตร�
     const fit = pack(name), body = bodies[sex];
     const part = body.head.parts.find((p) => p.name === 'body');
     const triangles = part.ranges.reduce((sum, [, , count]) => sum + count, 0) / 3;
-    assert.equal(atob(fit.head.cover).length, Math.ceil(triangles / 8), `${name} ต้องปั้นใหม่หลังแก้ร่าง`);
+    // จำนวนสามเหลี่ยมเท่าเดิมไม่ได้แปลว่าร่างเดิม (เคยผ่านทั้งที่คอเป็นรู) จึงเทียบลายนิ้วมือไฟล์
+    assert.equal(fit.head.body, createHash('sha1').update(readFileSync(file(`body-${sex}`))).digest('hex').slice(0, 12), `${name} ต้องปั้นใหม่หลังแก้ร่าง`);
+    assert.equal(atob(fit.head.cover).length, Math.ceil(triangles / 8), name);
     const left = partGeometry(body, 'body', [], fit).index.count / 3;
     assert.ok(left > triangles * .2 && left < triangles * .95, `${name} เหลือผิว ${left}/${triangles}`);
   }
