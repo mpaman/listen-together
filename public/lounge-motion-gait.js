@@ -113,8 +113,9 @@ export function gaitPose(phase, shape, travel, out) {
   out[P.hroll] = -side * .025 * pace;
   for (const [at, s, wavePhase] of [[P.Rx, -1, a - .18], [P.Lx, 1, a - .18 + Math.PI]]) {
     const w = Math.cos(wavePhase), late = Math.cos(wavePhase - .5);
-    const swing = mix(.06 + .42 * w * (.4 + .6 * pace), .02 + .82 * w, run);
-    const bend = mix(.22 + .20 * pace + .20 * late, 1.42 + .30 * late, run);
+    // ตอนวิ่งมือหน้าขึ้นแค่ระดับอก หัวโตแบบนี้ถ้าแกว่งสูงกว่านั้นมือจะบังหน้า
+    const swing = mix(.06 + .42 * w * (.4 + .6 * pace), -.06 + .70 * w, run);
+    const bend = mix(.22 + .20 * pace + .20 * late, 1.40 + .12 * late, run);
     swingArm(out, at, s, swing, bend, mix(.40, .36, run), chest);
   }
   out[P.elbowR] = out[P.elbowL] = mix(.35, .55, run);

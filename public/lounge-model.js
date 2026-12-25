@@ -50,6 +50,7 @@ const _qParent = new THREE.Quaternion();
 const _pivot = new THREE.Vector3();
 const _step = new THREE.Vector3();
 
+const BELLY_FIRST = new THREE.Quaternion(0, 1, 0, 0);
 export function createAvatar(look) {
   const root = new THREE.Group(); // lounge.js ตั้งตำแหน่ง/ทิศของตัวนี้
   const box = createBoxAvatar(boxLook(look)); // ตัวกล่องระหว่างรอโหลด
@@ -349,6 +350,8 @@ export function createAvatar(look) {
     for (const o of held) {
       const left = o.parent === m.sockets.l;
       o.quaternion.copy(m.poser.grips[left ? 'l' : 'r'].turn);
+      // มีดโค้ง: ท้องมีดคือด้านคม ให้นำทางฟัน ปลายจึงเชิดขึ้นตอนถือ ไม่งุ้มลงเหมือนกรงเล็บ
+      if (o.name === 'relic-dagger') o.quaternion.multiply(BELLY_FIRST);
       if (!left) o.position.set(0, -slide, 0);
       if (o.name === 'relic-bow') updateString(o);
       animateItem(o, clock);

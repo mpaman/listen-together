@@ -104,6 +104,11 @@ const REST = {
 const UPPER = .2425 * 1.18, FORE = .2595 * 1.19, THIGH_LEN = .2271 * THIGH, SHIN_LEN = .1494 * SHIN;
 export const ARM_REACH = UPPER + FORE;
 export const LEG_REACH = THIGH_LEN + SHIN_LEN;
+const REACH_FAR = ARM_REACH * .92, REACH_EASE = ARM_REACH * .06, REACH_NEAR = .33;
+const ARM_ROOM = .50; // ระยะที่น้อยที่สุดจากไหล่ถึงด้ามที่ศอกยังพับสวย
+const TWIN_REACH = ARM_REACH * .9 + .15; // ข้อมืออยู่หลังด้ามราวหนึ่งกำมือ
+const WRIST_EASE = .45, WRIST_MAX = .80; // เรเดียน ข้อมือเริ่มฝืนที่ 26 องศา และไม่เกิน 46
+const HANDLE_TILT = .6; // ส่วนของมุมที่ด้ามเอียงในกำมือแทนการหักข้อมือ
 const GRIP = [.17, -.058]; // จากข้อมือถึงกลางกำมือ ตามแนวนิ้วและด้านฝ่ามือ
 const euler = new T.Euler(0, 0, 0, 'YXZ');
 const turn = (out, pitch, yaw, roll) => out.setFromEuler(euler.set(pitch, yaw, roll, 'YXZ'));
@@ -111,7 +116,7 @@ const turn = (out, pitch, yaw, roll) => out.setFromEuler(euler.set(pitch, yaw, r
 const s = {
   hipsQ: new Q(), spineLocal: new Q(), chestLocal: new Q(), spineQ: new Q(), chestQ: new Q(), headQ: new Q(),
   hipsP: new V(), chestP: new V(), root: new V(), end: new V(), mid: new V(), dir: new V(), pole: new V(), bend: new V(),
-  from: new V(), fit: new Q(), aim: new V(), edge: new V(), face: new V(), knuckle: new V(), offset: new V(),
+  from: new V(), fit: new Q(), aim: new V(), edge: new V(), face: new V(), knuckle: new V(), offset: new V(), fore: new V(), palm: new V(),
   basis: new T.Matrix4(), hand: new Q(), upper: new Q(), lower: new Q(), foot: new Q(), other: new V(),
 };
 function normalize(v, x, y, z) {
@@ -146,13 +151,24 @@ function readRest(model) {
   return bones;
 }
 
+const makeGrip = () => ({ aim: new V(), edge: new V(), at: new V(), turn: new Q() });
+// ระยะไหล่ถึงข้อมือ: ใกล้สุดขอบแล้วค่อยๆ ชะลอ แขนจึงไม่ดีดตึงเป็นไม้และไม่พับจนต้นแขนทับปลายแขน
+function easeReach(root, end) {
+  s.dir.subVectors(end, root);
+  const raw = s.dir.length();
+  let reach = raw;
+  if (raw > REACH_FAR) reach = REACH_FAR + REACH_EASE * (1 - Math.exp((REACH_FAR - raw) / REACH_EASE));
+  else if (raw < REACH_NEAR) reach = REACH_NEAR - .07 * (1 - Math.exp((raw - REACH_NEAR) / .07));
+  if (reach !== raw) end.copy(root).addScaledVector(normalize(s.dir, 0, -1, 0), reach);
+}
+
 export function createPoser(model) {
   const bones = readRest(model);
   if (!bones) return null;
   const list = Object.values(bones);
   const upperNames = new Set(['spine', 'chest', 'head', 'upperarml', 'lowerarml', 'wristl', 'upperarmr', 'lowerarmr', 'wristr']);
   const hipsRest = new V(...REST.hips), hipsClip = new V(), hipsNext = new V();
-  const grips = { r: { aim: new V(), edge: new V(), turn: new Q() }, l: { aim: new V(), edge: new V(), turn: new Q() } };
+  const grips = { r: makeGrip(), l: makeGrip() };
   const socket = new Q().setFromRotationMatrix(new T.Matrix4().makeBasis(new V(-1, 0, 0), new V(0, 0, 1), new V(0, 1, 0)));
 
   function solveArm(p, side) {
@@ -166,40 +182,48 @@ export function createPoser(model) {
     if (grip.edge.lengthSq() < 1e-5) grip.edge.set(grip.aim.y, -grip.aim.x, .001);
     grip.edge.normalize();
     s.root.set(sign * REST.shoulder[0], REST.shoulder[1], 0).applyQuaternion(s.chestQ).add(s.chestP);
-    s.end.set(p[at], p[at + 1], p[at + 2]);
+    grip.at.set(p[at], p[at + 1], p[at + 2]);
     s.aim.copy(grip.aim);
+    s.palm.copy(grip.edge);
     if (left && p[P.twin] > .001) {
-      s.other.set(p[P.Rx], p[P.Ry], p[P.Rz]).addScaledVector(grips.r.aim, p[P.twinAt]);
-      s.end.lerp(s.other, p[P.twin]);
+      grip.at.lerp(onHandle(p[P.twinAt]), p[P.twin]);
       s.aim.lerp(grips.r.aim, p[P.twin]);
+      s.palm.lerp(grips.r.edge, p[P.twin]);
       normalize(s.aim, 0, 0, 1);
     }
-    // กำมือหมุนรอบด้ามได้อิสระ เลือกมุมที่ข้อมือหักน้อยสุดเมื่อเทียบแนวหัวไหล่ถึงด้าม
-    s.knuckle.subVectors(s.end, s.root);
-    s.knuckle.x += sign * .10;
-    s.knuckle.y += .06;
-    s.knuckle.addScaledVector(s.aim, -s.aim.dot(s.knuckle));
-    normalize(s.knuckle, 0, -s.aim.z, s.aim.y);
-    // ท่าตั้งต้นกางแขน: นิ้วชี้ออกข้าง ด้ามชี้หน้า
-    s.offset.crossVectors(s.aim, s.knuckle).multiplyScalar(sign);
+    giveRoom(sign);
+    s.pole.set(sign * p[P[left ? 'elbowL' : 'elbowR']], -.85, -.25);
+    // แนวปลายแขนกับมือพึ่งกันเอง: เดาจากแนวหัวไหล่ถึงด้าม แล้ววนแบบหน่วงครึ่งหนึ่งจนนิ่ง
+    s.fore.subVectors(grip.at, s.root);
+    s.fore.x += sign * .10;
+    s.fore.y += .06;
+    normalize(s.fore, 0, -1, 0);
+    for (let round = 0; round < 6; round++) {
+      holdHandle(sign);
+      s.end.copy(grip.at).addScaledVector(s.knuckle, -GRIP[0]).addScaledVector(s.offset, -GRIP[1]);
+      easeReach(s.root, s.end);
+      bendElbow(sign);
+      s.dir.subVectors(s.end, s.mid).normalize();
+      if (round < 5) normalize(s.fore.add(s.dir), 0, -1, 0);
+      else s.fore.copy(s.dir);
+    }
+    easeWrist();
+    // แขนที่เอื้อมไม่ถึงจุดจับจริงอยู่ตรงไหน มืออีกข้างต้องไปจับด้ามตรงนั้น
+    grip.at.copy(s.end).addScaledVector(s.knuckle, GRIP[0]).addScaledVector(s.offset, GRIP[1]);
     s.from.copy(s.knuckle).multiplyScalar(sign);
-    s.basis.makeBasis(s.from, s.offset, s.aim);
-    s.hand.setFromRotationMatrix(s.basis);
+    s.dir.crossVectors(s.from, s.offset);
+    s.hand.setFromRotationMatrix(s.basis.makeBasis(s.from, s.offset, s.dir));
     // มุมของอาวุธในกำมือ คิดจากท่าเป้าหมาย จึงกำแน่นแม้กำลังผสมกับคลิป
-    s.offset.crossVectors(s.aim, s.knuckle).multiplyScalar(sign);
     s.face.copy(grip.edge).addScaledVector(s.aim, -s.aim.dot(grip.edge)).normalize();
     s.dir.crossVectors(s.face, s.aim);
     s.fit.setFromRotationMatrix(s.basis.makeBasis(s.face, s.aim, s.dir));
     grip.turn.copy(s.hand).multiply(socket).invert().multiply(s.fit);
-    s.end.addScaledVector(s.knuckle, -GRIP[0]).addScaledVector(s.offset, -GRIP[1]);
-    s.pole.set(sign * p[P[left ? 'elbowL' : 'elbowR']], -.75, -.75);
-    solveLimb(s.root, s.end, s.pole, UPPER, FORE, s.mid);
     const up = bones['upperarm' + side], low = bones['lowerarm' + side], wrist = bones['wrist' + side];
     s.dir.subVectors(s.mid, s.root).normalize();
     s.from.set(sign, 0, 0).applyQuaternion(s.chestQ);
     s.upper.setFromUnitVectors(s.from, s.dir).multiply(s.chestQ);
     s.from.set(sign, 0, 0).applyQuaternion(s.upper);
-    s.dir.subVectors(s.end, s.mid).normalize();
+    s.dir.copy(s.fore);
     s.lower.setFromUnitVectors(s.from, s.dir).multiply(s.upper);
     // เฉลี่ยการบิดข้อมือไปที่ปลายแขนด้วย ไม่งั้นปลอกแขนขาดจากมือ
     s.from.set(sign, 0, 0).applyQuaternion(s.hand);
@@ -211,6 +235,55 @@ export function createPoser(model) {
     up.next.copy(s.chestQ).multiply(bones.chest.world).invert().multiply(s.upper);
     low.next.copy(s.upper).invert().multiply(s.lower);
     wrist.next.copy(s.lower).invert().multiply(s.hand);
+  }
+  // มือชิดหัวไหล่ทำให้ศอกพับสุดและพลิกข้างในเฟรมเดียว จึงดันออกข้างลงล่างไปหน้า ยิ่งชิดยิ่งดันมาก
+  function giveRoom(sign) {
+    const near = clamp(1 - s.dir.subVectors(grips[sign > 0 ? 'l' : 'r'].at, s.root).length() / ARM_ROOM);
+    if (near <= 0) return;
+    s.dir.set(sign * .62, -.55, .56).applyQuaternion(s.chestQ);
+    grips[sign > 0 ? 'l' : 'r'].at.addScaledVector(s.dir, ARM_ROOM * near * near * 1.6);
+  }
+  // จุดบนด้ามที่มือซ้ายไปจับ ถ้าไกลเกินแขนให้รูดเข้าหามือขวา ดีกว่าเหยียดจนแขนหลุดจากด้าม
+  function onHandle(along) {
+    s.other.subVectors(s.root, grips.r.at);
+    const near = s.other.dot(grips.r.aim), off = s.other.lengthSq() - near * near;
+    const span = Math.sqrt(Math.max(0, TWIN_REACH * TWIN_REACH - off));
+    const t = clamp(along, near - span, near + span);
+    return s.other.copy(grips.r.at).addScaledVector(grips.r.aim, along < 0 ? Math.min(t, -.12) : Math.max(t, .12));
+  }
+  // วางกำมือบนด้าม: นิ้วอยากไปทางเดียวกับปลายแขน แต่ด้ามขวางอยู่ จึงแบ่งมุมที่เหลือ
+  // ให้ด้ามเอียงในกำมือส่วนหนึ่ง (เหมือนกำดาบเฉียงฝ่ามือตอนแทง) ข้อมือหักส่วนน้อย
+  function holdHandle(sign) {
+    const along = s.fore.dot(s.aim);
+    s.knuckle.copy(s.fore).addScaledVector(s.aim, -along);
+    // แขนกับด้ามเป็นแนวเดียวกันเมื่อไหร่ ทิศนิ้วจะหาไม่ได้ ใช้แนวคมช่วยตัดสินเพราะสันนิ้วเรียงตามคม
+    s.knuckle.addScaledVector(s.palm, .45 * along * along);
+    normalize(s.knuckle, 0, -s.aim.z, s.aim.y);
+    s.offset.crossVectors(s.aim, s.knuckle).multiplyScalar(sign);
+    s.fit.setFromUnitVectors(s.knuckle, s.fore);
+    s.lower.identity().slerp(s.fit, HANDLE_TILT);
+    s.knuckle.applyQuaternion(s.lower);
+    s.offset.applyQuaternion(s.lower);
+  }
+  // เพดานข้อมือ: เกินแล้วให้ด้ามเอียงในกำมือแทน ทิศอาวุธไม่เปลี่ยนเพราะ grip.turn ชดเชยให้
+  function easeWrist() {
+    const bent = s.knuckle.angleTo(s.fore);
+    if (bent <= WRIST_EASE) return;
+    const keep = WRIST_EASE + (WRIST_MAX - WRIST_EASE) * (1 - Math.exp((WRIST_EASE - bent) / (WRIST_MAX - WRIST_EASE)));
+    s.fit.setFromUnitVectors(s.knuckle, s.fore);
+    s.lower.identity().slerp(s.fit, 1 - keep / bent);
+    s.knuckle.applyQuaternion(s.lower);
+    s.offset.applyQuaternion(s.lower);
+  }
+  // หาศอกในกรอบอก: หมุนทิศศอกตามแขนไปด้วยกัน จึงไม่มีมุมที่ศอกพลิกข้างกะทันหัน
+  // แขนชี้หน้าศอกตกลง แขนห้อยศอกไปหลัง แขนชูศอกมาหน้า แขนทอดหลังศอกเชิดขึ้น
+  function bendElbow(sign) {
+    s.lower.copy(s.chestQ).invert();
+    s.dir.subVectors(s.end, s.root).normalize().applyQuaternion(s.lower);
+    s.from.set(sign * .15, -.35, .92).normalize();
+    s.fit.setFromUnitVectors(s.from, s.dir);
+    s.other.copy(s.pole).applyQuaternion(s.fit).applyQuaternion(s.chestQ);
+    solveLimb(s.root, s.end, s.other, UPPER, FORE, s.mid);
   }
 
   function solveLeg(p, side) {
