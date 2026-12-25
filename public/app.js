@@ -20,7 +20,8 @@ import { createStageView } from './stage-view.js';
 import { createScreenFull } from './screen-full.js';
 import { createVolume } from './volume.js';
 import { canRecord, createRecorder, createVoicePlayer, formatDur } from './voice.js';
-import { createMediaSession, registerServiceWorker } from './pwa.js';
+import { createMediaSession, createSilence } from './media-session.js';
+import { registerServiceWorker } from './pwa.js';
 import { createShell } from './shell.js';
 import { createQueueView } from './queue-view.js';
 import { createHome } from './home.js';
@@ -619,7 +620,7 @@ function renderStage() {
   const item = currentItem(room);
   stageView?.setItem(item);
   lyrics?.setSong(item);
-  mediaSession?.update(item, room.isPlaying);
+  mediaSession?.update(item, room.isPlaying, { mine: !room.host });
   paintCover(item?.videoId ?? null);
   flowCover(item?.videoId ?? null);
 }
@@ -650,12 +651,10 @@ function initStage() {
     onChange: () => placeStageMv(), // เต็มจอ = ถอดออกจากจอเวที · ออก = แปะกลับ
   });
   mediaSession = createMediaSession({
-    // ปุ่มบนหน้าจอล็อกส่งคำสั่งเข้าห้อง เหมือนกดปุ่มในเว็บ (ทุกคนในห้องเห็นตาม)
-    onAction: ({ type }) => {
-      if (room?.host) return;
-      if (type === 'play' || type === 'pause') send({ type: room?.isPlaying ? 'pause' : 'play' });
-      else send({ type });
-    },
+    silence: createSilence(),
+    // ปุ่มในแถบสื่อและหน้าจอล็อกส่งคำสั่งเข้าห้อง เหมือนกดปุ่มในเว็บ (ทุกคนในห้องเห็นตาม)
+    // ส่งตรงตามปุ่ม ไม่สลับสถานะ เพราะตัวซิงก์อาจส่งคำสั่งเดียวกันมาด้วย (pressedOutside) สลับแล้วจะหักล้างกัน
+    onAction: (action) => joined && !room?.host && send(action),
   });
   // ปุ่ม "จอไม่ดับ" ปิดไว้ก่อน (ดูคอมเมนต์ใน index.html) — wakeLock เป็น null แล้ว wakeLock?.resume() เลยไม่ทำอะไร
   // wakeLock = createWakeLock($('wake-toggle'), { onNotice: (text) => ui.toast(text) });
@@ -1117,6 +1116,7 @@ function tick() {
   const ended = solo ? player.state() === player.states.ENDED : expectedPosition(room, now) > duration + 1;
   if (room.isPlaying && duration > 0 && ended) reportEnd();
   ui.renderProgress(room, duration, now, isDragging);
+  mediaSession?.progress({ position: expectedPosition(room, now), duration, isPlaying: room.isPlaying, now });
   const playingId = currentItem(room)?.videoId;
   if (duration > 0 && playingId && player.isLoaded(playingId)) learnLength(playingId, duration);
   library.checkpoint(expectedPosition(room, now));

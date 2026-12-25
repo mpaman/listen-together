@@ -2,7 +2,7 @@
 //  1) service worker → "ติดตั้งลงเครื่อง" ได้ (เปิดเต็มจอ ไม่มีแถบ browser) และหน้าเว็บขึ้นเร็วตอนเปิดซ้ำ
 //  2) Wake Lock → สั่งไม่ให้จอดับเอง — มือถือจอดับเมื่อไร YouTube embed หยุดเพลง (ข้อจำกัดของ YouTube แก้ไม่ได้)
 //     เลยทำได้แค่กันจอดับระหว่างเปิดหน้านี้อยู่
-//  3) Media Session → ชื่อเพลง/ปก/ปุ่มเล่น-ข้าม บนแถบแจ้งเตือนและหน้าจอล็อก (กดแล้วส่งคำสั่งเข้าห้องเหมือนกดในเว็บ)
+// แถบสื่อและปุ่มบนหน้าจอล็อกอยู่ใน media-session.js
 
 const WAKE_KEY = 'listen-together:wake';
 
@@ -65,37 +65,4 @@ export function createWakeLock(button, { onNotice }) {
 
   // browser ยอมให้ขอ lock เฉพาะหลังผู้ใช้กดอะไรสักอย่าง → เรียกตอนผ่านหน้าเข้าห้อง
   return { resume: acquire };
-}
-
-export function createMediaSession({ onAction }) {
-  const session = navigator.mediaSession;
-  if (!session) return { update() {} };
-  const actions = { play: 'play', pause: 'pause', nexttrack: 'next', previoustrack: 'prev' };
-  for (const [name, type] of Object.entries(actions)) {
-    try {
-      session.setActionHandler(name, () => onAction({ type }));
-    } catch {
-      // browser บางตัวไม่รู้จักบาง action
-    }
-  }
-  let lastKey = null;
-  return {
-    update(item, isPlaying) {
-      session.playbackState = item ? (isPlaying ? 'playing' : 'paused') : 'none';
-      const key = item?.id ?? null;
-      if (key === lastKey) return;
-      lastKey = key;
-      session.metadata = item
-        ? new MediaMetadata({
-            title: item.title,
-            artist: String(item.channel ?? '').replace(/\s*-\s*Topic$/i, ''),
-            album: 'ฟังเพลงกับ chok',
-            artwork: [
-              { src: `https://i.ytimg.com/vi/${item.videoId}/mqdefault.jpg`, sizes: '320x180', type: 'image/jpeg' },
-              { src: `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`, sizes: '480x360', type: 'image/jpeg' },
-            ],
-          })
-        : null;
-    },
-  };
 }
