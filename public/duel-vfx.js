@@ -3,6 +3,7 @@
 import { CHARGES, PLUNGE, SKILLS } from './arena-rules.js';
 import { createSkillShow } from './lounge-skillshow.js';
 import { createCombatVfx, ghostsFor, VFX_KINDS } from './vfx/index.js';
+export { createStorm } from './vfx/storm.js'; // วงพายุของลานใหญ่
 
 const isNew = (kind) => VFX_KINDS.includes(kind);
 const REFLECT_MS = 80; // ปัดลูกยิงกลับ: ท่า slice ฟันถึงจุดนี้พอดี

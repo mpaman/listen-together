@@ -2,7 +2,7 @@
 // pure ไม่แตะ socket/เวลาเครื่อง เหมือน duel.js · ดาเมจทุกครั้งผ่าน hit() ซึ่งคือ applyHit ใน duel.js ที่เดียว
 // event 'art' = บอกทุกเครื่องว่าถึงช่วงไหนแล้ว (step) ภาพจึงตรงกับที่ server ตัดสิน ไม่ต้องเดาเวลาเอง
 import {
-  aheadOf, BODY_RADIUS, castPoint, CHESS_HALF, chessCell, clampArena, crossOf, farthestSpot, graspAt, inPillar, localOf, obstaclesOf, onBoard, SKILL_RECOVER_MS, SKILLS, wallBox,
+  aheadOf, BODY_RADIUS, castPoint, CHESS_HALF, chessCell, clampArena, crossOf, farthestSpot, graspAt, halfOf, inPillar, localOf, obstaclesOf, onBoard, withWalls, SKILL_RECOVER_MS, SKILLS, wallBox,
 } from '../public/arena-rules.js';
 import { applyStatuses, disabled, held } from './duel-status.js';
 
@@ -32,7 +32,7 @@ export const WONDERS = {
     return { ...spot(from), ms: s.windup };
   },
   grab(match, f, key, s, ry, now, power, foes) {
-    const center = castPoint(f.pose, ry, s, foes);
+    const center = castPoint(f.pose, ry, s, foes, match.obstacles);
     const dir = openDir(center, ry, s.out, match.obstacles);
     f.stillUntil = now + s.windup;
     match.pending.push({ by: f.id, skill: key, ry: dir, at: now + s.windup, grab: true, center, castAt: now, power });
@@ -47,7 +47,7 @@ export const WONDERS = {
   },
   // กระดานหมาก: หมากแต่ละตัวเลือกช่องก่อนตกแค่ warn ms (เล็งคู่ ณ ตอนนั้น) แล้วค้างช่องไว้ให้ก้าวหลบ
   chess(match, f, key, s, ry, now, power, foes) {
-    const center = castPoint(f.pose, ry, s, foes);
+    const center = castPoint(f.pose, ry, s, foes, match.obstacles);
     f.stillUntil = now + s.windup;
     s.falls.forEach((t, i) => match.pending.push({ by: f.id, skill: key, ry, at: now + t - s.warn, pick: i, center, power }));
     match.field.boards.push({ by: f.id, ...center, ry, cell: s.cell, from: now + s.windup, until: now + s.falls.at(-1) });
@@ -75,7 +75,7 @@ function openDir(center, ry, out, obstacles) {
   for (let i = 0; i < 16; i += 1) {
     const dir = ry + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.4;
     const to = aheadOf(center, dir, out);
-    if (clampArena(to.x) === to.x && clampArena(to.z) === to.z && !inPillar(to.x, to.z, BODY_RADIUS, obstacles)) return dir;
+    if (clampArena(to.x, halfOf(obstacles)) === to.x && clampArena(to.z, halfOf(obstacles)) === to.z && !inPillar(to.x, to.z, BODY_RADIUS, obstacles)) return dir;
   }
   return ry;
 }
@@ -102,7 +102,7 @@ export function pressAgain(match, f, ry, now) {
 // กำแพงกันเดิน/กันลูกยิงด้วยระบบเดียวกับเสาของแผนที่ ทุกที่ที่เช็ค match.obstacles จึงรู้จักกำแพงเอง
 const syncWalls = (match) => {
   const base = obstaclesOf(match.map);
-  match.obstacles = match.field.walls.length ? [...base, ...match.field.walls.map((w) => w.box)] : base;
+  match.obstacles = withWalls(base, match.field.walls.map((w) => w.box));
 };
 function raiseWall(match, p, f, now, events) {
   const s = SKILLS.rockwall;
@@ -118,7 +118,7 @@ function raiseWall(match, p, f, now, events) {
     if (one.hp <= 0 || one.carry || !inPillar(one.pose.x, one.pose.z, BODY_RADIUS, [box])) continue;
     const { along, side } = localOf(box, box.ry, one.pose);
     const out = aheadOf(box, box.ry, (along < 0 ? -1 : 1) * (s.thick + BODY_RADIUS + 0.08), side);
-    const to = { x: clampArena(out.x), z: clampArena(out.z) };
+    const to = { x: clampArena(out.x, halfOf(match.obstacles)), z: clampArena(out.z, halfOf(match.obstacles)) };
     if (!inPillar(to.x, to.z, BODY_RADIUS, match.obstacles)) carry(match, one, { to, ms: 120, skill: p.skill, by: f.id }, now, events);
   }
 }
@@ -126,7 +126,7 @@ function pushWall(match, f, wall, s, now, power) {
   const { ry } = wall.box;
   const start = now + s.next;
   let { reach } = s;
-  const free = (d) => { const p = aheadOf(wall.box, ry, d); return clampArena(p.x) === p.x && clampArena(p.z) === p.z; };
+  const free = (d) => { const p = aheadOf(wall.box, ry, d); return clampArena(p.x, halfOf(match.obstacles)) === p.x && clampArena(p.z, halfOf(match.obstacles)) === p.z; };
   while (reach > 1 && !free(reach)) reach -= 0.25;
   const struck = new Set();
   match.pending.push({ by: f.id, skill: 'rockwall', at: start, drop: wall.id });

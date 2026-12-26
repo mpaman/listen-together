@@ -1631,7 +1631,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
 
   // ---------- ลานประลอง (รายละเอียดใน lounge-duel.js) ----------
   duel = createDuel({
-    scene, floor, fx, camera, container, layer,
+    scene, floor, fx, camera, container, layer, camYaw: () => camYaw,
     avatars,
     me,
     addAvatar: add,
@@ -1972,6 +1972,8 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     if (cards) lightCards();
     else if (!inSky()) sky.update(dt, now, { camera, focus, inArena: duel.inArena() || duel.watching(), city: mapId === 'roof', snowy: season === 'snow' && mapId !== 'roof', groundAt: land.groundAt });
     const arenaView = duel.inArena() || duel.watching();
+    // ลานใหญ่กว้างกว่าระยะหมอกของลานปกติ ฝั่งตรงข้ามจะจมหายไปในหมอก
+    if (arenaView && !cards && duel.arenaHalf() > 9) Object.assign(scene.fog, { near: 40, far: 78 });
     // หรี่ฉากตอนออกไม้ตาย · sky.update ตั้งค่าเต็มใหม่ทุกเฟรม จึงคูณทับได้โดยไม่มืดสะสม
     const mood = arenaView && !cards && !inSky() ? duel.mood() : null;
     if (mood) dimScene(scene, [hemi, sun], mood.dim, mood.tint);
@@ -2418,6 +2420,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       revived: (ev) => duel.revived(ev),
       ko: (ev) => duel.ko(ev),
       heat: (ev) => duel.heat(ev),
+      storm: (ev) => duel.storm(ev),
       inArena: () => duel.inArena(),
       practiceKey: (n) => duel.practiceKey(n),
       watch: (m) => duel.watch(m),

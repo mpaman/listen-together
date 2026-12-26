@@ -1,7 +1,7 @@
 // สกิลชุดที่ 5 (Man ติ 2026-12-26 ว่ากลไกซ้ำกัน): วงหมึกผนึก คืนจันทร์เลือด ตราประหาร เสาอัสนี หัวใจพายุ เหยี่ยวพายุ มังกรบัญชา
 // + เงาตีตาม กำแพงสะท้อน เหวี่ยงวงดาว ลากคู่ย้อนเวลา · pure เหมือน duel.js · ดาเมจทุกครั้งผ่าน hit() = applyHit ที่เดียว
 // event 'art' บอกทุกเครื่องว่าถึงช่วงไหน ภาพจึงตรงกับที่ตัดสินจริง
-import { BODY_RADIUS, castPoint, clampArena, drakeStep, inPillar, lineGap, localOf, PASSIVES, SKILLS } from '../public/arena-rules.js';
+import { BODY_RADIUS, castPoint, clampArena, drakeStep, halfOf, inPillar, lineGap, localOf, PASSIVES, SKILLS } from '../public/arena-rules.js';
 import { applyStatuses } from './duel-status.js';
 import { heal } from './duel-traits.js';
 
@@ -25,7 +25,7 @@ const dodging = (f, now) => now < f.rollUntil || now < f.safeUntil || f.pose.y >
 // ---------- ออกท่า ----------
 export const FORGE = {
   inkring(match, f, key, s, ry, now, power, foes) {
-    const center = castPoint(f.pose, ry, s, foes);
+    const center = castPoint(f.pose, ry, s, foes, match.obstacles);
     match.pending.push({ by: f.id, skill: key, ry, at: now + s.windup, forge: 'ring', center, power });
     return { ...spot(center), ms: s.windup };
   },
@@ -47,7 +47,7 @@ export const FORGE = {
     return { ...spot(foe.pose), target: foe.id, ms: s.windup };
   },
   pillar(match, f, key, s, ry, now, power, foes) {
-    const center = castPoint(f.pose, ry, s, foes);
+    const center = castPoint(f.pose, ry, s, foes, match.obstacles);
     f.stillUntil = now + s.windup;
     match.pending.push({ by: f.id, skill: key, ry, at: now + s.windup, center, ...power, over: { ...power.over, type: 'area', dmg: s.slam + (power.surge ?? 0), heavy: true } });
     match.pending.push({ by: f.id, skill: key, ry, at: now + s.windup, forge: 'pillar', center });
@@ -55,12 +55,12 @@ export const FORGE = {
   },
   // มาถึงแล้วโฉบจุดที่เล็งก่อนหนึ่งครั้ง จากนั้นค่อยบินรอตามคนยิง
   hawk(match, f, key, s, ry, now, power, foes) {
-    const goal = castPoint(f.pose, ry, s, foes);
+    const goal = castPoint(f.pose, ry, s, foes, match.obstacles);
     match.pending.push({ by: f.id, skill: key, ry, at: now + s.windup, forge: 'hawk', goal });
     return { ...spot(goal), ms: s.windup };
   },
   drake(match, f, key, s, ry, now, power, foes) {
-    const goal = castPoint(f.pose, ry, s, foes);
+    const goal = castPoint(f.pose, ry, s, foes, match.obstacles);
     match.pending.push({ by: f.id, skill: key, ry, at: now + s.windup, forge: 'drake', goal });
     return { ...spot(goal), ms: s.windup };
   },
@@ -73,7 +73,7 @@ export function pressMore(match, f, key, ry, now, aim = {}, foes = []) {
   const m = f.more[key];
   if (now < m.from) return null;
   const s = SKILLS[key];
-  const at = castPoint(f.pose, ry, { ...s, ...(Number.isFinite(aim.put) ? { put: Math.min(s.reach, Math.max(0.5, aim.put)) } : {}) }, foes);
+  const at = castPoint(f.pose, ry, { ...s, ...(Number.isFinite(aim.put) ? { put: Math.min(s.reach, Math.max(0.5, aim.put)) } : {}) }, foes, match.obstacles);
   const reply = { skill: key, again: true, ry: cm(ry), windup: 0 };
   if (key === 'winddrake') {
     const drake = match.field.drakes.find((d) => d.by === f.id);
@@ -178,7 +178,7 @@ function doomStart(match, p, f, s, now, events, hit) {
   const foe = match.fighters[p.foe];
   if (!foe || foe.hp <= 0) return;
   // ข้างหลังเป็นเสา ก็โผล่ข้าง ๆ แทน ไม่ให้เสียไม้ตายฟรีเพราะที่ยืนของคู่
-  const beside = [0, 1, -1, 2].map((turn) => { const a = foe.pose.ry + Math.PI + turn * 1.3; return { x: clampArena(foe.pose.x + Math.sin(a) * 1.1), z: clampArena(foe.pose.z + Math.cos(a) * 1.1) }; });
+  const beside = [0, 1, -1, 2].map((turn) => { const a = foe.pose.ry + Math.PI + turn * 1.3; return { x: clampArena(foe.pose.x + Math.sin(a) * 1.1, halfOf(match.obstacles)), z: clampArena(foe.pose.z + Math.cos(a) * 1.1, halfOf(match.obstacles)) }; });
   const to = beside.find((p) => !inPillar(p.x, p.z, BODY_RADIUS, match.obstacles)) ?? spot(f.pose);
   const ry = Math.atan2(foe.pose.x - to.x, foe.pose.z - to.z);
   f.pose = { ...f.pose, x: to.x, y: 0, z: to.z, ry };
@@ -363,7 +363,7 @@ function stepDrakes(match, now, dt, events, hit) {
   const s = SKILLS.winddrake;
   for (const d of [...match.field.drakes]) {
     const f = match.fighters[d.by];
-    Object.assign(d, drakeStep(d, s, dt));
+    Object.assign(d, drakeStep(d, s, dt, halfOf(match.obstacles)));
     if (now >= d.until || f.hp <= 0) {
       match.field.drakes = match.field.drakes.filter((x) => x !== d);
       delete f.more.winddrake;

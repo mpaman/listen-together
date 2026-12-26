@@ -3,7 +3,6 @@
 // ค่าข้างล่างจูนจากตัวเลขนั้น อย่าเพิ่มจนเกิน ~85% (Man: "ต้องหลบได้")
 // ยังต้องหลบได้: กลิ้ง กระโดด บล็อก ถอยพ้นระยะ ใช้ได้เหมือนเดิม · แค่เดินเฉียดๆ ตอนท่าจะเข้าไม่พออีกต่อไป
 // pure ไม่แตะเวลาเครื่อง/socket · บอทไม่ใช้ (บอทเห็นตำแหน่งจริงอยู่แล้ว ใช้ = แม่นเกิน และค่าเล็งพลาดตามระดับจะไม่มีผล)
-import { ARENA_HALF } from '../public/arena-rules.js';
 
 export const AIM = {
   cone: (55 * Math.PI) / 180, // ตอนท่าออก คู่ต้องอยู่ในมุมนี้จากทิศที่กด ถึงจะช่วยหันตาม
@@ -37,6 +36,7 @@ export function velocityOf(f, now) {
   return Math.hypot(vx, vz) > 8 ? { vx: 0, vz: 0 } : { vx, vz };
 }
 
+const SHOT_FAR = 18; // ไกลเกินนี้ไม่ช่วยเล็ง (เท่าความกว้างลานปกติ) ลานใหญ่ยิงข้ามลานต้องเล็งเอง
 const delta = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 // ทิศจริงตอนท่าออก: หันตามศัตรูที่ใกล้ทิศที่กดที่สุด (จำกัดมุม) · ลูกยิงดักหน้าให้ด้วย · ไม่มีใครในมุม = ทิศเดิม
@@ -45,7 +45,7 @@ export function assistAim(attacker, foes, ry, spec, now) {
   let turn = 0;
   for (const foe of foes) {
     const d = Math.hypot(foe.pose.x - attacker.pose.x, foe.pose.z - attacker.pose.z);
-    if (d < 0.2 || d > (spec.type === 'shot' ? ARENA_HALF * 2 : spec.range + 1.5)) continue;
+    if (d < 0.2 || d > (spec.type === 'shot' ? SHOT_FAR : spec.range + 1.5)) continue;
     const v = spec.type === 'shot' ? velocityOf(foe, now) : { vx: 0, vz: 0 };
     const t = spec.type === 'shot' ? (d / spec.speed) * AIM.lead : 0;
     const off = delta(ry, Math.atan2(foe.pose.x + v.vx * t - attacker.pose.x, foe.pose.z + v.vz * t - attacker.pose.z));

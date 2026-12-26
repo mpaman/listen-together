@@ -11,7 +11,7 @@ const LAND_R = 0.42;
 const VERTEX = 'uniform vec4 uBox;varying vec2 vP;void main(){vec4 w=modelMatrix*vec4(position,1.);vP=w.xz-uBox.xy;gl_Position=projectionMatrix*viewMatrix*w;}';
 const FRAGMENT = `precision highp float;
 #define N ${MAX_SHAPES}
-varying vec2 vP;uniform vec4 uA[N],uB[N];uniform int uN;uniform float uT,uHit,uDim,uRing,uOn;uniform vec3 uC;uniform vec2 uFrom,uSelf;uniform vec3 uLand;
+varying vec2 vP;uniform vec4 uA[N],uB[N];uniform int uN;uniform float uT,uHit,uDim,uRing,uOn;uniform vec3 uC;uniform vec2 uFrom,uSelf;uniform vec3 uLand;uniform float uHalf;
 float sd(vec4 a,vec4 b){vec2 p=vP-a.xy;float d=length(p),o=0.;
 if(b.y>2.5){vec2 q=a.zw;float off=abs(atan(p.x*q.y-p.y*q.x,dot(p,q)))-b.z;float al=d*cos(off);o=off<=0.?d-b.x:length(vec2(al-clamp(al,0.,b.x),d*sin(off)));}
 else if(b.y>1.5)o=max(b.z-d,d-b.x);
@@ -34,12 +34,12 @@ float a=inD*(.2+.12*uHit+run*.16)+inQ*.1;vec3 c=uC*.82;
 float dark=max(max(shade,landShade),ring*.3);float o=dark+a*(1.-dark);c=mix(c*a*(1.-dark),c*a,0.)/max(o,1e-3);
 float hi=max(max(edge,land),max(edgeQ*.6,ring*.75));c=mix(c,mix(uC,vec3(1.),.35+.35*uHit),hi);o=max(o,hi*.95);
 float g=dot(c,vec3(.3,.59,.11));c=mix(c,vec3(g),uDim*.75);
-vec2 w=abs(vP+uSelf);float inside=step(max(w.x,w.y),${(ARENA_HALF + 0.3).toFixed(2)});
+vec2 w=abs(vP+uSelf);float inside=step(max(w.x,w.y),uHalf+.3);
 gl_FragColor=vec4(c,o*uOn*inside*(1.-uDim*.45));}`;
 
 export function createReachView(scene) {
   const vec4s = () => Array.from({ length: MAX_SHAPES }, () => new THREE.Vector4());
-  const u = { uA: { value: vec4s() }, uB: { value: vec4s() }, uN: { value: 0 }, uT: { value: 0 }, uHit: { value: 0 }, uDim: { value: 0 }, uRing: { value: 0 }, uOn: { value: 0 }, uC: { value: new THREE.Color(1, 1, 1) }, uFrom: { value: new THREE.Vector2() }, uSelf: { value: new THREE.Vector2() }, uLand: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector4() } };
+  const u = { uA: { value: vec4s() }, uB: { value: vec4s() }, uN: { value: 0 }, uT: { value: 0 }, uHit: { value: 0 }, uDim: { value: 0 }, uRing: { value: 0 }, uOn: { value: 0 }, uC: { value: new THREE.Color(1, 1, 1) }, uFrom: { value: new THREE.Vector2() }, uSelf: { value: new THREE.Vector2() }, uHalf: { value: ARENA_HALF }, uLand: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector4() } };
   const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat);
   Object.assign(mesh, { frustumCulled: false, renderOrder: 6, visible: false });
@@ -70,6 +70,7 @@ export function createReachView(scene) {
       mesh.visible = true;
       fit(plan, base);
       u.uBox.value.set(base.x, base.z, 0, 0);
+      u.uHalf.value = plan.half ?? ARENA_HALF;
       u.uSelf.value.set(plan.from.x, plan.from.z); // ตัดที่ขอบลาน ท่ายาวไม่ต้องวาดลอยออกไปข้างนอก
       u.uN.value = plan.shapes.length;
       plan.shapes.forEach((s, i) => {

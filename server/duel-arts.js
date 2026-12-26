@@ -1,7 +1,7 @@
 // สกิลชุดที่ 3 + เกจไม้ตาย + กลไกประจำอาชีพ (รอยแยก ตราเลือด ประจุ ลมส่ง เข็มเวลา)
 // pure ไม่แตะ socket/เวลาเครื่อง เหมือน duel.js · ดาเมจยังตัดสินที่ applyHit ใน duel.js ที่เดียว ที่นี่แค่ตั้งคิวท่า
 // ตัวเลข/กติกาอยู่ใน public/arena-rules.js
-import { BODY_RADIUS, castPoint, clampArena, farthestSpot, GAUGE, inPillar, loomLines, PASSIVES, pullSpeed, SKILLS, skillOf, throwPoint } from '../public/arena-rules.js';
+import { BODY_RADIUS, castPoint, clampArena, farthestSpot, GAUGE, halfOf, inPillar, loomLines, PASSIVES, pullSpeed, SKILLS, skillOf, throwPoint } from '../public/arena-rules.js';
 import { disabled, held } from './duel-status.js';
 import { ENCORE, newEncoreKit, surgeOf } from './duel-encore.js';
 import { FORGE, newForgeKit } from './duel-forge.js';
@@ -92,7 +92,7 @@ const ARTS = {
     return { ...spot(from), to: spot(to), ms };
   },
   loom(match, f, key, s, ry, now, power, foes) {
-    const center = castPoint(f.pose, ry, s, foes);
+    const center = castPoint(f.pose, ry, s, foes, match.obstacles);
     f.stillUntil = now + s.windup;
     const struck = new Set(); // ตอนด้ายขาดพร้อมกัน ยืนทับหลายเส้นก็โดนทีเดียว
     const snapAt = now + s.windup + (s.strands - 1) * s.every + s.snap.wait;
@@ -120,7 +120,7 @@ const ARTS = {
     return { ms: s.windup + s.combo.length * s.every, marks };
   },
   area(match, f, key, s, ry, now, power, foes) {
-    const center = s.self ? { x: f.pose.x, z: f.pose.z } : castPoint(f.pose, ry, s, foes);
+    const center = s.self ? { x: f.pose.x, z: f.pose.z } : castPoint(f.pose, ry, s, foes, match.obstacles);
     const start = now + s.windup;
     const link = s.swallow ? { eat: { n: 0 } } : null; // จำนวนลูกยิงที่หลุมดำกลืนไป ใช้ร่วมกันทั้งแรงดูดกับทีระเบิด
     s.hits.forEach(({ at, ...over }, i) => match.pending.push({ by: f.id, skill: key, ry, at: start + at, center, link, ...power, over: { ...over, ...power.over, ...(power.surge && !i ? { dmg: over.dmg + power.surge } : {}) } }));
@@ -178,7 +178,7 @@ export function swapShadow(match, f, ry, now) {
 
 function besideOf(center, from, obstacles) {
   const d = gap(center, from) || 1;
-  const at = { x: clampArena(center.x + ((from.x - center.x) / d) * 1.5), z: clampArena(center.z + ((from.z - center.z) / d) * 1.5) };
+  const at = { x: clampArena(center.x + ((from.x - center.x) / d) * 1.5, halfOf(obstacles)), z: clampArena(center.z + ((from.z - center.z) / d) * 1.5, halfOf(obstacles)) };
   return inPillar(at.x, at.z, BODY_RADIUS, obstacles) ? { x: from.x, z: from.z } : at;
 }
 

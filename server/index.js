@@ -370,7 +370,7 @@ function emitDuelEvents(roomId, room, events, now) {
     else if (ev.type === 'dodge') audience.emit('duel:dodge', ev);
     else if (ev.type === 'healed') audience.emit('duel:healed', ev);
     else if (['status', 'dot', 'trap', 'trapEnd', 'zone', 'orb', 'rift', 'pull', 'warp', 'kit', 'art'].includes(ev.type)) audience.emit(`duel:${ev.type}`, ev);
-    else if (['ko', 'heat'].includes(ev.type)) audience.emit(`duel:${ev.type}`, ev);
+    else if (['ko', 'heat', 'storm'].includes(ev.type)) audience.emit(`duel:${ev.type}`, ev);
     else if (ev.type === 'revive' || ev.type === 'revived') audience.emit(`duel:${ev.type}`, ev);
   }
 }

@@ -922,6 +922,16 @@ kbd {
 .duel-teams { display: grid; flex: none; gap: 6px; }
 .duel-teams h4 { margin: 0; font: 700 0.86rem/1.2 var(--font-display); }
 .duel-teams > p { margin: 0; color: var(--muted); font-size: 0.74rem; line-height: 1.4; }
+/* โหมดเสริม: พับไว้ท้ายเมนู ไม่แย่งที่โหมดหลัก */
+.duel-extra { flex: none; border-top: 1px solid var(--line-strong); padding-top: 4px; }
+.duel-extra summary { display: flex; align-items: center; gap: 8px; min-height: 40px; color: var(--muted); font-size: 0.82rem; font-weight: 600; list-style: none; cursor: pointer; }
+.duel-extra summary::-webkit-details-marker { display: none; }
+.duel-extra summary::before { content: ''; width: 7px; height: 7px; margin: 0 3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.duel-extra[open] summary::before { transform: rotate(45deg); }
+.duel-extra summary:hover, .duel-extra[open] summary { color: var(--text); }
+.duel-extra summary:focus-visible { outline: 2px solid #feae34; outline-offset: 2px; border-radius: 6px; }
+.duel-extra summary b { margin-left: auto; padding: 2px 8px; border-radius: 6px; background: var(--surface-3); color: var(--text); font-size: 0.72rem; }
+.duel-extra summary b[hidden] { display: none; }
 #duel-ffa-box { display: grid; gap: 8px; }
 #duel-ffa-box ul { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
 #duel-ffa-box ul[hidden] { display: none; }

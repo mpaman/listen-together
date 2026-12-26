@@ -4,10 +4,12 @@
 // server ตัดสินดาเมจเอง หน้าเว็บมีหน้าที่ "โชว์" + ส่งตำแหน่ง/การกดโจมตีของเรา
 // ลานอยู่ในฉากเดียวกับลานฟังเพลงแต่ไกลออกไป (ARENA_ORIGIN) → หมอกบังลานฟังเพลงให้เอง ไม่ต้องสร้างฉากใหม่
 // พิกัดที่ส่งกับ server = พิกัดในลาน (กลางลาน 0,0) · ในฉาก = บวก ARENA_ORIGIN
+import { BIG_THEMES, bigTile, gateBeams, outerParts, propParts } from './arena-props.js';
+import { createMinimap } from './duel-minimap.js';
 import * as THREE from 'three';
 import { surfaceDetail, withSurface } from './lounge-surface.js';
 import { createSkillFx } from './lounge-skillfx.js';
-import { createDuelVfx } from './duel-vfx.js';
+import { createDuelVfx, createStorm } from './duel-vfx.js';
 import { createBodyFx } from './lounge-duelbody.js';
 import { createDuelField, ORB_NAMES } from './lounge-duelfield.js';
 import { createDuelWonders } from './lounge-duelwonders.js';
@@ -21,7 +23,7 @@ import { readSkills, saveSkills } from './duel-loadout.js';
 import { createThrownWeapon } from './thrown-weapon.js';
 import { skillOmens } from './duel-omens.js';
 import {
-  ARENA_HALF, aimedSpec, attackSpec, BLOCK_MOVE, BODY_RADIUS, canPlunge, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, COMBO_WINDOW, GAUGE, PASSIVES, cleanSkills, placeSkill, SKILL_POOL, formOf, placeReach, sameSkill, skillOf, slotOf, throwPoint, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, farthestSpot, leapLanding, linePoints, obstaclesOf, PLUNGE, plungeBusy, PLUNGES, plungeWindup, POTION, RESULT_MS, RIPOSTE,
+  aimedSpec, FFA, halfOf, isBigMap, STORM, withWalls, ARENA_MAPS, attackSpec, BLOCK_MOVE, BODY_RADIUS, canPlunge, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, COMBO_WINDOW, GAUGE, PASSIVES, cleanSkills, placeSkill, SKILL_POOL, formOf, placeReach, sameSkill, skillOf, slotOf, throwPoint, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, farthestSpot, leapLanding, linePoints, obstaclesOf, PLUNGE, plungeBusy, PLUNGES, plungeWindup, POTION, RESULT_MS, RIPOSTE,
   MIRE_MOVE, pullSpeed, ROLL_MS, slideSpeed, SKILL_RECOVER_MS, SKILLS, SLOW_MOVE, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS, REVIVE, STATUSES, TEAMS,
 } from './arena-rules.js';
 import { boxBlocks, wallBlocks } from './arena-view.js';
@@ -92,11 +94,12 @@ const toLocal = (x, z) => ({ x: x - ARENA_ORIGIN.x, z: z - ARENA_ORIGIN.z });
 let mapObstacles = obstaclesOf('stone');
 let obstacles = mapObstacles;
 // กำแพงภูผาของผู้เล่นกันเดินเหมือนเสาของแผนที่
-const setWalls = (boxes) => { obstacles = boxes.length ? [...mapObstacles, ...boxes] : mapObstacles; };
+const setWalls = (boxes) => { obstacles = withWalls(mapObstacles, boxes); };
 
 // หน้าตาแต่ละแผนที่: สีพื้นสลับ 2 สี + วงกลาง · กำแพง · สิ่งกีดขวาง · ของบนหัวสิ่งกีดขวาง · ฝุ่นตอนวิ่ง
 // ลานหิน = ม่วงเทาเดิม · ซากปราสาท = ทรายส้ม หินทรายแตกๆ · ทุ่งหิมะ = ขาวฟ้า หินมีหิมะคลุม
 const MAP_THEMES = {
+  ...BIG_THEMES,
   stone: { tiles: [0x5a6988, 0x4a5675], center: 0xb55088, wall: 0x3a4466, block: 0x8b9bb4, cap: 0xfeae34, trim: 0xfeae34, base: 0x4f5b79, dust: 0x8b9bb4, capStyle: 'slab' },
   ruins: { tiles: [0xc28569, 0xb07258], center: 0xe4a672, wall: 0x8f563b, block: 0xd9a066, cap: 0xbe7d50, trim: 0x733e39, base: 0x9c654e, dust: 0xe4a672, capStyle: 'broken' },
   snow: { tiles: [0xe8f1ff, 0xd4e3f5], center: 0x8bd3e6, wall: 0x9badb7, block: 0x6b7a99, cap: 0xffffff, trim: 0x8bd3e6, base: 0xb4c4da, dust: 0xffffff, capStyle: 'snow' },
@@ -104,8 +107,8 @@ const MAP_THEMES = {
 
 // พื้นดินของลาน (หน้าตาเดียวกับของลานฟังเพลง ให้ lounge.js สลับใช้แทนกันได้)
 export const ARENA_LAND = {
-  clampX: (x) => ARENA_ORIGIN.x + clampArena(x - ARENA_ORIGIN.x),
-  clampZ: (z) => ARENA_ORIGIN.z + clampArena(z - ARENA_ORIGIN.z),
+  clampX: (x) => ARENA_ORIGIN.x + clampArena(x - ARENA_ORIGIN.x, halfOf(mapObstacles)),
+  clampZ: (z) => ARENA_ORIGIN.z + clampArena(z - ARENA_ORIGIN.z, halfOf(mapObstacles)),
   supportAt: () => 0,
   groundAt: () => 0,
   blockedAt: (x, z) => inPillar(x - ARENA_ORIGIN.x, z - ARENA_ORIGIN.z, BODY_RADIUS, obstacles),
@@ -151,7 +154,9 @@ function buildArena(scene, floor, map) {
   const root = new THREE.Group();
   root.position.set(ARENA_ORIGIN.x, 0, ARENA_ORIGIN.z);
   scene.add(root);
-  const size = ARENA_HALF * 2;
+  const half = halfOf(mapObstacles);
+  const big = isBigMap(map);
+  const size = half * 2;
   const white = withSurface(soft(0xffffff), 'smoothStone'); // สีจริงมาจาก instance color
   const rough = withSurface(soft(0xffffff), 'stone');
 
@@ -159,15 +164,15 @@ function buildArena(scene, floor, map) {
   const tiles = [];
   for (let x = 0; x < size; x += 1) {
     for (let z = 0; z < size; z += 1) {
-      const ring = Math.max(Math.abs(x - ARENA_HALF + 0.5), Math.abs(z - ARENA_HALF + 0.5));
+      const ring = Math.max(Math.abs(x - half + 0.5), Math.abs(z - half + 0.5));
       const r = jitter(x, z);
       tiles.push({
-        x: x - ARENA_HALF + 0.5, y: -0.1 + (r - 0.5) * 0.03, z: z - ARENA_HALF + 0.5, ry: (jitter(z, x) - 0.5) * 0.06,
-        color: ring < 2 ? theme.center : theme.tiles[(x + z) % 2], shade: 0.88 + r * 0.2, // วงกลางสีเด่น
+        x: x - half + 0.5, y: -0.1 + (r - 0.5) * 0.03, z: z - half + 0.5, ry: (jitter(z, x) - 0.5) * 0.06,
+        color: (big ? bigTile(map, x - half + 0.5, z - half + 0.5) : ring < 2) ? theme.center : theme.tiles[(x + z) % 2], shade: 0.88 + r * 0.2, // วงกลางสีเด่น
       });
     }
   }
-  instancedIn(root, new RoundedBoxGeometry(0.95, 0.2, 0.95, 2, 0.05), tiles, white).castShadow = false;
+  instancedIn(root, new RoundedBoxGeometry(0.95, 0.2, 0.95, big ? 1 : 2, 0.05), tiles, white).castShadow = false;
   // แผ่นมองไม่เห็นไว้ให้คลิกเดิน
   const hit = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ visible: false }));
   hit.rotation.x = -Math.PI / 2;
@@ -199,13 +204,13 @@ function buildArena(scene, floor, map) {
     const base = { y, color: row === 2 ? theme.trim : theme.wall, shade: row === 2 ? 1 : 0.85 + jitter(t, fixed + row) * 0.3 };
     return axisX ? { ...base, x: t, z: fixed, sx: l } : { ...base, x: fixed, z: t, sx: l, ry: Math.PI / 2 };
   };
-  wallSide(size + 1, along(true, ARENA_HALF + 0.25), ['z', 1]);
-  wallSide(size + 1, along(true, -ARENA_HALF - 0.25), ['z', -1]);
-  wallSide(size, along(false, ARENA_HALF + 0.25), ['x', 1]);
-  wallSide(size, along(false, -ARENA_HALF - 0.25), ['x', -1]);
+  wallSide(size + 1, along(true, half + 0.25), ['z', 1]);
+  wallSide(size + 1, along(true, -half - 0.25), ['z', -1]);
+  wallSide(size, along(false, half + 0.25), ['x', 1]);
+  wallSide(size, along(false, -half - 0.25), ['x', -1]);
 
   // ฐานใต้ลาน: โทนเดียวกับพื้น เพราะกล้องมุมต่ำเห็นเป็นแถบเต็มด้านล่างจอ สีเข้มจะดูเหมือนมีอะไรดำบังอยู่
-  const base = new THREE.Mesh(new RoundedBoxGeometry(size + 6, 1, size + 6, 3, 0.35), withSurface(soft(theme.base), 'stone'));
+  const base = new THREE.Mesh(new RoundedBoxGeometry(size + (big ? 15 : 6), 1, size + (big ? 15 : 6), 3, 0.35), withSurface(soft(theme.base), 'stone'));
   base.position.y = -0.7;
   base.receiveShadow = true;
   root.add(base);
@@ -226,10 +231,40 @@ function buildArena(scene, floor, map) {
     root.add(mesh);
     return mesh;
   };
+  // ของลานใหญ่มีวัสดุเพิ่ม: ใบไม้ ไม้ทาสี ไส้โคม · ทุกตัวต้องมีคู่โปร่งไว้ใช้ตอนบังตัว
+  const mats = { block: blockMat, cap: capMat };
+  const outer = [];
+  if (big) {
+    Object.assign(mats, { leaf: soft(theme.leaf), wood: withSurface(soft(theme.wood), 'wood'), glow: new THREE.MeshBasicMaterial({ color: theme.glow }) });
+    for (const name of ['leaf', 'wood', 'glow']) ghostOf.set(mats[name], ghost(theme[name]));
+    const parts = outerParts(map, half);
+    const trunk = soft(0x5b4636);
+    for (const [i, side] of [['z', 1], ['x', 1], ['z', -1], ['x', -1]].entries()) {
+      const group = new THREE.Group();
+      group.rotation.y = (i * Math.PI) / 2;
+      for (const [name, geo] of parts) {
+        const mesh = new THREE.Mesh(geo, mats[name] ?? trunk);
+        mesh.castShadow = mesh.receiveShadow = true;
+        group.add(mesh);
+      }
+      root.add(group);
+      outer.push({ side, group });
+    }
+    const beams = gateBeams(obstacles);
+    if (beams) {
+      const mesh = new THREE.Mesh(beams, mats.wood);
+      mesh.castShadow = true;
+      root.add(mesh);
+    }
+  }
   const rbox = (w, h, d, r = 0.12) => new RoundedBoxGeometry(w, h, d, 3, Math.min(r, Math.min(w, h, d) * 0.45));
   const rubble = [];
   for (const [i, p] of obstacles.entries()) {
     pillar = pillars[i];
+    if (p.look) {
+      for (const [name, geo] of propParts(p)) add(geo, mats[name], p.x, 0, p.z);
+      continue;
+    }
     add(rbox(p.sx * 2, p.h, p.sz * 2), blockMat, p.x, p.h / 2, p.z);
     if (theme.capStyle === 'slab') {
       add(rbox(p.sx * 2 + 0.2, 0.2, p.sz * 2 + 0.2, 0.07), capMat, p.x, p.h, p.z);
@@ -255,7 +290,7 @@ function buildArena(scene, floor, map) {
     for (const sz of [-1, 1]) {
       const torch = buildItem('torch');
       torch.scale.setScalar(2);
-      torch.position.set(sx * (ARENA_HALF + 0.25), 0.78, sz * (ARENA_HALF + 0.25));
+      torch.position.set(sx * (half + 0.25), 0.78, sz * (half + 0.25));
       root.add(torch);
       torch.userData.sides = [['x', sx], ['z', sz]];
       flames.push(torch);
@@ -267,15 +302,15 @@ function buildArena(scene, floor, map) {
   const christmas = walls.map(({ side: [axis, sign], group }) => {
     const bulbs = [];
     for (let i = 1; i < size; i += 1) {
-      const offset = i - ARENA_HALF;
-      const edge = sign * (ARENA_HALF + 0.25);
+      const offset = i - half;
+      const edge = sign * (half + 0.25);
       bulbs.push({ x: axis === 'x' ? edge : offset, y: 0.87, z: axis === 'x' ? offset : edge, color: i % 2 ? 0xe84d55 : 0xffcf6b });
     }
     const string = instancedIn(group, bulbGeo, bulbs, bulbMat);
     string.castShadow = string.receiveShadow = false;
     return string;
   });
-  return { root, flames, map, hit, christmas, walls, pillars };
+  return { root, flames, map, hit, christmas, walls, pillars, outer, half };
 }
 
 const GHOST_OPACITY = 0.22;
@@ -283,14 +318,16 @@ const ghost = (color) => new THREE.MeshLambertMaterial({ color, transparent: tru
 const camSpot = new THREE.Vector3();
 const footSpot = new THREE.Vector3();
 // ทำทุกเฟรมหลังวางกล้อง: ซ่อนกำแพงฝั่งกล้องและทำเสาที่คั่นให้โปร่ง
-function clearSight({ root, walls, pillars, flames }, cam, foot) {
+const OUTER_AT = 1.3; // กล้องเลยกำแพงออกไปเท่านี้ = กำลังจะมุดเข้าไปในอัฒจันทร์/แนวต้นไม้
+function clearSight({ root, walls, pillars, flames, outer, half }, cam, foot) {
   camSpot.copy(cam).sub(root.position);
   footSpot.copy(foot).sub(root.position);
   const open = new Set();
   for (const { side, group } of walls) {
-    group.visible = !wallBlocks(side, camSpot, footSpot, !group.visible);
+    group.visible = !wallBlocks(side, camSpot, footSpot, !group.visible, half);
     if (!group.visible) open.add(side.join());
   }
+  for (const { side: [axis, sign], group } of outer) group.visible = camSpot[axis] * sign < half + OUTER_AT;
   for (const torch of flames) torch.visible = !torch.userData.sides.some((side) => open.has(side.join()));
   for (const p of pillars) {
     const faded = boxBlocks(p.box, camSpot, footSpot);
@@ -417,6 +454,8 @@ export function createDuel(ctx) {
   } });
   const book = createStatusBook(); // สถานะที่ติดอยู่ของทุกคนในแมตช์ (server บอก เครื่องนับถอยหลัง)
   const body = createBodyFx({ scene, sfx, avatars: ctx.avatars, book, calm: () => reducedMotion.matches });
+  const storm = createStorm(scene, ARENA_ORIGIN);
+  const minimap = createMinimap(container);
   const field = createDuelField({ scene, sfx, fx, toWorld, isMine: (by) => fighterOf(by)?.team === (myFighter()?.team ?? 0) });
   const wonders = createDuelWonders({ avatars: ctx.avatars, myId: () => ctx.myId(), vfx, toWorld, viewing: () => viewing(), setWalls, text: (...a) => floatText(...a), on: {
     // ถูกลาก/ถูกยก: หยุดทุกแรงที่เครื่องเราสั่งไว้ ตำแหน่งเป็นของ server จนกว่าจะปล่อย
@@ -895,6 +934,7 @@ export function createDuel(ctx) {
     ui.watchWho.textContent = `กำลังดู ${versus(match)}`;
     ui.watchNext.hidden = !matches().some((m) => m.id !== match.id);
   }
+  let watchOn = null; // คนที่กล้องเกาะอยู่ตอนดูลานใหญ่
   // จุดที่กล้องคนดูมอง = กึ่งกลางระหว่างสองคน
   function watchFocus() {
     // ตกรอบแล้ว: กล้องตามคนที่ยังสู้กันอยู่ ไม่ค้างอยู่ที่ตัวเรา
@@ -902,6 +942,13 @@ export function createDuel(ctx) {
     const up = present().filter((f) => !match.ffa || !isDown(f));
     const seen = up.map((f) => ctx.avatars.get(f.id)).filter(Boolean);
     if (!seen.length) return { x: ARENA_ORIGIN.x, y: 0, z: ARENA_ORIGIN.z };
+    // ลานใหญ่คนกระจายกัน จุดกลางของทุกคนมักเป็นที่ว่าง → เกาะคนเดียวจนกว่าเขาจะตกรอบ แล้วย้ายไปคนที่ล้มเขา
+    if (match.ffa && isBigMap(match.map) && seen.length > 2) {
+      const on = up.find((f) => f.id === watchOn) ?? up[0];
+      watchOn = on.id;
+      const e = ctx.avatars.get(on.id) ?? seen[0];
+      return { x: e.pos.x, y: e.viewY, z: e.pos.z };
+    }
     const mean = (pick) => seen.reduce((sum, e) => sum + pick(e), 0) / seen.length;
     return { x: mean((e) => e.pos.x), y: mean((e) => e.viewY), z: mean((e) => e.pos.z) };
   }
@@ -977,7 +1024,7 @@ export function createDuel(ctx) {
     enter();
     syncField(next.field);
     showBanner('READY?', 900);
-    if (next.ffa) ctx.notice(`${next.fighters.length} คน ล้มแล้วตกรอบ คนสุดท้ายชนะ`);
+    if (next.ffa) ctx.notice(`${ARENA_MAPS[next.map]?.name ?? 'ลานใหญ่'} · ${next.fighters.length} คน ล้มแล้วตกรอบ คนสุดท้ายชนะ`);
     if (next.teams) {
       const team = TEAMS[myFighter().team];
       ctx.notice(`คุณอยู่${team.name} · เพื่อนล้ม ยืนข้างๆ ${REVIVE.ms / 1000} วิ เพื่อชุบ`);
@@ -1242,6 +1289,7 @@ export function createDuel(ctx) {
     if (!f) return;
     Object.assign(f, { hp: 0, place: ev.place });
     if (by) by.kills = (by.kills ?? 0) + 1;
+    if (by && (watchOn === f.id || f.id === ctx.myId())) watchOn = by.id;
     renderHud();
     if (!viewing()) return;
     const name = (x) => (x.id === ctx.myId() ? 'คุณ' : x.name);
@@ -1253,6 +1301,28 @@ export function createDuel(ctx) {
     if (!viewing() || ev.matchId !== match.id) return;
     showBanner('ช่วงเดือด', 1400, 'is-go');
     ctx.notice('ครบ 2 นาที เลือดทุกคนลดลงเรื่อย ๆ รีบล้มกันให้จบ');
+  }
+  function stormStart(ev) {
+    if (!viewing() || ev.matchId !== match.id) return;
+    showBanner('พายุมาแล้ว', 1400, 'is-go');
+    ctx.notice('วงพายุบีบเข้ากลางลาน อยู่นอกวงเสียเลือดเรื่อย ๆ');
+  }
+  // สู้มาแล้วกี่ ms
+  const stormSince = (now) => (match.phase === 'countdown' ? 0 : match.phase === 'over' ? stormHeld : (stormHeld = Math.max(0, FFA.heatAt - (phaseEndsAt - now))));
+  let stormHeld = 0; // จบแมตช์แล้ววงค้างที่เดิมจนออกจากลาน
+  let outside = false;
+  function tickBigMap(now) {
+    if (!match?.ffa || !isBigMap(match.map)) return;
+    const since = stormSince(now);
+    const r = storm.tick(arena.half, since, now);
+    const spots = present().filter((f) => !isDown(f)).map((f) => ({ f, e: ctx.avatars.get(f.id) })).filter(({ e }) => e);
+    const mine = spots.find(({ f }) => f.id === ctx.myId())?.e.pos;
+    const p = mine && toLocal(mine.x, mine.z);
+    outside = Boolean(p && r !== null && match.phase === 'fight' && since >= STORM.at && Math.hypot(p.x, p.z) > r);
+    minimap.draw({
+      half: arena.half, obstacles, storm: r, yaw: ctx.camYaw(),
+      people: spots.map(({ f, e }) => ({ ...toLocal(e.pos.x, e.pos.z), ry: e.ry, color: hueOf(f), me: f.id === ctx.myId() })),
+    }, now);
   }
   // วงสีทีมใต้เท้า: แยกเพื่อน/ศัตรูได้จากในลาน (สีเดียวกับหลอดเลือดบนจอ)
   function tickTeamRings() {
@@ -1614,7 +1684,7 @@ export function createDuel(ctx) {
   function ownPlace(entry, s, ry) {
     const from = toLocal(entry.pos.x, entry.pos.z);
     const others = foes().map((f) => toLocal(f.entry.pos.x, f.entry.pos.z));
-    if (s.type === 'line') return skillPlace({ points: linePoints(from, ry, s) });
+    if (s.type === 'line') return skillPlace({ points: linePoints(from, ry, s, obstacles) });
     if (s.type === 'leap') return skillPlace(leapLanding(from, ry, s, others, obstacles));
     if (s.type === 'hop') return skillPlace(farthestSpot(from, ry + Math.PI, s.back, obstacles));
     return {};
@@ -1902,6 +1972,10 @@ export function createDuel(ctx) {
       if (e) delete e.loungeHeld;
     }
     renderVignette(null);
+    storm.hide();
+    minimap.hide();
+    outside = false;
+    watchOn = null;
     match = null;
     ui.hud.hidden = true;
     ui.banner.hidden = true;
@@ -2558,13 +2632,14 @@ export function createDuel(ctx) {
   }
   function infoText(f) {
     if (f.left) return 'ออกจากการประลอง';
-    if (match.ffa && isDown(f)) return f.place ? `ตกรอบ อันดับ ${f.place}` : 'ตกรอบ';
+    if (match.ffa && isDown(f)) return f.place ? `อันดับ ${f.place}` : 'ตกรอบ'; // สั้นไว้ บนมือถือช่องนี้อยู่แถวเดียวกับชื่อ
     if (isDown(f)) return f.reviveBy ? 'กำลังถูกชุบ' : 'ล้ม';
     return `${f.hp}/${maxHp(f)} · ${CLASS_NAMES[f.cls ?? f.weapon] ?? WEAPONS[f.weapon]?.name ?? ''}`;
   }
   // ข้อความเรื่องชุบเพื่อน (null = ไม่มีอะไรต้องบอก)
   function reviveStatus(now) {
     const mine = myFighter();
+    if (outside) return { text: 'อยู่นอกวงพายุ วิ่งเข้ากลางลาน', bad: true };
     if (match?.ffa && match.phase === 'fight' && isDown(mine)) return { text: `คุณตกรอบ${mine.place ? ` อันดับ ${mine.place}` : ''} ดูต่อได้ หรือกดออกจากลาน`, bad: true };
     if (!match?.teams || match.phase !== 'fight' || !mine) return null;
     const pct = (r) => `${Math.round(reviveProgress(r, now) * 100)}%`;
@@ -2766,6 +2841,7 @@ export function createDuel(ctx) {
     if (pendingDrink && now > drinkUntil + 400) cancelDrink();
     renderKit(now);
     tickTeamRings();
+    tickBigMap(now);
     tickRevives(now);
     updateLockMark(t);
     ui.renderLockHint(inArena && now < hintUntil && settings().tips ? ctx.mouseHint() : '');
@@ -2806,6 +2882,8 @@ export function createDuel(ctx) {
     revived,
     ko,
     heat,
+    storm: stormStart,
+    arenaHalf: () => (arena && viewing() ? arena.half : 0),
     downed,
     attack,
     attackUp,

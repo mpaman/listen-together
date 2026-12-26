@@ -1,6 +1,6 @@
 // ลูกเล่นประจำท่าของสกิลชุดแรก (Man ขอ 2026-12-26 ให้ทุกท่ามีความสามารถของตัวเอง ไม่ซ้ำกัน)
 // ท่าไหนมีลูกเล่นอะไรดูจากฟิลด์ใน SKILLS (arena-rules.js) ที่นี่แค่ทำตาม · pure เหมือน duel.js
-import { BODY_RADIUS, clampArena, hpMaxOf, inPillar, PASSIVES, SKILLS, slotOf } from '../public/arena-rules.js';
+import { BODY_RADIUS, clampArena, halfOf, hpMaxOf, inPillar, PASSIVES, SKILLS, slotOf } from '../public/arena-rules.js';
 import { skyfire } from './duel-encore.js';
 import { forgeHit } from './duel-forge.js';
 import { applyStatuses } from './duel-status.js';
@@ -124,7 +124,7 @@ function crashSpot(match, from, at, knock) {
   const [ux, uz] = [(at.x - from.x) / d, (at.z - from.z) / d];
   for (let k = 0.3; k <= knock; k += 0.3) {
     const p = { x: at.x + ux * k, z: at.z + uz * k };
-    if (clampArena(p.x) !== p.x || clampArena(p.z) !== p.z || inPillar(p.x, p.z, BODY_RADIUS, match.obstacles)) return p;
+    if (clampArena(p.x, halfOf(match.obstacles)) !== p.x || clampArena(p.z, halfOf(match.obstacles)) !== p.z || inPillar(p.x, p.z, BODY_RADIUS, match.obstacles)) return p;
   }
   return null;
 }
@@ -196,12 +196,13 @@ export function afterShot(shot, spec, why, obstacles) {
   return [];
 }
 function bounceOff(shot, why, obstacles) {
+  const half = halfOf(obstacles);
   const back = { x: shot.x - shot.vx * 0.02, z: shot.z - shot.vz * 0.02 };
   // ลองขยับทีละแกน แกนไหนพาไปชน = พลิกแกนนั้น
-  const hitX = why === 'edge' ? clampArena(shot.x) !== shot.x : inPillar(shot.x, back.z, 0.2, obstacles);
-  const hitZ = why === 'edge' ? clampArena(shot.z) !== shot.z : inPillar(back.x, shot.z, 0.2, obstacles);
+  const hitX = why === 'edge' ? clampArena(shot.x, half) !== shot.x : inPillar(shot.x, back.z, 0.2, obstacles);
+  const hitZ = why === 'edge' ? clampArena(shot.z, half) !== shot.z : inPillar(back.x, shot.z, 0.2, obstacles);
   const both = !hitX && !hitZ;
-  return { x: clampArena(back.x), z: clampArena(back.z), ry: Math.atan2(hitX || both ? -shot.vx : shot.vx, hitZ || both ? -shot.vz : shot.vz) };
+  return { x: clampArena(back.x, half), z: clampArena(back.z, half), ry: Math.atan2(hitX || both ? -shot.vx : shot.vx, hitZ || both ? -shot.vz : shot.vz) };
 }
 // หินแปดก้อนที่กระเด็นจากภูเขาถล่ม
 export function shardsOf(center, s) {

@@ -3,8 +3,8 @@
 // server เป็นคนตัดสินดาเมจทั้งหมด (คนตีแค่บอกว่า "ฟันแล้ว" คนโดนแค่ส่งตำแหน่ง) → โกงยิงโดนเองไม่ได้
 // ฟังก์ชันในไฟล์นี้ไม่แตะ socket/เวลาเครื่อง: รับ now เข้ามา คืนรายการเหตุการณ์ ให้ index.js เป็นคนกระจาย
 import {
-  aimedSpec, ARENA_HALF, attackSpec, BLOCK_ARC, BODY_HEIGHT, BODY_RADIUS, CHARGE, chargePower, chargeSpec, CHARGES, CLASS_CHARGE, PERFECT_BLOCK, RIPOSTE, riposteDmg, COMBO_WINDOW, nextComboStep, clampArena, cleanClass, cleanSkills, COUNTDOWN_MS, DASH_ENABLED, DASH_MS, FIGHT_MS, SHIELD,
-  hpMaxOf, BACKSTAB_BLEED, canPlunge, leapLanding, PLUNGE, plungeBusy, plungeSpec, plungeWindup, linePoints, inPillar, obstaclesOf, pickMap, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHOT_HEIGHT, SKILL_RECOVER_MS, SKILLS, SLAM_DODGE_Y, SPAWNS, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS,
+  aimedSpec, attackSpec, BLOCK_ARC, BODY_HEIGHT, BODY_RADIUS, CHARGE, chargePower, chargeSpec, CHARGES, CLASS_CHARGE, PERFECT_BLOCK, RIPOSTE, riposteDmg, COMBO_WINDOW, nextComboStep, clampArena, cleanClass, cleanSkills, COUNTDOWN_MS, DASH_ENABLED, DASH_MS, FIGHT_MS, SHIELD,
+  hpMaxOf, BACKSTAB_BLEED, canPlunge, leapLanding, PLUNGE, plungeBusy, plungeSpec, plungeWindup, linePoints, inPillar, obstaclesOf, BIG_MAPS, halfOf, isBigMap, pickMap, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHOT_HEIGHT, SKILL_RECOVER_MS, SKILLS, SLAM_DODGE_Y, SPAWNS, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS,
   chessCell, chessHits, localOf, onBoard, FFA, REVIVE, SLOTS, TEAM_FIGHT_MS, TEAM_SIZE, TEAM_SPAWNS,
 } from '../public/arena-rules.js';
 import { RESTS } from './avatar.js';
@@ -17,7 +17,7 @@ import { afterShot, reward, sharpen, stepTraits, swallowed } from './duel-traits
 import { canAgain, chainLanded, clearWonders, pressAgain, resolveWonder, shotOnJelly, stepWonders, swingOnJelly } from './duel-wonders.js';
 import { addCrack, newField, placeTrap, publicField, stepField } from './duel-field.js';
 import { applyStatuses, clearStatuses, disabled, held, newStatuses, pushStatusChanges, statusLeft, stepDots } from './duel-status.js';
-import { fellOut, ffaSpawns, ffaView, leaveFfa, stepHeat } from './duel-ffa.js';
+import { fellOut, ffaSpawns, ffaView, leaveFfa, stepHeat, stepStorm } from './duel-ffa.js';
 import { assistAim, recordTrail, seenPoses, withGrace } from './duel-aim.js';
 
 const MAX_Y = 6; // กระโดดในลาน (พื้นเรียบ) สูงสุด ~1.3 m เผื่อไว้
@@ -201,7 +201,7 @@ export function startIfReady(arena, now) {
 export function createMatch(arena, players, now, extra = {}) {
   arena.seq += 1;
   const fighters = {};
-  const map = extra.map ?? arena.fixedMap ?? pickMap();
+  const map = extra.map ?? arena.fixedMap ?? (extra.ffa ? pickMap(Math.random, BIG_MAPS) : pickMap());
   const spawns = extra.ffa ? ffaSpawns(players.length, obstaclesOf(map)) : extra.teams ? TEAM_SPAWNS : SPAWNS;
   players.forEach(({ id, name, look, cls, skills, team }, side) => {
     const spawn = spawns[side];
@@ -293,8 +293,8 @@ export function setPose(match, id, raw, now = 0) {
   // ถูกตรึง: ขยับออกจากจุดที่โดนไม่ได้ (หันได้ · เผื่อเล็กน้อยเพราะเครื่องคนโดนอยู่ล้ำหน้า server นิดนึง)
   const stuck = match.phase === 'fight' && now < f.rootUntil && f.rootAt && Math.hypot(raw.x - f.rootAt.x, raw.z - f.rootAt.z) > ROOT_SLACK;
   const { x, z } = stuck ? f.pose : raw;
-  const nx = clampArena(x);
-  const nz = clampArena(z);
+  const nx = clampArena(x, halfOf(match.obstacles));
+  const nz = clampArena(z, halfOf(match.obstacles));
   if (inPillar(nx, nz, BODY_RADIUS * 0.5, match.obstacles)) return null;
   f.pose = {
     x: round(nx),
@@ -424,7 +424,7 @@ function castSkill(match, id, rawRy, now, slot, aim) {
   }
   if (s.type === 'line') {
     const struck = new Set(); // ทั้งแนวโดนคนเดิมได้ครั้งเดียว
-    const points = linePoints(f.pose, ry, s);
+    const points = linePoints(f.pose, ry, s, match.obstacles);
     points.forEach((center, i) => match.pending.push({ by: id, skill: key, ry, at: now + windup + i * s.every, center, struck, ...power, over: { ...power.over, ...(s.tip && i === points.length - 1 ? { dmg: s.dmg + s.tip, heavy: true } : {}) } }));
     return { skill: key, ry: round(ry), windup, ms, points };
   }
@@ -683,7 +683,7 @@ function applyHit(match, by, target, rawSpec, from, events, now) {
     return 'parry';
   }
   const spec = sharpen(match, by, target, rawSpec, from, now);
-  let dmg = match.ffa ? Math.round(spec.dmg * FFA.hurt[spec.type === 'shot' ? 'far' : 'near']) : spec.dmg;
+  let dmg = match.ffa ? Math.round(spec.dmg * FFA.hurt[spec.type === 'shot' ? 'far' : 'near'] * (FFA.guard[target.cls] ?? 1)) : spec.dmg;
   const full = dmg; // ก่อนหักบล็อก
   let knock = spec.knock;
   let blocked = false;
@@ -1013,6 +1013,7 @@ function moveShots(match, dt, now, events) {
     const weapon = shotSpec(shot);
     const steps = Math.max(1, Math.ceil((weapon.speed * dt) / SHOT_STEP));
     let gone = null;
+    const half = halfOf(match.obstacles);
     for (let i = 0; i < steps && !gone; i += 1) {
       shot.x += (shot.vx * dt) / steps;
       shot.z += (shot.vz * dt) / steps;
@@ -1033,8 +1034,8 @@ function moveShots(match, dt, now, events) {
           events.push({ type: 'shot', id: back.id, by: back.by, kind: back.look, x: round(back.x), y: round(back.y), z: round(back.z), vx: round(back.vx), vz: round(back.vz), life: weapon.life, reflected: true, ...(weapon.size ? { size: weapon.size } : {}) });
         }
       }
-      else if (weapon.bounce && (Math.abs(shot.x) > ARENA_HALF || Math.abs(shot.z) > ARENA_HALF)) gone = 'edge';
-      else if (Math.abs(shot.x) > ARENA_HALF + 1 || Math.abs(shot.z) > ARENA_HALF + 1 || now - shot.born > weapon.life * 1000) gone = 'away';
+      else if (weapon.bounce && (Math.abs(shot.x) > half || Math.abs(shot.z) > half)) gone = 'edge';
+      else if (Math.abs(shot.x) > half + 1 || Math.abs(shot.z) > half + 1 || now - shot.born > weapon.life * 1000) gone = 'away';
     }
     if (gone) events.push({ type: 'shotEnd', id: shot.id, x: round(shot.x), z: round(shot.z), why: gone });
     else alive.push(shot);
@@ -1081,6 +1082,7 @@ function stepMatch(arena, match, now, dt) {
     drinkDots(match, now, events);
     stepField(match, now, events, hitter(match, events, now));
     if (match.ffa) {
+      if (isBigMap(match.map)) stepStorm(match, now, events, (f) => outOfFight(match, f, null, 'ko', events, now));
       stepHeat(match, now, events, (f) => outOfFight(match, f, null, 'ko', events, now));
     } else if (match.teams && match.phase === 'fight') stepRevives(match, now, events);
     if (match.phase === 'fight' && !match.practice && !match.ffa && now - match.phaseAt >= fightMs(match)) finishOnTime(match, events, now);

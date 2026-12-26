@@ -1,6 +1,6 @@
 // ของที่อยู่บนพื้นลาน: กับดักของนักธนู · พื้นแตกจากกระโจนถล่ม · ลูกแก้วกลางลาน
 // pure ไม่แตะ socket/เวลาเครื่อง · การทำดาเมจส่งกลับไปให้ duel.js (hit) ตัดสินที่เดียว
-import { BODY_RADIUS, ORB, orbSpot, hpMaxOf, SKILLS } from '../public/arena-rules.js';
+import { BIG_ORB_EVERY, BODY_RADIUS, isBigMap, ORB, orbSpot, hpMaxOf, SKILLS } from '../public/arena-rules.js';
 import { publicRift } from './duel-arts.js';
 import { immune } from './duel-status.js';
 import { newForgeField, publicForge } from './duel-forge.js';
@@ -78,7 +78,7 @@ function stepOrb(match, now, events) {
   if (!taker) return;
   const { kind, x, z } = field.orb;
   field.orb = null;
-  field.orbAt = now + ORB.every;
+  field.orbAt = now + (isBigMap(match.map) ? BIG_ORB_EVERY : ORB.every);
   const before = taker.hp;
   if (kind === 'heal') taker.hp = Math.min(hpMaxOf(taker.cls), taker.hp + ORB.heal);
   else taker.skillReadyAt = taker.rReadyAt = 0;

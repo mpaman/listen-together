@@ -8,6 +8,7 @@ export function createFfaLobby({ socket, getPick, toast }) {
   let people = [];
   let bots = 3;
   let drawn = '';
+  let wasIn = false;
   const mine = () => people.some((p) => p.id === socket.id);
   const send = (payload) => socket.emit('duel:ffa', payload, (res) => res?.error && toast(res.error));
   const botsNow = () => Math.min(bots, FFA.max - people.length);
@@ -26,6 +27,11 @@ export function createFfaLobby({ socket, getPick, toast }) {
   function render() {
     const box = $('duel-ffa-box');
     if (!box) return;
+    const badge = $('duel-ffa-count');
+    badge.hidden = !people.length;
+    badge.textContent = `รออยู่ ${people.length} คน`;
+    if (mine() && !wasIn) $('duel-ffa').open = true; // เข้าห้องแล้วต้องเห็นปุ่มเริ่ม · พับเองทีหลังได้
+    wasIn = mine();
     // วาดใหม่เฉพาะตอนข้อมูลเปลี่ยน ไม่งั้นโฟกัสคีย์บอร์ดหลุด
     const key = JSON.stringify([socket.id, people, bots]);
     if (key === drawn) return;
@@ -61,7 +67,7 @@ export function createFfaLobby({ socket, getPick, toast }) {
       const before = new Set(people.map((p) => p.id));
       people = Array.isArray(next) ? next : [];
       const joined = people.find((p) => !before.has(p.id) && p.id !== socket.id);
-      if (joined && !mine()) toast(`${joined.name} รอเล่นโหมดเหลือคนสุดท้าย กดปุ่มประลองเพื่อเข้าร่วม`, 'sword');
+      if (joined && !mine()) toast(`${joined.name} รอเล่นโหมดเหลือคนสุดท้าย ดูในปุ่มประลอง หัวข้อโหมดเสริม`, 'sword');
       render();
     },
     reset(next) {

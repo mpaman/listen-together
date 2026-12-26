@@ -1,6 +1,6 @@
 // กดปุ่มสกิลค้าง = เห็นเขตที่ท่าจะไปถึง · ไฟล์นี้คำนวณรูปเขตอย่างเดียว (ตัววาด: vfx/reach.js)
 // ทุกสูตรใช้ฟังก์ชันจุดเดียวกับที่ server ตัดสิน (arena-rules.js) เขตที่เห็นจึงตรงกับที่โดนจริง
-import { aheadOf, aimedSpec, ARENA_HALF, BODY_RADIUS, castPoint, CHESS_HALF, clampArena, farthestSpot, inPillar, leapLanding, linePoints, localOf, loomLines, POINT_CONE, SKILLS, throwPoint, wallBox } from './arena-rules.js';
+import { aheadOf, aimedSpec, BODY_RADIUS, castPoint, CHESS_HALF, clampArena, farthestSpot, halfOf, inPillar, leapLanding, linePoints, localOf, loomLines, POINT_CONE, SKILLS, throwPoint, wallBox } from './arena-rules.js';
 
 export const MAX_SHAPES = 16;
 const MUZZLE = 0.5; // ลูกยิงออกจากหน้าตัวคนเท่านี้ (spawnShot ใน server/duel.js)
@@ -20,7 +20,7 @@ function flight(from, ry, s, obstacles) {
   for (const end = MUZZLE + s.speed * TICK * Math.floor(s.life / TICK + 1e-6); far < end; far += 0.1) {
     const p = aheadOf(from, ry, far);
     // ลูกบินเลยขอบได้ 1 m ก่อนหาย (ลูกใหญ่ยิงเฉียงมุมยังเฉี่ยวคนในลานได้) · ลูกที่เด้งขอบหยุดตรงขอบพอดี
-    const edge = ARENA_HALF + (s.bounce ? 0 : 1);
+    const edge = halfOf(obstacles) + (s.bounce ? 0 : 1);
     if (Math.abs(p.x) > edge || Math.abs(p.z) > edge || inPillar(p.x, p.z, s.radius * 0.4, obstacles)) break;
   }
   return cap(a, aheadOf(from, ry, far), s.radius);
@@ -42,7 +42,7 @@ const PLANS = {
     return { shapes: [disc(land, s.radius), ...quake], land, ring: s.reach };
   },
   around: (s, c) => ({ shapes: [disc(c.from, s.radius), ...(outerOf(s) > s.radius ? [disc(c.from, outerOf(s), true)] : [])] }),
-  line: (s, c) => ({ shapes: linePoints(c.from, c.ry, s).map((p) => disc(p, s.radius)) }),
+  line: (s, c) => ({ shapes: linePoints(c.from, c.ry, s, c.obstacles).map((p) => disc(p, s.radius)) }),
   burst: (s, c) => ({ shapes: c.rifts.slice(0, MAX_SHAPES).map((p) => disc(p, s.radius)) }),
   strip: (s, c) => ({ shapes: [box(c.from, aheadOf(c.from, c.ry, s.length), s.radius)], ...(s.dash ? { land: farthestSpot(c.from, c.ry, s.length, c.obstacles) } : {}) }),
   ink(s, c) {
@@ -76,7 +76,7 @@ const PLANS = {
   wall(s, c) {
     const wall = wallBox(c.from, c.ry, s);
     let { reach } = s;
-    const free = (d) => { const p = aheadOf(wall, c.ry, d); return clampArena(p.x) === p.x && clampArena(p.z) === p.z; };
+    const free = (d) => { const p = aheadOf(wall, c.ry, d); return clampArena(p.x, halfOf(c.obstacles)) === p.x && clampArena(p.z, halfOf(c.obstacles)) === p.z; };
     while (reach > 1 && !free(reach)) reach -= 0.25;
     return { shapes: [box(aheadOf(wall, c.ry, -s.thick), aheadOf(wall, c.ry, reach + s.thick), s.half)] };
   },
@@ -102,14 +102,14 @@ const PLANS = {
 };
 // ท่าที่ลงตรงตัวคู่ให้เอง: มีวงระยะไกลสุดประกอบ · snap = อยู่ในระยะและอยู่ตรงหน้าก็โดน
 function aimed(s, c, build) {
-  return { shapes: build(castPoint(c.from, c.ry, s, c.foes)), ring: s.reach, snap: s.put ? 0 : s.reach }; // เล็งจุดเอง = ไม่ดูดเข้าหาคู่ ต้องอยู่ในเขตจริง
+  return { shapes: build(castPoint(c.from, c.ry, s, c.foes, c.obstacles)), ring: s.reach, snap: s.put ? 0 : s.reach }; // เล็งจุดเอง = ไม่ดูดเข้าหาคู่ ต้องอยู่ในเขตจริง
 }
 
 // ctx = { from, ry, foes: [{x,z}], obstacles, rifts, past, put, spec } พิกัดในลาน · put = เล็งจุดลงเอง · spec = ท่าที่ไม่ใช่สกิล (ชาร์จ) · null = ท่านี้ไม่มีเขตให้ดู (ท่ารับ)
 export function reachOf(key, ctx) {
   const s = ctx.spec ?? aimedSpec(SKILLS[key], ctx.put);
   const plan = PLANS[s?.type]?.(s, { foes: [], obstacles: [], rifts: [], ...ctx });
-  return plan ? { from: ctx.from, ry: ctx.ry, ring: 0, snap: 0, land: null, ...plan } : null;
+  return plan ? { from: ctx.from, ry: ctx.ry, ring: 0, snap: 0, land: null, half: halfOf(ctx.obstacles ?? []), ...plan } : null;
 }
 
 // ห่างจากขอบเขตกี่เมตร (ติดลบ = อยู่ข้างใน)

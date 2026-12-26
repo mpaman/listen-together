@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { arenaTints } from '../public/arena-outfit.js';
-import { ARENA_HALF, BODY_RADIUS, COUNTDOWN_MS, FFA, inPillar, MAP_KINDS, obstaclesOf } from '../public/arena-rules.js';
+import { BIG_MAPS, BODY_RADIUS, clampArena, halfOf, isBigMap, orbSpot, STORM, stormRadius, withWalls, COUNTDOWN_MS, FFA, inPillar, MAP_KINDS, obstaclesOf } from '../public/arena-rules.js';
 import { attack, createArena, ffaView, forfeit, joinFfa, joinQueue, joinTeam, matchOf, publicMatch, setPose, startFfa, stepDuel } from '../server/duel.js';
 import { startFfaMatch, tickBot } from '../server/duel-bot.js';
 import { ffaSpawns } from '../server/duel-ffa.js';
@@ -46,10 +46,10 @@ test('ห้องรอ: เข้าได้ถึงหกคน รอไ�
   assert.equal(ffaView(arena)[0].cls, 'staff', 'เปลี่ยนอาชีพระหว่างรอไม่เสียที่');
 });
 test('จุดเกิด: ทุกจำนวนคน ทุกแมพ อยู่ในลาน ไม่ทับเสา และไม่เกิดติดกัน', () => {
-  for (const map of MAP_KINDS) for (let n = FFA.min; n <= FFA.max; n += 1) {
+  for (const map of [...MAP_KINDS, ...BIG_MAPS]) for (let n = FFA.min; n <= FFA.max; n += 1) {
     const at = ffaSpawns(n, obstaclesOf(map));
     for (const [i, p] of at.entries()) {
-      assert.ok(Math.abs(p.x) < ARENA_HALF - BODY_RADIUS && Math.abs(p.z) < ARENA_HALF - BODY_RADIUS && !inPillar(p.x, p.z, BODY_RADIUS, obstaclesOf(map)), `${map} ${n}`);
+      assert.ok(p.x === clampArena(p.x, halfOf(obstaclesOf(map))) && p.z === clampArena(p.z, halfOf(obstaclesOf(map))) && !inPillar(p.x, p.z, BODY_RADIUS, obstaclesOf(map)), `${map} ${n}`);
       for (const q of at.slice(i + 1)) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 5, `${map} ${n} ชิดกันไป`);
     }
   }
@@ -110,4 +110,60 @@ test('เล่นคนเดียวกับ NPC ได้: บอททุ�
 test('อาชีพเดียวกันหกคน ใส่ชุดคนละสีทุกคน', () => {
   const six = Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, cls: 'bow' }));
   for (const id of [1, 7, 42, 99]) assert.equal(new Set(arenaTints(id, six).values()).size, 6);
+});
+
+const bigRoom = (map, ids = 'abc') => {
+  const arena = createArena({ map });
+  for (const id of ids) joinFfa(arena, { id, name: id.toUpperCase(), cls: 'bow' });
+  const { match } = startFfa(arena, ids[0], 0);
+  stepDuel(arena, COUNTDOWN_MS);
+  return { arena, match };
+};
+test('ลานใหญ่: โหมดนี้ได้ลานใหญ่เสมอ ส่วน 1v1 กับ 2v2 ไม่มีวันได้', () => {
+  for (let i = 0; i < 30; i += 1) {
+    const arena = createArena();
+    for (const id of 'abc') joinFfa(arena, { id, name: id, cls: 'bow' });
+    assert.ok(isBigMap(startFfa(arena, 'a', 0).match.map));
+    joinQueue(arena, 'x', 'x', 0);
+    assert.equal(isBigMap(joinQueue(arena, 'y', 'y', 0).match.map), false);
+  }
+});
+test('ลานใหญ่: ของวางสมมาตรสี่ทิศ ลูกแก้วโผล่ที่ว่าง เดินได้ถึงขอบใหม่ แต่ไม่เลย', () => {
+  for (const map of BIG_MAPS) {
+    const obstacles = obstaclesOf(map);
+    const half = halfOf(obstacles);
+    for (const p of obstacles) assert.ok(obstacles.some((q) => Math.abs(q.x + p.z) < 1e-9 && Math.abs(q.z - p.x) < 1e-9 && q.sx === p.sz), `${map} ไม่สมมาตร`);
+    for (let n = 0; n < 4; n += 1) { const o = orbSpot(map, n); assert.ok(!inPillar(o.x, o.z, 0.9, obstacles), `${map} ลูกแก้วทับของ`); }
+    const { match } = bigRoom(map);
+    assert.equal(setPose(match, 'a', { x: 13, y: 0, z: 4, ry: 0 }).x, 13);
+    assert.equal(setPose(match, 'a', { x: 99, y: 0, z: 4, ry: 0 }).x, half - BODY_RADIUS);
+    // กำแพงของผู้เล่นเพิ่มเข้ามา ขนาดลานต้องไม่หดกลับ
+    assert.equal(halfOf(withWalls(obstacles, [{ x: 0, z: 0, sx: 1, sz: 1 }])), half);
+  }
+});
+test('ลูกยิงบินเลยขอบลานเดิมได้ในลานใหญ่', () => {
+  const { arena, match } = bigRoom('shrine');
+  setPose(match, 'a', { x: 3.5, y: 0, z: 5, ry: 0 });
+  setPose(match, 'b', { x: 3.5, y: 0, z: 13, ry: 0 });
+  setPose(match, 'c', { x: -12, y: 0, z: -12, ry: 0 });
+  attack(match, 'a', 0, COUNTDOWN_MS + 50);
+  const all = [];
+  for (let t = COUNTDOWN_MS + 50; t < COUNTDOWN_MS + 1500; t += TICK) all.push(...stepDuel(arena, t));
+  assert.ok(all.some((e) => e.type === 'hit' && e.target === 'b'));
+});
+test('วงพายุ: เริ่มนอกมุมลาน บีบจนเหลือกลางลาน คนนอกวงเสียเลือด คนในวงไม่เสีย และมีผู้ชนะเสมอ', () => {
+  for (const map of BIG_MAPS) {
+    const half = halfOf(obstaclesOf(map));
+    assert.ok(stormRadius(half, STORM.at) > (half - BODY_RADIUS) * Math.SQRT2);
+    assert.equal(stormRadius(half, STORM.until + 9999), STORM.to);
+  }
+  const { arena, match } = bigRoom('shrine');
+  setPose(match, 'a', { x: 0, y: 0, z: 0, ry: 0 });
+  const out = [];
+  for (let t = COUNTDOWN_MS; t < COUNTDOWN_MS + FFA.heatAt - 1000 && match.phase === 'fight'; t += 250) out.push(...stepDuel(arena, t));
+  const hurt = new Set(out.filter((e) => e.type === 'dot').map((e) => e.target));
+  assert.deepEqual([...hurt].sort(), ['b', 'c']);
+  assert.equal(out.filter((e) => e.type === 'storm').length, 1);
+  assert.equal(out.find((e) => e.type === 'end').winnerId, 'a');
+  assert.deepEqual('abc'.split('').map((id) => match.fighters[id].place).sort(), [1, 2, 3]);
 });

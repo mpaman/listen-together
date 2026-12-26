@@ -21,7 +21,7 @@ export const ENCORE = {
   },
   // ทุกเครื่องได้จุดตกชุดเดียวกับที่ server คิด พื้นที่สว่างจึงตรงกับที่โดนจริง
   stars(match, f, key, s, ry, now, power, foes) {
-    const center = castPoint(f.pose, ry, s, foes);
+    const center = castPoint(f.pose, ry, s, foes, match.obstacles);
     const start = now + s.windup;
     const drops = starDrops(center, s, now % 7);
     const base = { by: f.id, skill: key, ry, ...power };

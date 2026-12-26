@@ -3,18 +3,18 @@ import { ARENA_HALF } from './arena-rules.js';
 // ไม่ดึงกล้องเข้ามาแทน เพราะจุดเกิดห่างกำแพงแค่ 2.5 m จะมองไม่เห็นคู่ต่อสู้ · พิกัดเป็นพิกัดในลาน (กลางลาน = 0,0)
 
 export const WALL_SIDES = [['x', 1], ['x', -1], ['z', 1], ['z', -1]];
-const WALL_AT = ARENA_HALF + 0.25;
 const WALL_CLEAR = 1.15; // ยอดกำแพงรวมหลอดไฟ + เผื่อ
 const KEEP = 0.25; // ซ่อนแล้วต้องพ้นเกินนี้ถึงโชว์ใหม่ ไม่งั้นกะพริบตอนกล้องอยู่ตรงขอบพอดี
 const BODY = 1; // เล็งกลางตัว
 const PAD = 0.3; // เสาที่เฉียดตัวก็นับว่าบัง
 
 // แนวมองจากกล้องไปที่เท้าผ่านกำแพงด้านนี้ต่ำกว่ายอดกำแพงไหม
-export function wallBlocks([axis, sign], cam, foot, hidden = false) {
+export function wallBlocks([axis, sign], cam, foot, hidden = false, half = ARENA_HALF) {
+  const wallAt = half + 0.25;
   const from = cam[axis] * sign;
   const to = foot[axis] * sign;
-  if (from <= WALL_AT - (hidden ? KEEP : 0) || to >= from) return false;
-  const t = Math.min(1, (from - WALL_AT) / (from - to));
+  if (from <= wallAt - (hidden ? KEEP : 0) || to >= from) return false;
+  const t = Math.min(1, (from - wallAt) / (from - to));
   return cam.y + (foot.y - cam.y) * t < WALL_CLEAR + (hidden ? KEEP : 0);
 }
 

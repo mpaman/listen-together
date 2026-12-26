@@ -2,7 +2,7 @@
 // ไฟล์เดียวกันสองฝั่ง → ตัวเลขไม่มีทางเพี้ยนกัน · ห้ามใช้ DOM/three ในไฟล์นี้ (server import ด้วย)
 // พิกัดในไฟล์นี้เป็นพิกัด "ในลาน" (กลางลาน = 0,0) หน้าเว็บค่อยบวกตำแหน่งลานในโลก 3D เอง
 
-export const ARENA_HALF = 9; // ลานสี่เหลี่ยม 18 × 18 m
+export const ARENA_HALF = 9; // ลานสี่เหลี่ยม 18 × 18 m · ลานใหญ่มีขนาดของตัวเอง ใช้ halfOf(obstacles)
 export const HP_MAX = 126; // Man ขอเพิ่มเลือด 2026-12-26 (เดิม 100) · ค่ากลาง · เลือดเต็มจริงต่างกันตามอาชีพ ใช้ hpMaxOf(cls)
 export const COUNTDOWN_MS = 3000;
 export const FIGHT_MS = 120_000; // 1v1
@@ -15,8 +15,15 @@ export const TEAMS = [
 ];
 // ชุบเพื่อน (2v2): ยืนในระยะ range โดยไม่ออกท่า ครบ ms → ลุกด้วยเลือด hp และกันดาเมจอีก safeMs
 export const REVIVE = { range: 1.8, ms: 3000, hp: 45, safeMs: 1000 };
-// เหลือคนสุดท้าย: min–max = จำนวนคนรวม NPC · heal/gauge = รางวัลตอนล้มคน · hurt = ตัวคูณดาเมจ (โดนหลายคนรุมจึงลดลง · ยิงไกลลดมากกว่า เพราะยืนห่างแล้วเก็บตกได้) · heat = ช่วงเดือดหลังสู้กันนาน
-export const FFA = { min: 3, max: 6, heal: 30, gauge: 35, hurt: { near: 0.72, far: 0.48 }, heatAt: 120_000, heatEvery: 1000, heatDmg: 3 };
+// เหลือคนสุดท้าย: min–max = จำนวนคนรวม NPC · heal/gauge = รางวัลตอนล้มคน · hurt = ตัวคูณดาเมจ (โดนหลายคนรุมจึงลดลง · ยิงไกลลดมากกว่า เพราะยืนห่างแล้วเก็บตกได้) · guard = รับดาเมจกี่เท่าตามอาชีพ (คนเข้าประชิดโดนหลายคนรุมมากกว่าคนยืนยิงห่าง ๆ) · heat = ช่วงเดือดหลังสู้กันนาน
+export const FFA = { min: 3, max: 6, heal: 30, gauge: 35, hurt: { near: 0.72, far: 0.48 }, guard: { sword: 0.8, dagger: 0.9, staff: 0.92, hammer: 1, bow: 1.12 }, heatAt: 120_000, heatEvery: 1000, heatDmg: 3 };
+// วงพายุของลานใหญ่: เริ่มบีบที่ at เหลือรัศมี to ตอน until · อยู่นอกวงเสีย dmg ทุก every ms · ลานกว้างขึ้นเท่าตัว ถ้าไม่บีบคนจะหนีกันจนหมดเวลา
+export const STORM = { at: 30_000, until: 100_000, to: 5, every: 1000, dmg: 5 };
+// รัศมีวงหลังสู้มาแล้ว ms · เริ่มที่มุมลาน จึงยังไม่มีใครอยู่นอกวงตอนต้นแมตช์
+export function stormRadius(half, ms) {
+  const k = Math.min(1, Math.max(0, (ms - STORM.at) / (STORM.until - STORM.at)));
+  return half * 1.42 + (STORM.to - half * 1.42) * k;
+}
 export const RESULT_MS = 5500; // โชว์ผลแพ้ชนะก่อนส่งกลับลานฟังเพลง (เผื่อท่าปิดเกม ~1.6 วิ ให้ดูจบก่อนป้ายผล)
 export const BODY_RADIUS = 0.35;
 export const BODY_HEIGHT = 1.9;
@@ -26,6 +33,15 @@ export const BODY_HEIGHT = 1.9;
 // จุดเกิด (0, ±6.5) กับกลางลานต้องว่างทุกแบบ (test เช็ค) · ต่างกันที่การเล่น:
 //   ลานหิน = เสา 4 มุม หลบลูกยิงได้ · ซากปราสาท = ก้อนใหญ่กลางลานบังสายตา ต้องอ้อมเข้าหา · ทุ่งหิมะ = หินเตี้ยกระจาย ที่โล่งเยอะ ธนูได้เปรียบ
 const box = (x, z, sx, sz, h) => ({ x, z, sx, sz, h });
+// ขนาดลานติดไปกับชุดสิ่งกีดขวาง ทุกฟังก์ชันที่รับ obstacles จึงรู้ขอบลานเอง · ไม่ได้ผูกไว้ = ลานปกติ
+const HALVES = new WeakMap();
+const sized = (half, obstacles) => { HALVES.set(obstacles, half); return obstacles; };
+export const halfOf = (obstacles) => HALVES.get(obstacles) ?? ARENA_HALF;
+// เพิ่มกำแพงของผู้เล่นเข้าไป โดยขนาดลานยังเดิม
+export const withWalls = (obstacles, boxes) => (boxes.length ? sized(halfOf(obstacles), [...obstacles, ...boxes]) : obstacles);
+// look = หน้าตาที่หน้าเว็บวาด (ไม่มี = ก้อนหินตามธีม) · การชนยังเป็นกล่องเหมือนกันหมด
+const prop = (look, ...args) => ({ ...box(...args), look });
+const around = (list) => list.flatMap(([x, z, ...rest]) => [[x, z, ...rest], [-z, x, ...[rest[1], rest[0]], ...rest.slice(2)], [-x, -z, ...rest], [z, -x, ...[rest[1], rest[0]], ...rest.slice(2)]]);
 export const ARENA_MAPS = {
   stone: {
     name: 'ลานหิน',
@@ -41,7 +57,32 @@ export const ARENA_MAPS = {
   },
 };
 export const MAP_KINDS = Object.keys(ARENA_MAPS);
-export const pickMap = (rand = Math.random) => MAP_KINDS[Math.floor(rand() * MAP_KINDS.length)];
+// ลานใหญ่ 28 × 28 m ของโหมดเหลือคนสุดท้าย (Man ขอ 2026-12-26) · ของวางสมมาตรสี่ทิศ ทุกจุดเกิดได้เปรียบเท่ากัน
+//   โคลอสเซียมร้าง = เสาหินเป็นวงรอบอนุสาวรีย์ ยิงลอดได้แต่ต้องหามุม · สวนศาลเจ้า = กลางโล่ง มีประตูกับพุ่มไม้ให้ซ่อนและดักรอ
+const BIG = 14;
+Object.assign(ARENA_MAPS, {
+  colosseum: {
+    name: 'โคลอสเซียมร้าง',
+    obstacles: sized(BIG, [
+      prop('monument', 0, 0, 1.3, 1.3, 3.6),
+      ...around([[2.7, 6.4, 0.55, 0.55, 3.2], [-2.7, 6.4, 0.55, 0.55, 1.3]]).map((p) => prop('column', ...p)),
+      ...around([[0, 9.7, 2.1, 0.45, 1.9]]).map((p) => prop('ruin', ...p)),
+      ...around([[10.3, 10.3, 0.9, 0.9, 1.2]]).map((p) => prop('rubble', ...p)),
+    ]),
+  },
+  shrine: {
+    name: 'สวนศาลเจ้า',
+    obstacles: sized(BIG, [
+      ...around([[1.8, 6, 0.28, 0.28, 3.3], [-1.8, 6, 0.28, 0.28, 3.3]]).map((p) => prop('gate', ...p)),
+      ...around([[6.6, 6.6, 1.8, 0.5, 1.3]]).map((p) => prop('hedge', ...p)),
+      ...around([[0, 10.2, 1.1, 0.75, 1.5]]).map((p) => prop('boulder', ...p)),
+      ...around([[10, 10, 0.4, 0.4, 1.7]]).map((p) => prop('lantern', ...p)),
+    ]),
+  },
+});
+export const BIG_MAPS = ['colosseum', 'shrine'];
+export const isBigMap = (map) => BIG_MAPS.includes(map);
+export const pickMap = (rand = Math.random, kinds = MAP_KINDS) => kinds[Math.floor(rand() * kinds.length)];
 export const obstaclesOf = (map) => (ARENA_MAPS[map] ?? ARENA_MAPS.stone).obstacles;
 // ลานหินเดิม (โค้ด/test ที่ยังไม่รู้จักหลายแผนที่ใช้ค่านี้)
 export const PILLARS = ARENA_MAPS.stone.obstacles;
@@ -50,7 +91,9 @@ export const PILLARS = ARENA_MAPS.stone.obstacles;
 // โผล่ทุก every ms หลังลูกก่อนถูกเก็บ · สลับ 2 แบบ: heal = เติมเลือด · cd = สกิล Q พร้อมใช้ทันที · ใครถึงก่อนได้ก่อน
 export const ORB = { every: 25000, radius: 0.95, heal: 15, kinds: ['heal', 'cd'] };
 // ซากปราสาทมีก้อนหินกลางลาน ลูกแก้วจึงสลับโผล่สองข้างก้อนหิน (ห่างจุดเกิดของสองฝั่งเท่ากัน)
-const ORB_SPOTS = { stone: [{ x: 0, z: 0 }], ruins: [{ x: 2.6, z: 0 }, { x: -2.6, z: 0 }], snow: [{ x: 0, z: 0 }] };
+const ORB_SPOTS = { stone: [{ x: 0, z: 0 }], ruins: [{ x: 2.6, z: 0 }, { x: -2.6, z: 0 }], snow: [{ x: 0, z: 0 }],
+  colosseum: [{ x: 4.2, z: 0 }, { x: -8, z: 8 }, { x: -4.2, z: 0 }, { x: 8, z: -8 }], shrine: [{ x: 0, z: 0 }, { x: 9, z: 3.5 }, { x: 0, z: 0 }, { x: -9, z: -3.5 }] };
+export const BIG_ORB_EVERY = 12_000; // ลานใหญ่คนเยอะ ลูกแก้วมาถี่กว่า
 export const orbSpot = (map, n) => {
   const spots = ORB_SPOTS[map] ?? ORB_SPOTS.stone;
   return spots[n % spots.length];
@@ -729,7 +772,7 @@ export function plungeSpec(kind) {
 }
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-export const clampArena = (v) => clamp(v, -(ARENA_HALF - BODY_RADIUS), ARENA_HALF - BODY_RADIUS);
+export const clampArena = (v, half = ARENA_HALF) => clamp(v, -(half - BODY_RADIUS), half - BODY_RADIUS);
 
 // จุด (x, z) อยู่ในสิ่งกีดขวางไหม (pad = เผื่อรัศมี เช่น ตัวคน/ลูกไฟ) · obstacles = ของแผนที่นั้น (obstaclesOf)
 export function inPillar(x, z, pad = 0, obstacles = PILLARS) {
@@ -763,19 +806,19 @@ export function leapLanding(from, ry, s, foes, obstacles) {
     if (dist < s.reach && dist > 0.3 && (dx * fx + dz * fz) / dist > 0.9) d = Math.min(d, Math.max(0.5, dist - 0.4));
   }
   for (; d > 0; d -= 0.3) {
-    const x = clampArena(from.x + fx * d);
-    const z = clampArena(from.z + fz * d);
+    const x = clampArena(from.x + fx * d, halfOf(obstacles));
+    const z = clampArena(from.z + fz * d, halfOf(obstacles));
     if (!inPillar(x, z, BODY_RADIUS, obstacles)) return { x: cm(x), z: cm(z) };
   }
   return { x: from.x, z: from.z };
 }
 // จุดผุดของแนวหอก (เรียงจากใกล้ไปไกล)
 // จุดที่เลยขอบลานไม่ผุด (หอกโผล่กลางอากาศนอกลานแล้วดูพัง)
-export const linePoints = (from, ry, s) => s.points.map((d) => ({ x: cm(from.x + Math.sin(ry) * d), z: cm(from.z + Math.cos(ry) * d) }))
-  .filter((p) => Math.abs(p.x) <= ARENA_HALF && Math.abs(p.z) <= ARENA_HALF);
+export const linePoints = (from, ry, s, obstacles) => s.points.map((d) => ({ x: cm(from.x + Math.sin(ry) * d), z: cm(from.z + Math.cos(ry) * d) }))
+  .filter((p) => Math.abs(p.x) <= halfOf(obstacles) && Math.abs(p.z) <= halfOf(obstacles));
 
 // ---------- จุดของสกิลชุดที่ 3 (server ตัดสิน · หน้าเว็บใช้วาดก่อน server ตอบ) ----------
-const openSpot = (x, z, obstacles) => x === clampArena(x) && z === clampArena(z) && !inPillar(x, z, BODY_RADIUS, obstacles);
+const openSpot = (x, z, obstacles) => x === clampArena(x, halfOf(obstacles)) && z === clampArena(z, halfOf(obstacles)) && !inPillar(x, z, BODY_RADIUS, obstacles);
 // จุดไกลสุดที่ยืนได้ในแนวที่หัน (เงาข้ามเสาได้ แต่ไม่ไปโผล่ในเสา/นอกลาน)
 export function farthestSpot(from, ry, reach, obstacles) {
   for (let d = reach; d > 0; d -= 0.2) {
@@ -787,13 +830,14 @@ export function farthestSpot(from, ry, reach, obstacles) {
 }
 // ศูนย์กลางท่าวง: ใส่คู่ที่ใกล้สุดในระยะและอยู่แถวทิศที่เล็ง · ไม่มี = ข้างหน้า
 export const POINT_CONE = Math.cos((60 * Math.PI) / 180);
-export function castPoint(from, ry, s, foes) {
-  if (s.put) return { x: clampArena(from.x + Math.sin(ry) * s.put), z: clampArena(from.z + Math.cos(ry) * s.put) };
+export function castPoint(from, ry, s, foes, obstacles) {
+  const half = halfOf(obstacles);
+  if (s.put) return { x: clampArena(from.x + Math.sin(ry) * s.put, half), z: clampArena(from.z + Math.cos(ry) * s.put, half) };
   const aimed = foes.map((f) => ({ x: f.x, z: f.z, d: Math.hypot(f.x - from.x, f.z - from.z) }))
     .filter((f) => f.d <= s.reach && (f.d < 0.5 || (Math.sin(ry) * (f.x - from.x) + Math.cos(ry) * (f.z - from.z)) / f.d >= POINT_CONE))
     .sort((a, b) => a.d - b.d)[0];
   if (aimed) return { x: aimed.x, z: aimed.z };
-  return { x: clampArena(from.x + Math.sin(ry) * s.reach * 0.7), z: clampArena(from.z + Math.cos(ry) * s.reach * 0.7) };
+  return { x: clampArena(from.x + Math.sin(ry) * s.reach * 0.7, half), z: clampArena(from.z + Math.cos(ry) * s.reach * 0.7, half) };
 }
 // ด้ายทองของทอชะตา: แต่ละเส้นพาดคนละมุม เฉียดจุดกลางสลับซ้ายขวา จึงมีช่องว่างให้ยืนหลบ
 // คืน [{ x, z, ry }] = จุดเริ่มของเส้นกับทิศ (ยาว s.length)

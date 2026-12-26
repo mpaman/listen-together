@@ -146,6 +146,11 @@
 .duel-dmg.is-slow { color: #8fb6ff; }
 .duel-dmg.is-poison { color: #a8ee5a; }
 .duel-dmg.is-bleed { color: #ff7a84; }
+.duel-dmg.is-storm { color: #a9c4ff; }
+/* แผนที่ย่อของลานใหญ่: ซ้ายบนใต้หลอดเลือดเรา มุมนี้ไม่มีปุ่มทั้งบนคอมและมือถือ */
+.lounge-view .duel-minimap { inset: 118px auto auto 12px; z-index: 3; width: 116px; height: 116px; border-radius: 50%; box-shadow: 0 0 0 2px rgb(255 255 255 / 0.18); pointer-events: none; }
+.lounge-view .duel-minimap[hidden] { display: none; }
+@media (max-width: 600px) { .lounge-view .duel-minimap { top: 128px; width: 88px; height: 88px; } }
 .duel-dmg.is-miss { color: #c0cbdc; font-size: 0.9rem; text-shadow: 0 2px 0 #1c1c1e; }
 
 /* ---------- ช่องอาวุธ/สกิล/ยา ---------- */
@@ -279,4 +284,12 @@
 .map-clock { display: flex; justify-content: space-between; margin-top: -4px; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) {
   .map-panel { inset: auto 8px 8px; width: auto; }
+}
+/* มือถือ: แถบคู่ในโหมดเหลือคนสุดท้ายแคบ หลอดเลือดเคยกินที่จนชื่อหายหมด */
+@media (max-width: 600px) {
+  .duel-hud.is-ffa .duel-side[data-side="1"] .duel-card { grid-template-columns: minmax(0, 1fr) 42px; column-gap: 6px; padding: 3px 8px 3px 8px; }
+  .duel-hud.is-ffa .duel-side[data-side="1"] .duel-face { display: none; }
+  .duel-hud.is-ffa .duel-side[data-side="1"] .duel-member { padding: 0; }
+  .duel-hud.is-ffa .duel-side[data-side="1"] .duel-name { font-size: 0.72rem; }
+  .duel-hud.is-ffa .duel-side[data-side="1"] .duel-ult { width: 42px; margin-right: 8px; }
 }

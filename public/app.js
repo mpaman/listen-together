@@ -413,12 +413,11 @@ function renderDuelButton(waiting = duelWaiting, busy = duelBusy) {
   else if (inLobby) label.textContent = `รอ 2v2 (${lobbyCount}/4)`;
   else if (duelQueued) label.textContent = busy ? 'รอคิว… (ยกเลิก)' : 'รอคู่… (ยกเลิก)';
   else if (others > 0 && !busy) label.textContent = `รับคำท้า (${others})`;
-  else if (ffaCount > 0) label.textContent = `มีคนรอสู้ (${ffaCount})`;
   else if (lobbyCount > 0) label.textContent = `2v2 รออยู่ (${lobbyCount}/4)`;
   else label.textContent = busy ? 'ต่อคิวประลอง' : 'ประลอง';
   const idle = !duelQueued && !inLobby && !inFfa && !fighting && !watching;
   btn.classList.toggle('is-active', !idle);
-  btn.classList.toggle('is-callout', idle && ((others > 0 && !busy) || lobbyCount > 0 || ffaCount > 0));
+  btn.classList.toggle('is-callout', idle && ((others > 0 && !busy) || lobbyCount > 0));
   // เมนู: หัวข้อหาคู่เปลี่ยนตามสถานะ · NPC/ลองอาวุธใช้ได้เฉพาะตอนลานว่าง
   const sub = $('duel-queue-sub');
   if (!sub) return;
@@ -533,6 +532,7 @@ socket.on('duel:ffa', (people) => {
 });
 socket.on('duel:ko', (ev) => lounge?.duel.ko(ev));
 socket.on('duel:heat', (ev) => lounge?.duel.heat(ev));
+socket.on('duel:storm', (ev) => lounge?.duel.storm(ev));
 socket.on('duel:lobby', (teams) => {
   teamLobby.update(teams);
   if (teamLobby.mine() !== null) duelQueued = false; // เข้าห้องรอแล้ว server เอาออกจากคิว 1v1

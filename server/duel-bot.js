@@ -4,7 +4,7 @@
 import { act, attack, charge, createMatch, MAX_MATCHES, matchOf, specOf, startFfa, useSkill } from './duel.js';
 import { keyIn, riftsOf, shadowOut, slotReady } from './duel-arts.js';
 import { disabled, held, immune } from './duel-status.js';
-import { cleanClass, FFA, BODY_RADIUS, chessCell, chessHits, CHARGE, CHARGES, CLASS_CHARGE, clampArena, hpMaxOf, inPillar, lineGap, localOf, MIRE_MOVE, PASSIVES, PERFECT_BLOCK, PLUNGES, POTION, ROLL_MS, slideSpeed, SKILLS, SLAM_DODGE_Y, SLOTS, SLOW_MOVE, STAMINA, WEAPON_KINDS, WEAPONS } from '../public/arena-rules.js';
+import { cleanClass, FFA, BODY_RADIUS, chessCell, chessHits, CHARGE, CHARGES, CLASS_CHARGE, clampArena, halfOf, isBigMap, STORM, stormRadius, hpMaxOf, inPillar, lineGap, localOf, MIRE_MOVE, PASSIVES, PERFECT_BLOCK, PLUNGES, POTION, ROLL_MS, slideSpeed, SKILLS, SLAM_DODGE_Y, SLOTS, SLOW_MOVE, STAMINA, WEAPON_KINDS, WEAPONS } from '../public/arena-rules.js';
 
 // kits = อาชีพที่บอทระดับนั้นสุ่มใช้ · skill = โอกาสใช้สกิล Q เมื่อจังหวะเหมาะ (ต่อรอบคิด) · charge = โอกาสกดค้างออกท่าชาร์จ
 export const BOT_LEVELS = {
@@ -24,6 +24,12 @@ function knownTraps(match, botId, brain, cfg) {
   });
 }
 // อยากไปเก็บลูกแก้วไหม: ใกล้กว่าคู่ หรือเลือดน้อยแล้วเป็นลูกเติมเลือด
+// วงพายุกำลังจะทัน: วิ่งเข้ากลางก่อนเรื่องอื่น · null = ยังปลอดภัย
+function calmSpot(match, me, now) {
+  if (!isBigMap(match.map) || !match.ffa) return null;
+  const r = stormRadius(halfOf(match.obstacles), now - match.phaseAt + 2500);
+  return now - match.phaseAt > STORM.at - 3000 && Math.hypot(me.x, me.z) > r - 0.8 ? { x: 0, z: 0 } : null;
+}
 function wantsOrb(match, bot, me, them) {
   const { orb } = match.field;
   if (!orb) return null;
@@ -150,16 +156,23 @@ function threat(match, botId, me, now) {
 
 // เดินไปทาง (dx, dz) ทีละนิด · ชนเสาลองเบี่ยงซ้าย/ขวา · ไม่ออกนอกลาน
 // avoid = จุดที่ไม่อยากเหยียบ (กับดักที่รู้ว่ามี)
-function step(pose, dx, dz, speed, dt, obstacles, avoid = []) {
+// side = ข้างที่เลือกอ้อม จำไว้จนพ้น ไม่งั้นเจอกำแพงยาวแล้วขยับซ้ายขวาอยู่กับที่ (ใช้ในลานใหญ่)
+const DETOUR_MS = 900;
+function step(pose, dx, dz, speed, dt, obstacles, avoid = [], memo = null, now = 0) {
   const len = Math.hypot(dx, dz);
   if (len < 1e-3) return;
   const ux = dx / len;
   const uz = dz / len;
-  for (const [ax, az] of [[ux, uz], [uz, -ux], [-uz, ux]]) {
-    const nx = clampArena(pose.x + ax * speed * dt);
-    const nz = clampArena(pose.z + az * speed * dt);
+  const half = halfOf(obstacles);
+  const sides = [[uz, -ux], [-uz, ux]];
+  // อ้อมอยู่ = เดินตามแกนเดิมที่เลือกไว้ก่อน ค่อยหันเข้าหาเป้าหมายใหม่ตอนครบเวลา
+  const held = memo?.detour && now < memo.detour.until ? memo.detour.dir : null;
+  for (const [ax, az] of [...(held ? [held] : []), [ux, uz], ...sides]) {
+    const nx = clampArena(pose.x + ax * speed * dt, half);
+    const nz = clampArena(pose.z + az * speed * dt, half);
     if (inPillar(nx, nz, BODY_RADIUS, obstacles)) continue;
     if (avoid.some((t) => Math.hypot(nx - t.x, nz - t.z) < TRAP_CLEAR && Math.hypot(nx - t.x, nz - t.z) < Math.hypot(pose.x - t.x, pose.z - t.z))) continue;
+    if (memo && !held && ax !== ux && speed > 0) memo.detour = { dir: [ax, az], until: now + DETOUR_MS };
     pose.x = round(nx);
     pose.z = round(nz);
     return;
@@ -395,7 +408,9 @@ export function stepBot(match, botId, now, dt) {
   const drinking = now < bot.drinkUntil;
   const spinning = now < bot.spinUntil;
   const avoid = knownTraps(match, botId, brain, cfg);
-  const orb = wantsOrb(match, bot, me, them);
+  const memo = match.ffa ? brain : null;
+  const calm = calmSpot(match, me, now);
+  const orb = calm ?? wantsOrb(match, bot, me, them);
   const frozen = held(bot, now);
   const speed = (WALK + 1) * cfg.speed * WEAPONS[bot.weapon].move * (bot.blocking ? 0.5 : 1) * (drinking ? POTION.move : 1) * (bot.chargeFrom ? CHARGE.move : 1)
     * (now < bot.slowUntil ? SLOW_MOVE : 1) * (spinning ? spinMove(bot) : 1) * (now < bot.mireUntil ? MIRE_MOVE : 1) * Math.max(now < bot.windUntil ? PASSIVES.bow.move : 1, now < bot.galeUntil ? SKILLS.galeheart.move : 1, now < bot.moonUntil ? SKILLS.bloodmoon.move : 1)
@@ -408,7 +423,7 @@ export function stepBot(match, botId, now, dt) {
       : brain.rollSpeed || RUN * cfg.speed;
     step(me, brain.dodgeDir.x, brain.dodgeDir.z, speed, dt, match.obstacles, avoid);
   } else if (orb) {
-    step(me, orb.x - me.x, orb.z - me.z, speed, dt, match.obstacles, avoid);
+    step(me, orb.x - me.x, orb.z - me.z, speed, dt, match.obstacles, avoid, memo, now);
   } else {
     // รักษาระยะที่ถนัด + เดินวนข้าง (ยิงไกลวนมากกว่า)
     const dx = them.x - me.x;
@@ -417,7 +432,7 @@ export function stepBot(match, botId, now, dt) {
     const want = spinning ? 0 : preferredRange(bot.weapon); // หมุนค้อนอยู่ = เดินเข้าหาคู่
     const radial = d > want + 0.3 ? 1 : d < want - 0.6 ? -1 : 0;
     const orbit = WEAPONS[bot.weapon].type === 'shot' ? 0.8 : 0.35;
-    step(me, (dx / d) * radial + (-dz / d) * brain.strafe * orbit, (dz / d) * radial + (dx / d) * brain.strafe * orbit, speed, dt, match.obstacles, avoid);
+    step(me, (dx / d) * radial + (-dz / d) * brain.strafe * orbit, (dz / d) * radial + (dx / d) * brain.strafe * orbit, speed, dt, match.obstacles, avoid, memo, now);
   }
 
   // หันหาคู่ + โจมตีเมื่อเข้าระยะ (เล็งพลาดได้ตามระดับ)
