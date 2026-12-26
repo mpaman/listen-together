@@ -9,6 +9,10 @@ const venomPal = PAL.venom;
 const LEAD = 0.03; // รอยแรกกางเต็มพอดีจุดโดน
 const SHADE = { body: pal.deep, core: pal.body };
 
+// มุมเอียงใบหลัก ไปทางเดียวกับมีดจริง (node tools/vfx-lab/blade.mjs) · ลบ = มีดขวาผ่าจากบนลงล่าง · ใบรองไขว้สวนกันแทนมีดอีกเล่ม
+// ไม่เกิน 0.4 ไม่งั้นใบหันสันเข้ากล้องเกมจนหายจากบางทิศ (เหตุผลเดียวกับ LEAN ใน sword.js)
+const LEAN = { jab: 0.4, dslice: 0.4, dchop: -0.4 };
+
 export function createDagger(core, kit) {
   const { rand } = core;
   const both = (e, wait, sec) => ['r', 'l'].forEach((side) => core.trail({ entry: e, side, wait: Math.max(0, wait), sec, body: pal.body, core: pal.accent, keep: 0.09 }));
@@ -23,7 +27,7 @@ export function createDagger(core, kit) {
     both(e, hit - 0.07, 0.14);
     core.after(hit - LEAD, () => {
       const arc = rad(spec.arc) * 1.15;
-      const lean = spec.step === 1 ? -0.55 : 0.55;
+      const lean = LEAN[spec.anim] ?? LEAN.jab;
       const range = spec.range + 0.1;
       kit.crescent(e, ry, { pal, range, arc, tilt: lean, width: 0.36, style: STYLE.shadow, life: 0.2, sweep: 0.025, flip: spec.step === 1 });
       kit.crescent(e, ry, { pal, range: range * 0.9, arc: arc * 0.9, tilt: -lean * 0.7, width: 0.24, style: STYLE.shadow, life: 0.18, sweep: 0.025, wait: 0.045, flip: spec.step !== 1 });
@@ -62,7 +66,7 @@ export function createDagger(core, kit) {
     both(e, 0, hit + 0.08);
     core.after(hit, () => {
       const p = ahead(e, ry, c.range * 0.7);
-      for (const tilt of [0.8, -0.8]) kit.crescent(e, ry, { pal, range: c.range + 0.25, arc: 1.7, tilt, flip: tilt < 0, width: 0.5, style: STYLE.shadow, life: 0.3, sweep: 0.03, wait: tilt < 0 ? 0.04 : 0 });
+      for (const tilt of [0.8, -0.8]) kit.crescent(e, ry, { pal, range: c.range + 0.25, arc: 1.7, tilt, flip: tilt > 0, width: 0.5, style: STYLE.shadow, life: 0.3, sweep: 0.03, wait: tilt < 0 ? 0.04 : 0 });
       kit.shards(p.x, y, p.z, { pal, n: 14, speed: 5, size: 0.06, gold: 0.7 });
       shade(p.x, y - 0.2, p.z, 7, { ring: 0.2, speed: 1.8 });
       cross(p.x, y, p.z, ry, 1.5, { wide: 0.075, wait: 0.11, life: 0.26 });

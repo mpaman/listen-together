@@ -5,9 +5,10 @@ import { PAL } from './palette.js';
 import { FACE, SHAPE } from './quads.js';
 
 const pal = PAL.sword;
-// มุมเอียงใบฟันตามท่าจริงของตัวละคร
 const LEAD = 0.04; // ใบเริ่มกวาดก่อนจุดโดนนิดเดียว พอถึงจุดโดนจึงกางเต็มพอดี
-const LEAN = { slash: 0.45, slice: -0.25, chop: 1.25 };
+// มุมเอียงใบฟัน · ลบ = เริ่มจากบนขวาของคนฟันแล้วลงล่างซ้าย ทางเดียวกับดาบ
+// ดาบจริงวัดได้ -0.79, 0, -1.34 (node tools/vfx-lab/blade.mjs) แต่กล้องเกมก้มราว 0.62 เรเดียน ใบที่เอียงใกล้ค่านั้นจะหันสันเข้ากล้องจนหายไป จึงลดความชันลง
+const LEAN = { slash: -0.35, slice: 0, chop: -1.05 };
 
 export function createSword(core, kit) {
   const { rand } = core;
@@ -126,7 +127,7 @@ export function createSword(core, kit) {
     trail(e, hit - 0.1, 0.2, { keep: 0.16 });
     core.after(hit - LEAD, () => {
       slashAt(e, spec, ry, last);
-      const tilt = last ? 1.45 : (LEAN[spec.anim] ?? 0) * 0.5;
+      const tilt = last ? -1.45 : (LEAN[spec.anim] ?? 0) * 0.5;
       kit.crescent(e, ry, { pal, range: spec.range + 0.3, arc: rad(last ? 150 : 215), tilt, flip: spec.step === 1, style: STYLE.wind, width: 0.75, life: 0.5, y: CHEST - 0.15 });
       if (!last) return;
       const p = ahead(e, ry, 1.5);
@@ -142,7 +143,7 @@ export function createSword(core, kit) {
     trail(e, 0, 0.2);
   }
   function plungeLand(e, ry, land, p) {
-    kit.crescent(e, ry, { pal, range: p.radius + 0.3, arc: 2.6, tilt: Math.PI / 2, life: 0.4, at: { ...land, y: 0 }, y: 0.55 });
+    kit.crescent(e, ry, { pal, range: p.radius + 0.3, arc: 2.6, tilt: -Math.PI / 2, life: 0.4, at: { ...land, y: 0 }, y: 0.55 });
     kit.shock(land.x, land.z, { pal, r: p.radius + 0.35, width: 0.3, life: 0.34 });
     for (let i = 0; i < 5; i += 1) {
       const a = ry + (i - 2) * 0.62;

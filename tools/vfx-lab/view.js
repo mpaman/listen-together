@@ -7,8 +7,10 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createClock } from './clock.js';
 import { createWorld } from './world.js';
 import { createDirector } from './moves.js';
+import { createCameraPush } from '/camera-push.js';
 
 const STEP = 1 / 60;
+const GAME_DIST = 14.7; // กล้องเกมห่างตัวเท่านี้ แล็บใกล้กว่า ต้องย่อระยะดันตามสัดส่วน
 const STOP_SPEED = 0.06; // เท่า HIT_STOP_SPEED ใน lounge.js
 
 export function createView(canvas, makeSystem, { calm }) {
@@ -20,7 +22,8 @@ export function createView(canvas, makeSystem, { calm }) {
   const clock = createClock();
   let time = 0;
   let marks = []; // เวลาที่ภาพค้าง = จังหวะโดนจริง ใช้ปักหมุดบนแถบเวลา
-  const feel = { stopT: 0, shakeT: 0, stop: (s) => (marks.push(time), !calm()) && (feel.stopT = Math.max(feel.stopT, s)), shake: (s) => !calm() && (feel.shakeT = Math.max(feel.shakeT, s)) };
+  const push = createCameraPush();
+  const feel = { push: (...a) => !calm() && push.hit(...a), stopT: 0, shakeT: 0, stop: (s) => (marks.push(time), !calm()) && (feel.stopT = Math.max(feel.stopT, s)), shake: (s) => !calm() && (feel.shakeT = Math.max(feel.shakeT, s)) };
   const world = createWorld((scene) => makeSystem(scene, { clock, shake: feel.shake, calm, camera, renderer }), clock);
   const director = createDirector({ world, clock, feel });
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
@@ -36,6 +39,7 @@ export function createView(canvas, makeSystem, { calm }) {
   function step(dt) {
     clock.advance(dt);
     feel.shakeT = Math.max(0, feel.shakeT - dt);
+    push.update(dt);
     const slow = feel.stopT > 0 ? STOP_SPEED : 1;
     feel.stopT = Math.max(0, feel.stopT - dt);
     const now = clock.now();
@@ -46,6 +50,7 @@ export function createView(canvas, makeSystem, { calm }) {
   function start() {
     clock.reset();
     feel.stopT = feel.shakeT = time = 0;
+    push.clear();
     marks = [];
     length = director.play(current.move, current.cls);
     step(0);
@@ -96,6 +101,8 @@ export function createView(canvas, makeSystem, { calm }) {
         camera.position.x += Math.sin(time * 91) * feel.shakeT * 0.3;
         camera.position.y += Math.sin(time * 117) * feel.shakeT * 0.3;
       }
+      camera.position.x += push.offset.x * (dist / GAME_DIST);
+      camera.position.z += push.offset.z * (dist / GAME_DIST);
       renderer.info.reset();
       if (bloom) composer.render();
       else renderer.render(world.scene, camera);

@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { surfaceDetail, withSurface } from './lounge-surface.js';
 import { createSkillFx } from './lounge-skillfx.js';
 import { createDuelVfx, createStorm } from './duel-vfx.js';
+import { pushSize } from './camera-push.js';
 import { createBodyFx } from './lounge-duelbody.js';
 import { createDuelField, ORB_NAMES } from './lounge-duelfield.js';
 import { createDuelWonders } from './lounge-duelwonders.js';
@@ -1097,8 +1098,10 @@ export function createDuel(ctx) {
     if (!reducedMotion.matches) {
       const stop = ev.perfect ? PERFECT_HITSTOP : ev.blocked ? 0.06 : 0.05 + 0.06 * Math.min(1, (ev.dmg || 0) / 32);
       ctx.hitStop(heavyHit && !ev.blocked ? Math.max(stop, HEAVY_HITSTOP) : stop);
-      // คนตีก็รู้สึกแรงด้วย: ท่าหนักเข้าเป้า จอคนตีสั่นเบาๆ · โดนปัด = จอคนตีสั่นด้วย (รู้ตัวว่าเสียหลัก)
-      if (heavyHit && !ev.blocked && ev.by === ctx.myId()) ctx.shake(0.18);
+      // จอของคนตีกับคนโดนถูกดันไปตามทิศของแรง คนอื่นในลานไม่โดนดัน · โดนปัด = แรงชนกันไม่มีทิศ จึงสั่นแบบเดิม
+      if (!ev.perfect && (ev.by === ctx.myId() || ev.target === ctx.myId())) {
+        ctx.push(ev.kx, ev.kz, pushSize({ blocked: ev.blocked, heavy: heavyHit, ultimate: SKILLS[ev.weapon]?.gauge }));
+      }
       if (ev.perfect && ev.by === ctx.myId()) ctx.shake(0.22);
     }
     // หน้าตาของการตรึง: กับดัก = ปากเหล็ก · ใยโลหิต = มีใยของท่าอยู่แล้ว ไม่ต้องมีของซ้อน · อื่นๆ = น้ำแข็ง (ตัวสถานะเองมากับ duel:status ที่ตามมาทันที)
@@ -1114,7 +1117,7 @@ export function createDuel(ctx) {
       if (ev.launch) motion = null;
       if (!ev.blocked) flashHurt(ev.dmg);
       if (!ev.down) ctx.knockback(ev.kx, ev.kz, ev.knock); // ล้มแล้ว server ไม่รับตำแหน่งใหม่ ห้ามไถล
-      if (!reducedMotion.matches) ctx.shake(ev.perfect ? 0.12 : heavyHit && !ev.blocked ? 0.4 : ev.blocked ? 0.15 : 0.25);
+      if (!reducedMotion.matches && ev.perfect) ctx.shake(0.12);
     }
     if (ev.down) fall(entry, ev.target);
   }

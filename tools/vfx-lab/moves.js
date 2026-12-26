@@ -1,6 +1,7 @@
 // บทของแต่ละท่าในแล็บ: เวลา ระยะ และท่าทาง ใช้ค่าจาก arena-rules.js ตรง ๆ ไม่ตั้งเอง
 import { attackSpec, BLOCK_ARC, CHARGES, CHARGE, CLASS_CHARGE, skillAt, PLUNGES, plungeWindup, SKILLS, ROLL_MS, ROLL_DIST, SHOT_HEIGHT, BODY_RADIUS } from '/arena-rules.js';
 import { skillOmens } from '/duel-omens.js';
+import { pushSize } from '/camera-push.js';
 
 export const BLOCK_DEG = BLOCK_ARC;
 export const CLASSES = [
@@ -45,7 +46,7 @@ export function createDirector({ world, clock, feel }) {
     if (!target.busy) target.av.play('flinch');
     system.hit(target, ev, heavy);
     feel.stop(heavy ? 0.13 : 0.05 + 0.06 * Math.min(1, ev.dmg / 32));
-    feel.shake(heavy ? 0.3 : 0.15);
+    feel.push(ev.kx, ev.kz, pushSize({ heavy, ultimate: SKILLS[ev.weapon]?.gauge }));
   }
   const inReach = (from, to, r) => Math.hypot(to.pos.x - from.x, to.pos.z - from.z) <= r + HIT_REACH;
 

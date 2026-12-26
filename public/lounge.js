@@ -42,6 +42,7 @@ import { createContacts } from './lounge-contact.js';
 import { createSky } from './lounge-sky.js';
 import { setSurfaceDetail, showSurface } from './lounge-surface.js';
 import { FACE_TURN, turnToward } from './duel-steer.js';
+import { createCameraPush } from './camera-push.js';
 import { AUTO, createAutoTier, onSettings, setSettings, settings, TIERS } from './lounge-settings.js';
 
 const WALK_SPEED = 3;
@@ -384,6 +385,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   const swimSpeed = (entry) => (entry.swim === 'dive' ? SWIM_MOVE.dive : SWIM_MOVE.surface);
   let duel = null; // สร้างหลังฟังก์ชันคุมตัวละครพร้อมแล้ว (ด้านล่าง)
   let shakeT = 0; // กล้องสั่นตอนโดนตี (วินาทีที่เหลือ)
+  const camPush = createCameraPush(); // กล้องถูกแรงตีดันไปตามทิศที่โดน
   let stopT = 0; // hit-stop: ท่าทาง/อนุภาคเกือบหยุดตอนตีเข้า (วินาทีที่เหลือ)
   const HIT_STOP_SPEED = 0.06; // ระหว่างค้าง เดินเวลาแค่ 6% (ไม่หยุดสนิท ภาพจะได้ไม่ดูเหมือนเกมค้าง)
   let music = false;
@@ -1208,6 +1210,9 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       camera.position.y += (Math.random() - 0.5) * a;
     }
     camera.lookAt(view.look.x, view.look.y, view.look.z);
+    // ดันหลังหันกล้องแล้ว ทั้งภาพจึงเลื่อนไปด้วยกัน ไม่ใช่แค่หมุนมองจุดเดิม
+    camera.position.x += camPush.offset.x;
+    camera.position.z += camPush.offset.z;
     hideCloseBody();
     sun.position.copy(focus).add(sky.light);
     sun.target.position.set(focus.x, focus.y, focus.z);
@@ -1237,6 +1242,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     sun.target.position.copy(focus);
   }
   function snapCamera() {
+    camPush.clear(); // ย้ายฉากแล้ว แรงจากที่เดิมต้องไม่ตามมา
     const [x, y, z] = cameraGoal();
     focus.set(x, y, z);
     groundCameraLift = 0;
@@ -1258,6 +1264,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       camYaw += (Math.abs(a) < Math.abs(b) ? a : b) * (1 - Math.exp(-dt * 3));
     }
     shakeT = Math.max(0, shakeT - dt);
+    camPush.update(dt);
     const diving = inPark() && !duel?.watching() && me()?.swim === 'dive';
     diveView += ((diving ? 1 : 0) - diveView) * (1 - Math.exp(-dt * 5));
     placeCamera(dt);
@@ -1708,6 +1715,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       sendPose(performance.now(), true);
     },
     shake: (sec) => (shakeT = Math.max(shakeT, sec)),
+    push: camPush.hit,
     hitStop: (sec) => (stopT = Math.max(stopT, sec)),
     // โดนตีในลาน: กระเด็นไปตามทิศที่ server คำนวณ (ชนเสาแล้วสั้นลง)
     knockback: (kx, kz, dist) => {
