@@ -3,7 +3,7 @@
 // พิกัดในไฟล์นี้เป็นพิกัด "ในลาน" (กลางลาน = 0,0) หน้าเว็บค่อยบวกตำแหน่งลานในโลก 3D เอง
 
 export const ARENA_HALF = 9; // ลานสี่เหลี่ยม 18 × 18 m
-export const HP_MAX = 100; // ค่ากลาง · เลือดเต็มจริงต่างกันตามอาชีพ ใช้ hpMaxOf(cls)
+export const HP_MAX = 126; // Man ขอเพิ่มเลือด 2026-12-26 (เดิม 100) · ค่ากลาง · เลือดเต็มจริงต่างกันตามอาชีพ ใช้ hpMaxOf(cls)
 export const COUNTDOWN_MS = 3000;
 export const FIGHT_MS = 120_000; // 1v1
 export const TEAM_FIGHT_MS = 180_000; // 2v2 ยาวกว่า เพราะมีล้มแล้วชุบ
@@ -14,7 +14,9 @@ export const TEAMS = [
   { name: 'ทีมน้ำเงิน', color: 'น้ำเงิน', banner: 'BLUE TEAM', hex: 0x3b82f6 },
 ];
 // ชุบเพื่อน (2v2): ยืนในระยะ range โดยไม่ออกท่า ครบ ms → ลุกด้วยเลือด hp และกันดาเมจอีก safeMs
-export const REVIVE = { range: 1.8, ms: 3000, hp: 35, safeMs: 1000 };
+export const REVIVE = { range: 1.8, ms: 3000, hp: 45, safeMs: 1000 };
+// เหลือคนสุดท้าย: min–max = จำนวนคนรวม NPC · heal/gauge = รางวัลตอนล้มคน · hurt = ตัวคูณดาเมจ (โดนหลายคนรุมจึงลดลง · ยิงไกลลดมากกว่า เพราะยืนห่างแล้วเก็บตกได้) · heat = ช่วงเดือดหลังสู้กันนาน
+export const FFA = { min: 3, max: 6, heal: 30, gauge: 35, hurt: { near: 0.72, far: 0.48 }, heatAt: 120_000, heatEvery: 1000, heatDmg: 3 };
 export const RESULT_MS = 5500; // โชว์ผลแพ้ชนะก่อนส่งกลับลานฟังเพลง (เผื่อท่าปิดเกม ~1.6 วิ ให้ดูจบก่อนป้ายผล)
 export const BODY_RADIUS = 0.35;
 export const BODY_HEIGHT = 1.9;
@@ -84,17 +86,17 @@ export const WEAPONS = {
   sword: {
     name: 'ดาบ', type: 'melee', dmg: 12, range: 2, arc: 80, windup: 160, cooldown: 600, knock: 1.6, move: 1, anim: 'slash',
     guard: 0.7, hint: 'ฟันเป็นพัดข้างหน้า บล็อกได้ดีพอใช้',
-    pro: 'สมดุล ทิ้งรอยแยกไว้ระเบิดทีหลัง', con: 'ต้องฟันโดนก่อน R ถึงใช้ได้',
+    pro: 'สมดุล ทิ้งรอยแยกไว้ระเบิดทีหลัง', con: 'ต้องสะสมรอยแยกก่อนถึงจะระเบิดแรง',
   },
   dagger: {
-    name: 'มีดคู่', type: 'melee', dmg: 6, range: 1.5, arc: 70, windup: 100, cooldown: 300, knock: 0.6, move: 1.15, anim: 'jab',
+    name: 'มีดคู่', type: 'melee', dmg: 5, range: 1.7, arc: 95, windup: 110, cooldown: 330, knock: 0.3, move: 1.15, anim: 'jab',
     guard: 0.5, hint: 'กดรัวๆ ตามติดตัว ใช้คู่กับการกลิ้ง',
-    pro: 'ฟันรัวที่สุด วิ่งเร็วสุด สลับที่กับเงาได้', con: 'ระยะสั้น เลือดน้อย',
+    pro: 'ฟันรัว วิ่งเร็วสุด เงาตีตาม แปะเลือดไหลเรื่อย ๆ', con: 'ตีทีละน้อย ระยะสั้น',
   },
   hammer: {
     name: 'ค้อนยักษ์', type: 'slam', dmg: 26, range: 1.5, radius: 1.9, windup: 520, cooldown: 1250, knock: 3.2, move: 0.75, anim: 'slam',
     guard: 0.8, hint: 'ทุบเป็นวงข้างหน้า พื้นร้าวเตือนอีกฝ่าย · ทะลุบล็อกครึ่งหนึ่ง', pierce: 0.5,
-    pro: 'แรงสุด เลือดเยอะสุด กระโจนเข้าหาได้', con: 'เดินช้าสุด ง้างนาน ยังไม่มีไม้ตาย',
+    pro: 'แรงสุด เลือดเยอะสุด เปลี่ยนพื้นเป็นหินกับลาวา', con: 'เดินช้าสุด ง้างนาน',
   },
   spear: {
     name: 'หอก', type: 'melee', dmg: 17, range: 3, arc: 36, windup: 220, cooldown: 680, knock: 2, move: 0.92, anim: 'stab',
@@ -104,7 +106,7 @@ export const WEAPONS = {
   bow: {
     name: 'ธนู', type: 'shot', dmg: 12, speed: 20, radius: 0.35, life: 1.2, windup: 280, cooldown: 850, knock: 0.8, move: 0.92, anim: 'shoot',
     guard: 0.3, hint: 'ยิงลูกเร็ว หลบหลังเสาได้ · กระโดดข้ามลูกได้',
-    pro: 'ยิงไกล พายุกับกับดักคุมพื้นที่', con: 'เหยียบกับดักตัวเองได้ ยังไม่มีไม้ตาย',
+    pro: 'ยิงไกล เสริมพลังตัวเอง มีเหยี่ยวกับมังกรช่วย', con: 'โดนประชิดแล้วลำบาก',
   },
   shield: {
     name: 'โล่ใหญ่', type: 'melee', dmg: 11, range: 1.5, arc: 90, windup: 140, cooldown: 520, knock: 2.2, move: 0.85, anim: 'jab',
@@ -130,13 +132,15 @@ export const CLASS_KINDS = WEAPON_KINDS;
 export const DEFAULT_CLASS = 'sword';
 
 // เลือดเต็มของแต่ละอาชีพ (Man ขอ 2026-11-30 ให้มีจุดเด่นจุดด้อยชัดขึ้น) · ตัวช้าเลือดเยอะ ตัวไว/ยิงไกลเลือดน้อย · ค่าจูนจาก sim:balance
-export const CLASS_HP = { sword: 100, dagger: 101, hammer: 110, spear: 108, bow: 95, staff: 94, shield: 100 };
+export const CLASS_HP = { sword: 126, dagger: 126, hammer: 143, spear: 136, bow: 129, staff: 130, shield: 126 };
 export const hpMaxOf = (cls) => CLASS_HP[cls] ?? HP_MAX;
 
 // ---------- สถานะ (Man ขอ 2026-11-30 ให้เห็นผลชัด มีไอคอน + หลอดเวลา) ----------
 // ลำดับนี้ = ลำดับไอคอนบนหน้าจอ (หนักไปเบา)
 // มึน/ลอย = ทำอะไรไม่ได้ · ตรึง = เดิน กลิ้ง กระโดดไม่ได้ แต่ตีกับบล็อกได้ · ช้า = เดิน ×SLOW_MOVE · พิษ/เลือดไหล = เสียเลือดเรื่อยๆ
-export const STATUS_KINDS = ['stun', 'launch', 'root', 'slow', 'poison', 'bleed'];
+// หนืด = ช้าแบบเบา (หมึก ทราย เศษหิน) · ไฟไหม้ = เสียเลือดเรื่อยๆ สไลด์ดับได้
+// ตราล่า/เปราะ/ตราประหาร = คู่หมายไว้ ต้องโชว์เวลาให้เห็นทั้งสองฝั่ง · สองตัวท้าย = พลังเสริมของตัวเอง
+export const STATUS_KINDS = ['stun', 'launch', 'root', 'slow', 'mire', 'burn', 'poison', 'bleed', 'hunt', 'expose', 'doom', 'moon', 'gale', 'scroll'];
 export const STATUSES = {
   stun: { name: 'มึน', hex: 0xfee761 },
   launch: { name: 'ลอย', hex: 0xf77622 },
@@ -144,11 +148,20 @@ export const STATUSES = {
   slow: { name: 'ช้า', hex: 0x3b82f6 },
   poison: { name: 'พิษ', hex: 0x63c74d },
   bleed: { name: 'เลือดไหล', hex: 0xe43b44 },
+  mire: { name: 'หนืด', hex: 0xa08a72 },
+  burn: { name: 'ไฟไหม้', hex: 0xff7a1a },
+  hunt: { name: 'ตราล่า', hex: 0x3ddc97 },
+  expose: { name: 'เปราะ', hex: 0xb8e35a },
+  doom: { name: 'ตราประหาร', hex: 0xff2d78 },
+  moon: { name: 'คืนจันทร์เลือด', hex: 0xff5a6e, buff: true },
+  gale: { name: 'หัวใจพายุ', hex: 0x5df2c0, buff: true },
+  scroll: { name: 'ม้วนภาพหมึก', hex: 0xe9e2d0, buff: true },
 };
 // กันล็อกต่อเนื่อง: หมดมึน/ลอย/ตรึงแล้ว โดนสามอย่างนี้ซ้ำไม่ได้อีกพักหนึ่ง
 export const CC_IMMUNE_MS = 2500;
 // พิษ/เลือดไหล: ทุก every ms เสีย dmg · ไม่ฆ่า (เหลือ 1) จะได้ไม่จบเกมตอนยืนหนีอยู่เฉยๆ
-export const DOT = { every: 1000, poison: 2, bleed: 2 };
+export const DOT = { every: 1000, poison: 2, bleed: 2, burn: 3 };
+export const MIRE_MOVE = 0.72;
 export const BACKSTAB_BLEED = 3000;
 
 // type ของสกิล: parry = ตั้งท่ารับ (ไม่มีท่าตี) · melee = ฟันพัดข้างหน้าเหมือนอาวุธ · around = รอบตัวเป็นวง · shot = ยิงลูก
@@ -162,131 +175,266 @@ export const BACKSTAB_BLEED = 3000;
 export const SKILLS = {
   // ชุดที่ 3 (Man เลือก 2026-12-25 จากหน้าข้อเสนอ 15 ท่า) ----------
   riftwave: {
-    cls: 'sword', name: 'คลื่นผ่ามิติ', type: 'shot', dmg: 10, speed: 15, radius: 0.6, life: 0.4, windup: 220, knock: 0.8, cd: 7000, anim: 'hslice', look: 'riftwave',
-    hint: 'ฟันส่งคลื่นไกล 6 m ทิ้งรอยแยกตรงที่โดน · คลื่นเป็นเส้นตรง ก้าวข้างหลบได้',
+    cls: 'sword', name: 'คลื่นผ่ามิติ', type: 'shot', dmg: 11, speed: 15, radius: 0.6, life: 0.4, windup: 220, knock: 0.8, cd: 7000, anim: 'hslice', look: 'riftwave',
+    split: { dmg: 4, turn: 0.85, speed: 13, life: 0.24 },
+    hint: 'ฟันส่งคลื่นไกล 6 m ทิ้งรอยแยกตรงที่โดน · สุดทางแล้วแตกเป็นคลื่นเล็กสองลูก ลูกละ 4 · เป็นเส้นตรง ก้าวข้างหลบได้',
   },
   riftburst: {
     cls: 'sword', slot: 'r', name: 'เก็บดาบ', type: 'burst', dmg: 8, radius: 1.3, windup: 500, every: 90, knock: 0.4, cd: 9000, anim: 'cast',
-    hint: 'รอยแยกทุกรอยระเบิดไล่กัน รอยละ 8 · รอยสว่างขึ้นก่อน 0.5 วิ เดินออกทัน',
+    grow: 2,
+    hint: 'รอยแยกทุกรอยระเบิดไล่กัน รอยแรก 8 รอยถัดไปแรงขึ้นทีละ 2 · รอยสว่างขึ้นก่อน 0.5 วิ เดินออกทัน',
   },
   riftcut: {
     cls: 'sword', slot: 'v', gauge: true, name: 'ผ่ามิติ', type: 'strip', dmg: 38, length: 15, radius: 0.9, windup: 1100, knock: 0.1, pierce: 0.4, cd: 1000, anim: 'slash',
     hits: [{ at: 0, dmg: 22 }, { at: 450, dmg: 16, knock: 2.4, heavy: true }],
-    hint: 'ฟันเส้นเดียวข้ามลาน 22 แล้วรอยเปิดระเบิดซ้ำ 16 · ชาร์จ 1.1 วิ พื้นร้าวเป็นแนวบอกทาง สไลด์ออกข้าง',
+    shatter: 1500,
+    hint: 'ฟันเส้นเดียวข้ามลาน 22 แล้วรอยเปิดระเบิดซ้ำ 16 · ใครยกการ์ดรับ การ์ดแตก ยกไม่ได้ 1.5 วิ · ชาร์จ 1.1 วิ สไลด์ออกข้าง',
   },
   daybreak: {
-    cls: 'sword', slot: 'v', gauge: true, name: 'ดาบรุ่งอรุณ', type: 'area', dmg: 38, reach: 8, radius: 2.4, windup: 1100, knock: 0.2, cd: 1000, anim: 'slash',
-    hits: [{ at: 0, dmg: 24 }, { at: 420, dmg: 14, radius: 3.3, knock: 2.4, heavy: true }],
-    hint: 'ดาบแสงยักษ์ปักลงจากฟ้า 24 แล้วแสงแผ่ออก 14 · เตือน 1.1 วิ วิ่งออกจากวง 2.4 m แล้วถอยต่ออีกก้าว',
+    cls: 'sword', slot: 'v', gauge: true, name: 'ดาบรุ่งอรุณ', type: 'area', dmg: 36, reach: 8, radius: 2.4, windup: 1100, knock: 0.2, cd: 1000, anim: 'slash',
+    hits: [{ at: 0, dmg: 22, burn: 2500 }, { at: 420, dmg: 14, radius: 3.3, knock: 2.4, heavy: true }],
+    glow: { heal: 2, every: 500, ms: 3000, radius: 2.4 },
+    hint: 'ดาบแสงยักษ์ปักลงจากฟ้า 22 ติดไฟ 2.5 วิ แล้วแสงแผ่ออก 14 · ทิ้งวงแสงไว้ 3 วิ ยืนข้างในแล้วเลือดฟื้น · เตือน 1.1 วิ วิ่งออกจากวง 2.4 m',
   },
   riftstep: {
     cls: 'sword', name: 'ก้าวผ่ามิติ', type: 'strip', dmg: 12, length: 5, radius: 0.8, windup: 320, knock: 0.3, cd: 9000, anim: 'hslice', dash: true,
-    hint: 'พุ่งฟันทะลุไป 5 m โดนแล้วทิ้งรอยแยก · ใช้เข้าหาหรือหนีก็ได้ · พื้นร้าวเตือน 0.32 วิ',
+    refund: 4000,
+    hint: 'พุ่งฟันทะลุไป 5 m ทิ้งรอยแยก · โดนแล้วได้คูลดาวน์ท่านี้คืน 4 วิ · ใช้เข้าหาหรือหนีก็ได้ พื้นร้าวเตือน 0.32 วิ',
   },
   shadow: {
-    cls: 'dagger', name: 'สลับเงา', type: 'shadow', dmg: 12, reach: 5, range: 1.9, arc: 360, windup: 120, life: 2500, strike: 150, knock: 0.6, cd: 9000, anim: 'dslice',
-    hint: 'ส่งเงาไป 5 m กดซ้ำใน 2.5 วิ สลับที่กับเงาแล้วฟันรอบตัว 12 · อีกฝ่ายเห็นเงาตลอด',
+    cls: 'dagger', name: 'สลับเงา', type: 'shadow', dmg: 12, reach: 5, range: 1.9, arc: 360, windup: 120, life: 4000, strike: 150, knock: 0.6, cd: 10000, anim: 'dslice',
+    mimic: 0.5,
+    bomb: { wait: 600, dmg: 6, radius: 1.6 },
+    hint: 'ส่งเงาไปยืน 5 m อยู่ 4 วิ เราตี ชาร์จ หรือซัดมีด เงาทำตามแรงครึ่งหนึ่ง · กดซ้ำสลับที่กับเงาแล้วฟันรอบตัว 12 จุดเดิมทิ้งระเบิดเงา 6',
   },
   bloodrush: {
     cls: 'dagger', slot: 'r', name: 'ระบำเลือด', type: 'flurry', dmg: 20, combo: [3, 3, 4, 4, 6], every: 110, range: 2.2, arc: 120, windup: 180, knock: 0.2, perMark: 3, move: 0.6, cd: 9000, anim: 'dslice',
-    hint: 'ฟันรัว 5 ครั้ง รวม 20 · ทีสุดท้ายแรงขึ้น 3 ต่อตราเลือด · ระยะสั้น 2.2 m บล็อกหรือถอยได้',
+    drain: 0.3, gash: 3000,
+    hint: 'ฟันรัว 5 ครั้ง รวม 20 ดูดเลือดคืน 30% ทีสุดท้ายเลือดไหล 3 วิ · ทีสุดท้ายแรงขึ้น 3 ต่อตราเลือด · ระยะสั้น 2.2 m บล็อกหรือถอยได้',
   },
   redmoon: {
     cls: 'dagger', slot: 'v', gauge: true, name: 'จันทร์แดง', type: 'area', dmg: 39, reach: 7, radius: 3, windup: 1000, knock: 0.2, cd: 1000, anim: 'cast', vanish: true,
     hits: [{ at: 0, dmg: 5 }, { at: 190, dmg: 5 }, { at: 380, dmg: 5 }, { at: 570, dmg: 5 }, { at: 760, dmg: 5 }, { at: 1140, dmg: 14, knock: 2, heavy: true }],
-    hint: 'หายตัว เงา 5 ร่างพุ่งผ่านครั้งละ 5 แล้วโผล่มาฟันไขว้ 14 · เตือน 1 วิ วิ่งออกจากวง 3 m',
+    brand: true,
+    hint: 'หายตัว เงา 5 ร่างพุ่งผ่านครั้งละ 5 แล้วโผล่มาฟันไขว้ 14 · ฟันไขว้โดน ตราเลือดเต็มทันที · เตือน 1 วิ วิ่งออกจากวง 3 m',
   },
   bloodweb: {
     cls: 'dagger', name: 'ใยโลหิต', type: 'area', dmg: 12, reach: 5.5, radius: 1.7, windup: 450, knock: 0, cd: 11000, anim: 'dchop',
-    hits: [{ at: 0, dmg: 4, root: 900 }, { at: 800, dmg: 8, knock: 0.4, heavy: true }],
-    hint: 'ขึงใยเลือดเป็นวง โดนแล้วขาติด 0.9 วิ แล้วใยรัดซ้ำ 8 · เตือน 0.45 วิ บล็อกได้ = ขาไม่ติด',
+    hits: [{ at: 0, dmg: 4, root: 900, poison: 3000 }, { at: 800, dmg: 8, knock: 0.4, heavy: true }],
+    hint: 'ขึงใยเลือดเป็นวง โดนแล้วขาติด 0.9 วิ พร้อมติดพิษ 3 วิ แล้วใยรัดซ้ำ 8 · เตือน 0.45 วิ บล็อกได้ = ไม่ติดอะไร',
   },
   bloodfan: {
     cls: 'dagger', name: 'พัดโลหิต', type: 'shot', dmg: 3, count: 5, spread: 0.17, speed: 17, radius: 0.28, life: 0.42, windup: 220, knock: 0.2, cd: 9000, anim: 'dslice', look: 'bloodknife',
-    hint: 'ซัดมีดเลือด 5 เล่มเป็นพัดไกล 7 m เล่มละ 3 · ยิ่งใกล้ยิ่งโดนหลายเล่ม · บล็อกหรือหลบหลังเสาได้',
+    pin: { count: 3, bleed: 4000 },
+    hint: 'ซัดมีดเลือด 5 เล่มเป็นพัดไกล 7 m เล่มละ 3 · ปักคนเดียวครบ 3 เล่ม เลือดไหล 4 วิ · บล็อกหรือหลบหลังเสาได้',
   },
   nightline: {
     cls: 'dagger', slot: 'v', gauge: true, name: 'ร้อยเงา', type: 'strip', dmg: 38, length: 8, radius: 0.95, windup: 1000, knock: 0.1, cd: 1000, anim: 'dslice', dash: true,
     hits: [{ at: 0, dmg: 8 }, { at: 280, dmg: 6 }, { at: 420, dmg: 6 }, { at: 560, dmg: 6 }, { at: 740, dmg: 12, knock: 2, heavy: true }],
-    hint: 'พุ่งทะลุแนว 8 m ไปโผล่ปลายทาง แล้วเงาที่ทิ้งไว้ฟันตามทีละร่าง รวม 38 · พื้นร้าวเป็นแนวเตือน 1 วิ สไลด์ออกข้าง',
+    execute: { below: 0.35, mult: 1.5 },
+    hint: 'พุ่งทะลุแนว 8 m แล้วเงาฟันตามทีละร่าง รวม 38 · ทีปิดแรงขึ้นครึ่งเท่ากับคนที่เลือดต่ำกว่า 35% · พื้นร้าวเตือน 1 วิ สไลด์ออกข้าง',
   },
   thrown: {
     cls: 'hammer', name: 'ขว้างค้อน', type: 'path', dmg: 8, reach: 6, radius: 0.8, windup: 260, out: 500, ret: 500, sway: 0.7, knock: 0.6, cd: 8000, anim: 'spinslam',
-    hint: 'ค้อนหมุนไป 6 m แล้ววนกลับ โดนได้ทั้งขาไปและกลับ ครั้งละ 8 · ระหว่างค้อนลอยอยู่ตีไม่ได้',
+    shock: { stun: 600 },
+    hint: 'ค้อนหมุนไป 6 m แล้ววนกลับ ครั้งละ 8 · โดนทั้งขาไปและขากลับ ฟ้าผ่ามึน 0.6 วิ · ระหว่างค้อนลอยอยู่ตีไม่ได้',
   },
   faultline: {
     cls: 'hammer', name: 'แผ่นดินผุด', type: 'line', dmg: 13, points: [1.6, 3.1, 4.6, 6.1], every: 120, radius: 0.95, windup: 450, knock: 0.6, launch: 600, ground: true, cd: 9000, anim: 'slam',
-    hint: 'ทุบพื้น หินแหลมผุดเป็นแนวตรงไกล 6 m โดนแล้วลอยล้ม 0.6 วิ · พื้นร้าวเตือน กระโดดหลบได้',
+    tip: 6,
+    hint: 'ทุบพื้น หินแหลมผุดเป็นแนวตรงไกล 6 m โดนแล้วลอยล้ม 0.6 วิ · แท่งปลายแนวใหญ่สุด แรงขึ้นอีก 6 · พื้นร้าวเตือน กระโดดหลบได้',
   },
   eruption: {
-    cls: 'hammer', name: 'ภูเขาไฟปะทุ', type: 'area', dmg: 13, reach: 6.5, radius: 1.7, windup: 600, knock: 0.2, cd: 11000, anim: 'slam',
+    cls: 'hammer', name: 'ภูเขาไฟปะทุ', type: 'area', dmg: 13, reach: 6.5, radius: 1.7, windup: 600, knock: 0.2, cd: 11000, anim: 'slam', burn: 2500,
     hits: [{ at: 0, dmg: 4 }, { at: 260, dmg: 3 }, { at: 520, dmg: 6, knock: 1.4, heavy: true }],
-    hint: 'ทุบให้ลาวาปะทุใต้เท้าคู่ไกล 6.5 m 3 ระลอก รวม 13 · พื้นร้าวเตือน 0.6 วิ เดินออกจากวงก็พ้น',
+    lava: { dmg: 1, burn: 2500, every: 500, ms: 3000, radius: 1.5 },
+    hint: 'ลาวาปะทุใต้เท้าคู่ 3 ระลอก รวม 13 โดนแล้วไฟไหม้ 2.5 วิ · แอ่งลาวาค้าง 3 วิ เหยียบเมื่อไหร่ติดไฟเมื่อนั้น · สไลด์ดับไฟได้ เตือน 0.6 วิ',
   },
   gravity: {
-    cls: 'hammer', slot: 'v', gauge: true, name: 'ภูผาถล่ม', type: 'area', dmg: 40, reach: 7, radius: 3.4, windup: 1000, knock: 0, cd: 1000, anim: 'slam',
-    pull: { radius: 3.8, ms: 900, speed: 1.8 }, hits: [{ at: 0, dmg: 6 }, { at: 1000, dmg: 34, radius: 3, knock: 2, launch: 800, heavy: true }],
-    hint: 'หินทั้งลานลอยไปรวมเป็นภูเขา ดูดเบา ๆ 1 วิ แล้วทุ่มลง 34 ลอยล้ม · วิ่งสวนแรงดูดออกจากวง 3 m',
+    cls: 'hammer', slot: 'v', gauge: true, name: 'ภูผาถล่ม', type: 'area', dmg: 36, reach: 7, radius: 3.4, windup: 1000, knock: 0, cd: 1000, anim: 'slam',
+    pull: { radius: 3.8, ms: 900, speed: 1.8 }, hits: [{ at: 0, dmg: 6 }, { at: 1000, dmg: 30, radius: 3, knock: 2, stun: 900, burn: 3000, heavy: true }],
+    shards: { count: 8, dmg: 4, speed: 10, life: 0.42 },
+    hint: 'หินทั้งลานรวมเป็นภูเขา ดูดเบา ๆ 1 วิ แล้วทุ่มลง 30 มึน 0.9 วิ ติดไฟ · แตกเป็นหิน 8 ก้อน ก้อนละ 4 · วิ่งสวนแรงดูดออกจากวง 3 m',
   },
   firewheel: {
     cls: 'hammer', slot: 'v', gauge: true, name: 'วงล้อเพลิง', type: 'around', dmg: 5, radius: 2.2, windup: 1000, ticks: 7, every: 260, move: 1, knock: 0.2, cd: 1000, anim: 'spinslam',
     finish: { dmg: 12, radius: 2.7, knock: 3, heavy: true },
-    hint: 'จุดไฟ 1 วิ แล้วหมุนค้อนไล่คนได้ 1.8 วิ ครั้งละ 5 ปิดด้วยคลื่นไฟ 12 · วงกว้าง 2.2 m วิ่งหนีหรือยิงจากไกล',
+    heat: { add: 1, max: 3 },
+    hint: 'จุดไฟ 1 วิ แล้วหมุนค้อนไล่คนได้ 1.8 วิ ครั้งละ 5 ปิดด้วยคลื่นไฟ 12 · โดนติดกันยิ่งร้อน แรงขึ้นทีละ 1 (ไม่เกิน 3) · วงกว้าง 2.2 m วิ่งหนีได้',
   },
   cyclone: {
     cls: 'bow', name: 'ธนูพายุหมุน', type: 'shot', dmg: 10, speed: 20, radius: 0.4, life: 0.45, windup: 300, knock: 0, cd: 10000, anim: 'shoot', look: 'bow', size: 1.3,
-    pull: { radius: 2.4, ms: 1200, speed: 1.8 },
-    hint: 'ธนูโดนหรือสุดระยะตรงไหน เกิดพายุดูดเข้ากลาง 1.2 วิ · แรงดูดเบา สไลด์ออกได้',
+    pull: { radius: 2.4, ms: 1200, speed: 1.8, drift: 1.2 },
+    hint: 'ธนูโดนหรือสุดระยะตรงไหน เกิดพายุดูดเข้ากลาง 1.2 วิ · พายุเคลื่อนไปข้างหน้าช้า ๆ ด้วย · แรงดูดเบา สไลด์ออกได้',
   },
   galepush: {
     cls: 'bow', name: 'คลื่นลมกรรโชก', type: 'strip', dmg: 9, length: 6.5, radius: 1.15, windup: 380, knock: 3.6, cd: 9000, anim: 'shoot',
-    hint: 'ปล่อยคลื่นลมตรงไป 6.5 m ผลักคู่กระเด็นไกล · ไว้ไล่คนที่เข้ามาติดตัว · สไลด์ออกข้างหลบได้',
+    crash: { dmg: 5, stun: 800 },
+    hint: 'ปล่อยคลื่นลมตรงไป 6.5 m ผลักคู่กระเด็นไกล · กระเด็นไปชนเสาหรือขอบลาน เพิ่ม 5 มึน 0.8 วิ · สไลด์ออกข้างหลบได้',
   },
   skybeam: {
-    cls: 'bow', slot: 'v', gauge: true, name: 'ศรทะลวงนภา', type: 'strip', dmg: 40, length: 15, radius: 0.8, windup: 1100, knock: 0.1, cd: 1000, anim: 'shoot',
-    hits: [{ at: 0, dmg: 10 }, { at: 150, dmg: 8 }, { at: 300, dmg: 8 }, { at: 450, dmg: 14, knock: 2.4, heavy: true }],
-    hint: 'ง้าง 1.1 วิ แล้วลำแสงทะลุทั้งลาน 4 จังหวะ รวม 40 · พื้นร้าวเป็นแนวบอกทาง ก้าวออกกลางลำแสงก็รอดที่เหลือ',
+    cls: 'bow', slot: 'v', gauge: true, name: 'ศรทะลวงนภา', type: 'strip', dmg: 36, length: 15, radius: 0.8, windup: 1100, knock: 0.1, cd: 1000, anim: 'shoot',
+    hits: [{ at: 0, dmg: 8 }, { at: 150, dmg: 7 }, { at: 300, dmg: 7 }, { at: 450, dmg: 14, knock: 2.4, heavy: true }],
+    far: { from: 3, to: 9, mult: 1.3 },
+    hint: 'ง้าง 1.1 วิ แล้วลำแสงทะลุทั้งลาน 4 จังหวะ รวม 36 · ยิ่งไกลยิ่งแรง เกิน 9 m แรงขึ้น 30% · พื้นร้าวเป็นแนวบอกทาง',
   },
   stormbird: {
     cls: 'bow', slot: 'v', gauge: true, name: 'วิหควายุ', type: 'path', dmg: 20, reach: 9, radius: 1.4, windup: 1000, out: 850, ret: 850, sway: 1.8, knock: 1.2, cd: 1000, anim: 'shoot', free: true,
-    hint: 'ปล่อยนกพายุยักษ์บินไป 9 m แล้วโฉบกลับคนละแนว ครั้งละ 20 · ระหว่างนกบินยิงต่อได้',
+    ride: true,
+    hint: 'ปล่อยนกพายุยักษ์บินไป 9 m แล้วโฉบกลับคนละแนว ครั้งละ 20 · ตลอดที่นกบิน คนยิงได้ลมส่ง วิ่งและยิงเร็วขึ้น',
   },
   blackhole: {
     cls: 'staff', name: 'หลุมดำจิ๋ว', type: 'area', dmg: 16, reach: 7, radius: 2.2, edge: 0.5, windup: 400, knock: 1.6, cd: 10000, anim: 'cast',
-    pull: { radius: 2.8, ms: 1500, speed: 2.4 }, hits: [{ at: 1500, dmg: 16, heavy: true }],
-    hint: 'หลุมดำดูดเข้ากลาง 1.5 วิ แล้วแตก 16 · อยู่ขอบโดนครึ่งเดียว รีบเดินออก',
+    pull: { radius: 3, ms: 1500, speed: 1.9, ramp: 1.7 }, hits: [{ at: 1500, dmg: 16, heavy: true }],
+    swallow: { max: 3, dmg: 3 },
+    hint: 'หลุมดำดูดเข้ากลาง 1.5 วิ ยิ่งนานยิ่งแรง แล้วแตก 16 · กลืนลูกยิงที่บินผ่าน แรงขึ้นลูกละ 3 · อยู่ขอบโดนครึ่งเดียว รีบเดินออก',
   },
   rewind: {
     cls: 'staff', slot: 'r', name: 'ย้อนเวลา', type: 'rewind', ago: 2500, share: 0.5, heal: 20, windup: 500, knock: 0, cd: 14000, anim: 'cast',
-    hint: 'กลับไปจุดเมื่อ 2.5 วิก่อน คืนเลือดครึ่งหนึ่งที่เพิ่งเสีย (ไม่เกิน 20) · มีเงาบอกจุดที่จะกลับ',
+    cleanse: true,
+    hint: 'กลับไปจุดเมื่อ 2.5 วิก่อน คืนเลือดครึ่งหนึ่งที่เพิ่งเสีย (ไม่เกิน 20) · ล้างช้า พิษ และตรึงออกหมด · มีเงาบอกจุดที่จะกลับ',
   },
   sandglass: {
     cls: 'staff', name: 'ทรายเวลา', type: 'area', dmg: 14, reach: 7, radius: 2, windup: 500, knock: 0, cd: 11000, anim: 'cast',
     hits: [{ at: 0, dmg: 4, slow: 1400 }, { at: 1000, dmg: 10, knock: 0.8, heavy: true }],
-    hint: 'นาฬิกาทรายลอยเหนือจุดที่เล็ง โดนแล้วเดินช้า 1.4 วิ แล้วแตกใส่ 10 · รีบสไลด์ออกก่อนทรายหมด',
+    steal: 2000,
+    hint: 'นาฬิกาทรายลอยเหนือจุดที่เล็ง โดนแล้วเดินช้า 1.4 วิ แล้วแตกใส่ 10 · โดนตอนแตก สกิลคู่ช้าลงอีก 2 วิ · สไลด์ออกก่อนทรายหมด',
   },
   timestop: {
-    cls: 'staff', slot: 'v', gauge: true, name: 'นาฬิกาหยุดโลก', type: 'area', dmg: 40, reach: 7, radius: 4, windup: 1200, knock: 0, cd: 1000, anim: 'cast',
-    hits: [{ at: 0, dmg: 6, stun: 900 }, { at: 300, dmg: 6 }, { at: 600, dmg: 6 }, { at: 1400, dmg: 22, radius: 3.2, knock: 3, heavy: true }],
-    hint: 'หน้าปัดกาง 1.2 วิ แล้วเวลาหยุด เข็มฟัน 3 ครั้ง ปิดด้วยระเบิด 22 · วิ่งออกจากวง 4 m ก่อนหน้าปัดเต็ม',
+    cls: 'staff', slot: 'v', gauge: true, name: 'นาฬิกาหยุดโลก', type: 'area', dmg: 38, reach: 7, radius: 3.6, windup: 1200, knock: 0, cd: 1000, anim: 'cast',
+    hits: [{ at: 0, dmg: 8, stun: 1250 }],
+    undo: { ago: 2500, wait: 550, ms: 450, boom: 1550, dmg: 30, radius: 2.2, knock: 2.6 },
+    tire: 50,
+    hint: 'หน้าปัดกาง 1.2 วิ แล้วเวลาของคนในวงหยุด · เข็มหมุนย้อน ลากเขากลับไปยืนที่เดิมเมื่อ 2.5 วิก่อน แล้วระเบิดตรงนั้น 30 · เห็นจุดที่จะโดนลากไปก่อน วางท่าอื่นรอได้ · สไลด์ออกก่อนระเบิด',
   },
   orbit: {
     cls: 'staff', name: 'ดาราโคจร', type: 'around', dmg: 4, radius: 1.8, windup: 250, ticks: 6, every: 400, knock: 0.5, move: 1, cd: 12000, anim: 'cast', free: true,
-    hint: 'ดาวสี่ดวงวนรอบตัว 2.4 วิ ใครเข้าใกล้ 1.8 m โดนครั้งละ 4 · ระหว่างนั้นยิงและเดินได้',
+    fling: { count: 4, dmg: 3, speed: 13, spread: 0.16, life: 0.6 },
+    nova: { outer: 5.2, dmg: 9, run: 480, mire: 1500 },
+    hint: 'ดาวสี่ดวงวนรอบตัว 2.4 วิ ใครเข้าใกล้ 1.8 m โดนครั้งละ 4 · กดซ้ำ เหวี่ยงวงดาวขยายออกไป 5 m โดน 9 หนืด 1.5 วิ · ไม่กดซ้ำ ดาวพุ่งใส่คู่เอง ดวงละ 3',
   },
   loom: {
-    cls: 'staff', slot: 'v', gauge: true, name: 'ทอชะตา', type: 'loom', dmg: 11, reach: 7, radius: 0.5, length: 10, windup: 1000, strands: 5, every: 300, knock: 0.2, heavy: true, cd: 1000, anim: 'cast',
-    hint: 'ด้ายทอง 5 เส้นพาดผ่านจุดที่เล็งทีละเส้น เส้นละ 11 · พื้นร้าวบอกแนวทุกเส้น ก้าวไปยืนช่องว่างระหว่างเส้น',
+    cls: 'staff', slot: 'v', gauge: true, name: 'ทอชะตา', type: 'loom', dmg: 9, reach: 7, radius: 0.32, length: 10, windup: 1000, strands: 5, every: 260, knock: 0, heavy: true, mire: 900, cd: 1000, anim: 'cast',
+    snap: { wait: 1900, dmg: 10 },
+    hint: 'ขึงด้ายทอง 5 เส้นเป็นกรงค้างไว้ 1.9 วิ แตะเส้นไหนเมื่อไหร่โดน 9 และหนืด เส้นละครั้ง · แล้วทุกเส้นขาดพร้อมกัน ใครทับเส้นอยู่โดนอีก 10 · กระโดดหรือสไลด์ข้ามเส้นได้',
+  },
+  // ชุดที่ 4 (Man สั่ง 2026-12-26 เอาทั้ง 10 ท่าจากหน้าเสนอลงเกม) ----------
+  // again = กดปุ่มเดิมซ้ำได้อีกครั้งภายในกี่ ms · เวลาอื่นที่ไม่ใช่ hits นับจากกดปุ่ม
+  inkline: {
+    cls: 'sword', name: 'พู่กันสังหาร', type: 'ink', dmg: 9, dash: 5.4, width: 0.75, windup: 200, next: 120, again: 1500, burst: 550, knock: 0.6, mire: 1500, cd: 10000, anim: 'dslice',
+    hint: 'พุ่งลากเส้นหมึก กดซ้ำใน 1.5 วิ ลากเส้นที่สอง แล้วหมึกสาดขึ้นตามเส้น เส้นละ 9 หมึกเหนียวเดินหนืด · ยืนตรงจุดตัดโดนทั้งสองเส้น · ก้าวออกจากเส้นหมึกก่อนมันสาด',
+  },
+  sakura: {
+    cls: 'sword', slot: 'v', gauge: true, name: 'ซากุระพันกลีบ', type: 'area', self: true, hold: true, dmg: 24, radius: 4.2, windup: 800, knock: 0, cd: 1000, anim: 'dchop', petal: 3,
+    hits: [{ at: 0, dmg: 2 }, { at: 200, dmg: 2 }, { at: 400, dmg: 2 }, { at: 600, dmg: 2 }, { at: 800, dmg: 2 }, { at: 1000, dmg: 2 }, { at: 1650, dmg: 12, knock: 2.4, heavy: true }],
+    hint: 'พายุกลีบรอบตัว 4.2 m โดนครั้งละ 2 และติดกลีบ 1 กลีบ แล้วดอกบานปิด 12 บวกกลีบละ 3 · เตือน 0.8 วิ วิ่งออกจากวง หรือสไลด์เพื่อสลัดกลีบ',
+  },
+  shadowchain: {
+    cls: 'dagger', name: 'โซ่ล่าวิญญาณ', type: 'shot', dmg: 4, speed: 34, radius: 0.35, life: 0.18, windup: 260, knock: 0, cd: 11000, anim: 'shoot', look: 'chain',
+    drag: { bind: 260, ms: 340, to: 1.15, stab: 9, after: 180, whiff: 500 },
+    hint: 'ปาโซ่ไกล 6 m เกี่ยวโดนแล้วลากคู่มาหน้าตัว แทงซ้ำ 9 · โดนบล็อก โซ่เด้ง คนปาเสียจังหวะ 0.5 วิ · เป็นเส้นตรง ก้าวข้างหลบได้',
+  },
+  nightbeast: {
+    cls: 'dagger', slot: 'v', gauge: true, name: 'ราตรีอสูร', type: 'area', dmg: 34, reach: 7, radius: 2.5, windup: 1250, knock: 0.2, cd: 1000, anim: 'cast', blind: 1500,
+    hits: [{ at: 0, dmg: 7, side: -1, bleed: 4000 }, { at: 500, dmg: 7, side: 1, bleed: 4000 }, { at: 1600, dmg: 20, knock: 2, heavy: true }],
+    hint: 'อสูรในความมืดตะปบซ้าย แล้วตะปบขวา ครั้งละ 7 เลือดไหล 4 วิ และมองไม่เห็น 1.5 วิ ปิดด้วยงับ 20 · กรงเล็บโดนทีละฝั่ง หลบไปอีกฝั่ง แล้วออกจากวง 2.5 m ก่อนงับ',
+  },
+  rockwall: {
+    cls: 'hammer', name: 'กำแพงภูผา', type: 'wall', dmg: 12, windup: 350, ahead: 1.7, half: 1.9, thick: 0.35, again: 3000, next: 260, run: 520, reach: 5, knock: 2.6, stun: 500, cd: 12000, anim: 'slam',
+    reflect: 0.7, recoil: 400,
+    hint: 'ยกกำแพงหิน 3 วิ ลูกยิงของคู่เด้งกลับไปหาเขาแรง 70% · ฟันใส่กำแพง คนฟันมือชาเสียจังหวะ 0.4 วิ · กดซ้ำ ชกกำแพงพุ่งใส่ 12 มึน 0.5 วิ กระโดดข้ามได้',
+  },
+  titanhand: {
+    cls: 'hammer', slot: 'v', gauge: true, name: 'หัตถ์ปฐพี', type: 'grab', dmg: 40, grab: 8, crush: 6, slam: 26, reach: 6.5, radius: 1.5, windup: 950, crushAt: 1650, slamAt: 2300, out: 4.1, knock: 1.5, cd: 1000, anim: 'slam', whiff: 1000,
+    hint: 'มือหินยักษ์คว้าคนในวง 1.5 m ยกขึ้น บีบ 6 แล้วฟาดลงพื้น 26 · บล็อกได้ = คว้าไม่ติด · คว้าพลาด คนใช้เสียจังหวะ 1 วิ · เตือน 0.95 วิ วงเล็ก เดินออกก็พ้น',
+  },
+  huntmark: {
+    cls: 'bow', name: 'ตราล่าเหยื่อ', type: 'shot', dmg: 3, speed: 24, radius: 0.35, life: 0.6, windup: 250, knock: 0.2, cd: 10000, anim: 'shoot', look: 'huntshot',
+    mark: { need: 3, ms: 3500, wait: 600, dmg: 14 },
+    hint: 'ยิงติดตรา แล้วยิงโดนอีกสองดอกใน 3.5 วิ ตราเต็ม ศรวิญญาณแปดดอกแทงพร้อมกัน 14 · บล็อกธนูไม่ให้ตราเต็ม หรือสไลด์ตอนศรล้อมครบ',
+  },
+  winddragon: {
+    cls: 'bow', slot: 'v', gauge: true, name: 'มังกรวายุ', type: 'area', dmg: 38, reach: 8, radius: 2.4, windup: 750, knock: 0, cd: 1000, anim: 'shoot',
+    hits: [{ at: 580, dmg: 10, radius: 1.3, slow: 1200 }, { at: 1950, dmg: 28, knock: 2.4, heavy: true }],
+    hint: 'มังกรลมพุ่งผ่าน 10 ทำให้เดินช้า วนรอบเป้าไต่ขึ้นฟ้า แล้วดิ่งลง 28 · ปล่อยแล้วยิงต่อได้ · วิ่งออกจากวง 2.4 m ก่อนมังกรดิ่ง',
+  },
+  starjelly: {
+    cls: 'staff', name: 'แมงกะพรุนดารา', type: 'jelly', dmg: 4, slow: 700, windup: 420, zaps: [1100, 1800, 2500], life: 3300, radius: 2.2, speed: 2, hop: 900, hp: 2, knock: 0, cd: 12000, anim: 'cast', free: true,
+    hint: 'แมงกะพรุนลอยตามคู่ ช็อตใน 2.2 m 3 ครั้ง ครั้งละ 4 เดินช้าลง · เรายิงโดนคู่เมื่อไหร่ มันวาร์ปไปหาเขาทันที · ตีหรือยิงโดนมันสองทีก็แตก',
+  },
+  starchess: {
+    cls: 'staff', slot: 'v', gauge: true, name: 'หมากสวรรค์', type: 'chess', dmg: 44, reach: 7, windup: 800, cell: 1.1, falls: [1700, 2650, 3650], pieces: ['rook', 'knight', 'queen'], hit: [10, 10, 24], warn: 700, tar: 300, knock: 0.6, cd: 1000, anim: 'cast',
+    hint: 'กางกระดาน 9×9 ช่อง หมากยักษ์ตกทีละตัว: เรือโดนแนวกากบาท ม้าโดนตัวแอล ตัวละ 10 ควีนโดนแปดทิศ 24 · คู่ที่ยืนบนกระดานเดินหนืด · ช่องที่จะโดนสว่างก่อน 0.7 วิ ก้าวไปช่องมืด',
+  },
+  // ชุดที่ 5 (Man ติ 2026-12-26: หลายท่ากลไกซ้ำกัน ต่างแค่ภาพ) · แต่ละท่าต้องมีวิธีเล่นที่อาชีพอื่นไม่มี ----------
+  inkring: {
+    cls: 'sword', name: 'วงหมึกผนึก', type: 'inkring', dmg: 10, reach: 6, radius: 2.3, windup: 420, life: 2800, gap: 700, mire: 1200, close: 7, knock: 0, cd: 12000, anim: 'hslice',
+    hint: 'พู่กันตวัดวงหมึกล้อมคู่ 2.8 วิ ใครก้าวข้ามเส้นโดนหมึกบาด 10 หนืด และทิ้งรอยแยกตรงที่ข้าม · หมดเวลาวงหุบ คนข้างในโดน 7 · สไลด์ข้ามเส้นได้ไม่โดน',
+  },
+  inkworld: {
+    cls: 'sword', slot: 'v', gauge: true, name: 'ม้วนภาพหมึก', type: 'scroll', status: 'scroll', dmg: 20, reach: 8, radius: 1.9, windup: 700, life: 5000, knock: 0, cd: 1000, anim: 'cast', free: true,
+    stroke: { dmg: 5, speed: 17, radius: 0.5, life: 0.4, knock: 0.3 }, seal: { from: 500, wait: 650, dmg: 20, knock: 2, mire: 1200 },
+    hint: 'คลี่ม้วนภาพ ทั้งลานกลายเป็นภาพวาดหมึก 5 วิ ดาบเป็นพู่กัน ทุกครั้งที่ฟันมีเส้นหมึกพุ่งไปไกล 7 m โดนอีก 5 · กดซ้ำ ประทับตราแดงลงจุดที่เล็ง 20 แล้วม้วนภาพปิด · เส้นหมึกหลบข้างหรือบล็อกได้ ตราแดงมีเงาบอกก่อน 0.65 วิ',
+  },
+  bloodmoon: {
+    cls: 'dagger', slot: 'v', gauge: true, name: 'คืนจันทร์เลือด', type: 'buff', status: 'moon', dmg: 26, windup: 500, life: 6000, move: 1.15, bleed: 3000, sip: 1, harvest: { base: 8, perSec: 5, max: 26, reach: 20 }, knock: 0, cd: 1000, anim: 'cast', free: true,
+    hint: 'จันทร์แดงขึ้น 6 วิ เราวิ่งเร็วขึ้น ทุกครั้งที่ตีโดน คู่เลือดไหล 3 วิ และเลือดที่ไหลกลับมาหาเรา · จันทร์ดับ เลือดที่ยังไหลอยู่ระเบิดพร้อมกันสูงสุด 26 · หนีให้ห่างจนเลือดหยุดก่อนจันทร์ดับ',
+  },
+  deathmark: {
+    cls: 'dagger', slot: 'v', gauge: true, name: 'ตราประหาร', type: 'doom', dmg: 34, stab: 6, reach: 6.5, windup: 450, wait: 3500, base: 10, share: 0.5, max: 34, knock: 0, cd: 1000, anim: 'dslice',
+    hint: 'หายตัวไปโผล่ข้างหลังคู่ แทง 6 แล้วฝังตรา 3.5 วิ · ช่วงนั้นทำดาเมจใส่เขาเท่าไหร่ ตราเก็บไว้ครึ่งหนึ่ง แล้วเงาสี่ร่างฟันพร้อมกัน 10 บวกที่เก็บไว้ (ไม่เกิน 34) · สไลด์ตอนตราแตกหลบได้',
+  },
+  stormpillar: {
+    cls: 'hammer', slot: 'v', gauge: true, name: 'เสาอัสนี', type: 'pillar', dmg: 36, reach: 6.5, radius: 1.7, windup: 1000, slam: 14, life: 4500, knock: 0.8, cd: 1000, anim: 'slam',
+    tether: { every: 450, dmg: 4, radius: 0.45, max: 10 }, recall: { dmg: 18, radius: 0.8, windup: 250, run: 450, stun: 600 }, overload: 1,
+    hint: 'ค้อนสายฟ้ายักษ์ปักลง 14 (+1 ต่อประจุ) แล้วเป็นเสาอยู่ 4.5 วิ มีสายฟ้าโยงจากเสามาหาเรา ใครขวางสายโดนช็อตครั้งละ 4 · เดินให้สายกวาดผ่านคู่ · กดซ้ำ เรียกค้อนพุ่งกลับตามสาย 18 มึน 0.6 วิ',
+  },
+  galeheart: {
+    cls: 'bow', name: 'หัวใจพายุ', type: 'buff', status: 'gale', windup: 250, life: 5000, move: 1.25, haste: 0.7, knock: 0, cd: 15000, anim: 'cast', free: true,
+    hint: 'ดูดลมเข้าตัว 5 วิ วิ่งเร็วขึ้น 25% ยิงถี่ขึ้น 30% และหลุดจากหนืดกับช้าทันที · ไม่ทำดาเมจเอง ใช้ตอนตั้งหลักยิงหรือวิ่งหนี',
+  },
+  hawk: {
+    cls: 'bow', slot: 'v', gauge: true, name: 'เหยี่ยวพายุ', type: 'hawk', dmg: 9, windup: 600, life: 9000, dives: 5, gap: 900, wait: 420, radius: 1.05, mire: 900, knock: 0.4, reach: 9, cd: 1000, anim: 'shoot', free: true,
+    hint: 'เรียกเหยี่ยวมาบินเหนือหัว 9 วิ ธนูโดนใคร เหยี่ยวโฉบใส่คนนั้นอีก 9 และหนืด รวม 5 ครั้ง · กดซ้ำ สั่งโฉบจุดที่เล็งเอง · เงาเหยี่ยวบอกจุดก่อน 0.4 วิ ก้าวออกหรือบล็อกได้',
+  },
+  winddrake: {
+    cls: 'bow', slot: 'v', gauge: true, name: 'มังกรบัญชา', type: 'drake', dmg: 11, windup: 650, life: 4200, speed: 7, turn: 2.7, radius: 1.05, every: 800, gap: 400, knock: 1, reach: 8, cd: 1000, anim: 'shoot', free: true,
+    hint: 'ปล่อยมังกรลมออกไปเลื้อยเองทั่วลาน 4.2 วิ ชนใครโดน 11 · กดซ้ำกี่ครั้งก็ได้ มังกรหักเลี้ยวไปหาจุดที่เล็ง (แตะเร็ว = หันหาคู่) · มังกรเลี้ยววงกว้าง วิ่งตัดเข้าในโค้งหลบได้',
+  },
+  // สี่ท่าที่เคยพักไว้ (Man ขอกลับมา 2026-12-26 ให้คนเล่นเลือกใส่เอง) ----------
+  voltleap: {
+    cls: 'hammer', name: 'กระโจนอัสนี', type: 'leap', dmg: 13, reach: 5.5, radius: 1.7, windup: 650, knock: 0.5, ground: true, recover: 450, cd: 10000, anim: 'slam',
+    chase: { wait: 500, dmg: 6, radius: 1, reach: 4.5, charge: 2 },
+    hint: 'กระโดดไกล 5.5 m ทุบ 13 · ลงพื้นแล้วฟ้าผ่าตามไปที่คู่ใกล้สุดใน 4.5 m อีก 6 · ฟ้าผ่าโดน ได้ประจุ 2 ขีด · พื้นร้าวเตือน 0.5 วิ เดินออกทัน',
+  },
+  thundergod: {
+    cls: 'hammer', slot: 'v', gauge: true, name: 'ค้อนเทพสายฟ้า', type: 'area', dmg: 38, reach: 6.5, radius: 1.8, windup: 1100, knock: 0, cd: 1000, anim: 'slam',
+    hits: [{ at: 0, dmg: 20 }, { at: 400, dmg: 8, radius: 2.8 }, { at: 800, dmg: 10, radius: 3.8, knock: 2.2, heavy: true }],
+    overload: 2,
+    hint: 'ฟ้าผ่าลงค้อนแล้วทุบ 20 สายฟ้าขยายออกอีกสองชั้น 8 กับ 10 · ใช้ประจุที่สะสมไว้ทั้งหมด ทีแรกแรงขึ้นขีดละ 2 · เตือน 1.1 วิ ยิ่งออกไกลเร็วยิ่งโดนน้อยชั้น',
+  },
+  windstep: {
+    cls: 'bow', name: 'ก้าวลม', type: 'hop', dmg: 6, back: 3, count: 3, spread: 0.2, speed: 20, radius: 0.32, life: 0.5, windup: 380, knock: 0.4, cd: 9000, anim: 'shoot', look: 'galeshot',
+    tail: 2500, blast: { radius: 1.8, dmg: 4, push: 2.4 },
+    hint: 'ยิงศรลมใส่พื้นหน้าเท้า แรงระเบิดดีดเราถอย 3 m และผลักคนที่ประชิดออก 4 · กลางอากาศยิงพัดอีก 3 ดอก ดอกละ 6 · ลงพื้นแล้ววิ่งและยิงเร็วขึ้น 2.5 วิ',
+  },
+  starfall: {
+    cls: 'bow', slot: 'v', gauge: true, name: 'ฝนดาวตก', type: 'stars', dmg: 5, reach: 8, radius: 3, windup: 900, count: 20, every: 90, star: 0.7, knock: 0, cd: 1000, anim: 'shoot',
+    finale: { wait: 450, dmg: 20, radius: 2.4, knock: 2.2, heavy: true },
+    skyfire: { dmg: 5, radius: 0.9, wait: 350, gap: 400 },
+    hint: 'ดาวตก 20 ดวงทั่ววง 3 m ดวงละ 5 ปิดด้วยดวงใหญ่ 20 · ระหว่างฟ้าเปิดยิงต่อได้ ธนูที่โดนเรียกดาวตกเพิ่มอีก 5 · เตือน 0.9 วิ เดินระหว่างดวงหรือออกจากวง',
   },
   // ชุดที่ 2 (Man อนุมัติ 2026-11-30) ----------
   parry: {
     // ค่าเดิมก่อน 11-30: window 400, cd 8000, counter 15, stun 500, ลูกยิงแค่กันได้ไม่สวน
     cls: 'sword', name: 'กระจกมิติ', type: 'parry', window: 600, cd: 9000, counter: 18, stun: 1200, reflect: 0.6, whiff: 500, delay: 160, step: 1.1,
-    hint: 'กางกระจก 0.6 วิ โดนฟันช่วงนี้ = ไม่เสียเลือด ก้าวสวนฟันกลับ 18 มึน 1.2 วิ · ลูกยิงตีกลับไปหาคนยิง · ไม่มีใครตี = เสียจังหวะ 0.5 วิ',
+    gain: 20,
+    hint: 'กางกระจก 0.6 วิ โดนฟันช่วงนี้ = ไม่เสียเลือด ก้าวสวนฟันกลับ 18 มึน 1.2 วิ ได้เกจ 20 · ลูกยิงตีกลับไปหาคนยิง · ไม่มีใครตี = เสียจังหวะ 0.5 วิ',
   },
   leap: {
-    cls: 'hammer', slot: 'r', name: 'กระโจนถล่ม', type: 'leap', dmg: 16, reach: 5, radius: 1.9, windup: 600, knock: 1.2, launch: 700, ground: true, crack: 2000, recover: 600, cd: 10000, anim: 'slam',
-    hint: 'กระโดดไกล 5 m ทุบลงพื้น โดนแล้วลอยล้ม 0.7 วิ · พื้นแตกทำให้เดินช้า 2 วิ · พื้นร้าวเตือน กระโดดหลบได้',
+    cls: 'hammer', slot: 'r', name: 'กระโจนถล่ม', type: 'leap', dmg: 16, reach: 5, radius: 1.9, windup: 600, knock: 1.2, stun: 600, ground: true, crack: 2000, recover: 600, cd: 10000, anim: 'slam',
+    quake: { wait: 550, dmg: 5, inner: 1.7, outer: 3.5 },
+    hint: 'กระโดดไกล 5 m ทุบ 16 หินฟาดหัวมึน 0.6 วิ · อีกครึ่งวิคลื่นหินผุดไล่ออกนอกวง 5 · เศษหินค้าง 2 วิ เดินผ่านแล้วหนืด · กระโดดหลบได้',
   },
   venom: {
     cls: 'dagger', name: 'มีดพิษ', type: 'shot', dmg: 8, speed: 16, radius: 0.3, life: 1, windup: 140, knock: 0.4, slow: 2000, poison: 4000, cd: 9000, anim: 'jab', look: 'knife',
@@ -297,8 +445,9 @@ export const SKILLS = {
     hint: 'ปักหอกลงพื้น หอกผุดเป็นแนวตรง 3 จุดไกล 5.5 m โดนแล้วลอยล้ม · พื้นร้าวเตือน กระโดดหลบได้',
   },
   trap: {
-    cls: 'bow', slot: 'r', name: 'กับดัก', type: 'trap', dmg: 6, radius: 0.6, windup: 250, arm: 800, root: 1500, max: 6, knock: 0, cd: 6000, anim: 'chop',
-    hint: 'วางกับดักที่เท้า (สูงสุด 6 อัน) เหยียบแล้วโดนตรึง 1.5 วิ · อยู่จนกว่าจะมีคนเหยียบ โดนได้ทั้งสองฝั่ง กระโดดข้ามได้',
+    cls: 'bow', slot: 'r', name: 'กับดักเถาวัลย์', type: 'trap', dmg: 6, radius: 0.6, windup: 250, arm: 800, root: 1300, max: 4, sight: 2.6, knock: 0, cd: 6000, anim: 'chop',
+    expose: { dmg: 6, ms: 4000 },
+    hint: 'ซ่อนกับดักที่เท้า (สูงสุด 4 อัน) คู่มองไม่เห็นจนกว่าจะเข้าใกล้ 2.6 m · เหยียบแล้วเถาวัลย์รัดขา 1.3 วิ และเปราะ โดนธนูดอกถัดไปแรงขึ้น 6 · โดนได้ทั้งสองฝั่ง กระโดดข้ามได้',
   },
   icegrip: {
     cls: 'staff', name: 'น้ำแข็งเกาะขา', type: 'around', dmg: 6, radius: 2.4, windup: 350, knock: 0, root: 1500, ground: true, cd: 11000, anim: 'cast',
@@ -321,7 +470,8 @@ export const SKILLS = {
   },
   volley: {
     cls: 'bow', name: 'ศรแยกลม', type: 'shot', dmg: 8, count: 3, spread: 0.26, speed: 20, radius: 0.35, life: 1.2, windup: 280, knock: 0.6, cd: 7000, anim: 'shoot', look: 'galeshot',
-    hint: 'ยิง 3 ดอกเป็นพัด ดอกละ 8 · โดนเสาบังเหมือนธนูปกติ',
+    bounce: 0.6,
+    hint: 'ยิง 3 ดอกเป็นพัด ดอกละ 8 · ชนเสาหรือขอบลานแล้วเด้งต่อได้หนึ่งครั้ง',
   },
   frost: {
     cls: 'staff', name: 'วงน้ำแข็ง', type: 'around', dmg: 6, radius: 2.5, windup: 180, knock: 1.2, slow: 2000, cd: 9000, anim: 'cast',
@@ -336,7 +486,9 @@ export const SKILLS = {
 };
 // สกิลที่พักไว้ (Man: "สกินเก่าไม่ต้องลบก็ได้ เผื่อได้กลับมาใช้") · กติกา/effect/เทสยังอยู่ครบ
 // มีดพิษ น้ำแข็งเกาะขา พัก 2026-12-25 (ชุดที่ 3 มาแทน) · สวนกลับกับยิงกระจายกลับมา 2026-12-26 หน้าตาใหม่
-export const SKILLS_OFF = ['bash', 'whirl', 'sweep', 'frost', 'knife', 'venom', 'icegrip'];
+// firewheel, starfall: พักไว้ในคลังตามที่ Man สั่ง 2026-12-26 ภาพและกติกายังอยู่ครบ จะหยิบไปปรับใช้ทีหลัง
+// ก้าวผ่ามิติ จันทร์แดง ร้อยเงา ค้อนเทพสายฟ้า วิหควายุ มังกรวายุ: กลไกซ้ำกับท่าอื่น ชุดที่ 5 มาแทน 2026-12-26
+export const SKILLS_OFF = ['riftstep', 'redmoon', 'nightline', 'thundergod', 'stormbird', 'winddragon', 'firewheel', 'starfall', 'bash', 'whirl', 'sweep', 'frost', 'knife', 'venom', 'icegrip'];
 
 // ---------- เกจไม้ตาย + กลไกประจำอาชีพ (Man เลือก 2026-12-25) ----------
 // ทำดาเมจได้ 1 ต่อหน่วย โดนตีได้ครึ่ง → คนกำลังแพ้ก็มีไม้ตายให้พลิก · โหมดลองอาวุธเกจเต็มตลอด
@@ -344,7 +496,7 @@ export const GAUGE = { max: 100, deal: 1, take: 0.5, perfect: 10 };
 // max = จำนวนขีดที่โชว์ใต้ช่องสกิล · ขีดนับที่ server (f.stack) หน้าเว็บแค่วาด
 export const PASSIVES = {
   sword: { name: 'รอยแยก', max: 3, ttl: 10000, gap: 0.7, text: 'ฟันโดนทิ้งรอยแยก ใช้เก็บดาบให้ระเบิด' },
-  dagger: { name: 'ตราเลือด', max: 3, ttl: 6000, text: 'แทงโดนติดตรา ยิ่งเยอะระบำเลือดยิ่งแรง' },
+  dagger: { name: 'ตราเลือด', max: 3, ttl: 6000, bleed: 3000, text: 'แทงโดนติดตรา ครบ 3 ขีด คู่เลือดไหล' },
   hammer: { name: 'ประจุ', max: 5, stun: 700, text: 'ตี โดนตี หรือบล็อก ครบ 5 สกิลถัดไปมึน' },
   bow: { name: 'ลมส่ง', max: 1, range: 6, ms: 2500, move: 1.2, haste: 0.8, text: 'ยิงโดนจากไกล วิ่งและยิงเร็วขึ้น' },
   staff: { name: 'เข็มเวลา', max: 3, boost: 1.2, refund: 2500, text: 'ร่ายครั้งที่ 4 แรงขึ้น คืนคูลดาวน์' },
@@ -405,8 +557,8 @@ export const CHARGES = {
     hint: 'พุ่งแทงไปข้างหน้า 2.4 m แรงสุด 26',
   },
   backstab: {
-    cls: 'dagger', name: 'แทงหลัง', type: 'melee', dmg: 14, range: 1.6, arc: 80, windup: 100, knock: 0.8, lunge: 1.6, back: 2, anim: 'dchop',
-    hint: 'พุ่งแทงคู่ ถ้าอยู่ข้างหลังเขา ดาเมจ ×2 + เลือดไหล 3 วิ',
+    cls: 'dagger', name: 'ย่องแทง', type: 'melee', dmg: 12, range: 1.9, arc: 110, windup: 120, knock: 0.3, lunge: 2.8, back: 2, bleed: 2000, anim: 'dchop',
+    hint: 'พุ่งเข้าหาคู่ 2.8 m แทงแล้วเลือดไหล 2 วิ · แทงจากข้างหลัง ดาเมจ ×2',
   },
   quake: {
     cls: 'hammer', name: 'ทุบแผ่นดิน', type: 'around', ground: true, dmg: 28, radius: 3, windup: 220, knock: 3, stun: 900, anim: 'slam',
@@ -443,32 +595,42 @@ export function chargeSpec(key, power) {
   return { ...c, key, dmg: Math.round(c.dmg * k), knock: c.knock * k, heavy: true, power };
 }
 
-// ---------- คลังสกิล (Man ขอ 2026-12-26: อาชีพละ 5 ท่า เลือกวางลงช่องเอง) ----------
+// ---------- คลังสกิล (Man ขอ 2026-12-26: เลือกวางลงช่องเอง · ตอนนี้อาชีพละ 8 ท่า ธรรมดา 5 ไม้ตาย 3) ----------
 // skill = ลงช่อง Q หรือ R ก็ได้ ห้ามซ้ำกัน · ult = ลงช่อง V อย่างเดียว เพราะใช้เกจ · ตัวหน้าสุดคือชุดเริ่มต้น
 export const SKILL_POOL = {
-  sword: { skill: ['riftwave', 'riftburst', 'parry', 'riftstep'], ult: ['riftcut', 'daybreak'] },
-  dagger: { skill: ['shadow', 'bloodrush', 'bloodweb', 'bloodfan'], ult: ['redmoon', 'nightline'] },
-  hammer: { skill: ['thrown', 'leap', 'faultline', 'eruption'], ult: ['gravity', 'firewheel'] },
-  bow: { skill: ['cyclone', 'trap', 'volley', 'galepush'], ult: ['skybeam', 'stormbird'] },
-  staff: { skill: ['blackhole', 'rewind', 'orbit', 'sandglass'], ult: ['timestop', 'loom'] },
+  sword: { skill: ['riftwave', 'riftburst', 'parry', 'inkring', 'inkline'], ult: ['riftcut', 'daybreak', 'sakura', 'inkworld'] },
+  dagger: { skill: ['shadow', 'bloodrush', 'bloodweb', 'bloodfan', 'shadowchain'], ult: ['bloodmoon', 'deathmark', 'nightbeast'] },
+  hammer: { skill: ['thrown', 'leap', 'voltleap', 'faultline', 'eruption', 'rockwall'], ult: ['gravity', 'stormpillar', 'titanhand'] },
+  bow: { skill: ['cyclone', 'windstep', 'trap', 'volley', 'galepush', 'huntmark', 'galeheart'], ult: ['skybeam', 'hawk', 'winddrake'] },
+  staff: { skill: ['blackhole', 'rewind', 'orbit', 'sandglass', 'starjelly'], ult: ['timestop', 'loom', 'starchess'] },
   // อาชีพที่พักไว้ มีท่าเดียว
   spear: { skill: ['spikes'], ult: [] },
   shield: { skill: ['bash'], ult: [] },
 };
+// สกิลเดียวที่มีหลายรูปแบบ (Man ขอ 2026-12-26 เพราะท่าคล้ายกัน): เลือกรูปแบบตอนจัดชุด ใส่พร้อมกันสองช่องไม่ได้
+// ตัวแรกคือรูปแบบเริ่มต้น · labels เรียงตรงกับ keys
+export const SKILL_FORMS = [
+  { name: 'กระโจนทุบ', keys: ['leap', 'voltleap'], labels: ['แผ่นดินไหว', 'สายฟ้า'] },
+  { name: 'ธนูลม', keys: ['cyclone', 'windstep'], labels: ['พายุดูด', 'ถอยยิงพัด'] },
+];
+export const formOf = (key) => SKILL_FORMS.find((f) => f.keys.includes(key)) ?? null;
+export const sameSkill = (a, b) => a === b || Boolean(formOf(a)?.keys.includes(b));
+// คลังแบบที่คนเห็น: สกิลหลายรูปแบบนับเป็นช่องเดียว (ใช้ตัวแรกเป็นตัวแทน)
+export const poolTiles = (keys) => keys.filter((key) => (formOf(key)?.keys[0] ?? key) === key);
 export const SLOTS = ['q', 'r', 'v'];
 export const poolFor = (cls, slot) => SKILL_POOL[cls]?.[slot === 'v' ? 'ult' : 'skill'] ?? [];
 // ชุดที่ผู้เล่นส่งมา → ชุดที่ใช้ได้จริง · ท่าผิดอาชีพ/ผิดช่อง/ซ้ำกัน = เติมด้วยท่าแรกที่ยังว่าง
 export function cleanSkills(cls, raw) {
   const { skill, ult } = SKILL_POOL[cls];
   const asked = (slot) => (poolFor(cls, slot).includes(raw?.[slot]) ? raw[slot] : null);
-  const q = asked('q') ?? skill.find((key) => key !== asked('r')) ?? null;
-  const r = asked('r') && asked('r') !== q ? asked('r') : skill.find((key) => key !== q) ?? null;
+  const q = asked('q') ?? skill.find((key) => !sameSkill(key, asked('r'))) ?? null;
+  const r = asked('r') && !sameSkill(asked('r'), q) ? asked('r') : skill.find((key) => !sameSkill(key, q)) ?? null;
   return { q, r, v: asked('v') ?? ult[0] ?? null };
 }
-// วางท่าลงช่อง: ท่านั้นอยู่อีกช่องอยู่แล้ว = สลับที่กัน · วางผิดช่อง = ชุดเดิม
+// วางท่าลงช่อง: ท่านั้น (หรืออีกรูปแบบของมัน) อยู่อีกช่องอยู่แล้ว = สลับที่กัน · วางผิดช่อง = ชุดเดิม
 export function placeSkill(cls, skills, slot, key) {
   if (!poolFor(cls, slot).includes(key)) return skills;
-  const from = SLOTS.find((s) => skills[s] === key);
+  const from = SLOTS.find((s) => sameSkill(skills[s], key));
   return cleanSkills(cls, { ...skills, ...(from ? { [from]: skills[slot] } : {}), [slot]: key });
 }
 const DEFAULT_SKILLS = Object.fromEntries(Object.keys(SKILL_POOL).map((cls) => [cls, cleanSkills(cls)]));
@@ -571,17 +733,30 @@ export const clampArena = (v) => clamp(v, -(ARENA_HALF - BODY_RADIUS), ARENA_HAL
 
 // จุด (x, z) อยู่ในสิ่งกีดขวางไหม (pad = เผื่อรัศมี เช่น ตัวคน/ลูกไฟ) · obstacles = ของแผนที่นั้น (obstaclesOf)
 export function inPillar(x, z, pad = 0, obstacles = PILLARS) {
-  return obstacles.some((p) => Math.abs(x - p.x) < p.sx + pad && Math.abs(z - p.z) < p.sz + pad);
+  return obstacles.some((p) => {
+    let [dx, dz] = [x - p.x, z - p.z];
+    // กำแพงของกำแพงภูผาวางเฉียงได้ ต้องหมุนจุดเข้าแกนของกำแพงก่อนเทียบ
+    if (p.ry) [dx, dz] = [dx * Math.cos(p.ry) - dz * Math.sin(p.ry), dx * Math.sin(p.ry) + dz * Math.cos(p.ry)];
+    return Math.abs(dx) < p.sx + pad && Math.abs(dz) < p.sz + pad;
+  });
 }
 
 // จุดลงของกระโจน: มีศัตรูอยู่ทางที่เล็งในระยะ = ลงตรงตัวเขา (ตำแหน่งตอนกด เดินออกก็พ้น) · ไม่มี = สุดระยะ · ติดเสาถอยเข้ามา
 // ใช้ร่วมกันทั้ง server (ตัดสิน) และหน้าเว็บ (พุ่งทันทีตอนกด ไม่รอ server ตอบ) · foes = [{ x, z }]
 const cm = (v) => Math.round(v * 100) / 100;
+// ท่าที่เล็งเองได้ว่าจะลงใกล้หรือไกล · s.put = จุดลงห่างกี่เมตร (ไม่มี = ล็อกคู่ให้เอง)
+const PLACED = new Set(['leap', 'shadow', 'loom', 'grab', 'stars', 'chess', 'inkring', 'pillar', 'hawk', 'drake', 'scroll']);
+export const placeReach = (s) => (PLACED.has(s?.type) || (s?.type === 'area' && !s.self) ? s.reach : 0);
+// ค่าที่หน้าเว็บส่งมา → สเปกของครั้งนี้ · ห้ามเกินระยะของท่า
+export function aimedSpec(s, put) {
+  const far = placeReach(s);
+  return far && Number.isFinite(put) ? { ...s, put: Math.min(far, Math.max(0.5, put)) } : s;
+}
 export function leapLanding(from, ry, s, foes, obstacles) {
   const fx = Math.sin(ry);
   const fz = Math.cos(ry);
-  let d = s.reach;
-  for (const foe of foes) {
+  let d = s.put ?? s.reach;
+  for (const foe of s.put ? [] : foes) {
     const dx = foe.x - from.x;
     const dz = foe.z - from.z;
     const dist = Math.hypot(dx, dz);
@@ -611,8 +786,9 @@ export function farthestSpot(from, ry, reach, obstacles) {
   return { x: from.x, z: from.z };
 }
 // ศูนย์กลางท่าวง: ใส่คู่ที่ใกล้สุดในระยะและอยู่แถวทิศที่เล็ง · ไม่มี = ข้างหน้า
-const POINT_CONE = Math.cos((60 * Math.PI) / 180);
+export const POINT_CONE = Math.cos((60 * Math.PI) / 180);
 export function castPoint(from, ry, s, foes) {
+  if (s.put) return { x: clampArena(from.x + Math.sin(ry) * s.put), z: clampArena(from.z + Math.cos(ry) * s.put) };
   const aimed = foes.map((f) => ({ x: f.x, z: f.z, d: Math.hypot(f.x - from.x, f.z - from.z) }))
     .filter((f) => f.d <= s.reach && (f.d < 0.5 || (Math.sin(ry) * (f.x - from.x) + Math.cos(ry) * (f.z - from.z)) / f.d >= POINT_CONE))
     .sort((a, b) => a.d - b.d)[0];
@@ -630,9 +806,82 @@ export function loomLines(center, ry, s) {
     return { x: cm(center.x + Math.cos(a) * side - Math.sin(a) * (s.length / 2)), z: cm(center.z - Math.sin(a) * side - Math.cos(a) * (s.length / 2)), ry: a };
   });
 }
+// ดาวตกแต่ละดวงลงตรงไหน: กระจายทั่ววงเท่า ๆ กัน (ไม่กองกลาง) แต่ลำดับสลับไปมา เดาดวงถัดไปไม่ได้ · seed = มุมเริ่ม
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+export function starDrops(center, s, seed) {
+  return Array.from({ length: s.count }, (_, i) => {
+    const j = (i * 7) % s.count;
+    const r = s.radius * Math.sqrt((j + 0.5) / s.count);
+    const a = seed + j * GOLDEN;
+    return { x: cm(center.x + Math.cos(a) * r), z: cm(center.z + Math.sin(a) * r) };
+  });
+}
 // ค้อนที่ขว้าง: k 0..1 = ไปแล้ววนกลับจุดเดิม โค้งออกข้างให้ขากลับคนละแนวกับขาไป
 export function throwPoint(from, ry, s, k) {
   const g = k < 0.5 ? 1 - (1 - k * 2) ** 2 : 1 - (k * 2 - 1) ** 2;
   const side = Math.sin(k * Math.PI * 2) * s.sway;
   return { x: from.x + Math.sin(ry) * (0.5 + g * (s.reach - 0.5)) + Math.cos(ry) * side, z: from.z + Math.cos(ry) * (0.5 + g * (s.reach - 0.5)) - Math.sin(ry) * side };
+}
+
+// ---------- สกิลชุดที่ 4 ----------
+// จุด p เทียบกับคนยืนที่ from หันไป ry · along = ข้างหน้า, side = ข้างขวา (แกนเดียวกับภาพเอฟเฟกต์)
+export function localOf(from, ry, p) {
+  const [dx, dz] = [p.x - from.x, p.z - from.z];
+  return { along: dx * Math.sin(ry) + dz * Math.cos(ry), side: dx * Math.cos(ry) - dz * Math.sin(ry) };
+}
+export const aheadOf = (from, ry, along, side = 0) => ({ x: from.x + Math.sin(ry) * along + Math.cos(ry) * side, z: from.z + Math.cos(ry) * along - Math.sin(ry) * side });
+// กล่องกันเดิน/กันลูกยิงของกำแพง (โครงเดียวกับ obstacles ของแผนที่)
+export const wallBox = (from, ry, s) => ({ ...aheadOf(from, ry, s.ahead), sx: s.half, sz: s.thick, h: 2.6, ry });
+// จุดตัดของสองเส้น (ไม่ตัดกัน = กลางเส้นล่าสุด) · ใช้วางตราประทับของพู่กันสังหาร
+export function crossOf([one, two]) {
+  const mid = (l) => ({ x: (l.a.x + l.b.x) / 2, z: (l.a.z + l.b.z) / 2 });
+  if (!two) return mid(one);
+  const [ax, az] = [one.b.x - one.a.x, one.b.z - one.a.z];
+  const [bx, bz] = [two.b.x - two.a.x, two.b.z - two.a.z];
+  const det = ax * bz - az * bx;
+  if (Math.abs(det) < 1e-3) return mid(two);
+  const t = ((two.a.x - one.a.x) * bz - (two.a.z - one.a.z) * bx) / det;
+  return t >= 0 && t <= 1 ? { x: one.a.x + ax * t, z: one.a.z + az * t } : mid(two);
+}
+// คนในกำมือหินอยู่ตรงไหน ณ t ms หลังกดท่า · y = สูงจากพื้น, out = เลยจุดที่โดนคว้าไปข้างหน้า
+// ภาพมือ (vfx) กับตำแหน่งตัวคน (server และทุกเครื่อง) ใช้สูตรเดียวกัน คนจึงไม่หลุดจากมือ
+export function graspAt(s, t) {
+  const k = (from, to) => clamp((t - from) / (to - from), 0, 1);
+  const HIGH = 4;
+  const rise = 0.55 * k(s.windup, s.windup + 60) + (HIGH - 0.55) * (1 - (1 - k(s.windup + 190, s.crushAt - 150)) ** 3);
+  if (t < s.crushAt + 100) return { y: rise, out: 0 };
+  const lean = -0.3 * (1 - (1 - k(s.crushAt + 100, s.slamAt - 220)) ** 3) + 1.92 * k(s.slamAt - 220, s.slamAt) ** 2.4;
+  return { y: Math.max(0, HIGH * Math.cos(lean)), out: HIGH * Math.sin(lean) };
+}
+// ---------- หมากสวรรค์ ----------
+export const CHESS_HALF = 4; // 9 ช่อง นับจากช่องกลางออกไปข้างละ 4
+export const chessHits = (kind, dx, dz) => {
+  const [a, b] = [Math.abs(dx), Math.abs(dz)];
+  if (!a && !b) return true; // ใต้ตัวหมาก
+  if (kind === 'knight') return a + b === 3 && a > 0 && b > 0;
+  return !a || !b || (kind === 'queen' && a === b);
+};
+export function chessCell(board, p) {
+  const { along, side } = localOf(board, board.ry, p);
+  return { x: Math.round(side / board.cell), z: Math.round(along / board.cell) };
+}
+export const onBoard = (c) => Math.abs(c.x) <= CHESS_HALF && Math.abs(c.z) <= CHESS_HALF;
+// ---------- สกิลชุดที่ 5 ----------
+// แรงดูดตอนผ่านไป k (0..1) ของเวลาดูด · ramp = ตอนจบแรงกี่เท่าของตอนเริ่ม (server กับหน้าเว็บใช้สูตรเดียวกัน)
+export const pullSpeed = (z, k) => z.speed * (1 + ((z.ramp ?? 1) - 1) * clamp(k, 0, 1));
+// จุด p ห่างจากเส้น a→b เท่าไหร่ (สายฟ้าโยง)
+export function lineGap(a, b, p) {
+  const [dx, dz] = [b.x - a.x, b.z - a.z];
+  const k = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return Math.hypot(p.x - a.x - dx * k, p.z - a.z - dz * k);
+}
+// มังกรบัญชาเดินหนึ่งก้าว: หันเข้าหาจุดหมายได้ทีละนิด วงเลี้ยวจึงกว้าง · ถึงแล้วเลยไปแล้ววนกลับเอง
+// edge = ขอบที่บินไปถึง (หน้าเว็บใช้พิกัดทั้งฉาก จึงไม่ตัดขอบเอง รอจุดจริงจาก server)
+export function drakeStep(d, s, dt, edge = ARENA_HALF) {
+  const want = Math.atan2(d.goal.x - d.x, d.goal.z - d.z);
+  const off = Math.atan2(Math.sin(want - d.ry), Math.cos(want - d.ry));
+  const ry = d.ry + clamp(off, -s.turn * dt, s.turn * dt);
+  const x = clamp(d.x + Math.sin(ry) * s.speed * dt, -edge, edge);
+  const z = clamp(d.z + Math.cos(ry) * s.speed * dt, -edge, edge);
+  return { ry, x, z };
 }

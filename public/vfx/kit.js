@@ -81,6 +81,25 @@ export function createKit(core) {
       core.solid(kind, { mode: 'toss', x: x + Math.sin(a) * r, y, z: z + Math.cos(a) * r, vx: Math.sin(a) * v, vy: up * rand(0.6, 1.1), vz: Math.cos(a) * v, g: 14, spin: rand(4, 9), w, h: w * 1.3, life: life * rand(0.8, 1.1), body, core: hot ?? body, glow, cool: 0.5 });
     }
   }
+  // หลุมกระแทกจริง: แผ่นพื้นถูกงัดเอียงออกรอบหลุม เศษหินปลิวหนักเบาไม่เท่ากัน ฝุ่นพุ่งขึ้นแล้วไหลออก
+  // power 0..2 = ความหนัก · hot = ร้อนในร่องแค่ไหน (0 = หินล้วน) · flat = วาดรอยแตกและฝุ่นให้ด้วย
+  function crater(x, z, { r, power = 1, hot = 0.25, life = 1.3, ember = PAL.hammer.body, flat = true }) {
+    if (flat) crack(x, z, { pal: PAL.hammer, r: r * 1.15, life: life + 0.7, hot: Math.min(1, hot * 1.4) });
+    const plates = amount(7 + power * 3);
+    for (let i = 0; i < plates; i += 1) {
+      const a = (i / plates) * Math.PI * 2 + rand(-0.2, 0.2);
+      const d = r * rand(0.68, 0.96);
+      const w = r * rand(0.3, 0.5);
+      core.solid('rock', { mode: 'rise', x: x + Math.sin(a) * d, y: -0.1, z: z + Math.cos(a) * d, a, lean: rand(0.55, 1.05), spin: rand(0, 6), w, d: w * rand(0.5, 0.9), h: rand(0.45, 0.8) * (0.85 + power * 0.4), life: life * rand(0.8, 1.15), delay: d * 0.03, body: i % 3 ? EARTH.rockDark : EARTH.rock, core: ember, glow: hot * rand(0.4, 1.2), cool: 0.9 });
+    }
+    // เศษใหญ่ลอยช้า เศษเล็กพุ่งแรง น้ำหนักจึงดูต่างกัน
+    debris(x, z, { n: 4 + power * 3, r: r * 0.35, speed: 1.8 + power * 0.7, up: 4.2 + power * 1.1, size: 0.24, hot: ember, glow: hot, life: 1.15 });
+    debris(x, z, { n: 10 + power * 8, r: r * 0.5, speed: 3.6 + power * 1.3, up: 5.4 + power * 1.3, size: 0.09, hot: ember, glow: hot, life: 0.95 });
+    if (!flat) return; // ผู้เรียกมีฝุ่นแบบนุ่มของตัวเอง
+    // ฝุ่นบางและจางไว ห้ามบังตัวคน (ยังต้องเห็นว่าคู่อยู่ไหน)
+    dust(x, z, { n: 7 + power * 2, ring: r * 0.8, up: 0.35, speed: 2.8 + power, size: 0.24 + power * 0.05, life: 0.5 + power * 0.1, body: EARTH.dust, core: EARTH.dustDark, alpha: 0.5 });
+    dust(x, z, { n: 3 + power * 2, ring: r * 0.3, up: 2.6 + power, speed: 0.7, size: 0.2 + power * 0.05, life: 0.5 + power * 0.1, body: EARTH.dust, core: EARTH.dustDark, alpha: 0.42 });
+  }
   // เรียกทุกเฟรมได้ แต่ทำจริงห่างกัน gap วินาที (จำนวนไม่ขึ้นกับความเร็วเครื่อง)
   function paced(key, name, gap, fn) {
     const mine = last.get(key) ?? {};
@@ -90,5 +109,5 @@ export function createKit(core) {
     mine[name] = now;
     fn();
   }
-  return { shards, stars, dust, burst, cut, crescent, shock, hoop, lance, crack, stain, groundCut, crown, debris, paced, pal: PAL };
+  return { shards, stars, dust, burst, cut, crescent, shock, hoop, lance, crack, stain, groundCut, crown, debris, crater, paced, pal: PAL };
 }

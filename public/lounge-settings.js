@@ -26,7 +26,8 @@ export function cleanSettings(raw, mac = isMac()) {
   // drag = ไม่ล็อกเมาส์ในลานประลอง (ลาก = หมุนกล้อง · คลิก = ตี)
   const drag = typeof raw?.drag === 'boolean' ? raw.drag : mac;
   const tips = raw?.tips !== false; // คำสอนในลานประลอง (คนเล่นเป็นแล้วปิดได้)
-  return { quality, sens, drag, tips };
+  const aim = raw?.aim !== false; // กดปุ่มสกิลค้างดูระยะ (ปิด = ออกท่าทันทีตอนกด)
+  return { quality, sens, drag, tips, aim };
 }
 
 function load() {

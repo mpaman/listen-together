@@ -148,7 +148,7 @@ test('ยิงกระจาย (นักธนู): 3 ลูกแผ่อ�
   const { arena, match, t } = duel('bow', 'sword', 6, 'volley');
   useSkill(match, 'a', 0, t);
   const events = advance(arena, t, 1200);
-  assert.equal(events.filter((e) => e.type === 'shot').length, SKILLS.volley.count);
+  assert.equal(events.filter((e) => e.type === 'shot' && e.life === SKILLS.volley.life).length, SKILLS.volley.count); // ลูกที่เด้งขอบอายุสั้นกว่า
   const hits = hitsOn(events, 'b');
   assert.ok(hits.length >= 1);
   assert.ok(hits.every((h) => h.dmg === SKILLS.volley.dmg && h.weapon === 'volley'));
@@ -193,7 +193,7 @@ test('ทุกอาชีพใช้สกิลที่ไม่ได้�
   for (const key of SKILLS_OFF) assert.ok(SKILLS[key]);
 });
 
-test('กระโจนถล่ม: ลงตรงตัวคู่ในระยะ · โดนแล้วลอย · พื้นแตกทำให้ช้า · กระโดดทันไม่โดน', () => {
+test('กระโจนถล่ม: ลงตรงตัวคู่ในระยะ · โดนแล้วมึน · เศษหินทำให้หนืด · กระโดดทันไม่โดน', () => {
   const { arena, match, t } = duel('hammer', 'sword', 4);
   const s = SKILLS.leap;
   const res = useSkill(match, 'a', 0, t);
@@ -201,11 +201,11 @@ test('กระโจนถล่ม: ลงตรงตัวคู่ในร
   assert.equal(act(match, 'a', 'roll', t + 100), null, 'กลางอากาศทำอย่างอื่นไม่ได้');
   const events = advance(arena, t, s.windup + 50);
   const ev = hitsOn(events, 'b')[0];
-  assert.equal(ev.launch, s.launch);
+  assert.equal(ev.stun, s.stun);
   assert.ok(events.some((e) => e.type === 'zone'));
   assert.ok(Math.abs(match.fighters.a.pose.z - 3.6) < 0.05);
   advance(arena, t + s.windup + 50, 200);
-  assert.ok(match.fighters.b.slowUntil > t + s.windup + 250);
+  assert.ok(match.fighters.b.mireUntil > t + s.windup + 250);
 
   const two = duel('hammer', 'sword', 4);
   useSkill(two.match, 'a', 0, two.t);
@@ -348,7 +348,7 @@ test('publicMatch ส่งสถานะที่เหลือ เลือ�
   const pub = publicMatch(match, t);
   assert.equal(pub.fighters[0].hpMax, hpMaxOf('hammer'));
   assert.deepEqual(pub.fighters[1].status, { stun: 500 });
-  assert.deepEqual(pub.field, { traps: [], zones: [], orb: null, rifts: [] });
+  assert.deepEqual(pub.field, { traps: [], zones: [], orb: null, rifts: [], walls: [], patches: [], jellies: [], forge: [] });
   assert.ok(STATUS_KINDS.includes('bleed'));
 });
 

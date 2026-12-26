@@ -16,7 +16,7 @@ export function createVfxCore(scene, { detail = 1, calm = () => false } = {}) {
   let k = detail;
   const ground = createQuads(scene, { cap: 40, uniforms, order: 11, ground: true });
   const smoke = createQuads(scene, { cap: 180, uniforms, order: 12 });
-  const solids = createSolids(scene, { cap: 72, order: 0 });
+  const solids = createSolids(scene, { cap: 150, order: 0 });
   const bands = createBands(scene, { cap: 64, uniforms, order: 13 });
   const trails = createTrails(scene, { order: 14 });
   const spark = createQuads(scene, { cap: 520, uniforms, order: 15 });

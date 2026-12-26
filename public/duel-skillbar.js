@@ -5,7 +5,7 @@ export const skillImage = (key) => `/img/skills/${key}.webp`;
 
 export const SKILLBAR_HTML = SLOTS.map((slot) => `
       <div class="duel-skill" data-slot="${slot}" hidden>
-        <span class="duel-skill-art"><img alt="" width="192" height="192" draggable="false"><i class="fill"></i><i class="sweep"></i><b class="sec"></b><kbd></kbd></span>
+        <span class="duel-skill-art"><img alt="" width="192" height="192" draggable="false"><i class="fill"></i><i class="sweep"></i><b class="sec"></b><kbd></kbd><em class="ult-tag" hidden>พร้อม</em></span>
         <span class="duel-skill-nm"></span>
       </div>`).join('');
 export const PASSIVE_HTML = '<div class="duel-passive" hidden><span></span><i class="pips" aria-hidden="true"></i></div>';
@@ -31,7 +31,7 @@ export function createSkillBar(root) {
   }
   function drawTimed(tile, { left, total }, { empty, again }) {
     tile.style.setProperty('--p', (again ? 0 : left / Math.max(1, total)).toFixed(3));
-    put(tile.querySelector('.sec'), again ? 'สลับ' : secText(left));
+    put(tile.querySelector('.sec'), again ? 'กดซ้ำ' : secText(left));
     setCooling(tile, left > 0 && !again);
     tile.classList.toggle('is-empty', Boolean(empty) && left <= 0);
     tile.classList.toggle('is-again', Boolean(again));
@@ -40,7 +40,10 @@ export function createSkillBar(root) {
     const k = Math.min(1, gauge / GAUGE.max);
     tile.style.setProperty('--g', k.toFixed(3));
     put(tile.querySelector('.sec'), k >= 1 ? '' : `${Math.floor(k * 100)}%`);
+    if (k >= 1 && !tile.classList.contains('is-full')) setCooling(tile, true); // เพิ่งเต็ม = วาบหนึ่งครั้ง
+    setCooling(tile, false);
     tile.classList.toggle('is-full', k >= 1);
+    tile.querySelector('.ult-tag').hidden = k < 1;
   }
 
   return {
@@ -54,7 +57,6 @@ export function createSkillBar(root) {
         const s = SKILLS[key];
         tile.className = `duel-skill${s.gauge ? ' is-ult' : ''}`;
         tile.style.setProperty('--cls', color);
-        tile.title = `${s.name}: ${s.hint}`;
         tile.querySelector('img').src = skillImage(key);
         put(tile.querySelector('kbd'), keys[slot]);
         put(tile.querySelector('.duel-skill-nm'), s.name);
@@ -67,8 +69,9 @@ export function createSkillBar(root) {
       put(passive.querySelector('span'), p.name);
       pips.innerHTML = '<b></b>'.repeat(p.max);
     },
-    // cds = { q: { left, total }, r: … } ms · emptySlot = ช่องที่เงื่อนไขยังไม่ครบ · swapSlot = ช่องที่กดซ้ำสลับที่ได้
-    render({ cds, gauge, stack, emptySlot, swapSlot }) {
+    // cds = { q: { left, total }, r: … } ms · emptySlot = ช่องที่เงื่อนไขยังไม่ครบ · aimSlot = ช่องที่กดค้างดูระยะ · swapSlot = ช่องที่กดซ้ำได้ตอนนี้
+    render({ cds, gauge, stack, emptySlot, swapSlot, aimSlot }) {
+      for (const slot of SLOTS) tiles[slot].classList.toggle('is-aim', slot === aimSlot);
       for (const slot of ['q', 'r']) drawTimed(tiles[slot], cds[slot], { empty: slot === emptySlot, again: slot === swapSlot });
       drawGauge(tiles.v, gauge);
       [...pips.children].forEach((pip, i) => pip.classList.toggle('is-on', i < stack));

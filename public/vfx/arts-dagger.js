@@ -29,18 +29,32 @@ export function daggerArts({ fx, core, stage, own, spot, world, boom, gather, sl
     core.after(s.windup / 1000, () => {
       const there = spot(at, ry);
       const life = ms / 1000;
+      const mine = { alive: true };
       const slow = (k) => Math.min(1, k * life * 6) * Math.min(1, (1 - k) * life * 3);
-      w.line('beam', [e.pos.x, 0.8, e.pos.z], [at.x, 0.8, at.z], { ...B(), w: 0.24, life: 0.4, a: 1 });
+      // เงาไหลไปตามพื้นก่อน แล้วลุกขึ้นยืน
+      w.line('ink', [e.pos.x, 0.05, e.pos.z], [at.x, 0.05, at.z], { ...B(), c2: [0.5, 0.05, 0.15], w: 0.5, life: 0.55, p: (k) => out(inn(0, 0.5, k)), a: (k) => 1 - k * k, order: 9 });
+      const body = there.ghost(e, { at: [0, 0, 0], c: { ...B(), lit: [0.85, 0.05, 0.3] }, anim: 'dchop', sec: 0.7, hitAt: 0.25, life, glow: 1 });
       const parts = [
-        there.ghost(e, { at: [0, 0, 0], c: B(), anim: 'dchop', sec: 0.9, hitAt: 0.25, life, glow: 0.7 }),
-        there.put('ring', { ...B(), at: [0, 0.04, 0], size: 0.78, life, face: 'flat', a: slow }),
-        there.put('spiral', { ...B(), at: [0, 0.035, 0], size: 0.95, life, face: 'flat', p: 2.2, a: (k) => 0.55 * slow(k) }),
+        body,
+        there.put('dark', { ...B(), real: true, at: [0, 0.03, 0], size: 1.15, life, face: 'flat', a: (k) => slow(k), order: 6 }),
+        there.put('timer', { ...B(), real: true, at: [0, 0.05, 0], size: 0.78, life, face: 'flat', a: 0.85, order: 9 }),
+        // ด้ายเงาโยงถึงเจ้าของ: รู้ว่าเงาตัวนี้ของใคร และสลับไปหาได้
+        w.put('thread', { ...B(), real: true, face: 'line', ends: () => [[e.pos.x, 0.05, e.pos.z], [at.x, 0.05, at.z]], w: 0.07, life, p: 1, a: (k) => 0.5 * slow(k), order: 8 }),
       ];
+      // เปลวเงาลุกจากตัวตลอดเวลาที่ยืน
+      core.every(life - 0.2, 0.06, () => {
+        if (!mine.alive) return;
+        const a = there.rnd(0, TAU);
+        const y = there.rnd(0.1, 1.5);
+        there.put('smoke', { ...B(), c1: [0.75, 0.03, 0.2], move: (k) => [Math.cos(a) * 0.3, y + k * 0.75, Math.sin(a) * 0.3], size: (k) => 0.3 * (1 - k * 0.4), life: 0.55, a: 0.85, order: 15 });
+      });
       shadows.get(e)?.end();
-      shadows.set(e, { end: () => parts.forEach((p) => p.end(0.12)) });
+      shadows.set(e, { body, end: () => { mine.alive = false; parts.forEach((p) => p.end(0.12)); } });
       smoke(there, [0, 0, 0], 4);
     });
   }
+  // เงาออกท่าตามเจ้าของ (ภาพรอยฟันอยู่ arts-forge-1.js)
+  const shadowAct = (e, anim, o) => shadows.get(e)?.body.play?.(anim, o);
 
   function bloodrush(e, s, ry) {
     const first = s.windup / 1000;
@@ -99,7 +113,7 @@ export function daggerArts({ fx, core, stage, own, spot, world, boom, gather, sl
     });
     core.after(snap, () => {
       [0.4, 1.5, 2.6].forEach((a) => slit(g, c, [0, 1, 0], a, 2.6, 0.6, 0.34));
-      g.put('crack', { ...c, at: [0, 0.03, 0], size: R, life: 1.1, face: 'flat', p: 4, a: (k) => Math.min(1, (1 - k) * 2.5), order: 8 });
+      g.put('splat', { ...c, at: [0, 0.03, 0], size: R, life: 1.1, face: 'flat', p: 4, a: (k) => Math.min(1, (1 - k) * 2.5), order: 8 });
       hit(g, c, [0, 1, 0], 1.9, 84, 0.7);
     });
   }
@@ -235,5 +249,5 @@ export function daggerArts({ fx, core, stage, own, spot, world, boom, gather, sl
       },
     };
   }
-  return { skill: { shadow, bloodrush, bloodweb, redmoon, nightline, bloodfan }, bloodKnife };
+  return { skill: { shadow, bloodrush, bloodweb, redmoon, nightline, bloodfan }, bloodKnife, shadowAct };
 }

@@ -26,6 +26,43 @@ const run = (vfx, sec, each) => {
   return most;
 };
 
+// ทุกช่วงของท่าที่ server ส่งมาได้ (duel:art) · ของที่อยู่จนกว่า server บอกจบ มีคู่ปิดของมัน
+const STEPS = [
+  ['inkline', 'burst', { lines: [{ a: { x: 0, z: 0 }, b: { x: 0, z: 4 } }, { a: { x: -2, z: 2 }, b: { x: 2, z: 2 } }], cross: { x: 0, z: 2 } }],
+  ['shadowchain', 'hook', { at: { x: 0, z: 3 }, ms: 600 }],
+  ['nightbeast', 'blind', { ms: 1500 }],
+  ['rockwall', 'wall', { id: 1, at: { x: 0, z: 1.7 }, ry: 0, ms: 1200 }, ['wallEnd', { id: 1, at: { x: 0, z: 1.7 }, ry: 0, why: 'push' }]],
+  ['huntmark', 'mark', { n: 1, ms: 900 }], ['huntmark', 'full', { n: 3, ms: 500 }],
+  ['starjelly', 'jelly', { id: 2, at: { x: 0, z: 2 }, ms: 1200 }, ['jellyAt', { id: 2, at: { x: 1, z: 2 } }], ['jellyZap', { id: 2, foes: [fighter('sword')] }], ['jellyEnd', { id: 2, why: 'time' }]],
+  ['starchess', 'piece', { at: { x: 0, z: 3 }, ry: 0, kind: 'rook', cell: { x: 0, z: 0 }, size: SKILLS.starchess.cell, ms: 700, last: true }],
+  ['riftcut', 'shatter', { ry: 0, ms: 900 }], ['daybreak', 'glow', { at: { x: 0, z: 2 }, radius: 2, ms: 900 }], ['eruption', 'lava', { at: { x: 0, z: 2 }, radius: 2, ms: 900 }],
+  ['thrown', 'shock', {}], ['bloodfan', 'pin', {}], ['galepush', 'crash', {}], ['trap', 'expose', { ms: 900 }], ['sandglass', 'cd', { ms: 1000 }], ['timestop', 'cd', { ms: 1 }], ['nightline', 'execute', { ry: 0 }],
+];
+test('ทุกช่วงของท่าที่ server ส่งมา ขึ้นภาพแล้วหายหมด', (t) => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  t.after(() => mock.timers.reset());
+  const { vfx } = setup();
+  vfx.warm();
+  for (const [skill, step, ctx, ...after] of STEPS) {
+    const who = { e: fighter(SKILLS[skill].cls), foe: fighter('sword') };
+    vfx.art(skill, step, { ...who, ...ctx });
+    assert.ok(run(vfx, 0.5) > 0, `${skill}.${step} ไม่มีภาพ`);
+    for (const [next, more] of after) { vfx.art(skill, next, { ...who, ...more }); run(vfx, 0.2); }
+    mock.timers.tick(3000);
+    run(vfx, 6);
+    assert.equal(vfx.stats().pieces, 0, `${skill}.${step} ภาพค้าง`);
+  }
+  // มือหินขึ้นมาตั้งแต่ออกท่า ช่วง "คว้าติด" แค่เปลี่ยนให้กำมือ ต้องทั้งไม่พังและเก็บมือเมื่อจบ
+  const e = fighter('hammer');
+  vfx.skill(e, 'titanhand', SKILLS.titanhand.windup, 0, 500, { at: { x: 0, z: 3 }, dir: 0 });
+  mock.timers.tick(SKILLS.titanhand.windup);
+  run(vfx, SKILLS.titanhand.windup / 1000);
+  vfx.art('titanhand', 'grab', { e, foe: fighter('sword'), at: { x: 0, z: 3 }, ry: 0 });
+  mock.timers.tick(3000);
+  assert.ok(run(vfx, 6) > 0);
+  assert.equal(vfx.stats().pieces, 0, 'มือหินค้าง');
+});
+
 for (const kind of VFX_KINDS) test(`${kind}: ทุกท่าที่เกมมีขึ้นภาพชุดใหม่ ไม่เรียกชุดเดิม และหายหมด`, (t) => {
   mock.timers.enable({ apis: ['setTimeout'] });
   t.after(() => mock.timers.reset());
@@ -35,7 +72,7 @@ for (const kind of VFX_KINDS) test(`${kind}: ทุกท่าที่เก�
   const play = (name, fn) => {
     fn();
     mock.timers.tick(3000);
-    assert.ok(run(vfx, 5) > 0, `${name} ไม่มีภาพ`);
+    assert.ok(run(vfx, 6) > 0, `${name} ไม่มีภาพ`);
     assert.equal(vfx.stats().pieces, 0, `${name} ภาพค้าง`);
   };
   for (const step of [0, 1, 2]) play(`ตี ${step}`, () => vfx.swing(e, kind, attackSpec(kind, step), 0));

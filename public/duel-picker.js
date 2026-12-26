@@ -1,10 +1,9 @@
 // หน้าเลือกอาชีพและจัดสกิลลงช่อง Q / R / V ในเมนูประลอง
 // ชี้หรือโฟกัสสกิล = เล่นตัวอย่างบนจอเล็ก · กดหรือลากลงช่อง = ใส่ · จำแยกตามอาชีพ
-import { attackSpec, CHARGES, CLASS_CHARGE, CLASS_HP, CLASS_KINDS, CLASS_NAMES, cleanClass, cleanSkills, COMBOS, PASSIVES, placeSkill, poolFor, SHIELD, SKILL_POOL, SKILLS, SLOTS, STATUSES, WEAPONS, WEAPON_KINDS } from './arena-rules.js';
+import { attackSpec, CHARGES, CLASS_CHARGE, CLASS_HP, CLASS_KINDS, CLASS_NAMES, cleanClass, cleanSkills, COMBOS, formOf, PASSIVES, placeSkill, poolFor, poolTiles, sameSkill, SHIELD, SKILL_POOL, SKILLS, SLOTS, WEAPONS, WEAPON_KINDS } from './arena-rules.js';
 import { readSkills, saveSkills } from './duel-loadout.js';
 import { skillImage } from './duel-skillbar.js';
-import { statusIcon } from './duel-status.js';
-import { skillChips } from './duel-text.js';
+import { CLASS_PLANS, costText, skillHeadHtml, skillMoreHtml } from './duel-guide.js';
 import { icon as gameIcon } from './game-icons.js';
 import { skillKeys } from './keybinds.js';
 import { CLASS_COLORS } from './lounge-duel.js';
@@ -40,13 +39,6 @@ function comboLine(kind) {
   if (!COMBOS[kind]) return '';
   return `<p class="wd-meta">คอมโบ 3 จังหวะ: ${COMBOS[kind].map((_, i) => attackSpec(kind, i).dmg).join(' → ')} ดาเมจ</p>`;
 }
-// ผลของสกิลเป็นป้าย: สถานะใช้ไอคอน + สีเดียวกับในลาน
-function skillChipsHtml(key) {
-  return `<ul class="skill-chips">${skillChips(key).map(({ kind, text }) => (kind
-    ? `<li class="is-status" style="--k:#${STATUSES[kind].hex.toString(16).padStart(6, '0')}">${statusIcon(kind)}${esc(STATUSES[kind].name)} ${esc(text)}</li>`
-    : `<li>${esc(text)}</li>`)).join('')}</ul>`;
-}
-const costOf = (s) => (s.gauge ? 'ไม้ตาย ใช้เกจเต็ม' : `คูลดาวน์ ${s.cd / 1000} วิ`);
 
 function loadSavedClass() {
   try {
@@ -62,7 +54,7 @@ function loadSavedClass() {
 export function createClassPicker({ look = () => undefined, canPreview = () => true } = {}) {
   const grid = document.getElementById('class-grid');
   const bench = document.getElementById('skill-bench');
-  const el = Object.fromEntries(['screen', 'caption', 'slots', 'pool', 'more'].map((name) => [name, bench.querySelector(`[data-part="${name}"]`)]));
+  const el = Object.fromEntries(['screen', 'caption', 'forms', 'slots', 'pool', 'more'].map((name) => [name, bench.querySelector(`[data-part="${name}"]`)]));
   const player = createSkillPlayer(el.screen, {
     look, enabled: canPreview,
     calm: () => matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -80,9 +72,32 @@ export function createClassPicker({ look = () => undefined, canPreview = () => t
     shown = key;
     const s = SKILLS[key];
     el.screen.style.setProperty('--art', `url("${skillImage(key)}")`);
-    el.caption.innerHTML = `<p><strong>${esc(s.name)}</strong><small>${esc(costOf(s))}</small></p><p class="sk-hint">${esc(s.hint)}</p>${skillChipsHtml(key)}`;
+    el.caption.innerHTML = `<div class="sk-cap-head"><p><strong>${esc(s.name)}</strong><small>${esc(costText(s))}</small></p>${skillHeadHtml(key)}</div><div class="sk-cap-body">${skillMoreHtml(key)}</div>`;
     for (const tile of bench.querySelectorAll('[data-skill]')) tile.classList.toggle('is-shown', tile.dataset.skill === key);
+    renderForms(key);
     player.show(key);
+  }
+  // ---------- รูปแบบของสกิล ----------
+  // สกิลที่มีหลายรูปแบบเป็นช่องเดียวในคลัง · จำรูปแบบที่เลือกไว้แม้ยังไม่ได้ใส่
+  const chosen = {}; // ตัวแทนในคลัง → รูปแบบที่เลือกล่าสุด
+  const formNow = (base) => Object.values(skills).find((key) => sameSkill(key, base)) ?? chosen[base] ?? base;
+  let formGroup = null;
+  // ปุ่มสร้างใหม่เฉพาะตอนเปลี่ยนสกิล ไม่งั้นชี้หรือโฟกัสอยู่แล้วปุ่มหายไปใต้มือ
+  function renderForms(key) {
+    const form = formOf(key);
+    // อาชีพที่มีสกิลหลายรูปแบบจองที่แถวนี้ไว้ตลอด ไม่งั้นชี้ไปมาแล้วรายการสกิลขยับหนีเมาส์
+    el.forms.hidden = !SKILL_POOL[picked].skill.some(formOf);
+    el.forms.style.visibility = form ? '' : 'hidden';
+    if (!form) return void (formGroup = null);
+    if (formGroup !== form) {
+      formGroup = form;
+      el.forms.innerHTML = `<span>รูปแบบ</span>${form.keys.map((k, i) => `<button type="button" class="sk-form" data-skill="${k}" data-form><img src="${skillImage(k)}" alt="" width="28" height="28" draggable="false">${esc(form.labels[i])}</button>`).join('')}`;
+    }
+    const now = formNow(form.keys[0]);
+    for (const btn of el.forms.querySelectorAll('[data-form]')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.skill === now));
+      btn.classList.toggle('is-shown', btn.dataset.skill === key);
+    }
   }
 
   // ---------- วาด ----------
@@ -93,11 +108,13 @@ export function createClassPicker({ look = () => undefined, canPreview = () => t
         aria-label="${esc(CLASS_NAMES[kind])} ใช้${esc(WEAPONS[kind].name)}"><span class="cc-ico">${gameIcon(kind)}</span><strong>${esc(CLASS_NAMES[kind])}</strong><span class="cc-weapon">${esc(WEAPONS[kind].name)}</span></button>`;
     }).join('');
   }
-  const poolTile = (key) => {
+  const poolTile = (base) => {
+    const key = formNow(base);
+    const form = formOf(key);
     const at = SLOTS.find((s) => skills[s] === key);
     const s = SKILLS[key];
     const where = at ? `ใส่อยู่ช่อง ${skillKeys()[at]}` : 'ยังไม่ได้ใส่';
-    return `<button type="button" class="sk-tile${at ? ' is-on' : ''}" data-skill="${key}" aria-label="${esc(s.name)} ${esc(where)}"><span class="sk-art"><img src="${skillImage(key)}" alt="" width="64" height="64" draggable="false">${at ? `<kbd>${esc(skillKeys()[at])}</kbd>` : ''}</span><span class="sk-nm">${esc(s.name)}</span></button>`;
+    return `<button type="button" class="sk-tile${at ? ' is-on' : ''}" data-skill="${key}" aria-label="${esc(s.name)} ${esc(where)}"><span class="sk-art"><img src="${skillImage(key)}" alt="" width="64" height="64" draggable="false">${at ? `<kbd>${esc(skillKeys()[at])}</kbd>` : ''}</span><span class="sk-nm">${esc(form?.name ?? s.name)}${form ? `<small>${form.keys.length} รูปแบบ</small>` : ''}</span></button>`;
   };
   function renderBench() {
     bench.style.setProperty('--cls', CLASS_COLORS[picked]);
@@ -106,7 +123,7 @@ export function createClassPicker({ look = () => undefined, canPreview = () => t
       return `<button type="button" class="sk-slot${s === 'v' ? ' is-ult' : ''}" data-slot="${s}" data-skill="${key}" aria-pressed="${s === slot}" aria-label="ช่อง ${esc(skillKeys()[s])} ใส่ ${esc(SKILLS[key].name)}"><kbd>${esc(skillKeys()[s])}</kbd><img src="${skillImage(key)}" alt="" width="44" height="44" draggable="false"><span>${esc(SKILLS[key].name)}</span></button>`;
     }).join('');
     const { skill, ult } = SKILL_POOL[picked];
-    el.pool.innerHTML = `<div role="group" aria-label="สกิล เลือก 2">${skill.map(poolTile).join('')}</div><div role="group" class="is-ult" aria-label="ไม้ตาย เลือก 1">${ult.map(poolTile).join('')}</div>`;
+    el.pool.innerHTML = `<div role="group" aria-label="สกิล เลือก 2">${poolTiles(skill).map(poolTile).join('')}</div><div role="group" class="is-ult" aria-label="ไม้ตาย เลือก 1">${poolTiles(ult).map(poolTile).join('')}</div>`;
     renderMore();
   }
   function renderMore() {
@@ -116,6 +133,7 @@ export function createClassPicker({ look = () => undefined, canPreview = () => t
       <div class="wd-row"><dt>${label}</dt><dd><span class="wd-bar"><i style="transform:scaleX(${Math.max(0.06, k).toFixed(2)})"></i></span><span class="wd-val">${text}</span></dd></div>`).join('');
     const extra = (w.pierce ? ` · ทะลุบล็อก ${Math.round(w.pierce * 100)}%` : '') + (w.wall ? ` · บล็อก 1 ครั้งใช้สตามินา ${SHIELD.cost}` : '');
     el.more.innerHTML = `
+      <p class="wd-plan"><strong>แนวเล่น</strong> ${esc(CLASS_PLANS[picked] ?? '')}</p>
       <p class="wd-passive"><strong>${esc(p?.name ?? '')}</strong> ${esc(p?.text ?? '')}</p>
       <p class="is-pro">+ ${esc(w.pro)}</p><p class="is-con">− ${esc(w.con)}</p>
       <dl class="wd-stats">${rows}</dl>
@@ -155,6 +173,8 @@ export function createClassPicker({ look = () => undefined, canPreview = () => t
   // วางสกิลลงช่อง · ช่องที่ใส่ไม่ได้ (ไม้ตายลง Q/R) = ไปช่องที่ใส่ได้เอง
   function equip(key, want = slot) {
     const to = poolFor(picked, want).includes(key) ? want : SLOTS.find((s) => poolFor(picked, s).includes(key));
+    const form = formOf(key);
+    if (form) chosen[form.keys[0]] = key;
     skills = placeSkill(picked, skills, to, key);
     slot = to;
     saveSkills(picked, skills);
@@ -176,6 +196,12 @@ export function createClassPicker({ look = () => undefined, canPreview = () => t
   bench.addEventListener('click', (e) => {
     const at = e.target.closest('[data-slot]');
     const tile = e.target.closest('.sk-tile');
+    const form = e.target.closest('[data-form]');
+    if (form) {
+      // เปลี่ยนรูปแบบในช่องที่ใส่อยู่ · ยังไม่ได้ใส่ = ใส่ลงช่องที่กำลังจัด
+      const key = form.dataset.skill;
+      return equip(key, SLOTS.find((s) => sameSkill(skills[s], key)) ?? slot);
+    }
     if (at) slot = at.dataset.slot;
     else if (tile) return refocus(tile.dataset.skill);
     for (const btn of el.slots.children) btn.setAttribute('aria-pressed', String(btn.dataset.slot === slot));

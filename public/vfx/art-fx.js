@@ -217,7 +217,7 @@ export function createArtFx(scene, core, kit, stage) {
       const dirMap = (p) => [p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c];
       const f = {
         put: (name, o) => put(map, ry, name, o),
-        line: (name, a, b, o) => put(map, ry, name, { ...o, face: 'line', ends: typeof a === 'function' ? a : () => [a, b] }),
+        line: (name, a, b, o) => put(map, ry, name, { ...o, face: 'line', ends: typeof a === 'function' ? a : (k) => [a, num(b, k)] }),
         zap: (a, b, o) => put(map, ry, 'bolt', { a: (k) => 1 - k * k, w: 0.12, life: 0.25, order: 20, ...o, face: 'zig', ends: () => [a, b] }),
         burst: (n, o) => burst(map, dirMap, n, o),
         rock(n, { at, ...o }) {

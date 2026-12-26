@@ -104,21 +104,26 @@ void main() {
     float head = step(p.y, -1. + vAge.x * 60.);
     a = cut(abs(p.x) - w) * head;
     c = cut(abs(p.x) - w * .38) * head;
-  } else if (kind == 5) { // พื้นร้าวจากกลาง
-    float n = 9. + floor(seed * 3.);
-    float ang = atan(p.y, p.x) / TAU + .5;
-    float bend = (wide(vec2(r * .35 + seed, floor(ang * n) * .13)) - .5) * .9 * r + (fine(vec2(r * .9, seed)) - .5) * .12;
-    float s = (ang + bend / n) * n;
-    float id = mod(floor(s), n);
-    float reach = (.55 + .45 * hash(id + seed * 9.)) * min(1., vAge.x * 9.);
-    float d = abs(fract(s) - .5) * TAU * r / n;
-    float w = .062 * max(0., reach - r) / max(reach, .01) + .004;
-    float arm = cut(d - w) * step(r, reach);
-    float ringR = .34 + .1 * hash(floor(ang * 14.) + seed) ;
-    float hoop = cut(abs(r - ringR) - .014) * step(.35, hash(floor(ang * 14.) + seed * 3.)) * step(.42, reach);
-    a = max(arm, hoop) * min(1., left * 3.) * .92;
-    shade = .22;
-    c = cut(d - w * .5) * step(r, reach) * (1. - smoothstep(.05, .75, t)) * vary;
+  } else if (kind == 5) { // พื้นยุบแตกเป็นแผ่น: ร่องดำลึก ขอบแผ่นรับแสง ร้อนเฉพาะก้นร่องตรงกลาง
+    float grow = min(1., vAge.x * 10.);
+    vec2 g = p * 3.3 + seed * 11. + (vec2(wide(p * .5 + seed), wide(p * .5 + seed + .4)) - .5) * 1.4;
+    vec2 gi = floor(g), gf = fract(g);
+    float d1 = 9., d2 = 9.; vec2 id = vec2(0.);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 o = vec2(float(i), float(j));
+      vec2 h = vec2(hash(dot(gi + o, vec2(12.7, 31.1))), hash(dot(gi + o, vec2(26.9, 18.3)) + 4.));
+      float dd = length(o + h - gf);
+      if (dd < d1) { d2 = d1; d1 = dd; id = gi + o; } else if (dd < d2) d2 = dd;
+    }
+    float e = d2 - d1;
+    float edge = grow * (.7 + .5 * wide(vec2(atan(p.y, p.x) * .5, seed)));
+    float zone = cut(r - edge);
+    float w = .03 + .17 * max(0., 1. - r * 1.15);
+    float gap = cut(e - w);
+    float tilt = hash(dot(id, vec2(7.3, 3.1))) - .5;
+    a = zone * mix(.62 * (1. - r * .55), .96, gap) * min(1., left * 3.);
+    shade = mix(.95 + tilt * .7 + (fine(p * .8 + seed) - .5) * .5, .1, gap);
+    c = cut(e - w * .45) * zone * max(0., 1. - r * 1.5) * (1. - smoothstep(.05, .6, t)) * vary;
   } else if (kind == 6) { // วงเวท: เส้นลากตัวเองรอบวง
     float ang = atan(p.x, p.y) / TAU + .5;
     float draw = step(ang, vAge.x * 5.5);

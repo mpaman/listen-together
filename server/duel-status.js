@@ -3,7 +3,7 @@
 import { CC_IMMUNE_MS, DOT, STATUS_KINDS } from '../public/arena-rules.js';
 
 const HARD = ['stun', 'launch', 'root']; // สามอย่างนี้ใช้ภูมิกันซ้ำร่วมกัน
-const DOTS = ['poison', 'bleed'];
+const DOTS = ['poison', 'bleed', 'burn'];
 
 export const newStatuses = () => ({ ...Object.fromEntries(STATUS_KINDS.map((k) => [`${k}Until`, 0])), ccFreeAt: 0, rootAt: null, dotAt: 0 });
 
@@ -31,9 +31,13 @@ export function applyStatuses(f, spec, blocked, now, force = false) {
     f.slowUntil = Math.max(f.slowUntil, now + spec.slow);
     got.slow = spec.slow;
   }
+  if (spec.mire && !blocked) {
+    f.mireUntil = Math.max(f.mireUntil, now + spec.mire);
+    got.mire = spec.mire;
+  }
   for (const kind of DOTS) {
     if (blocked || !spec[kind]) continue;
-    if (now >= f.poisonUntil && now >= f.bleedUntil) f.dotAt = now + DOT.every;
+    if (DOTS.every((k) => now >= f[`${k}Until`])) f.dotAt = now + DOT.every;
     f[`${kind}Until`] = Math.max(f[`${kind}Until`], now + spec[kind]);
     got[kind] = spec[kind];
   }

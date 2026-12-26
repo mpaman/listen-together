@@ -17,6 +17,8 @@ const STOP_SPEED = 0.06; // เท่าช่วงภาพค้างใน 
 const SKY = 0x26304a;
 const TILES = [0x5a6988, 0x4a5675];
 const SUN = 2.2;
+const SUN_COLOR = 0xffe2b0;
+const HEMI_COLOR = 0xc7d6ff;
 const HEMI = 1.5;
 const FOE_LOOK = { v: 2, sex: 1, hair: 6, hairColor: 2, skin: 1, mood: 0, glasses: 0, fit: 0 };
 const HERO_LOOK = { v: 2, sex: 0, hair: 1, hairColor: 0, skin: 0, mood: 0, glasses: 0, fit: 0 };
@@ -48,13 +50,13 @@ export function createSkillStage(canvas, { calm = () => false, look } = {}) {
   const sky = new THREE.Color(SKY);
   scene.background = sky.clone();
   scene.fog = new THREE.Fog(SKY, 24, 44);
-  const sun = new THREE.DirectionalLight(0xffe2b0, SUN);
+  const sun = new THREE.DirectionalLight(SUN_COLOR, SUN);
   sun.position.set(5, 11, 6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9 });
-  const hemi = new THREE.HemisphereLight(0xc7d6ff, 0x4a5a32, HEMI);
+  const hemi = new THREE.HemisphereLight(HEMI_COLOR, 0x4a5a32, HEMI);
   scene.add(sun, hemi);
   buildFloor(scene);
 
@@ -89,6 +91,7 @@ export function createSkillStage(canvas, { calm = () => false, look } = {}) {
       a.av.setHeld(kinds[i]);
     });
     const count = ghostsFor(Object.values(SKILL_POOL[cls]).flat());
+    vfx.warmRealms(SKILL_POOL[cls].ult);
     vfx.cast(count ? [{ e: hero, kind: cls, look: hero.look, count }] : []);
     for (let i = 0; i < 300 && !actors.every((a) => a.av.debugModel()); i += 1) await wait(20);
     // ชุดกับอาวุธโหลดแยกไฟล์ รอให้ครบก่อน ไม่งั้นภาพแรกมือเปล่า
@@ -128,10 +131,12 @@ export function createSkillStage(canvas, { calm = () => false, look } = {}) {
     // ตั้งค่าเต็มก่อนทุกเฟรม แล้วค่อยหรี่ (dimScene คูณทับ)
     sun.intensity = SUN;
     hemi.intensity = HEMI;
+    sun.color.setHex(SUN_COLOR);
+    hemi.color.setHex(HEMI_COLOR);
     scene.background.copy(sky);
     scene.fog.color.copy(sky);
     const mood = vfx.mood();
-    dimScene(scene, [sun, hemi], mood.dim);
+    dimScene(scene, [sun, hemi], mood.dim, mood.tint);
     lens.set(mood);
     const dist = cam.dist * (camera.aspect < 1.3 ? 1.2 : 1);
     const flat = Math.cos(cam.pitch) * dist;
@@ -150,6 +155,7 @@ export function createSkillStage(canvas, { calm = () => false, look } = {}) {
     get key() { return key; },
     renderer,
     vfx,
+    actors,
     async load(next) {
       turn += 1;
       const mine = turn;
@@ -172,6 +178,8 @@ export function createSkillStage(canvas, { calm = () => false, look } = {}) {
       while (time + STEP / 2 < t) step(Math.min(STEP, t - time));
     },
     draw,
+    // เปลี่ยนมุมกล้องเอง (หน้าแล็บใช้ถ่ายรูปสกิล)
+    look: (next) => Object.assign(cam, next),
     dispose() {
       turn += 1; // ท่าที่ยังโหลดค้างไม่ต้องเริ่มแล้ว
       vfx.dispose();

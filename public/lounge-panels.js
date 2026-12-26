@@ -40,6 +40,7 @@ function desktopGuide() {
       ['i-sword', drag ? [hit, 'คลิก'] : [hit], 'ตี · 3 ทีติด = คอมโบ'],
       ['i-spark', [`${hit}ค้าง`], 'ท่าชาร์จ · โดนตี = หลุด'],
       ['i-spark', [k('skill'), k('skillR')], 'สกิลอาชีพ'],
+      ...(settings().aim ? [['i-target', [`${k('skill')}ค้าง`], 'เห็นระยะ ล็อกคู่ให้เอง · เล็งเอง: เมาส์หันกล้อง ทิศตามกลางจอ เลื่อนขึ้นลง = ไกลใกล้ · ปล่อย = ใช้'], ['i-target', [k('lockon')], 'ตอนกดค้าง = กลับไปล็อกคู่ · บล็อกหรือสไลด์ = ยกเลิก']] : []),
       ['i-spark', [k('skillV')], 'ไม้ตาย · ตีโดนหรือโดนตีจนเกจเต็ม'],
       ['i-target', [], 'พื้นร้าวเรืองแสง = จะโดนตรงนั้น · รอยลามถึงกลาง = โดนตอนนั้น'],
       ['i-shield', drag ? [guard] : [guard, k('block')], 'บล็อก · ยกพอดีจังหวะ = ปัด'],
@@ -192,6 +193,7 @@ export function createPanels({ look, canPreview } = {}) {
   const sensRange = document.getElementById('set-sens');
   const sensNum = document.getElementById('set-sens-num');
   const tipsBox = document.getElementById('set-tips');
+  const aimBox = document.getElementById('set-aim');
   const dragBox = document.getElementById('set-drag');
   const qualitySel = document.getElementById('set-quality');
   for (const el of [sensRange, sensNum]) Object.assign(el, { min: SENS.min, max: SENS.max, step: SENS.step });
@@ -199,12 +201,13 @@ export function createPanels({ look, canPreview } = {}) {
   qualitySel.innerHTML = [[AUTO, 'อัตโนมัติ (ลดเองถ้าเครื่องช้า)'], ...TIERS.map((t) => [t.label, t.label])]
     .map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
   function renderSettings() {
-    const { sens, quality, drag, tips } = settings();
+    const { sens, quality, drag, tips, aim } = settings();
     sensRange.value = sens;
     if (document.activeElement !== sensNum) sensNum.value = sens; // กำลังพิมพ์อยู่อย่าทับ
     qualitySel.value = quality;
     dragBox.checked = drag;
     tipsBox.checked = tips;
+    aimBox.checked = aim;
   }
   sensRange.addEventListener('input', () => setSettings({ sens: sensRange.value }));
   sensNum.addEventListener('change', () => {
@@ -213,6 +216,7 @@ export function createPanels({ look, canPreview } = {}) {
   });
   qualitySel.addEventListener('change', () => setSettings({ quality: qualitySel.value }));
   dragBox.addEventListener('change', () => setSettings({ drag: dragBox.checked }));
+  aimBox.addEventListener('change', () => setSettings({ aim: aimBox.checked }));
   tipsBox.addEventListener('change', () => {
     if (tipsBox.checked) resetTips();
     setSettings({ tips: tipsBox.checked });

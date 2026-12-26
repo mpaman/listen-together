@@ -15,6 +15,7 @@ import { actionOf } from './keybinds.js';
 import { createHostLink } from './host-link.js';
 import { createLyrics } from './lyrics.js';
 import { createChallenges } from './duel-challenge.js';
+import { createFfaLobby } from './duel-ffa-lobby.js';
 import { createTeamLobby } from './duel-lobby.js';
 import { readSkills } from './duel-loadout.js';
 import { createStageView } from './stage-view.js';
@@ -169,6 +170,7 @@ function join() {
     duelQueued = false;
     challenges.reset(); // ต่อใหม่ = socket ใหม่ คำท้าเก่าใช้ไม่ได้แล้ว
     teamLobby.reset(res.duelLobby);
+    ffaLobby.reset(res.duelFfa);
     renderDuelButton(res.duelQueue ?? [], false);
     lastEventSeq = res.state.event?.seq ?? 0; // เหตุการณ์ก่อนเราเข้าห้อง ไม่ต้องเด้ง
     applyState(res.state, true);
@@ -400,18 +402,23 @@ function renderDuelButton(waiting = duelWaiting, busy = duelBusy) {
   renderWatchList();
   challenges.render();
   teamLobby.render();
+  ffaLobby.render();
+  const inFfa = ffaLobby.mine();
+  const ffaCount = ffaLobby.count();
   const inLobby = teamLobby.mine() !== null;
   const lobbyCount = teamLobby.count();
   if (fighting) label.textContent = 'ออกจากลาน';
   else if (watching) label.textContent = 'เลิกดู';
+  else if (inFfa) label.textContent = `รอเริ่ม (${ffaCount} คน)`;
   else if (inLobby) label.textContent = `รอ 2v2 (${lobbyCount}/4)`;
   else if (duelQueued) label.textContent = busy ? 'รอคิว… (ยกเลิก)' : 'รอคู่… (ยกเลิก)';
   else if (others > 0 && !busy) label.textContent = `รับคำท้า (${others})`;
+  else if (ffaCount > 0) label.textContent = `มีคนรอสู้ (${ffaCount})`;
   else if (lobbyCount > 0) label.textContent = `2v2 รออยู่ (${lobbyCount}/4)`;
   else label.textContent = busy ? 'ต่อคิวประลอง' : 'ประลอง';
-  const idle = !duelQueued && !inLobby && !fighting && !watching;
+  const idle = !duelQueued && !inLobby && !inFfa && !fighting && !watching;
   btn.classList.toggle('is-active', !idle);
-  btn.classList.toggle('is-callout', idle && ((others > 0 && !busy) || lobbyCount > 0));
+  btn.classList.toggle('is-callout', idle && ((others > 0 && !busy) || lobbyCount > 0 || ffaCount > 0));
   // เมนู: หัวข้อหาคู่เปลี่ยนตามสถานะ · NPC/ลองอาวุธใช้ได้เฉพาะตอนลานว่าง
   const sub = $('duel-queue-sub');
   if (!sub) return;
@@ -514,6 +521,18 @@ const teamLobby = createTeamLobby({
   getPick: duelPick,
   toast: (text, iconName) => ui.toast(text, iconName),
 });
+// ห้องรอเหลือคนสุดท้าย (duel-ffa-lobby.js)
+const ffaLobby = createFfaLobby({ socket, getPick: duelPick, toast: (text, iconName) => ui.toast(text, iconName) });
+socket.on('duel:ffa', (people) => {
+  ffaLobby.update(people);
+  if (ffaLobby.mine()) {
+    duelQueued = false;
+    loadLounge(); // โหลดฉากรอไว้ คนอื่นกดเริ่มแล้วเข้าลานได้ทันนับถอยหลัง
+  }
+  renderDuelButton();
+});
+socket.on('duel:ko', (ev) => lounge?.duel.ko(ev));
+socket.on('duel:heat', (ev) => lounge?.duel.heat(ev));
 socket.on('duel:lobby', (teams) => {
   teamLobby.update(teams);
   if (teamLobby.mine() !== null) duelQueued = false; // เข้าห้องรอแล้ว server เอาออกจากคิว 1v1
@@ -564,7 +583,7 @@ socket.on('duel:act', (ev) => lounge?.duel.act(ev));
 socket.on('duel:skill', (ev) => lounge?.duel.skill(ev));
 socket.on('duel:charge', (ev) => lounge?.duel.charge(ev));
 socket.on('duel:parry', (ev) => lounge?.duel.parry(ev));
-for (const name of ['status', 'dot', 'trap', 'trapEnd', 'zone', 'orb', 'rift', 'pull', 'warp', 'kit']) socket.on(`duel:${name}`, (ev) => lounge?.duel[name](ev));
+for (const name of ['status', 'dot', 'trap', 'trapEnd', 'zone', 'orb', 'rift', 'pull', 'warp', 'kit', 'art']) socket.on(`duel:${name}`, (ev) => lounge?.duel[name](ev));
 socket.on('duel:stamina', (values) => lounge?.duel.stamina(values));
 socket.on('duel:dodge', (ev) => lounge?.duel.dodge(ev));
 socket.on('duel:healed', (ev) => lounge?.duel.healed(ev));
@@ -884,11 +903,8 @@ function bindGame() {
   $('game-open').addEventListener('click', () => setGameOpen(true));
   $('game-close').addEventListener('click', () => setGameOpen(false));
   $('game-play').addEventListener('click', () => $('btn-play').click());
-  document.addEventListener('keydown', (e) => {
-    // ดูคนอื่นประลองอยู่: Esc = เลิกดูอย่างเดียว (lounge.js จัดการ) ยังไม่ปิดหน้าเกม
-    // หน้าโปรไฟล์เปิดทับอยู่: Esc ปิดแค่โปรไฟล์
-    if (e.key === 'Escape' && !$('game').hidden && !$('profile').open && !lounge?.duel.watching()) setGameOpen(false);
-  });
+  // Esc ไม่ปิดหน้าเกม (Man ขอ 2026-12-26: กำลังเล่นจริงจังแล้วเด้งไปหน้าเพลง เสียจังหวะ) · ออกด้วยปุ่มกลับเท่านั้น
+  // Esc ยังปล่อยเมาส์ ออกจากเต็มจอ ปิดแผง และเลิกดูคู่อื่นเหมือนเดิม (lounge-lock.js, lounge-panels.js, lounge.js)
 }
 
 // ---------- ห้อง 3D ----------
@@ -978,7 +994,10 @@ async function initLounge() {
   document.addEventListener('fullscreenchange', () => $('fullscreen-btn').setAttribute('aria-pressed', String(Boolean(document.fullscreenElement))));
   for (const opt of document.querySelectorAll('#duel-panel [data-duel]')) opt.addEventListener('click', () => onDuelMenu(opt.dataset.duel));
   // เปลี่ยนอาชีพตอนรออยู่ในห้องรอ 2v2 → แจ้ง server (การ์ดอาชีพเลือกเสร็จก่อน event ลอยขึ้นมาถึงตรงนี้)
-  window.addEventListener('chok:duel-pick', () => teamLobby.syncPick());
+  window.addEventListener('chok:duel-pick', () => {
+    teamLobby.syncPick();
+    ffaLobby.syncPick();
+  });
   renderDuelButton();
   for (const btn of document.querySelectorAll('.lounge-zoom [data-zoom]')) {
     btn.addEventListener('click', () => lounge.zoomBy(btn.dataset.zoom === 'in' ? 1 / 1.15 : 1.15));
@@ -1662,7 +1681,7 @@ document.addEventListener('keydown', (e) => {
   const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1];
   if (!digit || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !lounge || $('game').hidden || $('profile').open) return;
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || actionOf(e.code)) return;
-  if (lounge.duel.practiceKey(Number(digit))) return e.preventDefault(); // ลานทดลอง: เลข 1–6 = ใส่สกิลที่จะลอง
+  if (lounge.duel.practiceKey(Number(digit))) return e.preventDefault(); // ลานทดลอง: เลข 1–0 = ใส่สกิลที่จะลอง
   if (lounge.duel.inArena() || lounge.duel.watching() || lounge.tracks.open() || document.querySelector('.lounge-panel:not([hidden])')) return;
   e.preventDefault();
   document.querySelector(`#emote-pop [data-num="${digit}"]`)?.click();

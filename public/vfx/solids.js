@@ -1,27 +1,42 @@
 // ของแข็งสามมิติ: ก้อนหินกับผลึก · ระบายแสงเองสามโทน ไม่พึ่งไฟในฉาก จึงไม่ทำให้วัสดุอื่นต้องคอมไพล์ใหม่
 import * as THREE from 'three';
+import { standing, STONE } from './rock-geo.js';
 
 const VERT = /* glsl */ `
 attribute vec4 aHeat;
-varying vec3 vWorld; varying vec3 vTint; varying vec4 vHeat; varying float vTall;
+varying vec3 vWorld; varying vec3 vLocal; varying vec3 vTint; varying vec4 vHeat; varying float vTall;
 void main() {
   vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.);
+  // ลายหินยึดกับก้อน (คูณขนาดจริงเข้าไป ก้อนใหญ่ลายจึงไม่ยืด)
+  vLocal = position * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)) * 2.2;
   vWorld = w.xyz; vTint = instanceColor; vHeat = aHeat; vTall = position.y;
   gl_Position = projectionMatrix * viewMatrix * w;
 }
 `;
-// aHeat.a: บวก = ความร้อนไล่จากโคน (หิน) · ลบ = ขอบเรืองทั้งก้อน (ผลึก)
+// aHeat.a: บวก = ความร้อนในร่องหิน ไล่จากโคน · ลบ = ขอบเรืองทั้งก้อน (ผลึก)
 const FRAG = /* glsl */ `
-varying vec3 vWorld; varying vec3 vTint; varying vec4 vHeat; varying float vTall;
+varying vec3 vWorld; varying vec3 vLocal; varying vec3 vTint; varying vec4 vHeat; varying float vTall;
+${STONE}
 void main() {
   vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   vec3 look = normalize(cameraPosition - vWorld);
   float lit = dot(n, normalize(vec3(.45, .8, .4)));
-  float tone = lit > .45 ? 1.18 : lit > -.05 ? .78 : .46;
-  vec3 col = vTint * tone;
   float rim = 1. - clamp(dot(n, look), 0., 1.);
-  if (vHeat.a > 0.) col = mix(col, vHeat.rgb, clamp(1. - vTall * 2.2, 0., 1.) * vHeat.a);
-  else col = mix(col, vHeat.rgb, clamp(rim * rim + max(0., vTall - .55) * .7, 0., 1.) * -vHeat.a);
+  vec3 col;
+  if (vHeat.a < 0.) {
+    float tone = lit > .45 ? 1.18 : lit > -.05 ? .78 : .46;
+    col = mix(vTint * tone, vHeat.rgb, clamp(rim * rim + max(0., vTall - .55) * .7, 0., 1.) * -vHeat.a);
+  } else {
+    vec2 st = stoneAt(vLocal);
+    float foot = smoothstep(-.05, .3, vTall);
+    col = vTint * st.x * (.34 + .95 * max(0., lit) + .16 * (n.y * .5 + .5)) * mix(.5, 1., foot);
+    col *= mix(.38, 1., smoothstep(.015, .06, st.y));                 // ร่องแตกมืด
+    col += vec3(.16, .14, .12) * smoothstep(.55, .95, n.y) * st.x * .5; // ฝุ่นเกาะหน้าที่หงายขึ้น
+    float heat = vHeat.a * clamp(1.25 - vTall * .85, 0., 1.);
+    float glow = heat * (1. - smoothstep(.02, .05 + .17 * heat, st.y));
+    col = mix(col, heatColor(glow * 1.05), smoothstep(.02, .3, glow));
+    col += vec3(.5, .09, .01) * heat * exp(-max(0., vTall) * 5.);
+  }
   gl_FragColor = vec4(col, 1.);
   #include <colorspace_fragment>
 }
@@ -45,7 +60,7 @@ function pillar(sides, rings, twist) {
   return geo;
 }
 const GEO = {
-  rock: () => pillar(5, [[-0.05, 0.5], [0.3, 0.62, 0.03], [0.8, 0.44, 0.08], [1, 0.2, 0.05], [1.02, 0]], 0.25),
+  rock: () => standing({ seed: 5, detail: 2, cuts: 15 }),
   crystal: () => pillar(5, [[-0.1, 0.32], [0.12, 0.5], [0.62, 0.4, 0.02], [1, 0.0, 0.06]], 0.12),
 };
 
@@ -82,7 +97,7 @@ export function createSolids(scene, { cap, order }) {
       const grow = backOut(k) * Math.min(1, left / 0.22);
       p.set(o.x, o.y, o.z);
       q.setFromAxisAngle(axis.set(Math.cos(o.a), 0, -Math.sin(o.a)), o.lean).multiply(lean.setFromAxisAngle(UP, o.spin));
-      s.set(o.w, Math.max(0.001, o.h * grow), o.w);
+      s.set(o.w, Math.max(0.001, o.h * grow), o.d ?? o.w);
       return;
     }
     if (o.mode === 'toss') {

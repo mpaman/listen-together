@@ -17,16 +17,26 @@ export function bowArts({ fx, core, stage, kit, own, spot, world, boom, gather, 
       g.light([0, 1.1, 0.7], G().lit, 16, 0.3);
     });
   }
-  function storm({ x, z, radius, ms }) {
+  // vx, vz = พายุเคลื่อนไปทางไหน (ต้องไปพร้อมวงดูดที่ server คิด)
+  function storm({ x, z, radius, ms, vx = 0, vz = 0 }) {
     const g = spot({ x, z });
+    const from = core.clock();
+    const go = (y = 0, dx = 0, dz = 0) => { const t = core.clock() - from; return [vx * t + dx, y, vz * t + dz]; };
     const life = ms / 1000 + 0.15;
     const grow = (k) => out(inn(0, 0.2, k));
     stage.hit(0.4, G().lit);
     g.light([0, 1.2, 0], G().lit, 20, life);
-    for (const [w, h, a] of [[1.35, 3.3, 0.95], [0.75, 2.7, 0.8]]) g.put('tornado', { ...G(), at: [0, 0, 0], face: 'funnel', size: (k) => [w * grow(k), h * grow(k), w * grow(k)], life, a: (k) => a * Math.min(1, (1 - k) * 5) });
-    g.put('spiral', { ...G(), at: [0, 0.05, 0], size: radius, life, face: 'flat', p: 2.4, a: (k) => 0.85 * Math.min(1, (1 - k) * 4) });
+    for (const [w, h, a] of [[1.35, 3.3, 0.95], [0.75, 2.7, 0.8]]) g.put('tornado', { ...G(), move: () => go(), face: 'funnel', size: (k) => [w * grow(k), h * grow(k), w * grow(k)], life, a: (k) => a * Math.min(1, (1 - k) * 5) });
+    g.put('spiral', { ...G(), move: () => go(0.05), size: radius, life, face: 'flat', p: 2.4, a: (k) => 0.85 * Math.min(1, (1 - k) * 4) });
     g.rock(12, { at: [0, 0, 0], r: 1.2, speed: 2, up: 6.5 });
-    core.every(ms / 1000, 0.06, () => g.burst(9, { ...G(), at: [0, 0.2, 0], ring: [1, radius], speed: [0, 1], g: -5, to: [0, 1.6, 0], pull: 9, orbit: 26, life: [0.4, 0.8], mix: 0.25 }));
+    // ใบไม้ถูกหอบวนขึ้นไปในตัวพายุ
+    stage.models.spawn('petals', { map: g.map, c: { c1: [0.3, 1.1, 0.35], c2: [1.5, 1.7, 0.7] }, life, n: 110, fly: ([a, b, c, d], k, t) => {
+      const up = (d + t * (0.5 + c * 0.5)) % 1;
+      const r = 0.35 + up * 1.5 * (0.6 + b * 0.6);
+      const q = a * 6.28 + t * (7 - up * 3);
+      return g.map(go(up * 3.3, Math.cos(q) * r, Math.sin(q) * r)).concat(0.8 * Math.min(1, k * 6) * Math.min(1, (1 - k) * 5));
+    } });
+    core.every(ms / 1000, 0.06, () => g.burst(9, { ...G(), at: go(0.2), ring: [1, radius], speed: [0, 1], g: -5, to: go(1.6), pull: 9, orbit: 26, life: [0.4, 0.8], mix: 0.25 }));
   }
 
   // กับดัก: เถาหนามแทงขึ้นล้อมปากกับดัก แล้วมุดกลับ เหลือวงเวทบอกว่ากำลังจะพร้อม

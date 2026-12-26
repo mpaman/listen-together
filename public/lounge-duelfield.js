@@ -2,6 +2,7 @@
 // mesh ธรรมดาทั้งหมด เห็นเท่ากันทุกระดับคุณภาพ
 import * as THREE from 'three';
 import { ORB, SKILLS } from './arena-rules.js';
+import { chunk } from './vfx/rock-geo.js';
 
 const flat = (color, opacity = 1) => new THREE.MeshBasicMaterial({
   color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, side: THREE.DoubleSide, toneMapped: false,
@@ -19,10 +20,14 @@ const GEO = {
   bolt: new THREE.OctahedronGeometry(0.2).scale(0.6, 1.5, 0.6),
   beam: new THREE.CylinderGeometry(0.28, 0.5, 3.2, 14, 1, true).translate(0, 1.6, 0),
 };
+const RUBBLE = chunk({ seed: 8, detail: 1, cuts: 11 });
+const STONE = new THREE.MeshLambertMaterial({ color: 0x8f857b, emissive: 0x171310, flatShading: true });
 const STEEL = new THREE.MeshLambertMaterial({ color: 0x7b8794, emissive: 0x23272f });
 // ของเรา = วงเขียวเต็ม · ของศัตรู = เสี้ยวส้มแตกเป็นหยัก ต่างกันทั้งรูปและสี (Man ขอเอาวงแดงออก)
 const SIDE_HEX = { mine: 0x63c74d, theirs: 0xffa336 };
 const SHARDS = 9;
+const RUBBLE_N = 34;
+const SIGHT_FADE = 0.7; // เริ่มจางเข้ามาก่อนถึงระยะเห็นชัดกี่เมตร
 const ORB_HEX = { heal: 0x4ade80, cd: 0x5aa9ff };
 function shardRing() {
   const pos = [];
@@ -90,15 +95,15 @@ export function createDuelField({ scene, sfx, fx, toWorld, isMine }) {
   // วัสดุที่สร้างเฉพาะชิ้น (วงสี) ต้องคืน · STEEL กับ geometry ใช้ร่วม
   function discard(obj) {
     scene.remove(obj);
-    obj.traverse((o) => { if (o.material && o.material !== STEEL) o.material.dispose(); });
+    obj.traverse((o) => { if (o.material && o.material !== STEEL && o.material !== STONE) o.material.dispose(); });
   }
 
   function addTrap(t, now) {
     if (traps.has(t.id)) return;
     const obj = buildTrap(isMine(t.by) ? 'mine' : 'theirs');
     const w = place(obj, t.x, t.z);
-    traps.set(t.id, { obj, armAt: now + t.armIn, armed: false });
-    fx.puff(w.x, 0.1, w.z, { n: 6, spread: 1, up: 0.6, hex: 0xc9bfae });
+    traps.set(t.id, { obj, hidden: !isMine(t.by), armAt: now + t.armIn, armed: false });
+    if (isMine(t.by)) fx.puff(w.x, 0.1, w.z, { n: 6, spread: 1, up: 0.6, hex: 0xc9bfae });
   }
   function removeTrap({ id, why }) {
     const t = traps.get(id);
@@ -111,18 +116,26 @@ export function createDuelField({ scene, sfx, fx, toWorld, isMine }) {
     traps.delete(id);
   }
   function addZone({ x, z, radius, ms }, now) {
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 36).rotateX(-Math.PI / 2), flat(0x3a2a1c, 0.5));
-    disc.position.y = 0.02;
-    const edge = new THREE.Mesh(new THREE.RingGeometry(radius - 0.08, radius, 36).rotateX(-Math.PI / 2), flat(0x3b82f6, 0.8));
-    edge.position.y = 0.03;
+    // กองเศษหินจากท่ากระโจน: เห็นเลยว่าทำไมเดินผ่านแล้วหนืด (เดิมเป็นวงฟ้าลอย ๆ ไม่บอกอะไร)
     const obj = new THREE.Group();
-    obj.add(disc, edge);
-    const w = place(obj, x, z);
-    sfx.decal('crack', w.x, w.z, { hex: 0xff9a4a, radius, life: ms / 1000 + 0.4 });
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 36).rotateX(-Math.PI / 2), flat(0x2e2721, 0.45));
+    disc.position.y = 0.02;
+    const rocks = new THREE.InstancedMesh(RUBBLE, STONE, RUBBLE_N);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    for (let i = 0; i < RUBBLE_N; i += 1) {
+      const a = i * 2.4;
+      const r = radius * Math.sqrt((i + 0.5) / RUBBLE_N);
+      const size = 0.09 + ((i * 7) % 5) * 0.035;
+      rocks.setMatrixAt(i, m.compose(new THREE.Vector3(Math.cos(a) * r, size * 0.35, Math.sin(a) * r), q.setFromEuler(new THREE.Euler(i, i * 1.7, i * 0.6)), new THREE.Vector3(size * 1.3, size, size * 1.1)));
+    }
+    rocks.receiveShadow = true;
+    obj.add(disc, rocks);
+    place(obj, x, z);
     zones.push({ obj, until: now + ms });
   }
   function dropZone(z) {
-    z.obj.traverse((o) => o.geometry?.dispose());
+    z.obj.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else o.geometry?.dispose(); });
     discard(z.obj);
   }
   function setOrb(next, now, quiet = false) {
@@ -157,8 +170,14 @@ export function createDuelField({ scene, sfx, fx, toWorld, isMine }) {
     for (const z of field.zones) addZone(z, now);
     setOrb(field.orb, now, true);
   }
-  function tick(now) {
+  // กับดักของคู่มองไม่เห็นจนกว่าจะเข้าใกล้ (ระยะเดียวกับที่บอกไว้ในคำอธิบาย) · me = ตำแหน่งเรา
+  function tick(now, me) {
     for (const t of traps.values()) {
+      const near = me ? Math.hypot(me.x - t.obj.position.x, me.z - t.obj.position.z) : 0;
+      const seen = t.hidden ? Math.min(1, Math.max(0, (SKILLS.trap.sight - near) / SIGHT_FADE)) : 1;
+      t.obj.visible = seen > 0;
+      if (!seen) { t.armed ||= now >= t.armAt; continue; }
+      t.obj.scale.set(1, seen, 1); // โผล่จากดินขึ้นมาตามระยะที่เข้าใกล้
       const waiting = t.armAt > now;
       // ยังไม่พร้อม = วงกะพริบจาง พร้อมแล้วติดค้าง
       t.obj.userData.ring.material.opacity = waiting ? 0.28 + 0.2 * Math.sin(now / 60) : 0.85;

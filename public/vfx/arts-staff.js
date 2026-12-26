@@ -2,33 +2,10 @@
 import { loomLines } from '../arena-rules.js';
 import { around, down, inn, out, pop, TAU, TINT } from './arts-base.js';
 
-export function staffArts({ core, stage, own, spot, world, boom, gather, slit, hit, star }) {
+export function staffArts(tools) {
+  const { core, stage, own, spot, world, boom, gather, slit, hit, star, dust } = tools;
+  const nova = (...a) => tools.nova(...a);
   const C = () => TINT.gold;
-
-  function hole(g, y, size, life, n = 8) {
-    const at = [0, y, 0];
-    g.put('hole', { ...C(), at, size: (k) => size * pop(inn(0, 0.18, k)) * (1 - inn(0.9, 1, k) ** 2 * 0.92), life, a: (k) => Math.min(1, k * 14), order: 19 });
-    core.every(Math.max(0.1, life - 0.2), 0.05, () => g.burst(n, { ...C(), at, ring: [size * 0.9, size * 1.5], tall: 0.5, speed: [0, 0.8], g: 0, drag: 0.7, to: at, pull: 11, orbit: 19, life: [0.35, 0.75], size: [0.014, 0.038] }));
-  }
-  function blackhole(e, s, ry, { at }) {
-    const start = s.windup / 1000;
-    const pull = s.pull.ms / 1000;
-    const g = spot(at, ry);
-    const w = world();
-    stage.dim(0.55, start + pull);
-    gather(own(e, ry), C(), [0, 1.5, 0.3], start * 0.75, 9);
-    core.after(start * 0.6, () => w.put('comet', { ...C(), face: 'line', w: 0.24, life: start * 0.4, a: 1.1, ends: (k) => [k, Math.max(0, k - 0.4)].map((t) => [e.pos.x + (at.x - e.pos.x) * t, 1.5 + t * 0.7, e.pos.z + (at.z - e.pos.z) * t]) }));
-    core.after(start, () => {
-      hole(g, 2.35, 1.75, pull);
-      g.light([0, 2, 0], C().lit, 18, pull);
-      g.put('spiral', { ...C(), at: [0, 0.05, 0], size: s.pull.radius, life: pull, face: 'flat', p: 2.6, a: (k) => 0.65 * Math.min(1, (1 - k) * 4) });
-      g.rock(14, { at: [0, 0, 0], r: 1.6, speed: 1.5, up: 6 });
-    });
-    core.after(start + pull, () => {
-      boom(g, C(), s.radius, { power: 0.8, rocks: 12, crack: 1.3 });
-      star(g, C(), [0, 1.9, 0], 2.6);
-    });
-  }
 
   function rewind(e, s, ry, { at }) {
     const life = s.windup / 1000;
@@ -53,44 +30,16 @@ export function staffArts({ core, stage, own, spot, world, boom, gather, slit, h
     g.burst(70, { ...C(), at: [0, 0.6, 0], speed: [0.6, 3], g: -2, life: [0.5, 1.1] });
   }
 
-  function timestop(e, s, ry, { at }) {
-    const start = s.windup / 1000;
-    const end = start + s.hits.at(-1).at / 1000;
-    const g = spot(at, ry);
-    gather(own(e, ry), C(), [0, 1.7, 0.2], start * 0.8, 10);
-    stage.dim(0.28, start, 4);
-    // เข็มวิ่งเร็วขึ้น แล้วหยุดกึกตอนเวลาหยุด
-    const hand = (k) => 6 * Math.min(start, k * (end + 0.1)) ** 2;
-    const turnOff = (k) => Math.min(1, (1 - k) * 7);
-    const life = end + 0.1;
-    g.put('clock', { ...C(), at: [0, 0.05, 0], size: (k) => (s.radius + 0.1) * out(inn(0, 0.1, k)), life, face: 'flat', p: hand, a: (k) => 0.9 * turnOff(k) });
-    g.put('clock', { ...C(), at: [0, 3.1, 3.8], size: (k) => 3.2 * out(inn(0, 0.14, k)), life, p: hand, a: turnOff, order: 6 });
-    for (const [x, y, n] of [[-3.3, 1.8, 0.9], [3.2, 4.8, 0.75], [3.6, 1.9, 0.6]]) g.put('clock', { ...C(), at: [x, y, 3.4], size: n, life, p: (k) => k * 20, a: (k) => 0.7 * Math.min(1, k * 6) * turnOff(k), order: 7 });
-    core.every(start, 0.05, () => g.burst(9, { ...C(), at: [0, 0.2, 0], ring: [1.2, s.radius], speed: [0.2, 1.4], g: -2.4, life: [0.8, 1.6], drag: 0.4, size: [0.014, 0.038] }));
-    core.after(start, () => {
-      stage.hit(0.8, C().lit, true);
-      stage.grey(0.85, end - start - 0.55);
-      stage.dim(0.4, end - start - 0.55, 14);
-      core.after(end - start - 0.55, () => stage.dim(0.18, 0.55, 14));
-    });
-    s.hits.slice(0, -1).forEach((h, i) => core.after(start + h.at / 1000, () => {
-      const a = 0.35 + i * 2.1;
-      stage.hit(0.65, C().lit);
-      g.line('hand', around(-0.7, a, 0.35), around(s.radius - 0.1, a, 0.3), { ...C(), w: 0.46, life: 0.75, a: (k) => 1.2 * (1 - k) });
-      slit(g, C(), [0, 1.2, 0], a, 4.4, 0.7, 0.35);
-      if (!i) g.put('wave', { ...C(), at: [0, 0.06, 0], size: s.radius * 1.2, life: 0.5, face: 'flat', a: 1 });
-      g.burst(45, { ...C(), at: [0, 0.8, 0], dir: [Math.cos(a), 0.4, Math.sin(a)], cone: 0.5, speed: [2, 9] });
-      g.light([0, 1.4, 0], C().lit, 34, 0.3);
-    }));
-    core.after(end - 0.75, () => hole(g, 2.75, 2.5, 0.75, 15));
-    core.after(end, () => {
-      boom(g, C(), s.radius * 0.85, { power: 1.4, impact: true, rocks: 26, sparks: 160, cells: 6, crack: 1.7 });
-      star(g, C(), [0, 1.6, 0], 4);
-    });
-  }
-
   // ---------- ดาราโคจร: ดาวสี่ดวงวนรอบตัว ----------
-  function orbit(e, s, ry, { ms }) {
+  const orbits = new WeakMap(); // คนร่าย → ชิ้นของวงดาวที่ยังหมุนอยู่
+  function orbit(e, s, ry, { ms, again, at }) {
+    if (again) {
+      const old = orbits.get(e);
+      if (old) { old.on = false; for (const p of old.parts) p.end(0.05); }
+      return nova(e, s, { at });
+    }
+    const mine = { on: true, parts: [] };
+    orbits.set(e, mine);
     const wait = s.windup / 1000;
     const life = ms / 1000 - wait;
     const w = world();
@@ -99,6 +48,8 @@ export function staffArts({ core, stage, own, spot, world, boom, gather, slit, h
     const SPIN = 5.2;
     gather(own(e, ry), C(), [0, 1.2, 0], wait, 9);
     core.after(wait, () => {
+      if (!mine.on) return;
+      const keep = (p) => mine.parts.push(p);
       const from = core.clock();
       const pos = (i, back = 0) => {
         const t = core.clock() - from;
@@ -108,16 +59,16 @@ export function staffArts({ core, stage, own, spot, world, boom, gather, slit, h
       };
       const o = { ...C(), real: true, life };
       const foot = () => [e.pos.x, e.viewY + 0.06, e.pos.z];
-      w.put('clock', { ...o, move: foot, size: s.radius, face: 'flat', p: (k) => k * 26, a: (k) => 0.55 * show(k) });
-      w.put('ring', { ...o, move: foot, size: s.radius + 0.12, face: 'flat', a: (k) => 0.8 * show(k) });
+      keep(w.put('clock', { ...o, move: foot, size: s.radius, face: 'flat', p: (k) => k * 26, a: (k) => 0.55 * show(k) }));
+      keep(w.put('ring', { ...o, move: foot, size: s.radius + 0.12, face: 'flat', a: (k) => 0.8 * show(k) }));
       for (let i = 0; i < STARS; i += 1) {
-        w.put('orb', { ...o, move: () => pos(i), size: 0.36, a: show, order: 21 });
-        w.put('star', { ...o, move: () => pos(i), size: 0.62, hold: 0.15, a: (k) => 0.75 * show(k), order: 22 });
+        keep(w.put('orb', { ...o, move: () => pos(i), size: 0.36, a: show, order: 21 }));
+        keep(w.put('star', { ...o, move: () => pos(i), size: 0.62, hold: 0.15, a: (k) => 0.75 * show(k), order: 22 }));
         // หางโค้งตามวง: ต่อเส้นสั้นสามท่อน
-        for (let n = 0; n < 3; n += 1) w.put('beam', { ...o, face: 'line', hold: 0.2, w: 0.2 - n * 0.055, a: (k) => (0.95 - n * 0.27) * show(k), ends: () => [pos(i, n * 0.09), pos(i, (n + 1) * 0.09 + 0.01)], order: 20 });
+        for (let n = 0; n < 3; n += 1) keep(w.put('beam', { ...o, face: 'line', hold: 0.2, w: 0.2 - n * 0.055, a: (k) => (0.95 - n * 0.27) * show(k), ends: () => [pos(i, n * 0.09), pos(i, (n + 1) * 0.09 + 0.01)], order: 20 }));
       }
-      core.every(life, 0.06, (k) => w.burst(3, { ...C(), at: pos(Math.floor(k * 97) % STARS), speed: [0.2, 1.2], g: 1.5, life: [0.3, 0.7] }));
-      core.every(life, s.every / 1000, () => w.light([e.pos.x, e.viewY + 1, e.pos.z], C().lit, 12, 0.35));
+      core.every(life, 0.06, (k) => mine.on && w.burst(3, { ...C(), at: pos(Math.floor(k * 97) % STARS), speed: [0.2, 1.2], g: 1.5, life: [0.3, 0.7] }));
+      core.every(life, s.every / 1000, () => mine.on && w.light([e.pos.x, e.viewY + 1, e.pos.z], C().lit, 12, 0.35));
     });
   }
 
@@ -126,7 +77,7 @@ export function staffArts({ core, stage, own, spot, world, boom, gather, slit, h
     const c = C();
     const first = s.windup / 1000;
     const step = s.every / 1000;
-    const end = first + (s.strands - 1) * step;
+    const end = first + (s.strands - 1) * step + s.snap.wait / 1000 - 0.3; // เส้นค้างเป็นกรงจนถึงตอนขาด
     const g = spot(at, ry);
     const L = s.length;
     const lines = loomLines(at, ry, s).map((l) => spot(l, l.ry));
@@ -143,7 +94,10 @@ export function staffArts({ core, stage, own, spot, world, boom, gather, slit, h
       // เส้นนำบาง ๆ ลากมาก่อน แล้วเข็มพุ่งตามตอนโดนจริง
       core.after(hitAt - Math.min(first, 0.55), () => line.line('thread', A, Z, { ...c, w: 0.03, life: Math.min(first, 0.55), p: (k) => out(k), a: 0.6 }));
       core.after(hitAt, () => {
-        line.line('thread', A, Z, { ...c, w: 0.085, life: end - hitAt + 0.34, p: 1, a: (k) => 1.1 * Math.min(1, (1 - k) * 9) });
+        line.line('thread', A, Z, { ...c, w: 0.06, life: end - hitAt + 0.34, p: 1, a: (k) => 0.6 * Math.min(1, (1 - k) * 9) });
+        // เส้นที่พื้นคือแนวที่โดนจริง ค้างให้เห็นตลอดว่าช่องว่างอยู่ตรงไหน
+        line.line('thread', [0, 0.06, 0], [0, 0.06, L], { ...c, real: true, w: s.radius * 1.1, life: end - hitAt + 0.3, p: 1, a: (k) => 0.34 + 0.5 * Math.max(0, 1 - k * 5), order: 9 });
+        for (const y of [0.45, 0.85]) line.line('thread', [0, y, 0], [0, y, L], { ...c, real: true, w: 0.04, life: end - hitAt + 0.3, p: 1, a: 0.4 });
         line.line('beam', [0, 0.95, 0], [0, 0.95, L], { ...c, w: 0.32, life: 0.4, a: 1 });
         line.put('comet', { ...c, face: 'line', w: 0.34, life: 0.22, a: 1.1, order: 22, ends: (k) => [out(k), Math.max(0, out(k) - 0.4)].map((t) => [0, 0.95, t * L]) });
         line.put('rift', { ...c, at: [0, 0.07, L / 2], face: 'flat', roll: -Math.PI / 2, size: (k) => [L / 2, 1, s.radius * (1.4 - k * 0.8)], life: 0.5, a: (k) => 1.2 * (1 - k), p: 0, order: 12 });
@@ -184,7 +138,9 @@ export function staffArts({ core, stage, own, spot, world, boom, gather, slit, h
       const p = around(0.74, (i / 3) * TAU + 0.5);
       g.line('beam', [p[0], LOW, p[2]], [p[0], TOP, p[2]], { ...c, w: 0.06, life: total, a: (k) => 0.9 * show(k), order: 21 });
     }
-    g.put('clock', { ...c, at: [0, 0.05, 0], face: 'flat', size: (k) => s.radius * out(inn(0, 0.3, k)), life: total, p: (k) => k * 5, a: (k) => 0.75 * Math.min(1, (1 - k) * 8), order: 9 });
+    g.put('quicksand', { ...c, real: true, at: [0, 0.045, 0], face: 'flat', size: s.radius * 1.12, life: total + 0.5, p: (k) => 0.95 * out(inn(0, 0.32, k)), a: (k) => Math.min(1, (1 - k) * 6), order: 7 });
+    core.every(total, 0.09, () => dust(g, [0, 0, 0], 1, { r: s.radius * 0.9, size: 0.35, up: 0.4, out: -s.radius * 0.6, life: 0.5, c: { c1: [0.7, 0.54, 0.32], c2: [0, 0, 0] } }));
+    g.put('clock', { ...c, at: [0, 0.06, 0], face: 'flat', size: (k) => s.radius * 0.9 * out(inn(0, 0.3, k)), life: total, p: (k) => k * 5, a: (k) => 0.4 * Math.min(1, (1 - k) * 8), order: 9 });
     core.after(first, () => {
       stage.hit(0.4, c.lit);
       g.light([0, 2, 0], c.lit, 16, run);
@@ -204,5 +160,5 @@ export function staffArts({ core, stage, own, spot, world, boom, gather, slit, h
       g.burst(60, { ...c, at: [0, MID, 0], speed: [2, 7], life: [0.4, 1] });
     });
   }
-  return { skill: { blackhole, rewind, orbit, sandglass, timestop, loom }, arrive, hit };
+  return { skill: { rewind, orbit, sandglass, loom }, arrive, hit };
 }

@@ -1,8 +1,12 @@
 // สกิลชุดที่ 3 + เกจไม้ตาย + กลไกประจำอาชีพ (รอยแยก ตราเลือด ประจุ ลมส่ง เข็มเวลา)
 // pure ไม่แตะ socket/เวลาเครื่อง เหมือน duel.js · ดาเมจยังตัดสินที่ applyHit ใน duel.js ที่เดียว ที่นี่แค่ตั้งคิวท่า
 // ตัวเลข/กติกาอยู่ใน public/arena-rules.js
-import { BODY_RADIUS, castPoint, clampArena, farthestSpot, GAUGE, hpMaxOf, inPillar, loomLines, PASSIVES, SKILLS, skillOf, throwPoint } from '../public/arena-rules.js';
+import { BODY_RADIUS, castPoint, clampArena, farthestSpot, GAUGE, inPillar, loomLines, PASSIVES, pullSpeed, SKILLS, skillOf, throwPoint } from '../public/arena-rules.js';
 import { disabled, held } from './duel-status.js';
+import { ENCORE, newEncoreKit, surgeOf } from './duel-encore.js';
+import { FORGE, newForgeKit } from './duel-forge.js';
+import { heal, layPatch, newTraitKit, shardsOf } from './duel-traits.js';
+import { newWonderKit, WONDERS } from './duel-wonders.js';
 
 const cm = (v) => Math.round(v * 100) / 100;
 const spot = (p) => ({ x: cm(p.x), z: cm(p.z) });
@@ -10,9 +14,10 @@ const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const isBot = (f) => f.id.startsWith('npc:');
 const WARP_MS = 600; // หลังย้ายที่ ไม่รับตำแหน่งเก่าที่ยังค้างอยู่ในสายนานเท่านี้
 const WARP_NEAR = 2;
+const STRAND_TICK = 100;
 const PATH_STEP = 50; // เช็คค้อนที่บินอยู่ทุกกี่ ms (เท่ากับ 1 tick)
 
-export const newKit = () => ({ rReadyAt: 0, gauge: 0, stack: 0, stackUntil: 0, windUntil: 0, stillUntil: 0, shadow: null, past: [], warp: null });
+export const newKit = () => ({ rReadyAt: 0, gauge: 0, stack: 0, stackUntil: 0, windUntil: 0, stillUntil: 0, shadow: null, past: [], warp: null, ...newWonderKit(), ...newTraitKit(), ...newEncoreKit(), ...newForgeKit() });
 export function resetKit(f) {
   Object.assign(f, newKit());
 }
@@ -50,14 +55,17 @@ export function countCast(f) {
 }
 // ประจุเต็ม: สกิลนี้ทำให้มึน · ท่าที่ทำให้ลอยอยู่แล้ว = ลอยนานขึ้น (มึนซ้อนลอยไม่มีผล)
 function useCharge(f, s) {
-  if (f.cls !== 'hammer' || f.stack < PASSIVES.hammer.max) return {};
+  const surge = surgeOf(s, f.stack);
+  if (f.cls !== 'hammer' || (f.stack < PASSIVES.hammer.max && !surge)) return {};
+  const full = f.stack >= PASSIVES.hammer.max;
   f.stack = 0;
+  if (!full) return { surge };
   const kind = s.launch ? 'launch' : 'stun';
-  return { over: { [kind]: (s[kind] ?? 0) + PASSIVES.hammer.stun } };
+  return { surge, over: { [kind]: (s[kind] ?? 0) + PASSIVES.hammer.stun } };
 }
 export const skillPower = (f, s) => ({ ...countCast(f), ...useCharge(f, s) });
 // ลมส่ง: ยิงเร็วขึ้นช่วงสั้น
-export const hasteOf = (f, now) => (now < f.windUntil ? PASSIVES.bow.haste : 1);
+export const hasteOf = (f, now) => Math.min(now < f.galeUntil ? SKILLS.galeheart.haste : 1, now < f.windUntil ? PASSIVES.bow.haste : 1); // ไม่คูณซ้อนกัน เอาอันที่แรงกว่า
 
 // ---------- ออกท่า ----------
 // คืนข้อมูลให้ทุกเครื่องเล่นท่า · null = เงื่อนไขไม่ครบ (ผู้เรียกต้องไม่ตัดคูลดาวน์)
@@ -66,7 +74,7 @@ const ARTS = {
     const mine = riftsOf(match, f.id);
     if (!mine.length) return null; // ไม่มีรอยแยก กดแล้วเสียคูลดาวน์ฟรี → ไม่ให้กด
     match.field.rifts = match.field.rifts.filter((r) => r.by !== f.id);
-    mine.forEach((r, i) => match.pending.push({ by: f.id, skill: key, ry, at: now + s.windup + i * s.every, center: { x: r.x, z: r.z }, ...power }));
+    mine.forEach((r, i) => match.pending.push({ by: f.id, skill: key, ry, at: now + s.windup + i * s.every, center: { x: r.x, z: r.z }, ...power, over: { ...power.over, dmg: s.dmg + i * s.grow } }));
     return { spots: mine.map(spot), ms: s.windup + (mine.length - 1) * s.every };
   },
   strip(match, f, key, s, ry, now, power) {
@@ -86,11 +94,18 @@ const ARTS = {
   loom(match, f, key, s, ry, now, power, foes) {
     const center = castPoint(f.pose, ry, s, foes);
     f.stillUntil = now + s.windup;
-    loomLines(center, ry, s).forEach((line, i) => match.pending.push({ by: f.id, skill: key, ry: line.ry, at: now + s.windup + i * s.every, center: { x: line.x, z: line.z }, ...power }));
+    const struck = new Set(); // ตอนด้ายขาดพร้อมกัน ยืนทับหลายเส้นก็โดนทีเดียว
+    const snapAt = now + s.windup + (s.strands - 1) * s.every + s.snap.wait;
+    loomLines(center, ry, s).forEach((line, i) => {
+      const base = { by: f.id, skill: key, ry: line.ry, center: { x: line.x, z: line.z }, ...power };
+      const cut = new Set();
+      for (let t = now + s.windup + i * s.every; t < snapAt; t += STRAND_TICK) match.pending.push({ ...base, at: t, struck: cut });
+      match.pending.push({ ...base, at: snapAt, struck, over: { ...power.over, dmg: s.snap.dmg, heavy: true } });
+    });
     return { ...spot(center), ms: s.windup + (s.strands - 1) * s.every };
   },
   shadow(match, f, key, s, ry, now) {
-    const at = farthestSpot(f.pose, ry, s.reach, match.obstacles);
+    const at = farthestSpot(f.pose, ry, s.put ?? s.reach, match.obstacles);
     f.shadow = { ...at, until: now + s.life };
     return { ...spot(at), ms: s.life };
   },
@@ -105,16 +120,19 @@ const ARTS = {
     return { ms: s.windup + s.combo.length * s.every, marks };
   },
   area(match, f, key, s, ry, now, power, foes) {
-    const center = castPoint(f.pose, ry, s, foes);
+    const center = s.self ? { x: f.pose.x, z: f.pose.z } : castPoint(f.pose, ry, s, foes);
     const start = now + s.windup;
-    for (const { at, ...over } of s.hits) match.pending.push({ by: f.id, skill: key, ry, at: start + at, center, ...power, over: { ...over, ...power.over } });
+    const link = s.swallow ? { eat: { n: 0 } } : null; // จำนวนลูกยิงที่หลุมดำกลืนไป ใช้ร่วมกันทั้งแรงดูดกับทีระเบิด
+    s.hits.forEach(({ at, ...over }, i) => match.pending.push({ by: f.id, skill: key, ry, at: start + at, center, link, ...power, over: { ...over, ...power.over, ...(power.surge && !i ? { dmg: over.dmg + power.surge } : {}) } }));
     const end = start + s.hits.at(-1).at;
-    if (s.pull) match.pending.push({ by: f.id, skill: key, at: start, pull: s.pull, center, ry });
+    if (s.pull) match.pending.push({ by: f.id, skill: key, at: start, pull: s.pull, center, ry, link });
+    for (const kind of ['lava', 'glow']) if (s[kind]) match.pending.push({ by: f.id, skill: key, at: end, lay: kind, center });
+    if (s.shards) match.pending.push({ by: f.id, skill: key, at: end, scatter: shardsOf(center, s) });
     if (s.vanish) {
       // หายตัว: ตีไม่โดนจนกว่าจะโผล่ข้างวงฝั่งที่มา (โผล่ก่อนฟันปิดนิดเดียว อีกฝ่ายเห็นทัน)
       f.leapUntil = f.safeUntil = end;
       match.pending.push({ by: f.id, skill: key, ry, at: end - 260, warp: besideOf(center, f.pose, match.obstacles), look: center });
-    } else if (s.gauge) f.stillUntil = start;
+    } else if (s.gauge) f.stillUntil = s.hold ? end : start;
     return { ...spot(center), ms: end - now };
   },
   path(match, f, key, s, ry, now, power) {
@@ -125,8 +143,10 @@ const ARTS = {
     const total = s.out + s.ret;
     const legs = [new Set(), new Set()]; // ขาไป/ขากลับ โดนคนเดิมได้ขาละครั้ง
     for (let t = PATH_STEP; t <= total; t += PATH_STEP) {
-      match.pending.push({ by: f.id, skill: key, ry, at: now + s.windup + t, center: throwPoint(from, ry, { ...s, reach }, t / total), struck: legs[t <= s.out ? 0 : 1], ...power });
+      const back = t > s.out;
+      match.pending.push({ by: f.id, skill: key, ry, at: now + s.windup + t, center: throwPoint(from, ry, { ...s, reach }, t / total), struck: legs[back ? 1 : 0], ...(back ? { link: { first: legs[0] } } : {}), ...power });
     }
+    if (s.ride) f.windUntil = Math.max(f.windUntil, now + s.windup + total);
     if (!s.free) f.readyAt = Math.max(f.readyAt, now + s.windup + total); // ค้อนไม่อยู่ในมือ ตีไม่ได้
     return { ...spot(from), reach: cm(reach), ms: s.windup + total };
   },
@@ -136,6 +156,7 @@ const ARTS = {
     return { ...spot(then), ms: s.windup };
   },
 };
+Object.assign(ARTS, WONDERS, ENCORE, FORGE);
 export const isArt = (s) => Boolean(ARTS[s.type]);
 export function castArt(match, f, key, s, ry, now, foes) {
   if (s.type === 'burst' && !riftsOf(match, f.id).length) return null;
@@ -151,7 +172,8 @@ export function swapShadow(match, f, ry, now) {
   warpTo(f, to, now);
   f.readyAt = Math.max(f.readyAt, now + s.strike + 200);
   match.pending.push({ by: f.id, skill: 'shadow', ry, at: now + s.strike });
-  return { skill: 'shadow', swap: true, ry: cm(ry), windup: s.strike, ms: s.strike, ...to, from };
+  match.pending.push({ by: f.id, skill: 'shadow', ry, at: now + s.bomb.wait, center: from, over: { type: 'area', dmg: s.bomb.dmg, radius: s.bomb.radius } });
+  return { skill: 'shadow', swap: true, ry: cm(ry), windup: s.strike, ms: s.strike, ...to, from, bomb: s.bomb.wait };
 }
 
 function besideOf(center, from, obstacles) {
@@ -178,7 +200,11 @@ export function staleAfterWarp(f, raw, now) {
 // ท่าในคิวที่ไม่ใช่การตี (ย้ายที่ / เปิดแรงดูด) · คืน true = จัดการแล้ว
 export function resolveArt(match, p, f, now, events) {
   if (p.pull) {
-    openPull(match, p.by, p.center, p.pull, p.skill, now, events);
+    openPull(match, p.by, p.center, p.pull, p.skill, now, events, { eat: p.link?.eat });
+    return true;
+  }
+  if (p.lay) {
+    layPatch(match, p.by, p.skill, p.lay, p.center, now, events);
     return true;
   }
   if (!p.warp) return Boolean(p.flurry && disabled(f, now)); // โดนปัดกลางชุดฟันรัว = ที่เหลือไม่ออก
@@ -187,11 +213,8 @@ export function resolveArt(match, p, f, now, events) {
   events.push({ type: 'warp', id: f.id, skill: p.skill, ...spot(p.warp), ry: cm(f.pose.ry) });
   if (p.healFrom === undefined) return true;
   const s = SKILLS[p.skill];
-  const gain = Math.min(s.heal, Math.round(Math.max(0, p.healFrom - f.hp) * s.share), hpMaxOf(f.cls) - f.hp);
-  if (gain > 0) {
-    f.hp += gain;
-    events.push({ type: 'healed', id: f.id, hp: f.hp, gain });
-  }
+  heal(f, Math.min(s.heal, Math.max(0, p.healFrom - f.hp) * s.share), events);
+  if (s.cleanse) f.slowUntil = f.mireUntil = f.poisonUntil = f.bleedUntil = f.burnUntil = f.rootUntil = f.dotAt = 0;
   return true;
 }
 
@@ -210,20 +233,27 @@ function addRift(match, f, at, now, events) {
   events.push({ type: 'rift', ...publicRift(rift, now), ...(old ? { old: old.id } : {}) });
 }
 export const publicRift = (r, now) => ({ id: r.id, by: r.by, x: r.x, z: r.z, ms: r.until - now });
-export function openPull(match, by, at, pull, skill, now, events) {
-  const zone = { by, ...spot(at), radius: pull.radius, speed: pull.speed, until: now + pull.ms };
+// dir = ทิศที่จุดดูดเคลื่อนไป (พายุ) · eat = ตัวนับลูกยิงที่ถูกกลืน (หลุมดำ)
+export function openPull(match, by, at, pull, skill, now, events, { dir = 0, eat = null } = {}) {
+  const drift = pull.drift ?? 0;
+  const move = { vx: cm(Math.sin(dir) * drift), vz: cm(Math.cos(dir) * drift) };
+  const zone = { by, ...spot(at), ...move, radius: pull.radius, speed: pull.speed, ramp: pull.ramp ?? 1, born: now, until: now + pull.ms, eat };
   match.field.pulls.push(zone);
-  events.push({ type: 'pull', by, skill, x: zone.x, z: zone.z, radius: zone.radius, speed: zone.speed, ms: pull.ms });
+  events.push({ type: 'pull', by, skill, x: zone.x, z: zone.z, ...move, radius: zone.radius, speed: zone.speed, ramp: zone.ramp, ms: pull.ms });
 }
 // ดูดบอทเข้ากลาง · คนจริงเครื่องตัวเองขยับเอง (ตำแหน่งเป็นของเครื่องเขา)
 function stepPulls(match, now, dt) {
   const { field } = match;
   field.pulls = field.pulls.filter((z) => z.until > now);
+  for (const z of field.pulls) {
+    z.x += z.vx * dt;
+    z.z += z.vz * dt;
+  }
   for (const z of field.pulls) for (const f of Object.values(match.fighters)) {
-    if (!isBot(f) || f.team === match.fighters[z.by].team || f.hp <= 0 || now < f.rollUntil || now < f.leapUntil) continue;
+    if (!isBot(f) || f.team === match.fighters[z.by].team || f.hp <= 0 || f.carry || now < f.rollUntil || now < f.leapUntil) continue;
     const d = gap(f.pose, z);
     if (d > z.radius || d < 0.15) continue;
-    const k = Math.min(1, (z.speed * dt) / d);
+    const k = Math.min(1, (pullSpeed(z, (now - z.born) / (z.until - z.born)) * dt) / d);
     const x = f.pose.x + (z.x - f.pose.x) * k;
     const zz = f.pose.z + (z.z - f.pose.z) * k;
     if (!inPillar(x, zz, BODY_RADIUS, match.obstacles)) f.pose = { ...f.pose, x: cm(x), z: cm(zz) };
@@ -231,9 +261,9 @@ function stepPulls(match, now, dt) {
 }
 
 // ---------- ผลหลังโดนตี: เกจ + กลไกอาชีพ ----------
-const fill = (f, n) => (f.gauge = Math.min(GAUGE.max, f.gauge + n));
-const STABS = ['dagger', 'backstab', 'shadow', 'bloodweb'];
-const NO_RIFT = ['riftburst', 'riftcut', 'daybreak']; // ท่าที่ใช้รอยแยกหรือเป็นไม้ตาย ไม่ทิ้งรอยเพิ่ม
+export const fill = (f, n) => (f.gauge = Math.min(GAUGE.max, f.gauge + n));
+const STABS = ['dagger', 'backstab', 'shadow', 'bloodweb', 'shadowchain', 'deathmark'];
+const NO_RIFT = ['riftburst', 'riftcut', 'daybreak', 'sakura', 'inkworld']; // ท่าที่ใช้รอยแยกหรือเป็นไม้ตาย ไม่ทิ้งรอยเพิ่ม
 const FAR_SHOT = (spec, a, b) => spec.type === 'shot' && gap(a, b) > PASSIVES.bow.range;
 export function afterHit(match, by, target, spec, { dmg, blocked, perfect }, now, events) {
   const f = match.fighters[by];
@@ -249,7 +279,7 @@ export function afterHit(match, by, target, spec, { dmg, blocked, perfect }, now
     f.stack = Math.min(PASSIVES.dagger.max, f.stack + 1);
     f.stackUntil = now + PASSIVES.dagger.ttl;
   }
-  if (f.cls === 'bow' && FAR_SHOT(spec, f.pose, target.pose)) f.windUntil = now + PASSIVES.bow.ms;
+  if (f.cls === 'bow' && FAR_SHOT(spec, f.pose, target.pose)) f.windUntil = Math.max(f.windUntil, now + PASSIVES.bow.ms); // นกพายุให้ลมส่งยาวกว่า ห้ามตัดสั้น
 }
 
 // ---------- ทุก tick ----------

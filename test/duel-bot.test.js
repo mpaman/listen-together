@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { blockedLine, BOT_LEVELS, botKitFor, isBotId, preferredRange, startBotMatch, tickBot } from '../server/duel-bot.js';
 import { attack, createArena, forfeit, joinQueue, stepDuel } from '../server/duel.js';
-import { COUNTDOWN_MS, inPillar } from '../public/arena-rules.js';
+import { HP_MAX, COUNTDOWN_MS, inPillar } from '../public/arena-rules.js';
 
 // สุ่มแบบกำหนดผลได้ เพื่อให้ test ซ้ำแล้วได้ผลเดิม
 function seeded(seed = 7) {
@@ -176,7 +176,7 @@ test('โหมดลองอาวุธ: หุ่นไม่เดิน �
     if (match.phase === 'fight') attack(match, 'a', 0, now);
   });
   assert.equal(match.phase, 'fight');
-  assert.equal(me.hp, 100);
+  assert.equal(me.hp, HP_MAX);
   assert.ok(dummy.hp > 0);
   assert.equal(dummy.pose.x, start.x);
   assert.equal(arena.wins.size, 0);

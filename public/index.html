@@ -478,6 +478,7 @@
             <p class="keys-help">กดปุ่มทางขวาของท่าที่จะเปลี่ยน แล้วกดปุ่มบนคีย์บอร์ดที่ถนัด · เลือกปุ่มที่มีท่าอื่นใช้อยู่ = สลับกันให้ · จำไว้ในเครื่องนี้</p>
             <div class="keys-rows" id="keys-rows"></div>
             <label class="keys-toggle is-all"><input type="checkbox" id="set-tips"><span>แสดงการสอนในลานประลอง</span></label>
+            <label class="keys-toggle"><input type="checkbox" id="set-aim"><span>กดค้างเพื่อเล็งสกิลและท่าชาร์จ (ออกท่าตอนปล่อย) · ปิด = ออกท่าทันทีที่กด</span></label>
             <label class="keys-toggle"><input type="checkbox" id="set-drag"><span>ไม่ล็อกเมาส์ (trackpad / Mac): ลาก = หมุนกล้อง · ตีด้วยคีย์บอร์ดหรือคลิก</span></label>
             <label class="keys-toggle"><input type="checkbox" id="keys-mouse"><span>สลับเมาส์: คลิกขวา = ตี · คลิกซ้าย = บล็อก</span></label>
             <p class="keys-note" id="keys-note" role="status" aria-live="polite"></p>
@@ -493,6 +494,7 @@
                   <div class="sk-screen" data-part="screen" data-state="loading"></div>
                   <div class="sk-caption" data-part="caption" aria-live="polite"></div>
                 </div>
+                <div class="sk-forms" data-part="forms" role="group" aria-label="รูปแบบของสกิล" hidden></div>
                 <div class="sk-slots" data-part="slots" role="group" aria-label="ช่องสกิล"></div>
                 <p class="loadout-help">ชี้เพื่อดูท่า · กดหรือลากลงช่องเพื่อใส่</p>
                 <div class="sk-pool" data-part="pool"></div>
@@ -509,6 +511,11 @@
             <div class="duel-watch-list" id="duel-watch" hidden>
               <h4>ดูคนอื่นประลอง</h4>
               <div id="duel-watch-rows"></div>
+            </div>
+            <div class="duel-teams" id="duel-ffa">
+              <h4>เหลือคนสุดท้าย</h4>
+              <p>3–6 คน ทุกคนเป็นศัตรูกัน ล้มแล้วตกรอบ · ล้มใครได้ ฟื้นเลือด 30 · ครบ 2 นาที เลือดทุกคนลดลงเรื่อย ๆ</p>
+              <div id="duel-ffa-box"></div>
             </div>
             <div class="duel-teams" id="duel-teams">
               <h4>2 ต่อ 2</h4>

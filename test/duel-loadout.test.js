@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { acceptChallenge, createArena, createMatch, joinQueue, publicMatch, sendChallenge, setPracticeWeapon, stepDuel, useSkill } from '../server/duel.js';
 import { cleanPrefs } from '../server/library.js';
-import { CLASS_KINDS, cleanSkills, COUNTDOWN_MS, GAUGE, placeSkill, poolFor, SKILL_POOL, SKILLS, SKILLS_OFF, SLOTS, skillAt, skillOf, slotOf } from '../public/arena-rules.js';
+import { CLASS_KINDS, cleanSkills, COUNTDOWN_MS, GAUGE, placeSkill, poolFor, poolTiles, sameSkill, SKILL_FORMS, SKILL_POOL, SKILLS, SKILLS_OFF, SLOTS, skillAt, skillOf, slotOf } from '../public/arena-rules.js';
 import { formatSkills, parseSkills, readSkills, saveSkills, SKILLS_KEY } from '../public/duel-loadout.js';
-import { SKILL_LINES, classRows, skillChips } from '../public/duel-text.js';
+import { SKILL_LINES, classRows } from '../public/duel-text.js';
 
 const all = (cls) => Object.values(SKILL_POOL[cls]).flat();
 const memory = () => {
@@ -14,17 +14,16 @@ const memory = () => {
   return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v) };
 };
 
-test('ทุกอาชีพมี 6 สกิล: ธรรมดา 4 ไม้ตาย 2 · มีรูป คำบอก และป้ายครบ', () => {
+test('ทุกอาชีพมีธรรมดา 5 ไม้ตาย 3 (นักธนูมีท่าเสริมพลังเพิ่มอีก 1 · นับสกิลหลายรูปแบบเป็นหนึ่ง) · มีรูป คำบอก และป้ายครบ', () => {
   for (const cls of CLASS_KINDS) {
     const { skill, ult } = SKILL_POOL[cls];
-    assert.deepEqual([skill.length, ult.length], [4, 2], cls);
+    assert.deepEqual([poolTiles(skill).length, poolTiles(ult).length], [cls === 'bow' ? 6 : 5, cls === 'sword' ? 4 : 3], cls);
     for (const key of all(cls)) {
       assert.equal(SKILLS[key].cls, cls, key);
       assert.equal(Boolean(SKILLS[key].gauge), ult.includes(key), key);
       assert.ok(!SKILLS_OFF.includes(key), key);
       assert.ok(existsSync(new URL(`../public/img/skills/${key}.webp`, import.meta.url)), `ไม่มีรูป ${key}`);
       assert.ok(SKILL_LINES[key] && SKILL_LINES[key].length <= 28, key);
-      assert.ok(skillChips(key).length > 0, key);
     }
   }
 });
@@ -42,8 +41,8 @@ test('วางสกิล: ท่าที่อยู่อีกช่อง
   const base = cleanSkills('bow');
   assert.deepEqual(placeSkill('bow', base, 'q', base.r), { q: base.r, r: base.q, v: base.v });
   assert.equal(placeSkill('bow', base, 'q', 'volley').q, 'volley');
-  assert.deepEqual(placeSkill('bow', base, 'q', 'stormbird'), base);
-  assert.equal(placeSkill('bow', base, 'v', 'stormbird').v, 'stormbird');
+  assert.deepEqual(placeSkill('bow', base, 'q', 'hawk'), base);
+  assert.equal(placeSkill('bow', base, 'v', 'hawk').v, 'hawk');
 });
 
 test('จำชุดแยกตามอาชีพ · ชุดยาวสุดของทุกอาชีพยังไม่เกินที่บัญชีเก็บได้', () => {
@@ -81,9 +80,9 @@ test('server ใช้ชุดที่เลือก และบอกอี
 
 test('ท้ากันก็ใช้ชุดที่เลือกของทั้งคู่', () => {
   const room = createArena({ map: 'stone' });
-  sendChallenge(room, { id: 'a', name: 'เอ', cls: 'hammer', skills: { q: 'faultline', r: 'thrown', v: 'firewheel' } }, 'b', 0);
+  sendChallenge(room, { id: 'a', name: 'เอ', cls: 'hammer', skills: { q: 'faultline', r: 'thrown', v: 'stormpillar' } }, 'b', 0);
   const { match } = acceptChallenge(room, { id: 'b', name: 'บี', cls: 'staff', skills: { q: 'orbit', r: 'rewind', v: 'loom' } }, 'a', 10);
-  assert.equal(match.fighters.a.skills.v, 'firewheel');
+  assert.equal(match.fighters.a.skills.v, 'stormpillar');
   assert.equal(match.fighters.b.skills.q, 'orbit');
 });
 
@@ -106,9 +105,26 @@ test('ลานทดลอง: ใส่ได้ทุกท่าในคล
       assert.deepEqual(setPracticeWeapon(match, 'a', cls, now, placeSkill(cls, cleanSkills(cls), slot, key)), { weapon: cls }, key);
       assert.equal(skillOf(f, slot), key);
       if (key === 'riftburst') continue; // ต้องมีรอยแยกก่อน
+      Object.assign(match.fighters['npc:B'].pose, { x: 0, z: match.fighters.a.pose.z + 3 }); // ตราประหารต้องมีคู่อยู่ในระยะ
       assert.equal(useSkill(match, 'a', 0, now + 300, slot)?.skill, key, key);
     }
   }
   const real = createMatch(createArena({ map: 'stone' }), [{ id: 'a', name: 'A', cls: 'sword' }, { id: 'b', name: 'B', cls: 'sword' }], 0);
   assert.equal(setPracticeWeapon(real, 'a', 'sword', 99999, { q: 'riftstep' }), null);
+});
+
+test('สกิลหลายรูปแบบ: ใส่สองช่องพร้อมกันไม่ได้ · เปลี่ยนรูปแบบอยู่ช่องเดิม · ชุดที่จำท่าที่พักไว้ได้ท่าอื่นแทน', () => {
+  for (const { keys, labels, name } of SKILL_FORMS) {
+    const { cls } = SKILLS[keys[0]];
+    assert.ok(name && labels.length === keys.length && keys.every((key) => SKILLS[key].cls === cls), name);
+    const both = cleanSkills(cls, { q: keys[0], r: keys[1] });
+    assert.equal(both.q, keys[0]);
+    assert.ok(!sameSkill(both.q, both.r));
+    assert.ok(!sameSkill(cleanSkills(cls).q, cleanSkills(cls).r), 'ชุดเริ่มต้นก็ห้ามซ้ำ');
+    assert.deepEqual(placeSkill(cls, both, 'q', keys[1]), { ...both, q: keys[1] });
+    const moved = placeSkill(cls, both, 'r', keys[1]);
+    assert.deepEqual([moved.q, moved.r], [both.r, keys[1]]);
+  }
+  assert.equal(cleanSkills('hammer', { v: 'firewheel' }).v, SKILL_POOL.hammer.ult[0]);
+  assert.equal(cleanSkills('bow', { v: 'starfall' }).v, SKILL_POOL.bow.ult[0]);
 });

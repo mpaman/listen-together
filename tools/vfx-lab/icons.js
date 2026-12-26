@@ -3,11 +3,16 @@
 import * as THREE from 'three';
 import { F, HEAD, TAIL } from '/vfx/art-shaders.js';
 import { TINT } from '/vfx/arts-base.js';
+import '/vfx/shapes.js';
+import '/vfx/shapes-ground.js';
+import '/vfx/shapes-ink.js';
+import { createModels } from '/vfx/models.js';
+import { ICON_NEW } from './icons-new.js';
 
 const S = Number(new URLSearchParams(location.search).get('size')) || 192;
 const COLS = 5;
 const TAU = Math.PI * 2;
-const BACK = { void: ['#1a0b33', '#07030f'], dawn: ['#3a1f08', '#0e0602'], blood: ['#360710', '#0d0204'], magma: ['#3a1508', '#0d0402'], gale: ['#06301f', '#020d08'], gold: ['#38200a', '#0e0702'] };
+const BACK = { void: ['#1a0b33', '#07030f'], dawn: ['#3a1f08', '#0e0602'], blood: ['#360710', '#0d0204'], magma: ['#3a1508', '#0d0402'], gale: ['#06301f', '#020d08'], gold: ['#38200a', '#0e0702'], volt: ['#0b2347', '#03060f'], stone: ['#8a6f55', '#241a13'], pink: ['#4a1230', '#12040c'], star: ['#121a4a', '#04051a'], silver: ['#3a3d47', '#0c0d11'], ink: ['#f1ead9', '#c9bea3'] };
 const ring = (n, fn) => Array.from({ length: n }, (_, i) => fn((i / n) * TAU, i));
 // ชิ้นภาพ: [รูปทรง, x, y, กว้าง, สูง, หมุน, { k เวลาในท่า, p ตัวแปรรูปทรง, a ความแรง, t นาฬิกา, s เลขสุ่ม }]
 const ICON = {
@@ -31,6 +36,7 @@ const ICON = {
   sandglass: ['gold', [['clock', 0, 0, 1, 1, 0, { p: 1.05, a: 0.4 }], ['glass', 0, 0, 0.62, 0.84, 0.16, {}], ['star', 0, 0, 0.4, 0.4, 0, { a: 0.8 }]]],
   loom: ['gold', [['rune', 0, 0, 1.05, 1.05, 0, { a: 0.45 }], ...ring(5, (a, i) => ['thread', Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0.14, 2.6, a / 2 + 0.2, { p: 1, s: i * 0.37 }]), ['star', 0.02, 0.02, 0.7, 0.7, 0.4, {}]]],
 };
+Object.assign(ICON, ICON_NEW); // ชุดที่ออกแบบใหม่ 2026-12-26 ทับของเดิม
 // รูปทรงเฉพาะไอคอน: ในเกมหินเป็นโมเดลสามมิติ ที่นี่วาดแบน
 const FLAT = {
   glass: `vec4 fx(vec2 p,float r,float a){float y=abs(p.y);float w=.1+.72*smoothstep(.02,.85,y);float x=abs(p.x);float body=step(y,.88);float edge=smoothstep(.07,.0,abs(x-w))*body;
@@ -63,26 +69,55 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserv
 renderer.setSize(S, S, false);
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -2, 2);
 
-function draw(id) {
-  const [tint, parts] = ICON[id];
-  const { c1, c2 } = TINT[tint];
+const COLORS = { ...TINT, stone: { c1: [0.75, 0.5, 0.3], c2: [1.4, 1.1, 0.8] }, star: { c1: [0.35, 0.5, 1.6], c2: [1.4, 1.5, 2] }, silver: { c1: [0.75, 0.8, 0.95], c2: [1.5, 1.55, 1.7] }, ink: { c1: [0.02, 0.02, 0.02], c2: [0.05, 0.05, 0.05] } };
+const eye = new THREE.PerspectiveCamera(22.6, 1, 0.1, 40); // ระยะ 5 เห็นสูง 2 หน่วยพอดี พิกัดจึงใช้ร่วมกับแผ่นรูปทรงได้
+eye.position.set(0, 0, 5);
+const LEAF = new Set(['ink']); // แผ่นที่วาดตามแนวตั้งของรูปทรงเอง
+
+function flat(list, tint) {
+  const { c1, c2 } = COLORS[tint];
   const scene = new THREE.Scene();
-  parts.forEach(([f, x, y, w, h, turn, o], i) => {
+  list.forEach(([f, x, y, w, h, turn, o], i) => {
     const values = { uT: o.t ?? 1.3, uK: o.k ?? 0.3, uA: o.a ?? 1, uS: o.s ?? 3, uP: o.p ?? 0, uInk: 0.6 };
     const mat = new THREE.ShaderMaterial({
-      uniforms: { ...Object.fromEntries(Object.entries(values).map(([k, value]) => [k, { value }])), uC1: { value: new THREE.Color(...c1) }, uC2: { value: new THREE.Color(...c2) } },
+      uniforms: { ...Object.fromEntries(Object.entries(values).map(([k, value]) => [k, { value }])), uC1: { value: new THREE.Color(...(o.c1 ?? c1)) }, uC2: { value: new THREE.Color(...(o.c2 ?? c2)) } },
       vertexShader: VERT, fragmentShader: HEAD + (FLAT[f] ?? F[f === 'arc' ? 'slash' : f]) + TAIL,
       transparent: true, depthTest: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });
-    const mesh = new THREE.Mesh(f === 'arc' ? ARC : LINES.has(f) ? LINE : QUAD, mat);
+    const mesh = new THREE.Mesh(f === 'arc' || f === 'brush' ? ARC : LINES.has(f) && !LEAF.has(f) ? LINE : QUAD, mat);
     mesh.position.set(x, y, 0);
     mesh.scale.set(w, f === 'sword' ? h * 2 : h, 1);
     mesh.rotation.z = turn;
     mesh.renderOrder = i;
     scene.add(mesh);
   });
-  renderer.setClearColor(0, 0);
   renderer.render(scene, cam);
+}
+// โมเดลสามมิติชุดเดียวกับในเกม: { kind, k จังหวะของท่า 0..1, light แสงสาดพื้นหลัง, ...ค่าเดียวกับ models.spawn }
+function solid(list, tint) {
+  const scene = new THREE.Scene();
+  let clock = 0;
+  const models = createModels(scene, { clock: () => clock, rand: (a = 0, b = 1) => (a + b) / 2, amount: (n) => n }, () => ({ dim: 1 }));
+  for (let i = 0; i < 4; i += 1) models.update(); // ผ่านช่วงเตรียมวัสดุก่อน ไม่งั้นโมเดลที่ไม่ใช้โผล่มาด้วย
+  for (const { kind, k = 0.5, ...o } of list) models.spawn(kind, { c: COLORS[tint], life: 1, ...o, ...Object.fromEntries(['open', 'sweep', 'heat', 'melt', 'grip', 'shut', 'flap', 'tuck', 'rise', 'tilt', 'jaw'].filter((n) => o[n] !== undefined).map((n) => [n, () => o[n]])) }) && (clock = Math.max(clock, k * 0.999));
+  models.update();
+  renderer.clearDepth();
+  renderer.render(scene, eye);
+  models.dispose();
+}
+function draw(id) {
+  const [tint, parts] = ICON[id];
+  renderer.autoClear = false;
+  renderer.setClearColor(0, 0);
+  renderer.clear();
+  // เรียงตามที่เขียน: แผ่นติดกันวาดรวดเดียว เจอโมเดลก็สลับชั้น
+  for (let i = 0; i < parts.length;) {
+    const is3d = !Array.isArray(parts[i]);
+    let n = i;
+    while (n < parts.length && !Array.isArray(parts[n]) === is3d) n += 1;
+    (is3d ? solid : flat)(parts.slice(i, n), tint);
+    i = n;
+  }
   // พื้นมืดไล่เฉดสีของท่า + เงาฟุ้งของตัวเอง 1 ชั้น
   const cv = Object.assign(document.createElement('canvas'), { width: S, height: S });
   const pen = cv.getContext('2d');
@@ -90,9 +125,9 @@ function draw(id) {
   BACK[tint].forEach((hex, i) => g.addColorStop(i, hex));
   pen.fillStyle = g;
   pen.fillRect(0, 0, S, S);
-  pen.globalCompositeOperation = 'lighter';
+  pen.globalCompositeOperation = tint === 'ink' ? 'source-over' : 'lighter'; // หมึกบนกระดาษ: เงาฟุ้งเป็นหมึกซึม ไม่ใช่แสง
   pen.filter = `blur(${S / 22}px)`;
-  pen.globalAlpha = 0.55;
+  pen.globalAlpha = tint === 'ink' ? 0.25 : 0.55;
   pen.drawImage(renderer.domElement, 0, 0);
   pen.filter = 'none';
   pen.globalAlpha = 1;
@@ -101,7 +136,8 @@ function draw(id) {
   return cv;
 }
 try {
-  const ids = Object.keys(ICON);
+  const only = new URLSearchParams(location.search).get('only');
+  const ids = only === 'new' ? Object.keys(ICON_NEW) : Object.keys(ICON);
   const sheet = Object.assign(document.createElement('canvas'), { width: COLS * S, height: Math.ceil(ids.length / COLS) * S });
   const pen = sheet.getContext('2d');
   ids.forEach((id, i) => pen.drawImage(draw(id), (i % COLS) * S, Math.floor(i / COLS) * S));

@@ -1,5 +1,8 @@
 // เอฟเฟกต์ตอนสู้ของห้าอาชีพ · เกมเรียกผ่าน duel-vfx.js · เรียกตอนเริ่มท่า แล้วจัดจังหวะถึงจุดโดนเองจาก windup ของ arena-rules.js
 // entry = { pos, viewY, ry, av } โครงเดียวกับที่ lounge-duel.js ใช้อยู่
+import './shapes.js'; // เติมรูปทรงของท่าใหม่ก่อนตัววาดเตรียมวัสดุ
+import './shapes-ground.js';
+import './shapes-ink.js';
 import { createArtFx } from './art-fx.js';
 import { createArts } from './arts.js';
 import { createBow } from './bow.js';
@@ -8,6 +11,8 @@ import { createDagger } from './dagger.js';
 import { createGuard } from './guard.js';
 import { createHammer } from './hammer.js';
 import { createKit } from './kit.js';
+import { createReachView } from './reach.js';
+import { createRealmCues } from './realm-cues.js';
 import { createShared } from './shared.js';
 import { createVfxStage } from './stage.js';
 import { createStaff } from './staff.js';
@@ -16,8 +21,9 @@ import { createSword } from './sword.js';
 const OWNER = { thrust: 'sword', backstab: 'dagger', quake: 'hammer', snipe: 'bow', meteor: 'staff', parry: 'sword', storm: 'sword', venom: 'dagger', knife: 'dagger', leap: 'hammer', whirl: 'hammer', trap: 'bow', volley: 'bow', icegrip: 'staff', frost: 'staff' };
 export const VFX_KINDS = ['sword', 'dagger', 'hammer', 'bow', 'staff'];
 // ท่าที่ใช้ร่างเงา ต้องเตรียมโมเดลไว้กี่ตัว
-const GHOSTS = { shadow: 2, redmoon: 4, nightline: 4, rewind: 1, riftstep: 2 };
-export const ghostsFor = (keys) => Math.max(0, ...keys.map((key) => GHOSTS[key] ?? 0));
+const GHOSTS = { shadow: 2, redmoon: 4, nightline: 4, rewind: 1, riftstep: 2, deathmark: 4 };
+// เงาที่ปล่อยไว้ยังยืนอยู่ตอนตราแตก จึงต้องมีร่างพอสำหรับทั้งสองท่า
+export const ghostsFor = (keys) => keys.reduce((n, key) => Math.max(n, GHOSTS[key] ?? 0), 0) + (keys.includes('shadow') && keys.includes('deathmark') ? 1 : 0);
 const SHOT_OWNER = { bow: 'bow', staff: 'staff', knife: 'dagger' };
 
 export function createCombatVfx(scene, options = {}) {
@@ -29,6 +35,8 @@ export function createCombatVfx(scene, options = {}) {
   const stage = createVfxStage(scene, core, options);
   const artFx = createArtFx(scene, core, kit, stage);
   const arts = createArts(artFx, core, stage, kit);
+  const reach = createReachView(scene);
+  const cues = createRealmCues(stage.realms);
   const auras = new Map(); // คนที่กำลังชาร์จ → ของที่เกาะใต้เท้า
 
   function chargeStop(e) {
@@ -51,9 +59,22 @@ export function createCombatVfx(scene, options = {}) {
       chargeStop(e);
       classes[OWNER[key]]?.charge[key](e, c, ry);
     },
-    skill: (e, key, s, ry, ex) => (arts.skill[key] ?? classes[OWNER[key]]?.skill[key])?.(e, s, ry, ex),
+    skill(e, key, s, ry, ex) {
+      cues.skill(e, key, s, ry, ex);
+      (arts.skill[key] ?? classes[OWNER[key]]?.skill[key])?.(e, s, ry, ex);
+    },
+    // ช่วงถัดไปของท่าที่ server ตัดสินแล้ว (ดู arts-wonders-*.js กับ arts-boost-2.js)
+    art(key, step, ctx) {
+      cues.art(key, step, ctx?.e);
+      return arts.art(key, step, ctx);
+    },
+    // เตรียมฉากของไม้ตายที่คนในลานใส่มา
+    warmRealms: stage.realms.warm,
     // สัญญาณเตือนบนพื้น { x, z, radius, ms, cls, wait?, strip? { ry, length } } · คืน { end() }
     omen: arts.omen,
+    // เขตของท่าตอนกดปุ่มค้าง { show(plan, o), hide() }
+    reach,
+    mimic: arts.mimic,
     rift: arts.rift,
     storm: arts.storm,
     warp: arts.warp,
@@ -92,13 +113,16 @@ export function createCombatVfx(scene, options = {}) {
       core.update(dt);
       artFx.update();
       stage.update(dt);
+      reach.tick();
     },
     clear() {
+      reach.hide();
       for (const a of auras.values()) a.end();
       auras.clear();
       guard.clear();
       core.clear();
       artFx.clear();
+      arts.clear();
       stage.clear();
     },
     warm() {
@@ -108,9 +132,10 @@ export function createCombatVfx(scene, options = {}) {
     setDetail: core.setDetail,
     stats() {
       const { pieces, draws } = core.stats();
-      return { pieces: pieces + artFx.alive(), draws: draws + artFx.draws() };
+      return { realms: stage.realms.alive(), pieces: pieces + artFx.alive() + stage.models.alive(), draws: draws + artFx.draws() };
     },
     dispose() {
+      reach.dispose();
       stage.dispose();
       artFx.dispose();
       core.dispose();

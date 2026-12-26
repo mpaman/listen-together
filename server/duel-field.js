@@ -3,12 +3,15 @@
 import { BODY_RADIUS, ORB, orbSpot, hpMaxOf, SKILLS } from '../public/arena-rules.js';
 import { publicRift } from './duel-arts.js';
 import { immune } from './duel-status.js';
+import { newForgeField, publicForge } from './duel-forge.js';
+import { publicPatch } from './duel-traits.js';
+import { newWonderField, publicJelly, publicWall } from './duel-wonders.js';
 
 const round = (v) => Math.round(v * 100) / 100;
 const STEP_Y = 0.25; // ลอยสูงกว่านี้ = ข้ามกับดัก/พื้นแตกได้
 const near = (pose, at, r) => Math.hypot(pose.x - at.x, pose.z - at.z) <= r;
 
-export const newField = (now) => ({ traps: [], trapSeq: 0, zones: [], rifts: [], riftSeq: 0, pulls: [], orb: null, orbCount: 0, orbAt: now + ORB.every });
+export const newField = (now) => ({ traps: [], trapSeq: 0, zones: [], rifts: [], riftSeq: 0, pulls: [], patches: [], ...newWonderField(), ...newForgeField(), orb: null, orbCount: 0, orbAt: now + ORB.every });
 
 // ---------- กับดัก ----------
 // วางที่เท้า · เกินเพดานต่อคน = อันเก่าสุดของคนนั้นหายไป
@@ -46,7 +49,7 @@ export function addCrack(match, by, x, z, radius, ms, now, events) {
   match.field.zones.push({ by, x, z, radius, until: now + ms });
   events.push({ type: 'zone', x: round(x), z: round(z), radius, ms });
 }
-// ยืนบนพื้นแตก = ช้า (ต่ออายุสั้นๆ ทุก tick เดินออกแล้วหายเร็ว) · ไม่โดนคนทำ/เพื่อนของเขา
+// ยืนบนเศษหิน = หนืด (ต่ออายุสั้นๆ ทุก tick เดินออกแล้วหายเร็ว) · ไม่โดนคนทำ/เพื่อนของเขา
 function stepZones(match, now) {
   match.field.zones = match.field.zones.filter((z) => z.until > now);
   for (const z of match.field.zones) {
@@ -54,7 +57,7 @@ function stepZones(match, now) {
     for (const f of Object.values(match.fighters)) {
       if (f.team === team || f.hp <= 0 || f.pose.y > STEP_Y || !near(f.pose, z, z.radius + BODY_RADIUS)) continue;
       // ต่อทีละ 400 ms เมื่อเหลือน้อย จะได้ไม่ส่ง event สถานะทุก tick
-      if (f.slowUntil < now + 150) f.slowUntil = now + 400;
+      if (f.mireUntil < now + 150) f.mireUntil = now + 400;
     }
   }
 }
@@ -91,5 +94,9 @@ export const publicField = (match, now) => ({
   traps: match.field.traps.map((t) => publicTrap(t, now)),
   zones: match.field.zones.map((z) => ({ x: round(z.x), z: round(z.z), radius: z.radius, ms: z.until - now })),
   rifts: match.field.rifts.map((r) => publicRift(r, now)),
+  walls: match.field.walls.map((w) => publicWall(w, now)),
+  patches: match.field.patches.map((p) => publicPatch(p, now)),
+  jellies: match.field.jellies.map((j) => publicJelly(j, now)),
+  forge: publicForge(match, now),
   orb: publicOrb(match.field.orb),
 });

@@ -41,6 +41,7 @@ import { canFly, FLY, flyVy, glideMove, glideVy } from './lounge-glide.js';
 import { createContacts } from './lounge-contact.js';
 import { createSky } from './lounge-sky.js';
 import { setSurfaceDetail, showSurface } from './lounge-surface.js';
+import { FACE_TURN, turnToward } from './duel-steer.js';
 import { AUTO, createAutoTier, onSettings, setSettings, settings, TIERS } from './lounge-settings.js';
 
 const WALK_SPEED = 3;
@@ -198,11 +199,20 @@ function createTag(layer, name, isMe, bot = false) {
   mini.className = 'lounge-mini';
   mini.hidden = true;
   mini.append(document.createElement('i'));
+  // หลอดไม้ตายใต้หลอดเลือด: เต็มแล้วเรืองทอง คู่ต่อสู้เห็นบนตัวเลยไม่ต้องละสายตาไปมุมจอ
+  const ult = document.createElement('span');
+  ult.className = 'lounge-mini is-ult';
+  ult.hidden = true;
+  ult.append(document.createElement('i'));
   const states = document.createElement('div');
   states.className = 'lounge-states';
   states.hidden = true;
   label.prepend(face);
-  label.append(mini);
+  const bars = document.createElement('span');
+  bars.className = 'lounge-bars';
+  bars.hidden = true;
+  bars.append(mini, ult);
+  label.append(bars);
   tag.append(bubble, emote, states, label);
   const fightKey = {};
   layer.append(tag);
@@ -226,7 +236,7 @@ function createTag(layer, name, isMe, bot = false) {
       emote.dataset.emote = type;
       flash(emote, 'emote', icon(EMOTES[type], 'icon lounge-emote-ico'), EMOTE_MS);
     },
-    // fight = { color, icon, pct, states } (HTML ไอคอนจากโค้ดเราเอง) · null = กลับเป็นป้ายในลานฟังเพลง · เรียกทุกเฟรมได้ แตะ DOM เฉพาะตอนเปลี่ยน
+    // fight = { color, icon, pct, ult, states } (HTML ไอคอนจากโค้ดเราเอง) · null = กลับเป็นป้ายในลานฟังเพลง · เรียกทุกเฟรมได้ แตะ DOM เฉพาะตอนเปลี่ยน
     setFight: (fight) => {
       const set = (key, value, apply) => {
         if (fightKey[key] === value) return;
@@ -235,11 +245,17 @@ function createTag(layer, name, isMe, bot = false) {
       };
       set('on', Boolean(fight), () => {
         tag.classList.toggle('is-fight', Boolean(fight));
-        face.hidden = mini.hidden = !fight;
+        face.hidden = mini.hidden = bars.hidden = !fight;
       });
       set('states', fight?.states ?? '', () => {
         states.innerHTML = fight?.states ?? '';
         states.hidden = !fight?.states;
+      });
+      set('ult', fight?.ult?.toFixed(2) ?? '', () => {
+        ult.hidden = !Number.isFinite(fight?.ult);
+        if (ult.hidden) return;
+        ult.firstChild.style.transform = `scaleX(${fight.ult})`;
+        ult.classList.toggle('is-full', fight.ult >= 1);
       });
       if (!fight) return;
       set('icon', fight.icon, () => (face.innerHTML = fight.icon));
@@ -1110,7 +1126,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     const turn = (to, rate) => (entry.ry = angleLerp(entry.ry, to, 1 - Math.exp(-dt * rate)));
     const faceLock = duel?.faceLock();
     if (forced && (vel.x || vel.z)) turn(Math.atan2(vel.x, vel.z), 30); // กลิ้งไปทางไหน หันไปทางนั้น · ค้างกลางอากาศ (ความเร็ว 0) ไม่หัน
-    else if (faceLock !== null && faceLock !== undefined) turn(faceLock, 28); // กำลังฟัน: หันทางที่ฟันจนจบท่า แม้เดินอยู่
+    else if (faceLock !== null && faceLock !== undefined) entry.ry = turnToward(entry.ry, faceLock, dt, FACE_TURN.rate, FACE_TURN.cap); // กำลังฟัน: หันทางที่ฟันจนจบท่า แม้เดินอยู่
     // นอกนั้น (รวมตอนเต็มจอ) หันตามทิศที่เดิน WASD — เดิมเต็มจอหันตามกล้อง แต่เดินถอยแล้วดูเหมือนเดินถอยหลังแปลกๆ
     else if (sp > 0.25) entry.ry = angleLerp(entry.ry, Math.atan2(vel.x, vel.z), 1 - Math.exp(-dt * 12));
     const now = performance.now();
@@ -1585,6 +1601,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     onLook: (dx, dy) => {
       const speed = LOOK_SPEED * (settings().sens / 100);
       turnCamera(dx * speed, dy * speed);
+      duel.steer(dx, dy, camYaw, settings().sens / 100); // กดท่าค้างอยู่: ทิศเล็งตามกล้อง
       placeCamera();
     },
     // ซ้าย = ตี (กดค้าง = ชาร์จ ปล่อยแล้วออกท่า) · ขวาค้าง = บล็อก (สลับกันได้ในหน้าตั้งค่าปุ่ม) · -1 = หลุดล็อก (ปล่อยการ์ด/ปล่อยชาร์จ)
@@ -1623,8 +1640,8 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     notice: (text, iconName) => onNotice(text, iconName), // iconName = ไอคอนใน sprite (ไม่ใช้ emoji)
     send: {
       attack: (ry, extra) => onDuelAttack?.({ ry, ...extra }), // extra.air = กดตอนลอย (กระโดดฟัน)
-      skill: (ry, slot) => onDuelSkill?.({ ry, slot }), // slot = q/r/v
-      charge: (on, ry) => onDuelCharge?.({ on, ry }),
+      skill: (ry, slot, aim) => onDuelSkill?.({ ry, slot, put: aim?.put, own: aim?.own }), // slot = q/r/v · aim = เล็งเอง (duel-steer.js)
+      charge: (on, ry, own) => onDuelCharge?.({ on, ry, own }),
       act: (type, on) => onDuelAct?.({ type, on }),
       practiceWeapon: (kind, skills) => onDuelPracticeWeapon?.({ kind, skills }),
       watch: (matchId) => onDuelWatch?.(matchId),
@@ -1924,6 +1941,8 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       const bob = entry.swim === 'surface' ? swellAt(entry.pos.x, entry.pos.z, now / 1000) : 0;
       entry.av.root.position.set(entry.pos.x, entry.viewY + bob + (entry.lastDrop ?? 0) * entry.av.sitAmount(), entry.pos.z);
       const ladder = inSky() ? ladderGrip(entry.pos.x, entry.viewY, entry.pos.z) : null;
+      entry.av.root.rotation.order = 'YXZ'; // หันก่อนแล้วค่อยเอน ไม่งั้นเอนผิดทางตอนหันข้าง
+      entry.av.root.rotation.x = duel.leanOf(entry); // ถูกแรงลมดีดถอย: ตัวเอนหลังแล้วตั้งตรงตอนลง
       entry.av.root.rotation.y = ladder ? Math.PI : entry.ry; // หันเข้าหาบันไดเสมอ ตอนลงก็ไม่หันหลังให้
       if (!inSky() && entry.sit === null) contacts.follow(entry.contact, entry.pos.x, entry.viewY, entry.pos.z, (x, z) => Math.max(land.groundAt(x, z), land.climb?.surfaceAt(x, z, entry.viewY, 0.1) ?? -Infinity));
       // Man 12-04 ให้เอาการโยกเองบนพรมแดงออก (ไฟพื้นยังกะพริบตามเพลงเหมือนเดิม) · ท่าเต้นยังกดจากอีโมตได้
@@ -1955,7 +1974,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     const arenaView = duel.inArena() || duel.watching();
     // หรี่ฉากตอนออกไม้ตาย · sky.update ตั้งค่าเต็มใหม่ทุกเฟรม จึงคูณทับได้โดยไม่มืดสะสม
     const mood = arenaView && !cards && !inSky() ? duel.mood() : null;
-    if (mood) dimScene(scene, [hemi, sun], mood.dim);
+    if (mood) dimScene(scene, [hemi, sun], mood.dim, mood.tint);
     underwater.update(camera, dt, Math.min(1, 0.12 + sun.intensity / 3), !arenaView && !inSky() && !cards);
     swimHud.show(inPark() && !arenaView && !cards ? me()?.swim ?? null : null);
     chart.update(now, me(), avatars, arenaView || !inPark() || cards);
@@ -2038,9 +2057,21 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       canvas.classList.add('is-orbiting');
     }
     turnCamera(dx * orbitSpeed(), dy * orbitSpeed());
+    duel.steer(dx, dy, camYaw, settings().sens / 100);
     orbit.x = e.clientX;
     orbit.y = e.clientY;
     placeCamera();
+  });
+  // เมาส์ไม่ได้ล็อก: กดท่าค้างแล้วชี้พื้น = เล็งไปจุดนั้น
+  const aimRay = new THREE.Raycaster();
+  const arenaPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const spotOnGround = new THREE.Vector3();
+  canvas.addEventListener('pointermove', (e) => {
+    const entry = me();
+    if (!entry || e.buttons || e.pointerType !== 'mouse' || combat.isLocked() || !duel.aiming()) return;
+    const rect = canvas.getBoundingClientRect();
+    aimRay.setFromCamera({ x: ((e.clientX - rect.left) / rect.width) * 2 - 1, y: 1 - ((e.clientY - rect.top) / rect.height) * 2 }, camera);
+    if (aimRay.ray.intersectPlane(arenaPlane, spotOnGround)) duel.pointAt(spotOnGround.x - entry.pos.x, spotOnGround.z - entry.pos.z, e.clientX, e.clientY);
   });
   const endOrbit = (e) => {
     if (orbit?.id !== e.pointerId) return;
@@ -2073,6 +2104,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     swipe.moved = true;
     downAt = null; // ลากหมุนแล้ว ปล่อยนิ้วไม่ต้องเดิน
     turnCamera(dx * orbitSpeed(), dy * orbitSpeed());
+    duel.steer(dx, dy, camYaw, settings().sens / 100);
     swipe.x = e.clientX;
     swipe.y = e.clientY;
     placeCamera();
@@ -2249,6 +2281,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     running = false;
     flyHeld = false;
     haulHeld = climbHeld = false;
+    duel.cancelAim(); // ปุ่มที่ค้างอยู่จะไม่มีวันได้รับการปล่อย
     duel.block(false); // สลับหน้าต่างตอนยกการ์ดค้าง → ไม่ให้การ์ดค้าง
   };
   window.addEventListener('blur', releaseKeys);
@@ -2376,12 +2409,15 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       pull: (ev) => duel.pull(ev),
       warp: (ev) => duel.warp(ev),
       kit: (ev) => duel.kit(ev),
+      art: (ev) => duel.art(ev),
       stamina: (values) => duel.stamina(values),
       dodge: (ev) => duel.dodge(ev),
       healed: (ev) => duel.healed(ev),
       left: (ev) => duel.left(ev),
       revive: (ev) => duel.revive(ev),
       revived: (ev) => duel.revived(ev),
+      ko: (ev) => duel.ko(ev),
+      heat: (ev) => duel.heat(ev),
       inArena: () => duel.inArena(),
       practiceKey: (n) => duel.practiceKey(n),
       watch: (m) => duel.watch(m),

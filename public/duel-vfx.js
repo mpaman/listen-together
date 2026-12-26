@@ -8,7 +8,13 @@ const isNew = (kind) => VFX_KINDS.includes(kind);
 const REFLECT_MS = 80; // ปัดลูกยิงกลับ: ท่า slice ฟันถึงจุดนี้พอดี
 // จอสั่นของท่าที่กระแทกพื้น (วินาที) · ค่าเดิมทุกตัว เอฟเฟกต์ใหม่ไม่ได้ทำให้สั่นแรงขึ้น
 const SHAKE = { quake: 0.4, leap: 0.35, icegrip: 0.15, meteor: 0.3, plunge: 0.2, slam: 0.12, slamHeavy: 0.2, riftburst: 0.2, riftcut: 0.4, redmoon: 0.35, blackhole: 0.3, timestop: 0.45,
-  daybreak: 0.45, nightline: 0.4, bloodweb: 0.15, faultline: 0.25, gravity: 0.55, firewheel: 0.35, skybeam: 0.45, loom: 0.3, riftstep: 0.12, eruption: 0.22, galepush: 0.18 };
+  daybreak: 0.45, nightline: 0.4, bloodweb: 0.15, faultline: 0.25, gravity: 0.55, firewheel: 0.35, skybeam: 0.45, loom: 0.3, riftstep: 0.12, eruption: 0.22, galepush: 0.18,
+  sakura: 0.45, nightbeast: 0.5, winddragon: 0.45, voltleap: 0.35, thundergod: 0.55, stormpillar: 0.5 };
+// ช่วงที่กระแทกของท่าใหม่ [รอกี่ ms, สั่นกี่วินาที] · รู้จังหวะจริงตอน server ส่งช่วงนั้นมา
+const STEP_SHAKE = {
+  'inkline.burst': () => [0, 0.35], 'inkworld.open': () => [0, 0.15], 'rockwall.wall': () => [0, 0.2], 'shadowchain.hook': (ev) => [ev.ms, 0.15], 'huntmark.full': (ev) => [ev.ms, 0.3], 'starchess.piece': (ev) => [ev.ms, ev.last ? 0.5 : 0.25],
+  'titanhand.grab': () => [SKILLS.titanhand.slamAt - SKILLS.titanhand.windup, 0.5], 'galepush.crash': () => [0, 0.2], 'inkring.cut': () => [0, 0.12], 'inkring.ringEnd': () => [180, 0.2], 'bloodmoon.harvest': (ev) => [ev.ms, 0.4], 'deathmark.pop': (ev) => [ev.ms, 0.45], 'hawk.dive': (ev) => [ev.ms, 0.14], 'timestop.undo': (ev) => [ev.boom, 0.5], 'rockwall.wallHit': () => [0, 0.12], 'leap.quake': () => [0, 0.2], 'voltleap.chase': (ev) => [ev.ms, 0.18], 'starfall.skyfire': (ev) => [ev.ms, 0.12],
+};
 
 const GHOST_CAP = 8; // ร่างเงาทั้งลานรวมกัน (2v2 นักฆ่าหลายคน = แบ่งกันคนละน้อยลง)
 
@@ -84,10 +90,18 @@ export function createDuelVfx({ scene, sfx, fx, env }) {
       const s = { ...SKILLS[key], windup };
       if (!isNew(s.cls)) return old.skill(entry, key, s, windup, ry, ms, ex);
       vfx.skill(entry, key, s, ry, { ...ex, ms });
+      if (s.finale) shake(ms, 0.5); // ดวงใหญ่ปิดท้าย
       if (SHAKE[key]) shake(windup + (s.hits?.at(-1).at ?? 0), SHAKE[key]); // ท่าหลายจังหวะ สั่นตอนทีปิด
+    },
+    // ช่วงถัดไปของท่าตามที่ server ตัดสิน · ctx = คน จุด และเวลาในพิกัดฉาก
+    art(key, step, ctx) {
+      vfx.art(key, step, ctx);
+      const [wait, sec] = STEP_SHAKE[`${key}.${step}`]?.(ctx) ?? [];
+      if (sec) shake(wait, sec);
     },
     // คนในลานตอนนี้ [{ e, kind, look, keys }] → เตรียมร่างเงาเฉพาะคนที่ใส่ท่าร่างเงามา
     cast(list) {
+      vfx?.warmRealms(list.flatMap((x) => x.keys));
       const want = list.map((x) => ({ ...x, count: ghostsFor(x.keys) })).filter((x) => x.count);
       const total = want.reduce((sum, x) => sum + x.count, 0);
       const share = Math.floor(GHOST_CAP / Math.max(1, want.length));
@@ -95,6 +109,8 @@ export function createDuelVfx({ scene, sfx, fx, env }) {
     },
     mood: () => vfx?.mood() ?? null,
     omen: (o) => vfx.omen(o),
+    reach: { show: (plan, o) => vfx?.reach.show(plan, o), hide: () => vfx?.reach.hide() },
+    mimic: (entry, o) => vfx.mimic(entry, o),
     rift: (o) => vfx.rift(o),
     storm: (o) => vfx.storm(o),
     warp: (entry, key, from, to) => vfx.warp(entry, key, from, to),

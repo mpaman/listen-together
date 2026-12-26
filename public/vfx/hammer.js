@@ -8,25 +8,20 @@ import { Vector3 } from 'three';
 
 const pal = PAL.hammer;
 const tip = new Vector3();
+const SHOCK = { ...pal, body: EARTH.dustDark, core: EARTH.dust }; // คลื่นฝุ่น ไม่ใช่วงแสงเหลือง
 
 export function createHammer(core, kit) {
   const { rand } = core;
   const trail = (e, wait, sec) => core.trail({ entry: e, wait: Math.max(0, wait), sec, body: pal.body, core: pal.core, keep: 0.15, alpha: 0.9 });
 
-  // ทุบพื้น: วาบ → พื้นแตก → หินดันขึ้น → ฝุ่นไหลออก → หินจมกลับ
+  // ทุบพื้น: วาบสั้นที่หัวค้อน → พื้นยุบเป็นหลุม แผ่นหินงัดขึ้นรอบขอบ → เศษหินกับฝุ่น
   // power 0 = ตีปกติ · 1 = จบคอมโบ/กระโจน · 2 = ท่าชาร์จ · r = ขอบที่โดนจริง
   function pound(x, z, r, power) {
-    const big = power > 0;
-    kit.burst(x, 0.4, z, { pal, size: 0.75 + power * 0.3, life: 0.2 });
-    kit.crack(x, z, { pal, r: r * 1.12, life: 1.5 + power * 0.6 });
-    kit.shock(x, z, { pal, r, life: 0.34 + power * 0.04, width: 0.6 + power * 0.12, tint: EARTH.dust });
-    if (big) kit.shock(x, z, { pal, r: r * 0.7, life: 0.3, width: 0.3, wait: 0.07 });
-    core.band({ form: FORM.wall, style: STYLE.burstWall, x, y: 0, z, r: [r * 0.3, r * 0.92], h: 0.55 + power * 0.35, width: 0.3, life: 0.42 + power * 0.08, body: pal.body, core: pal.core });
-    kit.crown('rock', x, z, { n: 7 + power * 2, r: r * 0.82, h: 0.5 + power * 0.2, w: 0.34 + power * 0.05, leanOut: 0.5, body: EARTH.rock, hot: pal.body, life: 0.85 + power * 0.2, wait: 0.04 });
-    if (power > 1) kit.crown('rock', x, z, { n: 6, r: r * 0.45, h: 0.75, w: 0.36, leanOut: 0.35, body: EARTH.rock, hot: pal.body, life: 1 });
-    kit.debris(x, z, { n: 7 + power * 4, r: r * 0.3, speed: 2.4 + power, up: 4.6 + power, hot: pal.body, glow: 0.9 });
-    kit.dust(x, z, { n: 10 + power * 5, ring: r * 0.62, up: 0.4, speed: 3.4 + power * 1.4, size: 0.34 + power * 0.07, life: 0.65 + power * 0.15, wait: 0.03 });
-    kit.shards(x, 0.35, z, { pal, n: 10 + power * 6, speed: 3.5, up: 5, g: 10, life: 0.6, gold: 0.5 });
+    kit.burst(x, 0.35, z, { pal, size: 0.5 + power * 0.25, life: 0.12 });
+    kit.crater(x, z, { r, power: 0.4 + power * 0.8, hot: 0.2 + power * 0.25, life: 0.95 + power * 0.35 });
+    kit.shock(x, z, { pal: SHOCK, r: r * 1.05, life: 0.3 + power * 0.05, width: 0.4 + power * 0.12 });
+    kit.shards(x, 0.3, z, { pal, n: 8 + power * 7, speed: 4 + power, up: 5.5, g: 11, life: 0.65, size: 0.045, gold: 0.4 });
+    if (power > 0) core.after(0.1, () => kit.crater(x, z, { r: r * 0.5, power: 0.5, hot: 0.5, life: 0.8 + power * 0.3, flat: false }));
   }
 
   function attack(e, spec, ry) {
@@ -48,11 +43,11 @@ export function createHammer(core, kit) {
     const x = e.pos.x + Math.sin(a) * r;
     const z = e.pos.z + Math.cos(a) * r;
     const w = rand(0.05, 0.1);
-    core.solid('rock', { mode: 'toss', x, y: 0.05, z, vx: 0, vy: rand(1.4, 2.4), vz: 0, g: 5, spin: 3, w, h: w * 1.2, life: 0.55, body: EARTH.rock, core: pal.body, glow: 0.5 });
+    core.solid('rock', { mode: 'toss', x, y: 0.05, z, vx: 0, vy: rand(1.4, 2.4), vz: 0, g: 5, spin: 3, w, h: w * 1.2, life: 0.55, body: EARTH.rock, core: pal.body, glow: 0.15 });
   }
 
   function chargeStart(e) {
-    const crack = kit.crack(e.pos.x, e.pos.z, { pal, r: 1.15, life: 9, hot: 1 });
+    const crack = kit.crack(e.pos.x, e.pos.z, { pal, r: 1.15, life: 9, hot: 0.25 });
     return { move: () => {}, end: () => crack.end(0.2) };
   }
   function charging(e, k) {

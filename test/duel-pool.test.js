@@ -16,6 +16,7 @@ function duel(key, gap) {
   joinQueue(arena, 'b', 'B', 0, 'hammer');
   stepDuel(arena, COUNTDOWN_MS);
   const { match } = arena;
+  if (match.fighters.a.skills[gauge ? 'v' : 'q'] !== key) match.fighters.a.skills = { ...match.fighters.a.skills, [gauge ? 'v' : 'q']: key }; // ท่าที่พักไว้เลือกผ่านชุดสกิลไม่ได้
   setPose(match, 'a', { x: 0, y: 0, z: 0, ry: 0 });
   setPose(match, 'b', { x: 0, y: 0, z: gap, ry: Math.PI });
   if (gauge) match.fighters.a.gauge = GAUGE.max;
@@ -41,7 +42,9 @@ test('ท่าหลายจังหวะ: ยืนนิ่งโดนค
     const { hits, total } = cast(key, gap, { move: still(gap) });
     const spun = s.finish ? (s.ticks - 1) * s.dmg + s.finish.dmg : s.dmg;
     const want = s.hits ? s.hits.reduce((n, h) => n + h.dmg, 0) : spun;
-    assert.ok(Math.abs(total - want) <= 2, `${key} ได้ ${total} ควรได้ ${want}`);
+    // ศรทะลวงแรงขึ้นตามระยะ พายุเพลิงร้อนขึ้นทุกที จึงได้มากกว่าตัวเลขฐาน (แต่มีเพดาน)
+    const bonus = (s.far ? want * (s.far.mult - 1) : 0) + (s.heat ? s.ticks * s.heat.max : 0);
+    assert.ok(total >= want - 2 && total <= want + bonus + 2, `${key} ได้ ${total} ควรได้ ${want}`);
     assert.ok(hits[0].at >= s.windup, key);
   }
 });
@@ -71,7 +74,7 @@ test('ทอชะตา: ทุกเส้นผ่านจุดที่เ
   const s = SKILLS.loom;
   assert.equal(loomLines({ x: 0, z: 0 }, 0, s).length, s.strands);
   const { hits } = cast('loom', 5, { move: still(5) });
-  assert.ok(hits.length >= 1 && hits.length <= s.strands);
+  assert.ok(hits.length >= 1 && hits.length <= s.strands + 1); // +1 = ตอนด้ายขาดพร้อมกัน
 });
 
 test('สัญญาณเตือนจบตรงเวลาที่ server ตัดสิน ทุกท่าที่มีเขตบนพื้น', () => {
@@ -79,8 +82,8 @@ test('สัญญาณเตือนจบตรงเวลาที่ serv
   for (const cls of CLASS_KINDS) {
     for (const key of Object.values(SKILL_POOL[cls]).flat()) {
       const s = SKILLS[key];
-      const omens = skillOmens(s, { x: 0, z: 0 }, { windup: s.windup, ry: 0, at, points: [at, at], spots: [at, at] });
-      const zoned = ['around', 'leap', 'line', 'burst', 'loom', 'strip', 'area'].includes(s.type);
+      const omens = skillOmens(s, { x: 0, z: 0 }, { windup: s.windup, ry: 0, at, points: [at, at], spots: [at, at], lines: [{ a: at, b: { x: 0, z: 8 } }] });
+      const zoned = ['around', 'leap', 'line', 'burst', 'loom', 'strip', 'area', 'grab', 'ink', 'stars', 'inkring', 'pillar'].includes(s.type);
       assert.equal(omens.length > 0, zoned, key);
       for (const o of omens) assert.ok(o.radius > 0 && (o.wait ?? 0) < o.ms && o.cls === cls, key);
       if (s.hits) assert.equal(omens[0].ms, s.windup + s.hits[0].at, key);

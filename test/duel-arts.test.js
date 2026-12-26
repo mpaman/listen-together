@@ -141,7 +141,8 @@ test('ระบำเลือด: 5 ครั้งรวมตามตัว�
 test('จันทร์แดง: หายตัวระหว่างท่าตีไม่โดน · โผล่ข้างวงแล้วฟันปิด · รวมตามตัวเลข', () => {
   const { arena, match, t, a, b } = duel('dagger', { gap: 4 });
   full(a);
-  const res = useSkill(match, 'a', 0, t, 'v');
+  a.skillKey = 'redmoon'; // พักไว้แล้ว ใส่ในชุดไม่ได้ แต่กติกายังต้องใช้ได้
+  const res = useSkill(match, 'a', 0, t, 'q');
   assert.deepEqual([res.x, res.z], [0, 4]);
   b.pose = { ...b.pose, z: 4 };
   attack(match, 'b', Math.PI, t + 100);
@@ -217,9 +218,10 @@ test('นาฬิกาหยุดโลก: วิ่งออกก่อน
     full(a);
     const res = useSkill(match, 'a', 0, t, 'v');
     if (!stay) b.pose = { ...b.pose, x: 6 };
-    const events = advance(arena, t, res.ms + 100);
+    const events = advance(arena, t, SKILLS.timestop.windup + SKILLS.timestop.undo.boom + 100);
     assert.equal(total(events, 'b'), want);
     if (stay) assert.ok(hitsOn(events, 'b')[0].stun > 0);
+    else assert.ok(res);
   }
 });
 
@@ -237,7 +239,8 @@ test('ทุกท่าแรงมีเวลาให้หลบ: ไม้
   for (const cls of CLASS_KINDS) for (const slot of SLOTS) {
     const s = SKILLS[skillAt(cls, slot)];
     if (!s) continue;
-    if (s.gauge) assert.ok(s.windup >= 1000, s.name);
+    // ท่าเสริมพลัง เรียกสัตว์ และฝังตรา ไม่ได้ทำดาเมจตอนออกท่า ช่วงให้หลบอยู่ทีหลัง
+    if (s.gauge && !['buff', 'hawk', 'drake', 'doom'].includes(s.type)) assert.ok(s.windup >= 1000, s.name);
     if (s.pull) assert.ok(s.pull.speed < 4.2 * 0.7, s.name);
   }
 });

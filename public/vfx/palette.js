@@ -14,7 +14,7 @@ export const PAL = {
   venom: set({ body: 0x74c011, deep: 0x2c5208, core: 0xf1ffa0, accent: 0xb4e833 }),
   steel: set({ body: 0x8fa6c4, deep: 0x44556e, core: 0xffffff, accent: 0xffd45e }),
 };
-export const EARTH = set({ rock: 0x8a7667, rockDark: 0x5d4d44, dust: 0xc4ab8c, dustDark: 0x8d745c, snow: 0xf4f9ff });
+export const EARTH = set({ rock: 0x8f857b, rockDark: 0x6a5f57, dust: 0x9c8f82, dustDark: 0x6e6259, snow: 0xf4f9ff });
 
 // ชื่อท่าที่ server ส่งมาในเหตุการณ์โดนตี → ชุดสีของมัน
 const BY_MOVE = {

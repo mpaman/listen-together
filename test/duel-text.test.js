@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CLASS_KINDS, SKILLS, SLOTS, skillAt, slotsOf } from '../public/arena-rules.js';
-import { CLASS_LINES, classRows, hitLabel, missTipForHit, MISS_TIPS, resetTips, shouldTip, skillChips, TIP_TIMES } from '../public/duel-text.js';
+import { CLASS_KINDS, SKILLS, slotsOf } from '../public/arena-rules.js';
+import { CLASS_LINES, classRows, hitLabel, missTipForHit, MISS_TIPS, resetTips, shouldTip, TIP_TIMES } from '../public/duel-text.js';
 
 const memory = (data = {}) => ({ data, getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = v; } });
 
@@ -12,18 +12,6 @@ test('ทุกอาชีพมีคำแนะนำสั้นครบ�
     for (const [, text] of rows) assert.ok(text && text.length <= 28, `${kind}: "${text}" ยาวไป`);
   }
   assert.deepEqual(classRows('ไม่มี', { hit: 'a', skill: 'b' }), []);
-});
-
-test('ป้ายสกิลตรงกับตัวเลขในกติกา', () => {
-  for (const key of CLASS_KINDS.flatMap((kind) => SLOTS.map((slot) => skillAt(kind, slot))).filter(Boolean)) {
-    const chips = skillChips(key);
-    const dmg = SKILLS[key].dmg ?? SKILLS[key].counter;
-    if (dmg) assert.equal(chips[0].text, `${dmg} ดาเมจ`, key);
-    assert.ok(chips.length > 0, key);
-    for (const c of chips.filter((x) => x.kind)) assert.equal(c.text, `${SKILLS[key][c.kind] / 1000} วิ`);
-  }
-  assert.ok(skillChips('venom').some((c) => c.kind === 'poison'));
-  assert.deepEqual(skillChips('ไม่มี'), []);
 });
 
 test('คำเตือนตอนพลาด: กับดักตัวเอง/คนอื่น · ท่าพื้น · บล็อกได้หรือโดนคนอื่นไม่เตือน', () => {

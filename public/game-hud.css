@@ -42,6 +42,17 @@
 .duel-stam { height: 10px; margin: 0 10px 0 22px; border-radius: 0 0 8px 8px; background: rgb(0 0 0 / 0.3); }
 .duel-side[data-side="1"] .duel-stam { margin: 0 22px 0 10px; }
 .duel-stam i { background: #e9b949; }
+/* หลอดไม้ตายของทั้งสองฝั่ง: สีม่วงให้ต่างจากสตามินาที่เป็นทอง · เต็ม = ขอบขาวหายใจ + คำว่าพร้อม (ไม่บอกด้วยสีอย่างเดียว) */
+.duel-ult { display: flex; align-items: center; gap: 6px; margin: 3px 10px 0 22px; }
+.duel-ult[hidden] { display: none; }
+.duel-ult-bar { position: relative; flex: 1; overflow: hidden; height: 8px; border-radius: 4px; background: rgb(0 0 0 / 0.42); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35); }
+.duel-ult-bar i { display: block; height: 100%; background: #8b92ab; transform-origin: left; transition: transform 200ms linear; }
+.duel-ult b { flex: none; min-width: 82px; padding: 1px 8px 2px; border-radius: 99px; background: rgb(28 28 30 / 0.86); color: #fff; font: 700 0.75rem/1.2 var(--font-ui); font-variant-numeric: tabular-nums; text-align: center; }
+.duel-side[data-side="1"] .duel-ult { flex-direction: row-reverse; margin: 3px 22px 0 10px; }
+.duel-side[data-side="1"] .duel-ult-bar i { transform-origin: right; }
+.duel-ult.is-full .duel-ult-bar { box-shadow: 0 0 0 2px #fff; animation: duel-ult-full 1.1s ease-in-out infinite alternate; }
+.duel-ult.is-full .duel-ult-bar i { background: #b14cff; }
+.duel-ult.is-full b { background: #7a1fd1; box-shadow: 0 0 0 2px #fff; }
 .duel-member.is-down { opacity: 0.75; }
 .duel-member.is-down .duel-name { color: #6b7088; }
 .duel-member.is-down .duel-info { color: #a3261f; }
@@ -73,8 +84,8 @@
 .duel-hud.is-teams .duel-bar { height: 11px; }
 .duel-hud.is-teams .duel-chip { width: auto; }
 .duel-hud.is-teams .duel-chip-nm { display: none; } /* สองคนต่อฝั่ง ที่แคบ: เหลือไอคอน + วินาที (ชื่อสถานะเด้งบนหัวตอนติด) */
-.duel-hud.is-teams ~ .lock-hint { top: 150px; }
-.duel-hud ~ .lock-hint { top: 84px; } /* ชิดใต้แถบเลือด ไม่บังตัวละคร (สถานะอยู่สองข้าง) */
+.duel-hud.is-teams ~ .lock-hint { top: 186px; }
+.duel-hud ~ .lock-hint { top: 100px; } /* ชิดใต้แถบเลือด ไม่บังตัวละคร (สถานะอยู่สองข้าง) */
 .duel-hud ~ .duel-tip { bottom: 100px; }
 
 /* ---------- คำแนะนำในลาน: สั้น ปุ่มละบรรทัด ---------- */
@@ -123,7 +134,7 @@
 .is-win > .duel-verdict { color: #c8202f; }
 .is-lose > .duel-verdict { color: #3a4163; }
 .duel-banner.is-result .duel-wins { margin: 0; color: var(--ink); font: 700 0.8rem/1.3 var(--font-ui); }
-.duel-hud.is-teams ~ .duel-banner.is-result { top: 200px; }
+.duel-hud.is-teams ~ .duel-banner.is-result { top: 236px; }
 @keyframes duel-slam { 0% { opacity: 0; scale: 1.5; } 60% { scale: 0.95; } }
 
 /* ตัวเลข/คำลอยของสถานะ */
@@ -158,6 +169,12 @@
 .lounge-mini { overflow: hidden; flex: none; width: 52px; height: 8px; border-radius: 5px; background: rgb(0 0 0 / 0.22); }
 .lounge-mini i { display: block; height: 100%; background: #2fb565; transform-origin: left; }
 .lounge-mini.is-low i { background: #d8323c; }
+.lounge-bars { display: grid; flex: none; gap: 2px; }
+.lounge-bars[hidden] { display: none; }
+.lounge-mini.is-ult { height: 5px; }
+.lounge-mini.is-ult i { background: #8b92ab; }
+.lounge-mini.is-ult.is-full { box-shadow: 0 0 0 1.5px #c9a6ff; }
+.lounge-mini.is-ult.is-full i { background: #b14cff; }
 .lounge-states { display: flex; gap: 4px; }
 .lounge-states i { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--k); border-radius: 7px; background: rgb(28 28 30 / 0.9); }
 .lounge-states svg { width: 18px; height: 18px; }
@@ -166,6 +183,26 @@
 }
 .lounge-bubble::after { bottom: -5px; border: 0; }
 .lounge-emote { box-shadow: var(--lift); background: var(--paper); }
+
+/* เหลือคนสุดท้าย: คู่แข่งได้ถึงห้าคน แถวละบรรทัดเดียว ชื่อซ้าย หลอดขวา สีวงกลม = สีชุดและวงใต้เท้าของคนนั้น */
+.duel-hud.is-ffa .duel-side[data-side="1"] { gap: 4px; justify-items: end; }
+.duel-hud.is-ffa .duel-team-name { padding: 2px 10px 3px; border-radius: 99px; background: rgb(28 28 30 / 0.86); color: #fff; font: 700 0.75rem/1.2 var(--font-ui); }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-member { width: min(230px, 100%); padding: 0 15px 0 0; }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-face { top: 0; width: 30px; height: 30px; }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-face .gi { width: 17px; height: 17px; }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-card { grid-template-columns: minmax(0, 1fr) 96px; align-items: center; min-height: 30px; padding: 3px 22px 3px 10px; border-radius: 10px; }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-name { grid-column: 1; overflow: hidden; font-size: 0.78rem; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-bar { grid-column: 2; grid-row: 1; height: 9px; border-radius: 5px; }
+.duel-hud.is-ffa .duel-side[data-side="1"] :is(.duel-info, .duel-stam) { display: none; }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-ult { margin: 0 22px 0 auto; width: 96px; }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-ult b { display: none; }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-ult-bar { height: 5px; }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-chips { margin: 3px 22px 0 0; }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-chip { width: auto; }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-chip-nm { display: none; }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-member.is-down { opacity: 0.55; }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-member.is-down :is(.duel-bar, .duel-ult) { display: none; }
+.duel-hud.is-ffa .duel-side[data-side="1"] .duel-member.is-down .duel-info { display: block; grid-column: 2; grid-row: 1; font-size: 0.7rem; }
 
 /* ---------- จอแคบ ---------- */
 @media (max-width: 720px) {
@@ -176,6 +213,8 @@
   .duel-side .duel-card .duel-name, .duel-side .duel-card .duel-info { grid-column: 1; grid-row: auto; }
   .duel-info { font-size: 0.66rem; }
   .duel-stam, .duel-side[data-side="1"] .duel-stam { margin: 0 8px; }
+  .duel-ult, .duel-side[data-side="1"] .duel-ult { gap: 4px; margin: 3px 8px 0; }
+  .duel-ult b { min-width: 0; padding: 1px 6px 2px; font-size: 0.7rem; }
   .duel-chips, .duel-side[data-side="1"] .duel-chips { margin: 6px 0 0; }
   .duel-chip { width: auto; }
   .duel-chip-nm { display: none; }
@@ -184,7 +223,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .duel-chip, .duel-banner.is-result { animation: none; }
-  .duel-bar s, .duel-bar i { transition: none; }
+  .duel-bar s, .duel-bar i, .duel-ult-bar i { transition: none; }
+  .duel-ult.is-full .duel-ult-bar { animation: none; }
 }
 
 /* ป้ายบนหัวตั้ง z-index เองตามความลึก: กักไว้ในชั้นนี้ ไม่ให้ลอยทับหลอดเลือด/นาฬิกา */

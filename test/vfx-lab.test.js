@@ -19,8 +19,8 @@ test('ไฟล์ไม่เกิน 400 บรรทัด และไม�
 });
 test('เกมเรียกเอฟเฟกต์ผ่าน duel-vfx.js ที่เดียว · กันภาพเดิมกับใหม่ซ้อนกัน', () => {
   const dir = new URL('../public/', import.meta.url);
-  // ยกเว้น lens/dim: ปรับสีทั้งจอ ไม่ได้วาดท่า ลานจึงเรียกตรงได้
-  const users = readdirSync(dir).filter((f) => f.endsWith('.js') && /\/vfx\/(?!lens|dim)/.test(readFileSync(new URL(f, dir), 'utf8')));
+  // ยกเว้น lens/dim: ปรับสีทั้งจอ ไม่ได้วาดท่า ลานจึงเรียกตรงได้ · rock-geo = รูปทรงก้อนหินล้วน ๆ
+  const users = readdirSync(dir).filter((f) => f.endsWith('.js') && /\/vfx\/(?!lens|dim|rock-geo)/.test(readFileSync(new URL(f, dir), 'utf8')));
   assert.deepEqual(users, ['duel-vfx.js']);
   const duel = readFileSync(new URL('lounge-duel.js', dir), 'utf8');
   assert.doesNotMatch(duel, /lounge-(skillshow|guardfx)/);
@@ -36,7 +36,7 @@ for (const kind of ['sword', 'dagger', 'hammer', 'bow', 'staff']) {
     const e = fighter(kind);
     const foe = fighter('sword', 1);
     const seen = [];
-    const play = (fn, sec = 5) => {
+    const play = (fn, sec = 6) => {
       fn();
       let most = 0;
       for (let t = 0; t < sec; t += 1 / 60) {
