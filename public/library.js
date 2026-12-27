@@ -1,12 +1,12 @@
 const $ = id => document.getElementById(id);
 import { createLibrarySync, mergeState, same, uniqueSongs } from './library-sync.js';
-import { addHeard, addSkip, HEARD_SEC, heardOnly, track } from './heard.js';
+import { addHeard, addImported, addSkip, HEARD_SEC, heardOnly, track } from './heard.js';
 import { coverImg } from './cover.js';
 import { svgIcon } from './library-menu.js';
 import { createLibraryPanel } from './library-panel.js';
 import { readPrefs, writePrefs } from './prefs.js';
 import { songName } from './song-name.js';
-import { countArtists, topArtists } from './taste-import.js';
+import { countArtists, heardSongs, openExport, topArtists, withOften } from './taste-import.js';
 
 const GUEST_KEY = 'chok.solo.v1';
 const OWNER_KEY = 'chok.account';
@@ -317,18 +317,25 @@ export function createLibrary({ send, toast, start, isSolo, enqueue, askLogin, o
     try { replace(JSON.parse(await file.text())); }
     catch { toast('เปิดไฟล์ไม่ได้'); }
   }
-  // ไฟล์ข้อมูลที่ผู้ใช้ขอมาจากแอปอื่น · อ่านในเครื่อง เก็บแค่ชื่อศิลปินกับจำนวนครั้ง
+  // ไฟล์ข้อมูลที่ผู้ใช้ขอมาจากแอปอื่น · อ่านในเครื่อง เก็บแค่รายชื่อเพลง ศิลปิน และจำนวนครั้ง
   async function importTaste(e) {
     const files = [...e.target.files];
     e.target.value = '';
     if (files.some(file => file.size > IMPORT_LIMIT)) return toast('ไฟล์ใหญ่เกิน 60 MB');
     const counts = new Map();
-    for (const file of files) countArtists(await file.text(), counts);
+    const opened = [];
+    for (const file of files) opened.push(openExport(await file.text()));
+    for (const file of opened) countArtists(file, counts);
     if (!counts.size) return toast('ไม่เจอชื่อศิลปินในไฟล์นี้');
+    const songs = heardSongs(opened);
     data.outside = topArtists(counts);
+    data.history = addImported(data.history, songs);
+    data.lists = withOften(data.lists, songs);
     changed();
     tasteChanged();
-    toast(`ใช้ศิลปิน ${data.outside.length} คนช่วยแนะนำเพลงแล้ว`);
+    if (!songs.length) return toast(`ใช้ศิลปิน ${data.outside.length} คนช่วยแนะนำเพลงแล้ว`);
+    panel.show('history');
+    toast(`นำเข้าประวัติ ${songs.length.toLocaleString()} เพลงแล้ว`);
   }
   // ล็อกอินแล้วแยกที่เก็บตามบัญชี คนที่ใช้เบราว์เซอร์เดียวกันจะไม่เห็นคลังของกันและกัน
   async function attach(accountKey, request) {

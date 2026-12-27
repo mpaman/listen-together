@@ -3,7 +3,8 @@
 // ปิดเสียงจากระบบ (เป็น host ฟังจาก YouTube Music อยู่แล้ว) แยกจากปิดเองของผู้ใช้ → เลิก host แล้วเสียงกลับมาเท่าที่ตั้งไว้
 
 export const VOLUME_KEY = 'listen-together:volume';
-const DEFAULT_LEVEL = 80;
+const DEFAULT_LEVEL = 100; // YouTube ลดเพลงที่ดังลงให้อยู่แล้ว เริ่มต่ำกว่านี้จะเบากว่าแอปอื่นจนฟังเหมือนเสียงไม่ดี
+const RESTORE_LEVEL = 80; // เปิดเสียงคืนจาก 0 · จากเงียบไปดังเต็มทันทีจะตกใจ
 const STEP = 5;
 const DUCK_RATIO = 0.25; // ตอนเล่นข้อความเสียง เพลงเหลือ 1/4 ให้ฟังเพื่อนพูดรู้เรื่อง
 
@@ -106,8 +107,8 @@ export function createVolume({ getPlayer, forcedMute, storage = globalThis.local
   }
 
   function toggleMute() {
-    // ลากลงไปถึง 0 แล้วกดลำโพง = อยากได้เสียงคืน → กลับไประดับเริ่มต้น ไม่ใช่เปิดแล้วยังเงียบ
-    if (state.level === 0) set({ level: DEFAULT_LEVEL, muted: false });
+    // ลากลงไปถึง 0 แล้วกดลำโพง = อยากได้เสียงคืน → กลับไประดับที่ฟังได้ยิน ไม่ใช่เปิดแล้วยังเงียบ
+    if (state.level === 0) set({ level: RESTORE_LEVEL, muted: false });
     else set({ muted: !state.muted });
   }
 

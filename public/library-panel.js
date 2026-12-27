@@ -11,6 +11,8 @@ import { addButton, markAdded, markRow, titleNode } from './ui.js';
 const $ = id => document.getElementById(id);
 const ROOM_ADD_LIMIT = 50; // เพิ่มเข้าคิวห้องเพื่อนต่อครั้ง กันคิวของทุกคนโดนถม
 const PLAY_LIMIT = 200; // คิวของเซิร์ฟเวอร์เก็บได้เท่านี้
+// ปิดไว้ก่อน (Man 2026-12-27): ต้องไปขอไฟล์จาก Google เอง ยุ่งยากเกินไปสำหรับคนทั่วไป · เปิดกลับ = true
+export const OUTSIDE_IMPORT_OPEN = false;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -127,7 +129,7 @@ export function createLibraryPanel(lib) {
       items.push(menuItem('note', 'เปลี่ยนชื่อเพลย์ลิสต์', () => nameList({ rename: owner })));
       items.push(menuItem('x', 'ลบเพลย์ลิสต์', () => confirm(`ลบเพลย์ลิสต์ ${owner.name}?`) && lib.removeList(owner)));
     }
-    items.push(menuItem('spark', 'นำเข้ารสนิยมจากแอปอื่น', askImport));
+    if (OUTSIDE_IMPORT_OPEN) items.push(menuItem('spark', 'นำเข้าประวัติจากแอปอื่น', askImport));
     items.push(menuItem('down', 'สำรองคลังเป็นไฟล์', lib.backup), menuItem('up', 'นำเข้าจากไฟล์', () => $('lib-import').click()));
     openMenu(anchor, items);
   }

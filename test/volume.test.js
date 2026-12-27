@@ -26,9 +26,10 @@ function fakeControl() {
 }
 
 test('parseSaved: ค่าเสีย/ไม่มี = ค่าเริ่มต้น · ปัดให้อยู่ 0..100', () => {
-  assert.deepEqual(parseSaved(null), { level: 80, muted: false });
-  assert.deepEqual(parseSaved('{bad json'), { level: 80, muted: false });
+  assert.deepEqual(parseSaved(null), { level: 100, muted: false });
+  assert.deepEqual(parseSaved('{bad json'), { level: 100, muted: false });
   assert.deepEqual(parseSaved('{"level":150,"muted":true}'), { level: 100, muted: true });
+  assert.deepEqual(parseSaved('{"level":80,"muted":false}'), { level: 80, muted: false }); // เคยตั้งเองไว้ที่ค่าเริ่มต้นเดิม ห้ามเปลี่ยนให้
   assert.deepEqual(parseSaved('{"level":-3}'), { level: 0, muted: false });
 });
 
@@ -55,7 +56,7 @@ test('เลื่อนแถบ → ตั้งเสียงตัวเล
   assert.deepEqual(JSON.parse(storage.data[VOLUME_KEY]), { level: 35, muted: false });
 });
 
-test('กดลำโพง = ปิด/เปิดเสียง โดยระดับเดิมไม่หาย · ระดับ 0 แล้วกด = กลับมาดัง', () => {
+test('กดลำโพง = ปิด/เปิดเสียง โดยระดับเดิมไม่หาย · ระดับ 0 แล้วกด = กลับมา 80 ไม่ดังเต็มทันที', () => {
   const player = fakePlayer();
   const v = createVolume({ getPlayer: () => player, forcedMute: () => false, storage: memoryStorage() });
   const btn = fakeControl();
@@ -66,7 +67,7 @@ test('กดลำโพง = ปิด/เปิดเสียง โดยร
   assert.equal(slider.value, '0');
   btn.fire('click');
   assert.equal(player.muted, false);
-  assert.equal(v.get().level, 80);
+  assert.equal(v.get().level, 100);
   slider.value = '0';
   slider.fire('input');
   btn.fire('click');

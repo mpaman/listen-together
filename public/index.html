@@ -414,7 +414,7 @@
           <!-- เสียงของเครื่องนี้เท่านั้น ไม่กระทบคนอื่นในห้อง -->
           <div class="volume-line" id="vol-line" role="group" aria-label="เสียงเพลง (เฉพาะเครื่องนี้)">
             <button class="volume-btn" id="vol-btn" type="button" aria-label="ปิดเสียงเพลง" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg></button>
-            <input class="volume-slider" id="vol-slider" type="range" min="0" max="100" step="1" value="80" aria-label="ระดับเสียงเพลง" />
+            <input class="volume-slider" id="vol-slider" type="range" min="0" max="100" step="1" value="100" aria-label="ระดับเสียงเพลง" />
           </div>
         </div>
       </div>
@@ -434,7 +434,7 @@
             <button class="volume-btn" id="game-vol-btn" type="button" aria-label="ปิดเสียงเพลง" aria-pressed="false">
               <svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg>
             </button>
-            <input class="volume-slider" id="game-vol-slider" type="range" min="0" max="100" step="1" value="80" aria-label="ระดับเสียงเพลง" />
+            <input class="volume-slider" id="game-vol-slider" type="range" min="0" max="100" step="1" value="100" aria-label="ระดับเสียงเพลง" />
           </div>
         </div>
         <button class="icon-btn" id="game-profile" type="button" aria-haspopup="dialog" aria-label="แต่งตัวละคร" title="แต่งตัวละคร"><svg class="icon" aria-hidden="true"><use href="#i-shirt"/></svg></button>
@@ -657,18 +657,18 @@
     </form>
   </dialog>
 
-  <!-- นำเข้ารสนิยม (library.js importTaste): อ่านไฟล์ในเครื่อง เก็บแค่ชื่อศิลปินกับจำนวนครั้ง -->
+  <!-- นำเข้าประวัติ (library.js importTaste): อ่านไฟล์ในเครื่อง เก็บแค่รายชื่อเพลง ศิลปิน และจำนวนครั้ง -->
   <dialog class="sheet" id="taste-dialog" aria-labelledby="taste-title">
     <form method="dialog">
       <div class="sheet-head">
-        <h2 id="taste-title">นำเข้ารสนิยม</h2>
+        <h2 id="taste-title">นำเข้าประวัติการฟัง</h2>
         <button class="icon-btn" aria-label="ปิด"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
-      <p class="sheet-note">เลือกไฟล์ที่แอปเดิมให้มา เว็บจะนับว่าฟังศิลปินไหนบ่อย แล้วใช้ช่วยแนะนำเพลง ไฟล์ไม่ถูกส่งออกจากเครื่อง</p>
+      <p class="sheet-note">เลือกไฟล์ที่แอปเดิมให้มา เว็บอ่านไฟล์ในเครื่องนี้ แล้วเก็บเฉพาะเพลง ศิลปิน และจำนวนครั้งที่ฟังไว้ในคลังของคุณ</p>
       <ul class="taste-list">
-        <li><strong>Spotify</strong> หน้าความเป็นส่วนตัวของบัญชี ขอดาวน์โหลดข้อมูล แล้วเลือกไฟล์ StreamingHistory</li>
-        <li><strong>YouTube Music</strong> Google Takeout ประวัติการดูแบบ JSON</li>
-        <li><strong>แอปอื่น</strong> เพลย์ลิสต์ CSV ที่มีคอลัมน์ Artist</li>
+        <li><strong>Spotify</strong> หน้าความเป็นส่วนตัวของบัญชี ขอดาวน์โหลดข้อมูล แล้วเลือกไฟล์ StreamingHistory ใช้ช่วยแนะนำเพลง</li>
+        <li><strong>YouTube Music</strong> Google Takeout ประวัติการดูแบบ JSON ได้เพลงลงฟังล่าสุดสูงสุด 500 เพลง และเพลย์ลิสต์ฟังบ่อย</li>
+        <li><strong>แอปอื่น</strong> เพลย์ลิสต์ CSV ที่มีคอลัมน์ Artist ใช้ช่วยแนะนำเพลง</li>
       </ul>
       <div class="sheet-actions"><button type="button" class="btn-primary" id="taste-pick">เลือกไฟล์</button></div>
     </form>

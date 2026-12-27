@@ -68,10 +68,10 @@ test('volume.duck: ลดเสียงเพลงชั่วคราวแ�
   const storage = { getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = v; } };
   const volume = createVolume({ getPlayer: () => player, forcedMute: () => false, storage });
   volume.apply();
-  assert.equal(player.level, 80);
+  assert.equal(player.level, 100);
   volume.duck(true);
-  assert.equal(player.level, 20);
-  assert.equal(volume.get().level, 80);
+  assert.equal(player.level, 25);
+  assert.equal(volume.get().level, 100);
   volume.duck(false);
-  assert.equal(player.level, 80);
+  assert.equal(player.level, 100);
 });

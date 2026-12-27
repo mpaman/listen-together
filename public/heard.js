@@ -28,3 +28,14 @@ export function addSkip(history, song, at) {
   if (before) return history.map((x) => (x === before ? skipped : x));
   return [skipped, ...history].slice(0, HISTORY_MAX);
 }
+
+// ไฟล์จาก YouTube Music มีประวัติทั้งหมดทุกครั้งที่ขอ จึงใช้จำนวนครั้งที่มากกว่าแทนการบวก นำเข้าซ้ำแล้วยอดไม่บวม
+export function addImported(history, songs) {
+  const merged = new Map(history.map((song) => [song.videoId, song]));
+  for (const song of songs) {
+    const before = merged.get(song.videoId);
+    merged.set(song.videoId, before
+      ? { ...before, at: Math.max(before.at ?? 0, song.at), plays: Math.max(before.plays ?? 1, song.plays) } : song);
+  }
+  return [...merged.values()].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, HISTORY_MAX);
+}
