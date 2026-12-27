@@ -1,4 +1,4 @@
-// หมวดในหน้าแต่งตัว · names = ปุ่มข้อความ, swatches = ปุ่มสี, color = จานสีย่อยใต้หมวดนั้น
+// ชื่อปุ่มใช้ตอนชี้เมาส์และอ่านออกเสียง ส่วนภาพสร้างล่วงหน้าจากโมเดลในเกม
 import { FITS, GLASSES, HAIR_COLORS, HAIRS, MOODS, SEXES, SKINS, WING_COLORS } from './people-catalog.js';
 import { canEquipWings, WARDROBE_WINGS } from './wing-options.js';
 
@@ -18,6 +18,11 @@ export const EDITOR_OPTIONS = [
     color: palette('wingColor', 'สีปีก', WING_COLORS), hideColorAt: 0, showBack: true,
   }] : []),
 ];
+
+export function choiceImage(key, index, sex = 0) {
+  const suffix = key === 'fit' ? FITS[index].id + '-' + SEXES[sex].id : index;
+  return '/img/wardrobe/' + key + '-' + suffix + '.webp';
+}
 
 export const chosen = (look, key) => look[key] ?? 0;
 export const pick = (look, key, index) => ({ ...look, [key]: index });

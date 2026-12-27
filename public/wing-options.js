@@ -2,6 +2,8 @@ export const WARDROBE_WINGS = [
   { id: 'seraph', name: 'เทวทูตสี่ปีก', trail: 0xffe2a0 },
   { id: 'raven', name: 'ราชันปีกดำ', trail: 0x8fa4ff },
   { id: 'aurora', name: 'หงส์แสงเหนือ', trail: 0x86f4ff },
+  { id: 'phoenix', name: 'พญาฟีนิกซ์เพลิง', trail: 0xff6e18 },
+  { id: 'lunaria', name: 'ผีเสื้อผลึกจันทรา', trail: 0xbf93ff },
 ];
 
 // ช่วงนี้ทุกคนสวมปีกได้เลย (Man สั่ง 2026-12-24) · อยากให้ต้องผ่านด่านก่อน เปลี่ยนเป็น false ที่เดียวพอ

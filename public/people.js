@@ -1,6 +1,6 @@
 // คนหนึ่งคน: กระดูก + ร่าง + ชุด + ผม + แว่น · lounge-model.js สั่งท่าและของในมือ
 import * as T from 'three';
-import { createRig, loadPack, partGeometry, skinPart } from './people-pack.js';
+import { createRig, loadPack, partGeometry, skinPart, underCap } from './people-pack.js';
 import { createPersonMaterial } from './people-material.js';
 import { createSkirt } from './people-skirt.js';
 import { faceTexture } from './people-face.js';
@@ -42,7 +42,7 @@ export function createPerson() {
       const at = ['openl', 'openr', 'gripl', 'gripr'].indexOf(part.name); // ถุงมือมีแบบแบกับกำเหมือนมือ
       if (at < 0 || (grips[at % 2] === '1') === at > 1) add(fit, 'fit', part.name);
     }
-    if (hair && !fit.head.hood) add(hair, 'hair', 'hair');
+    if (hair && !fit.head.hood) add(fit.head.cap ? underCap(hair) : hair, 'hair', 'hair');
     if (glasses) add(glasses, 'glasses', 'glasses');
   }
 

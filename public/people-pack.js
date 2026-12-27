@@ -140,6 +140,27 @@ export function partGeometry(pack, partName, hidden = [], cover = null) {
   shapes.set(key, g);
   return g;
 }
+// หมวกใช้โดมทรงเดียวกัน จึงเก็บผมที่กดลงแล้วแยกไว้ทรงละชุด ไม่แก้จุดของผู้เล่นที่ไม่ได้สวมหมวก
+const tuckedHair = new WeakMap();
+export function underCap(pack) {
+  if (tuckedHair.has(pack)) return tuckedHair.get(pack);
+  const src = pack.attrs.position;
+  const position = new T.BufferAttribute(new Int16Array(src.count * 3), 3);
+  for (let i = 0; i < src.count; i++) {
+    const x = src.getX(i), y = src.getY(i), z = src.getZ(i);
+    const above = Math.max(0, y / 12000 - 1.83);
+    const top = 1.83 + above * .62;
+    // ขอบในเล็กกว่าโดมเผื่อระยะระหว่างหน้าสามเหลี่ยมและช่อผมที่แกว่ง
+    const limit = Math.sqrt(Math.max(0, 1 - ((top - 1.904) / .247) ** 2));
+    const radius = Math.hypot(x / (12000 * .414), z / (12000 * .377));
+    const shrink = radius > limit ? (1 - limit / radius) * Math.min(1, above / .065) : 0;
+    position.setXYZ(i, x * (1 - shrink), above ? top * 12000 : y, z * (1 - shrink));
+  }
+  const result = { ...pack, id: pack.id + '-cap', attrs: { ...pack.attrs, position } };
+  tuckedHair.set(pack, result);
+  return result;
+}
+
 export function skinPart(geometry, rig, material, name) {
   const mesh = new T.SkinnedMesh(geometry, material);
   mesh.name = name;

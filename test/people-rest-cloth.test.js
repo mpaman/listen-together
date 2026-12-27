@@ -41,6 +41,7 @@ function clearance(mesh, points, ground) {
 
 const BASE = { speed: 0, lean: 0, air: null, item: null, kind: null, gesture: null, guard: false, groove: null, local: { x: 0, z: 1 } };
 
+const gowns = new Set(['gown-f', 'moonball-f', 'peacock-f']);
 function checkFloor(name, seat, fps) {
   const person = createPerson(), body = createBody(.58), motion = createRestMotion();
   const poser = createPoser(person.root), mesh = garment(name, person.rig), points = clothPoints(mesh);
@@ -55,11 +56,12 @@ function checkFloor(name, seat, fps) {
     person.root.updateMatrixWorld(true);
     const { low, lip } = clearance(mesh, points, FLOOR + sitK * seatGround('floor'));
     assert.ok(Number.isFinite(low) && low > -.012, `${seat} ${fps} เฟรม ${i} ชายจม ${-low}`);
-    if (sitK === 1 && name.startsWith('gown')) assert.ok(Number.isFinite(lip) && lip < .085, `ชายหน้าเปิด ${lip}`);
+    if (sitK === 1 && gowns.has(name)) assert.ok(Number.isFinite(lip) && lip < .085, `ชายหน้าเปิด ${lip}`);
   }
 }
 
-for (const name of ['gown-f', 'staff-m', 'staff-f', 'sword-m', 'sword-f', 'hammer-m', 'hammer-f', 'bow-m', 'bow-f']) {
+const cloaks = ['staff','sword','hammer','bow','lotus','solstice','imperial','skycourier'];
+for (const name of [...gowns, ...cloaks.flatMap(id => [id + '-m', id + '-f'])]) {
   test(`${name} ชายผ้าไม่จมพื้นขณะนั่ง นอน และลุก`, () => {
     for (const seat of ['floor', 'lie']) {
       checkFloor(name, seat, 60);

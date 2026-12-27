@@ -45,6 +45,15 @@ export function wingAt(phase, { amp, base, effort }, out = wing()) {
 // beat = จังหวะโบก · lag/low = คู่ล่างตามหลังแค่ไหนและกวาดแค่ไหน
 const REST = { wrap: 0, coil: 0, bloom: 1, spin: 0, burst2: 0 };
 const TAKEOFF = {
+  // ฟีนิกซ์หุบปีกก่อนกระพือพุ่งขึ้น ส่วนผีเสื้อคลี่เป็นสองจังหวะให้เห็นผลึกทีละคู่
+  phoenix: { sec: 1.45, beat: .82, lag: .73, low: .92, at(t, s) {
+    s.wrap = smooth(t / .18) * (1 - smooth((t - .2) / .28));
+    s.burst2 = smooth((t - .24) / .12) * (1 - smooth((t - .36) / 1.04));
+  } },
+  lunaria: { sec: 1.7, beat: .92, lag: .80, low: .68, at(t, s) {
+    s.bloom = smooth(t / 1.10);
+    s.burst2 = Math.sin(Math.PI * clamp(t / 1.65)) ** 2;
+  } },
   // นางฟ้า: ห่อปีกรอบตัวพร้อมหมุน แล้วระเบิดปีกทั้งสี่ออกพร้อมวงแสง
   seraph: { sec: 1.5, beat: .74, lag: .80, low: .78, at(t, s) {
     s.wrap = smooth(t / .16) * (1 - smooth((t - .42) / .20));
@@ -196,7 +205,7 @@ function auroraPose(f, time, out) {
   grace[P.elbowR] = grace[P.elbowL] = 1.0;
   blend(out, grace, Math.max(1 - f.cruise, opening));
 }
-const STANCE = { seraph: angelPose, raven: ravenPose, aurora: auroraPose };
+const STANCE = { seraph: angelPose, raven: ravenPose, aurora: auroraPose, phoenix: angelPose, lunaria: auroraPose };
 function bodyPose(f, time, out) {
   out.set(LEGS);
   const { cruise, power, heave, glide, brake, climb } = f;

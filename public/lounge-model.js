@@ -309,7 +309,8 @@ export function createAvatar(look) {
     const busy = Boolean(table) || Boolean(ladder) || swim !== null;
     const striking = gesture && strikeType(kind, gesture.type);
     const stowed = busy || Boolean(kind && !striking && !guardOn && (sitK > 0 || lieK > 0));
-    const fit = arenaClass < 0 ? FITS[curLook.fit]?.id : CLASS_WEAPONS[arenaClass];
+    const outfit = FITS[curLook.fit];
+    const fit = arenaClass < 0 ? (outfit?.cut ?? outfit?.id) : CLASS_WEAPONS[arenaClass];
     const pose = body.step(dt, {
       ladder, speed, lean, air, rest, glide, fly, groove, table, seated, swim, sitK, lieK, gesture,
       seat: opts.seat, seatHeight: opts.seatHeight, guard: guardOn, fishing: Boolean(rod?.parent),
@@ -330,7 +331,9 @@ export function createAvatar(look) {
       air: swim === null && !fly && !glide ? air : null, seat: body.seatKind(), sitK, lieK,
       flat: Math.max(sitK, lieK, swim === null ? 0 : .7),
     });
-    wingRig?.update(body.flight.state.open, clock, { flight: body.flight.state, lying: lieK });
+    // ในตู้เปิดปีกให้ดูได้โดยไม่ต้องให้ตัวละครลอยหรือเริ่มท่าบิน
+    if (opts.previewWings) wingRig?.update(1, clock);
+    else wingRig?.update(body.flight.state.open, clock, { flight: body.flight.state, lying: lieK });
     if (crown) {
       crownT += dt;
       crown.rotation.y = crownT * 0.9;

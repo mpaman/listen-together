@@ -12,8 +12,8 @@ const DT = 1 / 60;
 
 const hingesOf = rig => rig.mount.children.slice(0, 2).flatMap(side => side.children.filter(o => o.isGroup));
 
-test('นางฟ้ากับหงส์มีสี่ข้าง ปีกดำมีคู่เดียว ทุกแบบค่าครบทุกเฟรมตั้งแต่ยืน ออกตัว พุ่ง จนลง', () => {
-  for (const [id, sides] of [['seraph', 4], ['raven', 2], ['aurora', 4]]) {
+test('ปีกดำมีคู่เดียว ปีกอื่นมีสี่ข้าง ทุกแบบค่าครบทุกเฟรมตั้งแต่ยืน ออกตัว พุ่ง จนลง', () => {
+  for (const [id, sides] of [['seraph', 4], ['raven', 2], ['aurora', 4], ['phoenix', 4], ['lunaria', 4]]) {
     const rig = buildWardrobeWingRig(id), flight = createFlight(), hinges = hingesOf(rig);
     assert.equal(hinges.length, sides, id);
     let differ = 0;
@@ -94,8 +94,8 @@ test('ลายขนทุกแบบมีแกน ขอบโปร่ง 
   assert.ok(spotted > 10);
 });
 
-test('มีปีกให้เลือกสามแบบ และค่าปีกเก่าที่ถูกเอาออกไม่ทำให้พัง', () => {
-  assert.deepEqual(WARDROBE_WINGS.map(w => w.id), ['seraph', 'raven', 'aurora']);
+test('มีปีกให้เลือกห้าแบบ และค่าปีกเก่าที่ถูกเอาออกไม่ทำให้พัง', () => {
+  assert.deepEqual(WARDROBE_WINGS.map(w => w.id), ['seraph', 'raven', 'aurora', 'phoenix', 'lunaria']);
   assert.equal(buildWardrobeWingRig('solar'), null);
 });
 

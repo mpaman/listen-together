@@ -1,4 +1,5 @@
-// ปีกสามแบบ: ทรง สี แสง และมุมพับกางของแต่ละแบบอยู่ที่นี่ที่เดียว เพิ่มปีกใหม่ = เพิ่มหนึ่งก้อนใน FORMS
+// ปีกแต่ละแบบ: ทรง สี แสง และมุมพับกางของแต่ละแบบอยู่ที่นี่ที่เดียว เพิ่มปีกใหม่ = เพิ่มหนึ่งก้อนใน FORMS
+import { lunaria, phoenix } from './lounge-wing-fantasy.js';
 import { mix } from './lounge-motion-pose.js';
 import { wingAngles } from './lounge-motion-wing.js';
 import { buildWing } from './lounge-wing-feather.js';
@@ -26,6 +27,7 @@ function crystals(w, on, sizes) {
 }
 
 export const FORMS = {
+  phoenix, lunaria,
   // นางฟ้าสี่ปีก: ซุ้มปีกสูง ขนขาวซ้อนหกชั้น แกนทอง ปลายลายจุด
   seraph: {
     colors: { cloth: 0xfffcf6, shell: 0xfaf5ec, trim: 0xd9a03c, gleam: 0xffe3a3, dark: 0x8a5520, leafVein: 0xfdf0d2 },

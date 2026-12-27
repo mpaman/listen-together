@@ -15,6 +15,27 @@ export const FITS = [
   { id: 'santa', name: 'คริสต์มาส', group: 'เทศกาลและชุดนอน' },
   { id: 'songkran', name: 'สงกรานต์', group: 'เทศกาลและชุดนอน' },
   { id: 'pajama', name: 'ชุดนอนลายดาว', group: 'เทศกาลและชุดนอน' },
+  // ต่อท้ายเพื่อให้เลขชุดที่บันทึกไว้ก่อนหน้านี้ยังชี้ชุดเดิม
+  { id: 'ryujin', name: 'แจ็กเก็ตมังกรเพลิง', group: 'สตรีทและลำลอง', cut: 'denim' },
+  { id: 'soundwave', name: 'ดีเจคลื่นไฟฟ้า', group: 'สตรีทและลำลอง', cut: 'hoodie' },
+  { id: 'kitsune', name: 'สตรีทจิ้งจอกเก้าหาง', group: 'สตรีทและลำลอง', cut: 'dagger' },
+  { id: 'skycourier', name: 'นักส่งสารนครลอยฟ้า', group: 'สตรีทและลำลอง', cut: 'bow' },
+  { id: 'sakura', name: 'ซากุระเมืองฝน', group: 'สตรีทและลำลอง', cut: 'flannel' },
+  { id: 'bolt', name: 'นักวิ่งสายฟ้า', group: 'กีฬา', cut: 'track' },
+  { id: 'grandprix', name: 'นักแข่งกรังด์ปรีซ์', group: 'กีฬา', cut: 'denim' },
+  { id: 'allstar', name: 'บาสออลสตาร์', group: 'กีฬา', cut: 'hoops' },
+  { id: 'glacier', name: 'แชมป์สเก็ตน้ำแข็ง', group: 'กีฬา', cut: 'glam' },
+  { id: 'striker', name: 'กัปตันอุกกาบาต', group: 'กีฬา', cut: 'jersey' },
+  { id: 'imperial', name: 'จักรพรรดิสุริยัน', group: 'สูทและปาร์ตี้', cut: 'sword' },
+  { id: 'moonball', name: 'ราตรีจันทรา', group: 'สูทและปาร์ตี้', cut: 'gown' },
+  { id: 'peacock', name: 'นกยูงมรกต', group: 'สูทและปาร์ตี้', cut: 'gown' },
+  { id: 'masque', name: 'หน้ากากคาร์นิวัล', group: 'สูทและปาร์ตี้', cut: 'suit' },
+  { id: 'wedding', name: 'วิวาห์กุหลาบ', group: 'สูทและปาร์ตี้', cut: 'glam' },
+  { id: 'lion', name: 'เชิดสิงโตมงคล', group: 'เทศกาลและชุดนอน', cut: 'santa' },
+  { id: 'lotus', name: 'บัวสวรรค์ลอยกระทง', group: 'เทศกาลและชุดนอน', cut: 'staff' },
+  { id: 'tide', name: 'สงกรานต์เทพสมุทร', group: 'เทศกาลและชุดนอน', cut: 'songkran' },
+  { id: 'dreamcat', name: 'ชุดนอนแมวดาวตก', group: 'เทศกาลและชุดนอน', cut: 'pajama' },
+  { id: 'solstice', name: 'ราชินีหิมะ', group: 'เทศกาลและชุดนอน', cut: 'staff' },
 ];
 // ชุดที่ชายถึงข้อเท้า ตัวละครก้าวเตี้ยลงไม่ให้ขาเตะทะลุผ้า · staff = เสื้อคลุมจอมเวทในลานประลอง
 export const LONG_FITS = ['gown', 'staff'];
@@ -47,6 +68,7 @@ export function randomLook(rand = Math.random) {
 }
 const isIndex = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
 // ตัวละครที่บันทึกไว้ก่อนมีร่างใหม่: ชุดลำลองเดิมเทียบชุดที่ใกล้ที่สุด นอกนั้นเลือกจากเลขเดิมให้ได้ผลเหมือนกันทุกครั้ง
+const LEGACY_FIT_COUNT = 12; // บัญชีรุ่นแรกต้องสุ่มได้ชุดเดิมแม้มีคอลเลกชันใหม่
 const OLD_CASUAL = { 5: 0, 6: 2, 7: 1, 8: 4, 9: 10 }; // ฮู้ดดี้ สก็อต แจ็กเก็ต คาเฟ่ ฮาวาย
 export function upgradeLook(raw) {
   const n = (key) => (Number.isInteger(raw[key]) && raw[key] >= 0 ? raw[key] : 0);
@@ -54,7 +76,7 @@ export function upgradeLook(raw) {
   const seed = n('cls') * 7 + n('body') * 3 + n('outfit') + n('skin');
   const long = n('cls') === 2 || n('cls') === 3;
   return {
-    v: LOOK_VERSION, sex: long ? 1 : 0, fit: casual ?? seed % FITS.length, hair: (seed % 4) + (long ? 4 : 0), hairColor: (n('helmColor') + n('cls')) % HAIR_COLORS.length,
+    v: LOOK_VERSION, sex: long ? 1 : 0, fit: casual ?? seed % LEGACY_FIT_COUNT, hair: (seed % 4) + (long ? 4 : 0), hairColor: (n('helmColor') + n('cls')) % HAIR_COLORS.length,
     skin: n('skin') % SKINS.length, mood: n('mood'), glasses: n('glasses'), ...(raw.wing ? { wing: raw.wing } : {}), ...(raw.wingColor ? { wingColor: raw.wingColor } : {}),
   };
 }

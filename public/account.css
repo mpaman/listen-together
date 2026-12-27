@@ -66,35 +66,70 @@
 .pick-tabs button[aria-pressed='true'] { background:var(--surface); color:var(--text); }
 .profile-pane { display:grid; gap:12px; }
 .profile-side { display:grid; align-content:start; gap:12px; min-width:0; }
-/* 455px = ความสูงของทุกอย่างที่เหลือในหน้านี้ จอเตี้ยจะได้ยังเห็นปุ่มบันทึกโดยไม่ต้องเลื่อน */
-.char-stage { position:relative; height:clamp(170px,94dvh - 455px,340px); overflow:hidden; border-radius:16px; background:var(--surface-3); }
+.char-stage { position:relative; height:clamp(148px,30dvh,260px); overflow:hidden; border-radius:16px; background:radial-gradient(ellipse at 50% 65%,var(--surface-3),var(--surface-2)); }
 .char-stage canvas { display:block; width:100%; height:100%; cursor:grab; touch-action:none; }
 .char-stage canvas:active { cursor:grabbing; }
 .char-stage canvas:focus-visible { outline:3px solid var(--amber); outline-offset:-3px; border-radius:14px; }
 .char-stage .icon-btn { position:absolute; right:8px; top:8px; width:44px; height:44px; background:var(--surface); color:var(--text); box-shadow:0 0 0 2px var(--edge); }
 .char-hint { position:absolute; top:20px; left:12px; right:60px; color:var(--text); font-size:.82rem; line-height:1.4; pointer-events:none; }
 .char-hint[hidden] { display:none; }
-.char-options { display:grid; align-content:start; gap:12px; min-width:0; }
-#char-tabs { display:grid; grid-template-columns:repeat(auto-fit,minmax(68px,1fr)); }
-#char-tabs button { min-width:0; white-space:normal; line-height:1.25; }
-.char-choices { display:grid; grid-template-columns:repeat(3,1fr); align-content:start; gap:8px; }
+.char-options { display:grid; align-content:start; gap:8px; min-width:0; }
+#char-tabs { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; padding:3px; }
+#char-tabs button { display:grid; place-items:center; min-width:0; padding:0; }
+#char-tabs .icon { width:25px; height:25px; }
+#char-tabs button[aria-pressed='true'] { background:var(--amber); color:var(--bg); }
+#char-selection { margin:0; color:var(--text); font-size:.91rem; font-weight:600; }
+.char-choices { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-content:start; gap:7px; }
+#char-choices { position:relative; grid-auto-rows:max-content; align-items:start; max-height:clamp(146px,64dvh - 310px,324px); overflow-y:auto; scrollbar-width:thin; padding:3px; }
+#char-choices[data-part=wing], #char-choices[data-part=mood], #char-choices[data-part=skin], #char-choices[data-part=glasses] { grid-template-columns:repeat(3,minmax(0,1fr)); }
+#char-choices[data-part=sex] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#char-choices button { position:relative; padding:0; overflow:hidden; background:radial-gradient(ellipse at center,#f4f2ee,#c6c4d4); aspect-ratio:1; width:100%; }
+#char-choices[data-part=fit] button { aspect-ratio:4/5; }
+#char-choices[data-part=wing] button { aspect-ratio:1.48; background:radial-gradient(ellipse,#65617e,#27253b); }
+#char-choices img { display:block; width:100%; height:100%; object-fit:contain; pointer-events:none; }
+#char-choices[data-part=skin] button::before { content:''; position:absolute; left:5px; bottom:5px; width:20%; aspect-ratio:1; border-radius:50%; background:var(--tone); border:2px solid white; }
+#char-choices .icon { display:none; pointer-events:none; }
+#char-choices button[aria-pressed='true'] .icon { display:block; position:absolute; right:2px; bottom:2px; width:19px; height:19px; border-radius:50%; background:var(--amber); color:var(--bg); }
+#char-choices button[aria-pressed='true'] { box-shadow:inset 0 0 0 1px #362012; }
+#char-choices button:hover img { transform:scale(1.04); }
+#char-tabs button:active, .char-choices button:active { transform:scale(.96); }
+@media(prefers-reduced-motion:no-preference) {
+  #char-choices img, #char-tabs button, .char-choices button { transition:transform .14s ease,border-color .14s ease; }
+}
 .char-choices .char-group { grid-column:1/-1; margin:6px 0 -2px; color:var(--muted); font-size:.8rem; font-weight:600; }
 .char-choices .char-group:first-child { margin-top:0; }
-.char-palette { margin-top:3px; }
+#char-gear-note { margin:0; font-size:.78rem; color:var(--muted); }
+.char-palette { margin-top:0; }
 .char-color-label { margin:0 0 8px; color:var(--text); font-size:.84rem; }
 .char-choices.is-colors { grid-template-columns:repeat(auto-fit,minmax(36px,1fr)); }
 .char-choices.is-colors button { min-height:36px; }
-.char-choices button:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
+.char-choices button:focus-visible, #char-tabs button:focus-visible { outline:2px solid var(--text); outline-offset:1px; }
 .char-choices button { min-width:0; min-height:44px; padding:4px 6px; border:2px solid transparent; border-radius:12px; background:var(--surface-2); color:var(--text); font-size:.84rem; line-height:1.25; }
 .char-choices button:hover { border-color:var(--line-strong); }
 .char-choices button[aria-pressed='true'] { border-color:var(--amber); background:var(--surface); }
 .char-choices.is-colors button[aria-pressed='true'] { border-color:var(--text); box-shadow:inset 0 0 0 3px var(--surface); }
 /* สีเดิมของโมเดล = ช่องว่างมีเส้นทแยง */
-.char-choices .is-original { background:linear-gradient(to top right,transparent 47%,var(--muted) 47% 53%,transparent 53%) var(--surface-2); }
+.char-choices.is-colors button.is-original { background:linear-gradient(to top right,transparent 47%,var(--muted) 47% 53%,transparent 53%) var(--surface-2); }
 @media(min-width:760px){
-  .profile-sheet { width:740px; }
+  .profile-sheet { width:min(860px,calc(100vw - 24px)); }
   .profile-pane { grid-template-columns:1fr 1fr; gap:18px; min-height:400px; }
-  .char-stage { height:400px; }
+  .char-stage { height:clamp(338px,94dvh - 242px,448px); }
+  #char-choices { max-height:clamp(248px,94dvh - 332px,358px); }
+}
+@media(max-width:759px) {
+  .profile-sheet #profile-form { padding:12px 14px calc(12px + env(safe-area-inset-bottom)); gap:8px; }
+  #pane-character { gap:8px; }
+  #pane-character:has(#char-palette:not([hidden])) .char-stage { height:clamp(126px,94dvh - 571px,202px); }
+  #char-choices:is([data-part=wing],[data-part=hair]) { max-height:clamp(100px,94dvh - 522px,176px); }
+  #pane-character:has([data-part=wing]) #char-random { top:auto; bottom:6px; }
+  #pane-character:has([data-part=wing]) .char-hint { display:none; }
+  #char-colors { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  #char-colors button { min-height:32px; }
+  #char-gear-note { display:none; }
+  #char-choices[data-part=fit] button { aspect-ratio:1/1.11; }
+}
+@media(max-width:759px) and (max-height:745px) {
+  #char-choices:is([data-part=wing],[data-part=hair]) button { height:clamp(44px,47dvh - 268px,71px); aspect-ratio:auto; }
 }
 .profile-upload { display:flex; align-items:center; justify-content:center; gap:8px; color:var(--text); }
 .profile-upload .icon { width:20px; height:20px; }

@@ -28,7 +28,7 @@ export function createCharacterStage(canvas, { onTurn = () => {} } = {}) {
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, {
     enablePan: false, enableDamping: true,
-    minDistance: 2.6, maxDistance: 7.5, minPolarAngle: 0.5, maxPolarAngle: Math.PI / 2,
+    minDistance: 2.6, maxDistance: 22, minPolarAngle: 0.5, maxPolarAngle: Math.PI / 2,
   });
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let avatar = null;
@@ -36,6 +36,18 @@ export function createCharacterStage(canvas, { onTurn = () => {} } = {}) {
   let facing = null; // มุมเทียบกับกล้องที่ต้องหันให้ดู · null = ผู้ใช้หมุนเองอยู่
   let last = 0;
   let wingView = false;
+  let backView = false;
+
+  function frameOutfit() {
+    const spread = backView && wingView;
+    const targetY = spread ? 1.38 : CENTER_Y;
+    const away = camera.position.clone().sub(controls.target);
+    controls.target.y = targetY;
+    // เผื่อทั้งความสูงและระยะปลายปีกสองข้าง โดยยังซูมเองได้หลังเปลี่ยนหมวด
+    const distance = spread ? Math.max(8.2, 12.4 / camera.aspect) : (wingView ? 6.4 : HOME.z);
+    camera.position.copy(controls.target).add(away.setLength(distance));
+    controls.update();
+  }
 
   // เทียบกับกล้องทุกเฟรม เพราะปัดแรงๆ แล้วกล้องยังไหลต่ออีกพัก · เลือกรอบที่ใกล้สุด ไม่หมุนอ้อม
   function aim(now) {
@@ -63,6 +75,7 @@ export function createCharacterStage(canvas, { onTurn = () => {} } = {}) {
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    if (wingView && backView) frameOutfit();
   }
   new ResizeObserver(resize).observe(canvas.parentElement);
 
@@ -73,7 +86,7 @@ export function createCharacterStage(canvas, { onTurn = () => {} } = {}) {
     controls.update();
     goal = aim(root.rotation.y);
     root.rotation.y += (goal - root.rotation.y) * (calm.matches ? 1 : 1 - Math.exp(-dt * 9));
-    avatar.update(dt);
+    avatar.update(dt, { previewWings: wingView && backView });
     renderer.render(scene, camera);
   }
 
@@ -84,6 +97,7 @@ export function createCharacterStage(canvas, { onTurn = () => {} } = {}) {
         avatar = createAvatar(look);
         scene.add(avatar.root);
       }
+      backView = false;
       wingView = Boolean(avatar.wing());
       camera.position.set(0, HOME.y, wingView ? 6.4 : HOME.z);
       controls.target.set(0, CENTER_Y, 0);
@@ -100,11 +114,14 @@ export function createCharacterStage(canvas, { onTurn = () => {} } = {}) {
       const hasWing = Boolean(avatar.wing());
       if (hasWing === wingView) return;
       wingView = hasWing;
-      const away = camera.position.clone().sub(controls.target);
-      camera.position.copy(controls.target).add(away.setLength(wingView ? 6.4 : HOME.z));
-      controls.update();
+      frameOutfit();
     },
     // หันด้านหน้าหรือด้านหลังเข้าหากล้อง ไม่ว่าจะหมุนกล้องไปมุมไหนอยู่
-    show(back) { facing = SHOW_ANGLE + (back ? Math.PI : 0); },
+    show(back) {
+      facing = back ? Math.PI : (wingView ? .12 : SHOW_ANGLE);
+      if (back === backView) return;
+      backView = back;
+      frameOutfit();
+    },
   };
 }
