@@ -81,11 +81,18 @@ export function createVfxStage(scene, core, { makeAvatar = null, light = true } 
     warming = 2;
   }
   // โมเดลสร้างชิ้นชุดใหม่ตอนเริ่มท่า สีจริงจะโผล่กลับมา จึงต้องทาทับทุกเฟรมหลังอัปเดต
-  const paint = (g) => g.av.root.traverse((o) => {
-    if (!o.isMesh) return;
-    o.material = g.mat;
-    o.castShadow = false;
-  });
+  function paintShadow(part, material) {
+    // เก็บทรงปีกไว้ในเงา แต่ข้ามทั้งกลุ่มแสง เพราะปีกยังอ่าน uniforms ของวัสดุเดิมทุกเฟรม
+    if (part.name === 'wing-aura' || part.isSprite || part.isPoints) {
+      part.visible = false;
+      return;
+    }
+    if (part.isMesh) {
+      part.material = material;
+      part.castShadow = false;
+    }
+    for (const child of part.children) paintShadow(child, material);
+  }
   // คืน { end() } · null = ยังไม่มีโมเดลให้ใช้ (ผู้เรียกวาดเงาแบบแผ่นแทน)
   function ghost(e, { x, y = 0, z, ry = 0, anim, sec = 0.5, hitAt, life = 0.6, lit = [1, 0.1, 0.2], glow = 0.8, move }) {
     const mine = ghosts.get(e);
@@ -128,7 +135,7 @@ export function createVfxStage(scene, core, { makeAvatar = null, light = true } 
       g.av.update(dt, { speed: 0 });
       g.mat.userData.ghost.uGhostT.value = core.clock();
       g.mat.userData.ghost.uGhostY.value = g.av.root.position.y;
-      paint(g);
+      paintShadow(g.av.root, g.mat);
     }
   }
 
