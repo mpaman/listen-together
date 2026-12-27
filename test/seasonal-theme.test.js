@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf
 const schedule = html.match(/<script id="seasonal-themes" type="application\/json">([\s\S]*?)<\/script>/)[1];
 const initialTheme = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const controller = readFileSync(new URL('../public/theme.js', import.meta.url), 'utf8')
-  .replace('export function createThemeToggle', 'function createThemeToggle');
+  .replace('export function createTheme', 'function createTheme');
 
 const start = Date.parse('2026-12-01T00:00:00+07:00');
 const end = Date.parse('2027-01-01T00:00:00+07:00');
@@ -15,7 +15,7 @@ const end = Date.parse('2027-01-01T00:00:00+07:00');
 function themeSession(initialTime, saved = {}) {
   let now = initialTime;
   let scheduled;
-  let click;
+  const buttons = ['system', 'light', 'dark'].map((mode) => ({ dataset: { mode }, setAttribute(_name, value) { this.pressed = value; } }));
   const storage = new Map(Object.entries(saved));
   const dataset = {};
   const media = { matches: false, addEventListener() {} };
@@ -36,17 +36,13 @@ function themeSession(initialTime, saved = {}) {
     },
     setTimeout(callback, delay) { scheduled = { callback, delay }; },
     clearTimeout() {},
-    button: {
-      dataset: {},
-      setAttribute() {},
-      addEventListener(event, handler) { click = handler; },
-    },
+    buttons,
   });
   vm.runInContext(initialTheme, context);
   const initial = { ...dataset };
-  vm.runInContext(controller + '\ncreateThemeToggle(button);', context);
+  vm.runInContext(controller + '\nvar theme = createTheme(buttons);', context);
   return {
-    dataset, initial, storage, click: () => click(),
+    dataset, initial, storage, theme: () => context.theme, pressed: () => buttons.filter((b) => b.pressed === 'true').map((b) => b.dataset.mode),
     reachBoundary() {
       now += scheduled.delay;
       scheduled.callback();
@@ -70,12 +66,23 @@ test('แท็บที่เปิดค้างข้ามวันสิ�
   assert.deepEqual(session.dataset, { theme: 'dark', sceneTheme: '' });
 });
 
-test('กดสลับวน ตามเครื่อง สว่าง มืด และจำไว้', () => {
+test('เลือกธีมจากหน้าตั้งค่า จำไว้ และมีปุ่มเดียวที่ติดอยู่ · ค่าที่ไม่รู้จักไม่มีผล', () => {
   const session = themeSession(start);
-  const seen = [1, 2, 3].map(() => {
-    session.click();
-    return session.storage.get('listen-together:theme');
-  });
-  assert.deepEqual(seen, ['light', 'dark', 'system']);
+  for (const mode of ['light', 'dark', 'system', 'neon']) {
+    session.theme().preview(mode);
+    session.theme().save();
+    const now = mode === 'neon' ? 'system' : mode;
+    assert.equal(session.storage.get('listen-together:theme'), now);
+    assert.deepEqual(session.pressed(), [now]);
+  }
   assert.equal(session.dataset.sceneTheme, 'snow');
+});
+
+test('ลองธีมแล้วไม่บันทึก กลับเป็นธีมเดิม', () => {
+  const session = themeSession(start, { 'listen-together:theme': 'light' });
+  session.theme().preview('dark');
+  assert.equal(session.dataset.theme, 'dark');
+  assert.equal(session.storage.get('listen-together:theme'), 'light');
+  session.theme().reload();
+  assert.equal(session.dataset.theme, 'light');
 });

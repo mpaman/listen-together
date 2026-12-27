@@ -5,7 +5,7 @@
 /* ---------- จอ ---------- */
 .stage { min-width: 0; }
 /* คอลัมน์ต้องเป็น minmax(0, 1fr): ค่าอัตโนมัติขยายตาม max-width ของจอ แล้วเวทีล้นไปอยู่ใต้แผงคิวที่จอราว 1024 */
-body[data-page='play'] .stage { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; padding: 28px 30px 116px; overflow: hidden auto; align-content: safe center; scrollbar-width: none; }
+body[data-page='play'] .stage { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; padding: 28px calc(var(--r) + 30px) 116px calc(var(--l) + 30px); overflow: hidden auto; align-content: safe center; scrollbar-width: none; }
 body[data-page='play'] .player-card { width: 100%; max-width: min(900px, calc((100dvh - 285px) * 1.78)); margin: 0 auto; }
 body[data-page='play'][data-mv-theater] .player-card { max-width: min(1400px, calc((100dvh - 285px) * 1.78)); }
 .sheet-bar { display: none; }
@@ -20,6 +20,8 @@ body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-o
 body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-on-stage) .art-bg { display: none; }
 body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-on-stage) .cover-art { height: 100%; box-shadow: 0 18px 44px #0004; }
 body:not(.needs-tap)[data-page='play'] .stage[data-view='cover'] .screen:not(.is-on-stage) #player { top: calc(50% - 100px); left: calc(50% - 100px); }
+/* ไม่มีปกอัลบั้ม: โชว์เฟรมจากคลิปเต็มภาพ ไม่ตัดเป็นจัตุรัส */
+.screen-art.is-wide .cover-art { width: 100%; height: auto !important; aspect-ratio: 16 / 9; }
 body.is-empty .screen #player { visibility: hidden; }
 body.is-empty .screen-art { display: none; }
 body.is-empty .screen:not(.is-full):not(.is-on-stage) .screen-empty { background: var(--soft); }
@@ -38,10 +40,11 @@ body:not([data-page='play']) .screen:not(.is-full):not(.is-on-stage) {
   border-radius: 10px;
   transition: opacity 200ms ease-out;
 }
-body:not([data-page='play']) .screen:not(.is-full):not(.is-on-stage) .cover-art { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; background-size: cover; box-shadow: none; animation: none; }
+body:not([data-page='play']) .screen:not(.is-full):not(.is-on-stage) .cover-art { width: 100%; height: 100% !important; min-height: 0; aspect-ratio: auto; border-radius: 0; background-size: cover; box-shadow: none; animation: none; }
 body:not([data-page='play']) .screen:not(.is-full):not(.is-on-stage) :is(.lyrics-tools, .screen-mark) { display: none; }
 body:not([data-page='play']) .screen:not(.is-full):not(.is-on-stage) .lyric-line { font-size: 1rem; }
-body:not([data-page='play'])[data-panel='off'] .screen:not(.is-full):not(.is-on-stage) { opacity: 0; pointer-events: none; }
+/* ฟังอย่างเดียวไม่ต้องมีจอเล็ก ปกอยู่ในแถบเล่นแล้ว แผงจึงเริ่มที่คิวเลย */
+body:not([data-page='play']):is([data-panel='off'], :not([data-view='video'])) .screen:not(.is-full):not(.is-on-stage) { opacity: 0; pointer-events: none; }
 
 /* ---------- ชื่อเพลงใต้จอ ---------- */
 .now { margin-top: 20px; }
@@ -94,9 +97,10 @@ body.is-solo .sync { display: none; }
   height: 62px;
   padding: 5px 12px;
   border-radius: 31px;
-  background: color-mix(in srgb, var(--side) 84%, transparent);
+  background: color-mix(in srgb, var(--side) var(--glass, 55%), transparent);
   box-shadow: 0 6px 24px #0003, inset 0 0 0 1px var(--rule);
-  backdrop-filter: blur(18px) saturate(1.6);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  backdrop-filter: blur(22px) saturate(1.6);
   translate: -50% 0;
 }
 .controls { display: flex; grid-area: keys; align-items: center; }
@@ -110,12 +114,28 @@ body.is-solo .sync { display: none; }
 .ctrl-main .icon { position: absolute; width: 24px; height: 24px; transition: opacity var(--t-med), transform var(--t-med) var(--ease-out); }
 .ctrl-main .icon-pause, body.is-playing .ctrl-main .icon-play { opacity: 0; transform: scale(0.6); }
 body.is-playing .ctrl-main .icon-pause { opacity: 1; transform: none; }
-.ctrl-side[aria-pressed='true'] { background: var(--soft-2); color: var(--accent-text); }
+/* เปิดอยู่ = ไอคอนเป็นสีเน้น ปิด = เทา ไม่มีวงหรือพื้นหลัง (Man 2026-12-27 ตาม Apple Music)
+   ใช้ --amber เพราะ --accent-text กลายเป็นขาวในหน้ากำลังเล่น แล้วแยกเปิดกับปิดไม่ออก */
+.ctrl-side { color: var(--muted); }
+.ctrl-side:hover:not(:disabled) { background: none; color: var(--text); }
+:is(.ctrl-side[aria-pressed='true'], #panel-toggle[aria-expanded='true']), .ctrl-side[aria-pressed='true']:hover:not(:disabled) { color: var(--amber); }
+/* หน้าและโหมดที่เปิดอยู่ใช้ไอคอนแบบทึบ ที่เหลือเป็นเส้น (tools/make-icons.mjs) */
+:is([data-go][aria-current], .ctrl-side[aria-pressed='true'], #panel-toggle[aria-expanded='true']) { --icon-off: none; --icon-on: inline; }
+/* กดด้วยเมาส์ไม่ต้องมีวงสีค้างรอบปุ่ม · ใช้ Tab แล้วขึ้นครบ (shell.js) */
+html:not([data-keys]) :is(button, summary, [role='button'], [role='link'], [role='slider']):focus-visible { outline: none !important; }
 /* สุ่มกับวนเพลงเดียวเปลี่ยนคิวของทุกคน ในห้องเพื่อนจึงไม่มี */
 body:not(.is-solo) .ctrl-side { display: none; }
 
-.float-song { display: grid; grid-area: song; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; min-width: 0; text-align: left; }
+.float-song { display: grid; grid-area: song; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; min-width: 0; text-align: left; cursor: pointer; }
 .mini-thumb { width: 42px; height: 42px; border-radius: 6px; object-fit: cover; }
+/* ชี้ที่ปก: ปกหรี่ลงแล้วเห็นลูกศรขยาย บอกว่ากดได้ */
+.mini-art { position: relative; display: block; overflow: hidden; border-radius: 6px; }
+.mini-art > [hidden] { display: none; }
+.mini-art .mini-thumb { display: block; transition: filter var(--t-fast), transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.mini-art .icon { position: absolute; inset: 0; margin: auto; color: #fff; opacity: 0; transform: scale(0.7); transition: opacity var(--t-fast), transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.float-song:hover .mini-thumb, .mini-art:focus-visible .mini-thumb { filter: brightness(0.45); }
+.float-song:hover .mini-art .icon, .mini-art:focus-visible .icon { opacity: 1; transform: none; }
+.float-song:active .mini-art { transform: scale(0.94); }
 .mini-text { display: grid; grid-column: 2; min-width: 0; line-height: 1.3; }
 .mini-text > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mini-title { font-size: 0.86rem; font-weight: 500; }
@@ -148,6 +168,7 @@ body.is-following .queue-bar { opacity: 0.4; }
 .song.is-flat { grid-template-columns: 44px minmax(0, 1fr) auto auto; padding-left: 8px; }
 .song.is-ranked { grid-template-columns: 24px 44px minmax(0, 1fr) auto auto; }
 .song[hidden] { display: none; }
+.queue > .song:not(.is-current)::after { content: ''; position: absolute; top: 0; right: 6px; left: 64px; height: 1px; background: var(--rule); pointer-events: none; }
 .song-in { position: relative; touch-action: pan-y; }
 :is(.song-in, .song.is-flat):hover { background: var(--soft); }
 .thumb, .lib-art { display: block; width: 44px; height: 44px; border-radius: 6px; background: var(--soft-2); object-fit: cover; }
@@ -280,6 +301,7 @@ body.is-following .queue .song-in { pointer-events: none; }
   body:not([data-page='play']) .progress input { height: 5px; }
   body:not([data-page='play']) .progress input::-webkit-slider-runnable-track { height: 3px; }
   .mini-thumb { width: 40px; height: 40px; }
+  .mini-sub .artist-link { pointer-events: none; } /* แถบเล็ก นิ้วพลาดง่าย แตะแล้วเปิดหน้ากำลังเล่นอย่างเดียว */
 
   body[data-page='play'] .stage { display: block; height: auto; padding: 0 16px; overflow: visible; }
   body[data-page='play'] .player-card { max-width: none; }
@@ -287,6 +309,8 @@ body.is-following .queue .song-in { pointer-events: none; }
   .sheet-bar .icon-btn { width: 44px; height: 44px; border-radius: 50%; color: var(--text); }
   .sheet-room { overflow: hidden; font-size: 0.9rem; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
   body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-on-stage) { aspect-ratio: 1.12; }
+  /* จอแคบภาพแนวนอนเตี้ยกว่าตัวเล่น 200px ที่ซ่อนอยู่ข้างหลัง ต้องสูงพอบังให้มิด */
+  body[data-page='play'] .screen-art.is-wide .cover-art { height: 204px !important; aspect-ratio: auto; }
   body[data-page='play'] .stage[data-view='lyrics'] .screen:not(.is-full):not(.is-on-stage) { height: 52dvh; }
   .now-row { flex-wrap: wrap; }
   .now-text { flex: 1 0 calc(100% - 160px); }

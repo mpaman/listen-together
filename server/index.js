@@ -27,8 +27,9 @@ import { createLengths } from './lengths.js';
 import { isJunk, outcomeOf, planDislike, recordOutcome } from './taste.js';
 import { findSimilar, lastfmUsable } from './lastfm.js';
 import { estimateUnits, pickAutofill, UNITS_LENGTH, UNITS_SEARCH } from './autofill.js';
-import { fetchUpNext, probeSources } from './ytmusic.js';
+import { callMusic, fetchUpNext, probeSources } from './ytmusic.js';
 import { createMusicSearch } from './ytm-search.js';
+import { createArtists } from './artist.js';
 import { cleanTaste, pickMix } from './mix.js';
 import { createSuggestCache, pickNameSuggestions, pickSuggestions, resolveNamed, suggestSearchQuery } from './suggest.js';
 import { findLyrics } from './lyrics.js';
@@ -93,6 +94,8 @@ const accountLimits = new Map([
   ['/auth/me', 90], ['/auth/challenge', 30], ['/auth/google', 30],
   ['/auth/logout', 30], ['/auth/profile', 90], ['/auth/library', 60],
   ['/lengths', 60], // หน้าเว็บถามเองตอนวาดรายการ ต้องไม่กินโควตาของการค้นจริง
+  ['/cover', 90], // หน้าเว็บถามเองทุกครั้งที่เปลี่ยนเพลง
+  ['/artist', 30],
   ['/terms', 120], // เดาคำค้นยิงระหว่างพิมพ์ ต้องไม่กินโควตาของการค้นจริง
 ]);
 const httpHits = new Map();
@@ -150,6 +153,38 @@ app.get('/api/mv', async (req, res) => {
   } catch (err) {
     console.error('[mv]', err.message);
     return res.status(502).json({ error: 'หา MV ไม่สำเร็จ' });
+  }
+});
+
+// ปกอัลบั้มของเพลงที่กำลังเล่น · null = ไม่มีปก หน้าเว็บใช้ภาพจากคลิปแทน
+app.get('/api/cover', async (req, res) => {
+  const videoId = String(req.query.v ?? '');
+  const [title, artist] = [req.query.title, req.query.artist].map((text) => String(text ?? '').trim().slice(0, MAX_QUERY_LEN));
+  if (!isVideoId(videoId) || !title) return res.status(400).json({ error: 'ข้อมูลเพลงไม่ครบ' });
+  try {
+    return res.json({ art: await music.cover({ videoId, title, artist }) });
+  } catch (err) {
+    console.error('[cover]', err.message);
+    return res.status(502).json({ error: 'หาปกไม่สำเร็จ' });
+  }
+});
+
+const artistOf = createArtists({
+  call: callMusic,
+  songs: music.songs,
+  paid: async (name) => (API_KEY && reserveUnits(UNITS_SEARCH + UNITS_LENGTH, Date.now()) ? search(name, API_KEY) : null),
+});
+app.get('/api/artist', async (req, res) => {
+  const videoId = String(req.query.v ?? '');
+  const name = String(req.query.name ?? '').trim().slice(0, MAX_QUERY_LEN);
+  if (!isVideoId(videoId) || !name) return res.status(400).json({ error: 'ไม่รู้ว่าศิลปินคนไหน' });
+  try {
+    const found = await artistOf({ videoId, name });
+    if (found?.songs.length) return res.json(found);
+    return res.status(404).json({ error: `ยังหาเพลงของ ${name} ไม่ได้ ลองค้นชื่อแทน` });
+  } catch (err) {
+    console.error('[artist]', err.message);
+    return res.status(502).json({ error: 'เปิดหน้าศิลปินไม่สำเร็จ ลองอีกครั้ง' });
   }
 });
 

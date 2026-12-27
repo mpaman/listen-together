@@ -3,10 +3,11 @@
 //   cover  = ปกเพลงแทนวิดีโอ (ค่าเริ่มต้น · Man 2026-12-24 · MV กินแรมกับเน็ต)
 //   lyrics = เนื้อเพลงวิ่งตามเพลง บนพื้นเบลอจากปก
 // ตัวเล่น YouTube ยังอยู่ข้างหลังเสมอ (แค่ถูกบัง) — ถ้าเอาออกจากหน้า เพลงจะหยุดและหลุด sync
-import { loadedCover } from './cover.js';
+import { stageCover } from './cover.js';
 
 const VIEW_KEY = 'listen-together:screen'; // คีย์ใหม่ ทุกเครื่องจึงเริ่มที่ปกเพลงแม้เคยเปิด MV ค้างไว้
 const VIEWS = new Set(['video', 'cover', 'lyrics']);
+const COVER_SIDE = 620; // ปกในหน้ากำลังเล่นสูงสุดราวนี้
 const $ = (id) => document.getElementById(id);
 
 function loadView() {
@@ -26,6 +27,7 @@ export function createStageView({ onChange }) {
 
   function apply() {
     stage.dataset.view = view;
+    document.body.dataset.view = view; // จอเล็กในแผงขวามีเฉพาะตอนดู MV
     for (const btn of buttons) btn.setAttribute('aria-checked', String(btn.dataset.view === view));
     $('screen-art').hidden = view === 'video';
     $('lyrics').hidden = view !== 'lyrics';
@@ -61,8 +63,10 @@ export function createStageView({ onChange }) {
       const next = item?.videoId ?? null;
       if (next === videoId) return;
       videoId = next;
-      const url = next ? `url("${await loadedCover(next)}")` : 'none';
-      if (videoId === next) $('screen-art').style.setProperty('--cover', url); // เปลี่ยนเพลงไประหว่างรอรูป
+      const { url, square } = next ? await stageCover(item, COVER_SIDE) : { url: null, square: true };
+      if (videoId !== next) return; // เปลี่ยนเพลงไประหว่างรอรูป
+      $('screen-art').style.setProperty('--cover', url ? `url("${url}")` : 'none');
+      $('screen-art').classList.toggle('is-wide', !square); // ไม่มีปกจัตุรัส โชว์เฟรมเต็ม ไม่ตัดหัวตัดท้าย
     },
   };
 }

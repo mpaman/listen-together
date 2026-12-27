@@ -46,10 +46,23 @@
 .account-menu[hidden] { display:none; }
 .account-link:disabled { opacity:.6; }
 
-.profile-top { display:flex; align-items:center; gap:16px; }
-.profile-top > div { display:grid; flex:1; gap:6px; min-width:0; }
-#profile-preview .avatar { width:92px; height:92px; margin:0; border-radius:24px; box-shadow:none; }
-#profile-preview .avatar svg { width:80px; height:80px; }
+/* การ์ดซ้าย: รูป ชื่อ และตัวเลขจากคลังจริง · กดที่รูปเพื่ออัปโหลดเอง */
+.profile-card { display:grid; align-content:center; justify-items:center; gap:8px; min-width:0; padding:22px 18px; border-radius:18px; background:var(--soft); }
+.profile-card input { text-align:center; font-weight:600; }
+.profile-card label { margin-top:8px; }
+.profile-face { position:relative; border-radius:50%; }
+.profile-face-tag { position:absolute; right:0; bottom:0; display:grid; place-items:center; width:38px; height:38px; border:3px solid var(--bg); border-radius:50%; background:var(--text); color:var(--bg); transition:transform 120ms; }
+.profile-face:hover .profile-face-tag { transform:scale(1.08); }
+.profile-face-tag .icon { width:18px; height:18px; }
+#profile-preview .avatar { width:132px; height:132px; margin:0; border-radius:50%; box-shadow:none; }
+#profile-preview .avatar svg { width:104px; height:104px; }
+.profile-stats { display:grid; grid-template-columns:repeat(3,1fr); width:100%; margin:10px 0 0; text-align:center; }
+.profile-stats:empty { display:none; }
+.profile-stats dd { margin:0; font-size:1.2rem; font-weight:600; font-variant-numeric:tabular-nums; }
+.profile-stats dt { color:var(--muted); font-size:.8rem; }
+.profile-stats div { display:flex; flex-direction:column; }
+.profile-side h3 { margin:0; font-size:.94rem; font-weight:600; }
+.profile-sheet .sheet-head h2 { flex:1; }
 .profile-animals { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; }
 .profile-animals button { aspect-ratio:1; padding:4px; border:2px solid transparent; border-radius:12px; background:var(--surface-2); }
 .profile-animals svg { display:block; width:100%; height:100%; }
@@ -131,9 +144,6 @@
 @media(max-width:759px) and (max-height:745px) {
   #char-choices:is([data-part=wing],[data-part=hair]) button { height:clamp(44px,47dvh - 268px,71px); aspect-ratio:auto; }
 }
-.profile-upload { display:flex; align-items:center; justify-content:center; gap:8px; color:var(--text); }
-.profile-upload .icon { width:20px; height:20px; }
-.profile-links { display:flex; justify-content:space-between; }
 /* มือถือ: แถบหัวเหลือที่ว่างข้างชื่อเว็บ วางบัญชีไว้มุมขวาบน ปุ่มอื่นจะได้ไม่ตกบรรทัด */
 @media(max-width:520px){
   /* ฟังคนเดียวปุ่มน้อย อยู่บรรทัดเดียวกันได้ ไม่ต้องลอย */

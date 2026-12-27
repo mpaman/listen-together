@@ -1,7 +1,6 @@
 // ธีมของหน้าเว็บ (ตามเครื่อง/สว่าง/มืด) · เทศกาลเปลี่ยนแค่ฉากในเกมผ่าน data-scene-theme
 const KEY = 'listen-together:theme';
 const ORDER = ['system', 'light', 'dark'];
-const LABEL = { system: 'ธีม: ตามเครื่อง', light: 'ธีม: สว่าง', dark: 'ธีม: มืด' };
 const BAR_COLOR = { light: '#ffffff', dark: '#1f1f1f' };
 const MAX_WAIT_MS = 2_147_483_647; // setTimeout รับได้ไม่เกินนี้
 
@@ -14,7 +13,8 @@ function readMode() {
   }
 }
 
-export function createThemeToggle(button) {
+/** buttons = ปุ่มเลือกธีมในหน้าตั้งค่า แต่ละปุ่มมี data-mode */
+export function createTheme(buttons) {
   const root = document.documentElement;
   const schedule = JSON.parse(document.getElementById('seasonal-themes').textContent)
     .map(({ scene, start, end }) => ({ scene, start: Date.parse(start), end: Date.parse(end) }));
@@ -26,9 +26,7 @@ export function createThemeToggle(button) {
     const resolved = mode === 'system' ? (media.matches ? 'dark' : 'light') : mode;
     root.dataset.theme = resolved;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR_COLOR[resolved]);
-    button.dataset.mode = mode;
-    button.setAttribute('aria-label', `${LABEL[mode]} (กดเพื่อเปลี่ยน)`);
-    button.title = LABEL[mode];
+    for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
   }
 
   function setScene() {
@@ -40,21 +38,27 @@ export function createThemeToggle(button) {
     if (Number.isFinite(next)) timer = setTimeout(setScene, Math.min(next - now, MAX_WAIT_MS));
   }
 
-  button.addEventListener('click', () => {
-    mode = ORDER[(ORDER.indexOf(mode) + 1) % ORDER.length];
+  // ลองดูก่อน ยังไม่เก็บ · reload() = กลับไปค่าที่บันทึกไว้
+  function preview(next) {
+    if (!ORDER.includes(next)) return;
+    mode = next;
+    paint();
+  }
+  function save() {
     try {
       localStorage.setItem(KEY, mode);
     } catch {
       // โหมดส่วนตัวยังสลับธีมได้ในแท็บนี้
     }
-    paint();
-  });
+  }
   media.addEventListener('change', paint);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) setScene(); });
   paint();
   setScene();
 
   return {
+    preview,
+    save,
     // ค่าจากบัญชีมาถึงหลังหน้าโหลดแล้ว → อ่านใหม่
     reload() {
       mode = readMode();

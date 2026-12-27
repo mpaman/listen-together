@@ -1,5 +1,8 @@
-// รายการยาว: วาดทีละช่วง แล้วมีแถวท้ายให้กดดูต่อหรือย่อกลับ หน้าจึงไม่ยาวไม่รู้จบ
+// รายการยาว: วาดทีละช่วง แล้วมีแถวท้ายให้กดดูต่อหรือย่อกลับ
+// ปิดไว้ก่อน (Man 2026-12-27): มีเท่าไรแสดงให้หมด · เปิดกลับ = เปลี่ยนเป็น false
 import { svgIcon } from './library-menu.js';
+
+export const SHOW_ALL = true;
 
 // first = จำนวนที่เห็นตอนเปิด · step = เพิ่มครั้งละเท่าไร · redraw = วาดรายการใหม่
 export function createLongList({ first, step, redraw }) {
@@ -18,11 +21,11 @@ export function createLongList({ first, step, redraw }) {
   }
 
   return {
-    get limit() { return limit; },
+    get limit() { return SHOW_ALL ? Infinity : limit; },
     reset: () => { limit = first; },
     // คืน null เมื่อรายการสั้นพอที่จะเห็นครบอยู่แล้ว
     footer(total) {
-      if (total <= first) return null;
+      if (SHOW_ALL || total <= first) return null;
       const row = document.createElement('li');
       row.className = 'long-list-row';
       const left = total - limit;

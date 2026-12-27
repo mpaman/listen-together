@@ -492,8 +492,6 @@ body.is-playing .game-play .icon-pause { display: block; }
   background: var(--cover, none) center / cover no-repeat, var(--surface-2);
   box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
-body.is-playing .stage[data-view='cover'] .cover-art { animation: cover-breathe 6s ease-in-out infinite; }
-@keyframes cover-breathe { 50% { transform: scale(1.015); } }
 
 /* โหมดเนื้อเพลงต้องการที่สูงกว่า 16:9 */
 .stage[data-view='lyrics'] .screen { aspect-ratio: auto; height: clamp(380px, 64vh, 660px); }

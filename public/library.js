@@ -6,6 +6,7 @@ import { svgIcon } from './library-menu.js';
 import { createLibraryPanel } from './library-panel.js';
 import { readPrefs, writePrefs } from './prefs.js';
 import { songName } from './song-name.js';
+import { t } from './i18n.js';
 import { countArtists, heardSongs, openExport, topArtists, withOften } from './taste-import.js';
 
 const GUEST_KEY = 'chok.solo.v1';
@@ -105,7 +106,7 @@ function takeCarry() {
   } catch { return null; }
 }
 
-export function createLibrary({ send, toast, start, isSolo, enqueue, askLogin, onView, onTaste = () => {}, ready = async () => {} }) {
+export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue, askLogin, onView, onTaste = () => {}, ready = async () => {} }) {
   let data = empty();
   let key = GUEST_KEY;
   let cloud = null;
@@ -115,6 +116,7 @@ export function createLibrary({ send, toast, start, isSolo, enqueue, askLogin, o
   let panel;
   let loaded = false;
   let repeat = false;
+  let shuffled = false;
   let lastTime = 0;
   let heardSec = 0; // ฟังเพลงปัจจุบันไปแล้วกี่วินาที
   let lastPos = 0;
@@ -148,24 +150,27 @@ export function createLibrary({ send, toast, start, isSolo, enqueue, askLogin, o
       start();
     };
     panel = createLibraryPanel({
-      data: () => data, current: () => current, mix: () => personalMix(data), isSolo, send, toast, enqueue, shuffle, locked, onView,
+      openArtist, data: () => data, current: () => current, mix: () => personalMix(data), isSolo, send, toast, enqueue, shuffle, locked, onView,
       toggleLike, isLiked, keep, addList, renameList, removeList, removeFrom, shift, backup: exportData,
     });
     $('like-btn').onclick = gated('กดถูกใจ', () => current && toggleLike(current));
     $('keep-btn').onclick = () => current && keepSong($('keep-btn'), current);
     $('btn-repeat').onclick = () => {
       repeat = !repeat;
-      $('btn-repeat').setAttribute('aria-pressed', String(repeat));
+      paintMode('btn-repeat', 'วนเพลงเดียว', repeat);
+      toast(repeat ? 'วนเพลงนี้ซ้ำอยู่' : 'เลิกวนเพลงแล้ว');
     };
     $('btn-shuffle').onclick = () => {
-      const waiting = (data.resume?.queue.length ?? 0) - (data.resume?.index ?? 0) - 1;
-      if (waiting < 2) return toast('เพลงที่รออยู่น้อยเกินกว่าจะสุ่ม');
-      send({ type: 'shuffle' });
-      toast('สุ่มลำดับคิวแล้ว');
+      send({ type: 'shuffle', on: !shuffled });
+      toast(shuffled ? 'ปิดสุ่มแล้ว เล่นตามลำดับคิว' : 'เปิดสุ่มแล้ว เพลงถัดไปจะสุ่มจากในคิว');
     };
     $('lib-import').onchange = importData;
     $('taste-import').onchange = importTaste;
     refresh();
+  }
+  function paintMode(id, label, on) {
+    $(id).setAttribute('aria-pressed', String(on));
+    $(id).title = `${label}: ${on ? 'เปิดอยู่' : 'ปิดอยู่'}`;
   }
   // ---------- แก้คลัง ----------
   // หาเพลงด้วยรหัสคลิปและหาเพลย์ลิสต์ด้วยชื่อเสมอ ข้อมูลอาจถูกแทนด้วยของจากอีกเครื่องระหว่างที่เมนูเปิดอยู่
@@ -250,6 +255,8 @@ export function createLibrary({ send, toast, start, isSolo, enqueue, askLogin, o
       lastPos = position;
       noted = current?.videoId === heardOnly(data.history)[0]?.videoId;
     }
+    shuffled = Boolean(room.shuffle);
+    paintMode('btn-shuffle', 'สุ่มเพลงถัดไป', shuffled);
     const nextKey = room.queue.map(item => item.videoId).join();
     const queueChanged = nextKey !== queueKey;
     queueKey = nextKey;
@@ -279,7 +286,7 @@ export function createLibrary({ send, toast, start, isSolo, enqueue, askLogin, o
   function remember(room, index, position) {
     // คิวของห้องเพื่อนเป็นของทุกคน ห้ามเอาไปทับคิว "ฟังต่อ" ของเรา
     if (isSolo()) {
-      data.resume = { queue: room.queue.map(queued), index, position, playing: room.isPlaying, mode: room.whenEmpty };
+      data.resume = { queue: room.queue.map(queued), index, position, playing: room.isPlaying, mode: room.whenEmpty, ...(room.shuffle && { shuffle: true }) };
       loaded = true;
     }
     if (isSolo()) save();
@@ -300,7 +307,7 @@ export function createLibrary({ send, toast, start, isSolo, enqueue, askLogin, o
   }
   function replace(next) {
     if (!checkLibrary(next)) return toast('ไฟล์นี้ไม่ใช่คลังเพลง');
-    if (!confirm('แทนที่คลังและคิวปัจจุบันด้วยข้อมูลในไฟล์นี้?')) return;
+    if (!confirm(t('แทนที่คลังและคิวปัจจุบันด้วยข้อมูลในไฟล์นี้?'))) return;
     data = { ...next, history: uniqueSongs(next.history) };
     loaded = false;
     save();

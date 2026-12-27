@@ -7,7 +7,8 @@ import { formatDur } from './voice.js';
 import { currentItem, expectedPosition } from './sync.js';
 import { setTitle, watchTitle } from './marquee.js';
 import { pop } from './motion.js';
-import { coverImg, coverOf, setCover } from './cover.js';
+import { SHOW_ALL } from './long-list.js';
+import { coverImg, findCover, learnArt, setCover } from './cover.js';
 import { displayTitle, songArtist, songName } from './song-name.js';
 
 const $ = (id) => document.getElementById(id);
@@ -49,6 +50,68 @@ export function titleNode(className, item) {
   return watchTitle(node);
 }
 
+// ชื่อศิลปินที่กดได้ · แถวเพลงกดแล้วเข้าคิว จึงต้องกันไม่ให้การกดชื่อลอยไปถึงแถว
+let openArtist = () => {};
+export const onArtist = (open) => { openArtist = open; };
+const BETWEEN_ARTISTS = /(\s*,\s*|\s+&\s+)/;
+// ใช้ span เพราะ button ตัดท้ายด้วยจุดสามจุดร่วมกับข้อความรอบ ๆ ไม่ได้
+function artistLink(item, name) {
+  const link = el('span', 'artist-link', name);
+  link.setAttribute('role', 'link');
+  link.tabIndex = 0;
+  link.title = `ดูเพลงทั้งหมดของ ${name}`;
+  const open = (e) => {
+    e.stopPropagation();
+    openArtist(item, name);
+  };
+  link.addEventListener('click', open);
+  link.addEventListener('keydown', (e) => e.key === 'Enter' && open(e));
+  return link;
+}
+/** "A, B & C" → กดแยกทีละคน · ชื่อวงที่มี & อยู่ในตัวยังเปิดถูกคน เพราะ server ดูจากรหัสเพลงด้วย */
+export function artistLinks(item) {
+  return songArtist(item).split(BETWEEN_ARTISTS).filter(Boolean).map((part, i) => (i % 2 ? part : artistLink(item, part)));
+}
+
+// บรรทัดศิลปินของเพลงที่เล่นอยู่ · วาดใหม่เฉพาะตอนเนื้อหาเปลี่ยน ไม่งั้นห้องส่งสถานะมาทีไรลิงก์ที่ชี้อยู่หลุด
+function drawNowSub(node, item, sub, empty) {
+  const key = item ? `${item.videoId}|${sub}` : '';
+  if (node.dataset.key === key) return;
+  node.dataset.key = key;
+  if (!item) return node.replaceChildren(empty);
+  const [before, after] = sub.split(songArtist(item));
+  return node.replaceChildren(before, ...artistLinks(item), after ?? '');
+}
+
+/**
+ * แถวเพลงแบบเรียบของหน้าแรก (Apple Music) · on = { add(item, img), menu(anchor, item) }
+ * กดตรงไหนรวมทั้งรูปเล่นบนปก = เพิ่มเข้าคิว ไม่เปลี่ยนเพลงที่ฟังอยู่ (Man 2026-12-27) · เล่นเลยอยู่ในจุดสามจุด
+ */
+export function plainRow(item, on) {
+  const row = el('li', 'plain-row');
+  const img = coverImg(item.videoId, 40, { className: 'plain-thumb' });
+  const art = iconButton('play', `เพิ่ม ${songName(item)} เข้าคิว`, 'plain-art');
+  art.prepend(img);
+  const text = el('div', 'plain-text');
+  const name = titleNode('plain-name', item);
+  name.setAttribute('role', 'button');
+  name.tabIndex = 0;
+  const by = el('span', 'plain-by');
+  by.append(...artistLinks(item));
+  text.append(name, by);
+  const more = iconButton('more', `ตัวเลือกของ ${songName(item)}`, 'plain-more');
+  more.setAttribute('aria-haspopup', 'menu');
+  const add = () => on.add(item, img);
+  row.append(art, text, more);
+  row.addEventListener('click', add);
+  name.addEventListener('keydown', (e) => e.key === 'Enter' && add());
+  more.addEventListener('click', (e) => {
+    e.stopPropagation();
+    on.menu(more, item);
+  });
+  return markRow(row, item);
+}
+
 let playingId = null;
 /** แถวไหนเป็นเพลงที่เล่นอยู่ ให้ขึ้นแท่งเสียงเหมือนกันทุกหน้า */
 export function markRow(node, item) {
@@ -71,7 +134,8 @@ function songRow(item) {
   img.width = 44;
   img.height = 44;
   const meta = el('div', 'song-meta');
-  const sub = el('span', 'song-sub', songArtist(item));
+  const sub = el('span', 'song-sub');
+  sub.append(...artistLinks(item));
   if (item.mv) {
     row.classList.add('is-mv');
     sub.prepend(el('span', 'mv-tag', 'MV'));
@@ -166,18 +230,46 @@ function drawKinds(list, show) {
     chip.setAttribute('aria-pressed', String(kind === 'all'));
     chip.addEventListener('click', () => {
       for (const other of bar.children) other.setAttribute('aria-pressed', String(other === chip));
-      for (const row of list.children) row.hidden = kind !== 'all' && (kind === 'mv') !== row.classList.contains('is-mv');
+      for (const row of list.querySelectorAll('.song')) row.hidden = kind !== 'all' && (kind === 'mv') !== row.classList.contains('is-mv');
     });
     return chip;
   }));
 }
 
-export function renderResults(items, label, onAdd, { onAddAll, kinds = false } = {}) {
+/** รายการเพลงแบบเดียวกับผลค้น แตะแถว = เข้าคิว */
+export function songList(items, onAdd) {
+  const list = el('ul', 'list');
+  for (const item of items) {
+    const row = songRow(item);
+    addOnTap(row, item, onAdd);
+    list.append(row);
+  }
+  return list;
+}
+
+// ค้นชื่อศิลปิน → แถวแรกพาไปหน้าศิลปิน จะได้ไม่ต้องไล่หาเพลงทีละเพลง
+function artistRow(item) {
+  const btn = el('button', 'term-row artist-row');
+  btn.type = 'button';
+  const text = el('span', 'liked-text');
+  text.append(el('strong', '', songArtist(item)), el('span', 'song-sub', 'ศิลปิน ดูเพลงทั้งหมด'));
+  const face = el('span', 'artist-dot');
+  face.append(icon('user'));
+  btn.append(face, text, icon('chevron-right'));
+  btn.addEventListener('click', () => openArtist(item));
+  const li = el('li', 'artist-hit');
+  li.append(btn);
+  return li;
+}
+
+export function renderResults(items, label, onAdd, { onAddAll, kinds = false, artist = null } = {}) {
+  learnArt(items);
   $('chart-bar').hidden = true;
   $('results-label').textContent = label;
   const list = $('results');
   list.replaceChildren();
   if (items.length === 0) list.append(el('li', 'empty', 'ไม่เจอเพลงที่ตรงกัน'));
+  if (artist) list.append(artistRow(artist));
   if (onAddAll && items.length > 0) {
     const all = el('button', 'add-all', `เพิ่มทั้งหมด ${items.length} เพลง`);
     all.type = 'button';
@@ -208,7 +300,7 @@ export function setPopover(open) {
 }
 
 // ---------- ชาร์ต Top 50 (ใช้ popover เดียวกับผลค้นหา) ----------
-// โชว์ 10 อันดับแรกก่อน ที่เหลือซ่อนไว้หลังปุ่ม "ดูอันดับ 11–N" (กล่องไม่ยาวเต็มจอ)
+// เดิมโชว์ 10 อันดับแรกแล้วซ่อนที่เหลือหลังปุ่ม "ดูอันดับ 11–N" · ปิดไว้พร้อม SHOW_ALL ใน long-list.js
 const CHART_FIRST = 10;
 const SKELETON_ROWS = 5;
 
@@ -272,7 +364,7 @@ export function renderChart({ region, regions, items = [], loading = false, erro
     row.classList.add('is-ranked');
     row.prepend(el('span', 'rank', String(i + 1)));
     rowButtons.push(addOnTap(row, item, onAdd));
-    if (i >= CHART_FIRST) {
+    if (!SHOW_ALL && i >= CHART_FIRST) {
       row.hidden = true;
       rest.push(row);
     }
@@ -315,19 +407,20 @@ export function renderNowPlaying(room) {
   if ($('now-title').textContent !== title) $('now-title').textContent = title;
   $('now-title').title = item ? item.title : ''; // ชื่อเต็มยังดูได้ตอนชี้
   const sub = item && (document.body.classList.contains('is-solo') ? soloSub(item) : queueSub(item));
-  $('now-sub').textContent = item ? sub : 'ค้นเพลงแล้วกด + เพื่อเริ่ม';
+  drawNowSub($('now-sub'), item, sub, 'ค้นเพลงแล้วกด + เพื่อเริ่ม');
   $('screen-empty').hidden = Boolean(item);
   $('btn-play').setAttribute('aria-label', room.isPlaying ? 'หยุดชั่วคราว' : 'เล่น');
   document.body.classList.toggle('is-playing', room.isPlaying);
   // ห้องว่าง: CSS ลดปุ่มเล่นลง แล้วชูช่องค้น + ปุ่ม "ค้นเพลงแรก" แทน
   document.body.classList.toggle('is-empty', !item);
   setTitle($('mini-title'), title);
-  $('mini-sub').textContent = item ? sub : 'ค้นเพลงแล้วกด +';
+  drawNowSub($('mini-sub'), item, sub, 'ค้นเพลงแล้วกด +');
   if (item && $('mini-thumb').dataset.video !== item.videoId) {
     $('mini-thumb').dataset.video = item.videoId;
     setCover($('mini-thumb'), item.videoId, 42);
+    findCover(item).then(({ art }) => art && $('mini-thumb').dataset.video === item.videoId && setCover($('mini-thumb'), item.videoId, 42));
   }
-  $('mini-thumb').hidden = !item;
+  $('mini-art').hidden = !item;
   setPlaying(item?.videoId ?? null);
 }
 

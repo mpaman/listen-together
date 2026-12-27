@@ -1,109 +1,140 @@
-// พื้นหลังหน้ากำลังเล่น: สีจากปกไหลช้า ๆ แบบ Apple Music
-// วาดปกย่อจิ๋วลง canvas แล้วยืดเต็มจอ ภาพจึงฟุ้งเองโดยไม่ใช้ filter: blur (กินการ์ดจอทุกเฟรม) ขยับด้วย transform ใน CSS
-import { coverOf } from './cover.js';
+// พื้นหลังหน้ากำลังเล่นแบบ Apple Music: ปกหลายชั้นหมุนวนคนละจังหวะ แล้วเบลอรวมกัน · ปกด้านหน้าอยู่นิ่ง
+// วาดบน canvas จิ๋วแล้วให้ CSS ยืดเต็มจอ ภาพจึงฟุ้งเองและแทบไม่กินเครื่อง · หยุดวาดเมื่อไม่ได้อยู่หน้านี้
+import { colorImage } from './cover.js';
 
-const GRAIN = 6; // ย่อปกเหลือกี่ช่อง ยิ่งน้อยยิ่งฟุ้ง
-const SIZE = 160;
-const LAYERS = 3;
+const WIDTH = 192;
+const TEXTURE = 48;
+const BLUR = 13;
+const FRAME_MS = 1000 / 24;
 const FADE_MS = 1200;
-// ล็อกความสว่างตามธีม ตัวหนังสือจึงอ่านออกทุกเพลง · [มืดสุด, สว่างสุด]
-const LIGHTNESS = { light: [72, 92], dark: [9, 27] };
-const MAX_SAT = 0.72;
+// size = เท่าของเส้นทแยงจอ · at = จุดกลาง (ส่วนของจอ) · swing = ระยะที่แกว่ง · spin = เรเดียนต่อวินาที
+const LAYERS = [
+  { size: 1.3, at: [0.5, 0.5], swing: 0, spin: 0.11, drift: 0 },
+  { size: 0.72, at: [0.3, 0.35], swing: 0.16, spin: -0.19, drift: 0.13 },
+  { size: 0.58, at: [0.72, 0.62], swing: 0.22, spin: 0.24, drift: -0.17 },
+  { size: 0.4, at: [0.55, 0.3], swing: 0.3, spin: -0.3, drift: 0.21 },
+];
+// ล็อกความสว่างที่ตาเห็นจริง (luminance) ตามธีม ตัวหนังสือจึงอ่านออกทุกเพลง · [มืดสุด, สว่างสุด]
+const LUMA = { light: [0.5, 0.94], dark: [0.01, 0.13] };
+const BOOST_MAX = 4; // มืดเกือบดำแล้วคูณมากกว่านี้ จะเห็นสีเพี้ยนของ JPEG แทนสีปก
+const VIVID = 1.55; // เร่งสีรอบค่าเทาของตัวเอง ปกที่เป็นเทาหรือขาวจึงยังเป็นเทา ไม่ถูกย้อมเป็นสีที่ไม่มีในปก
+
+const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const toByte = (v) => Math.round((v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 255);
+const clamp = (v) => Math.min(1, Math.max(0, v));
+const lumaOf = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 /** ปรับพิกเซลให้อยู่ในช่วงความสว่างของธีม คงเฉดสีไว้ · แก้ข้อมูลในที่เดิมเพราะเป็นบัฟเฟอร์ของ canvas */
 export function tame(data, theme) {
-  const [low, high] = LIGHTNESS[theme] ?? LIGHTNESS.light;
+  const [low, high] = LUMA[theme] ?? LUMA.light;
   for (let i = 0; i < data.length; i += 4) {
-    const [r, g, b] = [data[i] / 255, data[i + 1] / 255, data[i + 2] / 255];
-    const max = Math.max(r, g, b);
-    const min = Math.min(r, g, b);
-    const light = (max + min) / 2;
-    const to = (low + (high - low) * light) / 100;
-    const spread = max - min;
-    const sat = spread === 0 ? 0 : Math.min(MAX_SAT, spread / (1 - Math.abs(2 * light - 1)));
-    const chroma = sat * (1 - Math.abs(2 * to - 1));
-    [r, g, b].forEach((value, k) => {
-      const share = spread === 0 ? 0 : (value - min) / spread;
-      data[i + k] = Math.round((to - chroma / 2 + chroma * share) * 255);
-    });
+    const raw = [data[i], data[i + 1], data[i + 2]].map((v) => toLinear(v / 255));
+    const gray = lumaOf(raw);
+    const vivid = raw.map((v) => clamp(gray + (v - gray) * VIVID));
+    const goal = low + (high - low) * lumaOf(vivid);
+    // คูณก่อนเพราะสียังเข้มเท่าเดิม คูณจนสุดแล้วยังมืดไปค่อยผสมขาว (ผสมขาวอย่างเดียวได้สีเทาหม่น)
+    const room = Math.min(BOOST_MAX, 1 / Math.max(...vivid, 0.001));
+    const scaled = vivid.map((v) => v * Math.min(room, goal / Math.max(lumaOf(vivid), 0.0001)));
+    const now = lumaOf(scaled);
+    const mix = Math.max(0, (goal - now) / (1 - now));
+    scaled.forEach((v, k) => { data[i + k] = toByte(clamp(v + (1 - v) * mix)); });
   }
   return data;
 }
 
-function canvasOf(size) {
+function canvasOf(width, height = width) {
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  return canvas;
+  return Object.assign(canvas, { width, height });
 }
 
-function paint(img, theme) {
-  const tiny = canvasOf(GRAIN);
-  const pen = tiny.getContext('2d', { willReadFrequently: true });
-  pen.drawImage(img, img.naturalWidth * 0.22, 0, img.naturalWidth * 0.56, img.naturalHeight, 0, 0, GRAIN, GRAIN);
-  const pixels = pen.getImageData(0, 0, GRAIN, GRAIN);
+function textureOf(img, theme) {
+  const canvas = canvasOf(TEXTURE);
+  const pen = canvas.getContext('2d', { willReadFrequently: true });
+  const side = Math.min(img.naturalWidth, img.naturalHeight); // เฟรมวิดีโอแนวนอนเอาแค่กลางภาพ
+  pen.drawImage(img, (img.naturalWidth - side) / 2, 0, side, side, 0, 0, TEXTURE, TEXTURE);
+  const pixels = pen.getImageData(0, 0, TEXTURE, TEXTURE);
   tame(pixels.data, theme);
   pen.putImageData(pixels, 0, 0);
-  // ขยายสองทอด ขั้นเดียวจะเห็นเป็นลายข้าวหลามตัด
-  const mid = canvasOf(GRAIN * 5);
-  const out = canvasOf(SIZE);
-  for (const [from, to] of [[tiny, mid], [mid, out]]) {
-    const brush = to.getContext('2d');
-    brush.imageSmoothingQuality = 'high';
-    brush.drawImage(from, 0, 0, to.width, to.height);
-  }
-  return out;
-}
-
-// ก้อนสีขอบจาง ซ้อนกันแล้วไม่เห็นขอบเหลี่ยม
-function blob(source) {
-  const canvas = canvasOf(SIZE);
-  const pen = canvas.getContext('2d');
-  pen.drawImage(source, 0, 0);
-  const edge = pen.createRadialGradient(SIZE / 2, SIZE / 2, SIZE * 0.12, SIZE / 2, SIZE / 2, SIZE / 2);
-  edge.addColorStop(0, '#000');
-  edge.addColorStop(1, '#0000');
-  pen.globalCompositeOperation = 'destination-in';
-  pen.fillStyle = edge;
-  pen.fillRect(0, 0, SIZE, SIZE);
   return canvas;
 }
 
-async function load(videoId) {
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.src = coverOf(videoId);
-  await img.decode();
-  return img;
+function drawScene(pen, texture, sec) {
+  const { width, height } = pen.canvas;
+  const diagonal = Math.hypot(width, height);
+  LAYERS.forEach(({ size, at, swing, spin, drift }, i) => {
+    const side = diagonal * size;
+    const turn = sec * drift + i * 2.1;
+    pen.save();
+    pen.translate(width * (at[0] + Math.cos(turn) * swing), height * (at[1] + Math.sin(turn * 1.3) * swing));
+    pen.rotate(sec * spin + i);
+    pen.drawImage(texture, -side / 2, -side / 2, side, side);
+    pen.restore();
+  });
 }
 
 export function createCoverFlow(box) {
+  const { body } = document;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const screen = canvasOf(WIDTH);
+  const sharp = canvasOf(WIDTH);
+  const [out, pen] = [screen.getContext('2d'), sharp.getContext('2d')];
+  box.append(screen);
   let wanted = null;
-  let shown = null; // { img, node }
+  let img = null;
+  let now = null; // texture ของเพลงนี้
+  let old = null; // ของเพลงก่อน ระหว่างค่อย ๆ เปลี่ยน
+  let changedAt = 0;
+  let frame = 0;
+  let last = 0;
 
-  function show(img) {
-    const base = paint(img, document.documentElement.dataset.theme);
-    const node = document.createElement('div');
-    node.className = 'flow-set';
-    node.append(base, ...Array.from({ length: LAYERS }, () => blob(base)));
-    box.append(node);
-    const old = [...box.children].slice(0, -1);
-    node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'ease' });
-    setTimeout(() => old.forEach((set) => set.remove()), FADE_MS); // แท็บที่ซ่อนไม่ยิง event จบแอนิเมชัน
-    shown = { img, node };
+  function fit() {
+    const height = Math.max(60, Math.round((WIDTH * innerHeight) / Math.max(1, innerWidth)));
+    if (screen.height !== height) screen.height = sharp.height = height;
   }
+  function draw(time) {
+    fit();
+    const sec = time / 1000;
+    const fade = old ? clamp((time - changedAt) / FADE_MS) : 1;
+    if (old) drawScene(pen, old, sec);
+    pen.globalAlpha = fade;
+    drawScene(pen, now, sec);
+    pen.globalAlpha = 1;
+    if (fade === 1) old = null;
+    // วาดล้นขอบ ไม่งั้นขอบที่เบลอแล้วจะโปร่ง
+    out.filter = `blur(${BLUR}px)`;
+    out.drawImage(sharp, -BLUR * 2, -BLUR * 2, screen.width + BLUR * 4, screen.height + BLUR * 4);
+  }
+  const visible = () => now && !document.hidden && body.dataset.page === 'play' && !body.classList.contains('is-gaming');
+  function step(time) {
+    frame = 0;
+    if (!visible()) return;
+    if (time - last >= FRAME_MS || old) {
+      last = time;
+      draw(time);
+    }
+    if (!still.matches || old) frame = requestAnimationFrame(step);
+  }
+  const wake = () => { frame ||= requestAnimationFrame(step); };
 
-  new MutationObserver(() => shown && show(shown.img)).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+  function change() {
+    old = now;
+    now = textureOf(img, document.documentElement.dataset.theme);
+    changedAt = performance.now();
+    wake();
+  }
+  new MutationObserver(() => img && change()).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+  new MutationObserver(wake).observe(body, { attributeFilter: ['data-page', 'class'] });
+  document.addEventListener('visibilitychange', wake);
 
-  return async (videoId) => {
+  return async (item) => {
+    const videoId = item?.videoId ?? null;
     if (videoId === wanted) return;
     wanted = videoId;
-    if (!videoId) {
-      shown = null;
-      box.replaceChildren();
-      return;
-    }
-    const img = await load(videoId).catch(() => null);
-    if (img && wanted === videoId) show(img);
+    box.hidden = !videoId;
+    if (!videoId) return;
+    const next = await colorImage(item).catch(() => null);
+    if (!next || wanted !== videoId) return;
+    img = next;
+    change();
   };
 }

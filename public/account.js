@@ -180,7 +180,7 @@ function openGuestProfile({ device, onLook, onProfileOpen }) {
 }
 
 // ชื่อ ชุด และรูปต้องส่งไปด้วยกันเสมอ เพราะบัญชีเก็บเป็นชุดเดียว
-function openProfile(member, profile, { device, onName, onLook, onProfileOpen, backup, toast }) {
+function openProfile(member, profile, { device, onName, onLook, onProfileOpen, stats, toast }) {
   let face = member.avatar ?? null;
   let { name } = profile;
   let state = 'saved';
@@ -195,7 +195,7 @@ function openProfile(member, profile, { device, onName, onLook, onProfileOpen, b
     showFace(name);
   }
   const sheet = createProfileSheet({
-    backup,
+    stats,
     onToggle: onProfileOpen,
     current: () => ({ name: name || device().name.trim(), face, look: device().look }),
     async save(next) {
@@ -225,7 +225,7 @@ export async function setupAccount(options) {
 }
 
 // คืน true เมื่อเป็นสมาชิกที่ล็อกอินอยู่
-async function signIn({ device, onMember, onGuest, openLibrary, closeLibrary, reopenLibrary, keepName, onName, onLook, onProfileOpen, onAccess, beforeLogin, backup, toast }) {
+async function signIn({ device, onMember, onGuest, openLibrary, closeLibrary, reopenLibrary, keepName, onName, onLook, onProfileOpen, onAccess, beforeLogin, stats, toast }) {
   const section = el('gate-account');
   // ฐานข้อมูลที่หลับอยู่ใช้เวลาตื่นสักครู่ บอกไว้จะได้ไม่คิดว่าหน้าค้าง
   const slow = setTimeout(() => {
@@ -262,7 +262,7 @@ async function signIn({ device, onMember, onGuest, openLibrary, closeLibrary, re
   }
   const { member } = data;
   const profile = startingProfile(member, device());
-  const { sync, member: session } = openProfile(member, profile, { device, onName, onLook, onProfileOpen, backup, toast });
+  const { sync, member: session } = openProfile(member, profile, { device, onName, onLook, onProfileOpen, stats, toast });
   onMember(session, profile);
   bindLogout(sync, { closeLibrary, reopenLibrary, toast });
   // คลังดึงจากบัญชีต่อเบื้องหลัง เข้าห้องเพื่อนได้ทันที · ฟังคนเดียวรอเอง เพราะต้องใช้คิวล่าสุด

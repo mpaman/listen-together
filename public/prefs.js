@@ -1,9 +1,11 @@
-// การตั้งค่าที่ตามบัญชีไป: ธีม ระดับเสียง อาชีพและชุดสกิลในเกม
+// การตั้งค่าที่ตามบัญชีไป: ธีม สีเน้น ความโปร่ง ระดับเสียง อาชีพและชุดสกิลในเกม
 // แต่ละโมดูลยังเก็บค่าใน localStorage ของตัวเองเหมือนเดิม ไฟล์นี้แค่อ่าน/เขียนชุดเดียวกันตอนซิงก์
+import { ACCENT_KEY, GLASS_KEY } from './appearance.js';
+import { LANG_KEY } from './i18n.js';
 import { SKILLS_KEY } from './duel-loadout.js';
 import { VOLUME_KEY } from './volume.js';
 
-const KEYS = ['listen-together:theme', VOLUME_KEY, 'duel-class', SKILLS_KEY];
+const KEYS = ['listen-together:theme', ACCENT_KEY, GLASS_KEY, LANG_KEY, VOLUME_KEY, 'duel-class', SKILLS_KEY];
 export const PREFS_EVENT = 'chok:prefs';
 
 export function readPrefs(storage = localStorage) {

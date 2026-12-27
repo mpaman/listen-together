@@ -32,10 +32,14 @@ import { createFriends } from './friends.js';
 import { createCoverColor } from './cover-color.js';
 import { createCoverFlow } from './cover-flow.js';
 import { setCover } from './cover.js';
-import { songName } from './song-name.js';
+import { songArtist, songName } from './song-name.js';
 import { drawWall } from './gate-wall.js';
 import { fly, move } from './motion.js';
-import { createThemeToggle } from './theme.js';
+import { createTheme } from './theme.js';
+import { createAppearance } from './appearance.js';
+import { createSettings } from './settings.js';
+import { createLanguage } from './i18n.js';
+import { createArtistPage } from './artist-page.js';
 import * as ui from './ui.js';
 import { learnLength } from './song-length.js';
 import { quadInside, quadMatrix } from './lounge-screen.js';
@@ -51,9 +55,10 @@ const $ = (id) => document.getElementById(id);
 const desktopQuery = matchMedia('(hover: hover) and (pointer: fine)');
 const isDesktop = () => desktopQuery.matches;
 
-import { createLibrary } from './library.js';
+import { createLibrary, shuffle } from './library.js';
 import { menuItem, openMenu } from './library-menu.js';
 import { bindMarquee } from './marquee.js';
+import { heardOnly } from './heard.js';
 import { setFace } from './animal-avatar.js';
 import { PREFS_EVENT } from './prefs.js';
 import { askLogin, setupAccount } from './account.js';
@@ -647,8 +652,8 @@ function renderStage() {
   lyrics?.setSong(item);
   mediaSession?.update(item, room.isPlaying, { mine: !room.host });
   mini?.update(room);
-  paintCover(item?.videoId ?? null);
-  flowCover(item?.videoId ?? null);
+  paintCover(item);
+  flowCover(item);
 }
 
 // ---------- จอ (MV / ฟังอย่างเดียว / เนื้อเพลง) + เปิดค้างแบบแอป ----------
@@ -1279,7 +1284,39 @@ async function lookUp(q) {
   }
   if (!searchEnabled) throw new Error('ระบบค้นหายังไม่เปิด — คัดลอกลิงก์เพลงจาก YouTube Music มาวางแทน');
   const { results } = await getJson(`/api/search?q=${encodeURIComponent(q)}`);
-  return { items: results, label: `ผลการค้นหา “${q}”`, options: { kinds: true } };
+  return { items: results, label: `ผลการค้นหา “${q}”`, options: { kinds: true, artist: artistHit(q, results) } };
+}
+
+// คำค้นเป็นชื่อศิลปินพอดี → เพลงของคนนั้น ใช้เป็นทางเข้าหน้าศิลปิน
+const sameWord = (text) => text.toLowerCase().replace(/\s+/g, '');
+const artistHit = (q, results) => results.find((item) => sameWord(songArtist(item)) === sameWord(q)) ?? null;
+
+// ---------- หน้าศิลปิน ----------
+let artistPage = null;
+let beforeArtist = 'home'; // หน้าที่กดเข้ามา ปุ่มกลับจะได้ไม่พาไปผิดที่
+function openArtist(item, name = songArtist(item)) {
+  if (shell.page() !== 'artist') beforeArtist = shell.page();
+  artistPage.show(item, name);
+  shell.go('artist');
+}
+// ฟังคนเดียวเปลี่ยนทั้งคิวได้ ในห้องเพื่อนต่อท้ายคิวแทน กันคิวของทุกคนหาย
+const ARTIST_ROOM_MAX = 50;
+function playSongs(items) {
+  if (!solo) return addAllToQueue(items.slice(0, ARTIST_ROOM_MAX));
+  send({ type: 'replace', queue: items.map(songOf), index: 0, playing: true, mode: room.whenEmpty });
+}
+
+// เมนูจุดสามจุดของแถวเพลงหน้าแรก
+const playNow = (item) => send({ type: 'playNow', item: songOf(item) });
+function songMenu(anchor, item) {
+  const liked = library.isLiked(item);
+  openMenu(anchor, [
+    ...(solo ? [menuItem('play', 'เล่นเลย', () => playNow(item))] : []),
+    menuItem('queue', 'เพิ่มเข้าคิว', () => addToQueue(item)),
+    menuItem('user', `ไปหน้าศิลปิน ${songArtist(item)}`, () => openArtist(item)),
+    menuItem(liked ? 'heart-on' : 'heart', liked ? 'เลิกถูกใจ' : 'ถูกใจ', () => likeSong(item)),
+    menuItem('plus', 'เพิ่มลงเพลย์ลิสต์', () => library.keep(anchor, item)),
+  ]);
 }
 
 function searchFor(term) {
@@ -1525,7 +1562,17 @@ function onPage(page) {
 
 // หน้าต่าง ๆ รอบตัวเล่น: หน้าแรก คลัง ฟังกับเพื่อน คิว แล้วค่อยเปิดโครงให้สลับหน้าได้
 function setupPages() {
+  ui.onArtist(openArtist);
+  artistPage = createArtistPage({
+    load: ({ videoId, name }) => getJson(`/api/artist?v=${videoId}&name=${encodeURIComponent(name)}`),
+    add: addToQueue,
+    play: playSongs,
+    shuffle: (items) => playSongs(shuffle(items)),
+    back: () => shell.go(beforeArtist),
+    isSolo: () => solo,
+  });
   queueView = createQueueView({
+    artist: openArtist,
     jump: (id) => send({ type: 'jump', id }),
     remove: removeSongs,
     seed: (id) => send({ type: 'seed', id }),
@@ -1543,7 +1590,11 @@ function setupPages() {
   });
   home = createHome({
     ask: { library: library.songs, current: () => room && currentItem(room), next: homeNext, chart: () => chartCache.get('TH')?.items ?? [] },
-    on: { add: addToQueue, open: () => shell.go('play'), search: searchFor, liked: () => openLibrary('liked') },
+    on: {
+      add: addToQueue, menu: songMenu, open: () => shell.go('play'), search: searchFor,
+      liked: () => openLibrary('liked'), history: () => openLibrary('history'),
+      chart: () => shell.go('find').then(() => showChart('TH')),
+    },
   });
   friends = createFriends({
     ask: { rooms: () => getJson('/api/rooms'), roomId: () => roomId, name: () => $('gate-name').value.trim() },
@@ -1567,7 +1618,7 @@ function openLibrary(view) {
 }
 
 async function main() {
-  library = createLibrary({ send, toast: message => ui.toast(message), start: startSolo, ready: () => accountReady.promise, isSolo: () => solo, askLogin,
+  library = createLibrary({ openArtist, send, toast: message => ui.toast(message), start: startSolo, ready: () => accountReady.promise, isSolo: () => solo, askLogin,
     onView: () => shell?.markLinks(),
     onTaste: (taste) => joined && solo && socket.emit('taste', taste),
     enqueue(items, img) {
@@ -1588,7 +1639,7 @@ async function main() {
   };
   document.addEventListener('visibilitychange', () => document.hidden && saveBeforeLeaving());
   window.addEventListener('pagehide', saveBeforeLeaving);
-  window.addEventListener(PREFS_EVENT, () => { volume.reload(); theme.reload(); });
+  window.addEventListener(PREFS_EVENT, () => { volume.reload(); if (settings.isOpen()) return; theme.reload(); look.reload(); language.reload(); });
   setupPages();
   bindGate();
   setupAccount({
@@ -1614,7 +1665,10 @@ async function main() {
     },
     onLook: wearLook,
     onProfileOpen: (open) => lounge?.setPaused(open), // วาดสองฉากพร้อมกันหนักเกินมือถือ
-    backup: () => library.backup(),
+    stats() {
+      const { liked, lists, history } = library.songs() ?? { liked: [], lists: [], history: [] };
+      return [['ถูกใจ', liked.length], ['เพลย์ลิสต์', lists.length], ['ฟังล่าสุด', heardOnly(history).length]];
+    },
     closeLibrary: () => library.leave(),
     reopenLibrary: () => library.stay(),
     beforeLogin: () => library.carry(),
@@ -1630,7 +1684,10 @@ async function main() {
   bindTransport();
   bindSearch();
   bindChat();
-  const theme = createThemeToggle($('theme-toggle'));
+  const theme = createTheme([...$('theme-modes').children]);
+  const look = createAppearance();
+  const language = createLanguage([...$('lang-modes').children]);
+  const settings = createSettings({ look, theme, language, backup: () => library.backup(), restore: () => $('lib-import').click(), onSaved: () => ui.toast('บันทึกการตั้งค่าแล้ว') });
   $('now-cta').addEventListener('click', () => shell.go('find').then(() => $('search-input').focus()));
   bindGame();
   initStage();

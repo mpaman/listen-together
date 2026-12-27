@@ -6,6 +6,7 @@ import { createLongList, dayLabel } from './long-list.js';
 import { coverImg } from './cover.js';
 import { lengthCell } from './song-length.js';
 import { songArtist } from './song-name.js';
+import { t } from './i18n.js';
 import { addButton, markAdded, markRow, titleNode } from './ui.js';
 
 const $ = id => document.getElementById(id);
@@ -110,6 +111,7 @@ export function createLibraryPanel(lib) {
     const owner = list();
     const items = [
       menuItem('queue', 'เพิ่มเข้าคิว', () => lib.enqueue([song])),
+      menuItem('user', `ไปหน้าศิลปิน ${songArtist(song)}`, () => lib.openArtist(song)),
       menuItem('plus', 'เพิ่มลงเพลย์ลิสต์', () => pickList(anchor, song)),
       ...orderItems(owner, song),
     ];
@@ -127,7 +129,7 @@ export function createLibraryPanel(lib) {
     }
     if (owner) {
       items.push(menuItem('note', 'เปลี่ยนชื่อเพลย์ลิสต์', () => nameList({ rename: owner })));
-      items.push(menuItem('x', 'ลบเพลย์ลิสต์', () => confirm(`ลบเพลย์ลิสต์ ${owner.name}?`) && lib.removeList(owner)));
+      items.push(menuItem('x', 'ลบเพลย์ลิสต์', () => confirm(t(`ลบเพลย์ลิสต์ ${owner.name}?`)) && lib.removeList(owner)));
     }
     if (OUTSIDE_IMPORT_OPEN) items.push(menuItem('spark', 'นำเข้าประวัติจากแอปอื่น', askImport));
     items.push(menuItem('down', 'สำรองคลังเป็นไฟล์', lib.backup), menuItem('up', 'นำเข้าจากไฟล์', () => $('lib-import').click()));

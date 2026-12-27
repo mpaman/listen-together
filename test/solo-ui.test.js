@@ -116,3 +116,11 @@ test('เวทีไม่ล้นไปใต้แผงคิว และ�
   assert.match(narrow, /\.now-row \{ flex-wrap: wrap; \}/);
   assert.match(narrow, /\.view-switch \{ order: 3; \}/);
 });
+
+test('ไอคอนทุกตัวที่หน้าเว็บเรียกมีจริง และมาจากชุดเดียวกัน', () => {
+  const html = read('index.html');
+  const symbols = new Map([...html.matchAll(/<symbol id="i-([\w-]+)" viewBox="([^"]+)"/g)].map((m) => [m[1], m[2]]));
+  for (const [, id] of html.matchAll(/<use href="#i-([\w-]+)"/g)) assert.ok(symbols.has(id), id);
+  for (const [id, box] of symbols) if (!['slide-left', 'slide-right', 'floor-sit', 'more'].includes(id)) assert.equal(box, '0 0 256 256', id);
+  for (const id of ['home', 'search', 'heart', 'clock', 'library', 'users', 'disc']) assert.match(html, new RegExp(`id="i-${id}"[^>]*><g style="display:var\\(--icon-off`), id);
+});

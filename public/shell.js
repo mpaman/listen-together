@@ -26,17 +26,6 @@ export function fadeEdges(box) {
   return mark;
 }
 
-/** ชั้นเพลงที่เลื่อนซ้ายขวา ใช้ขอบจางแบบเดียวกัน */
-export function fadeSides(line) {
-  const mark = () => {
-    line.style.setProperty('--fl', `${Math.min(EDGE_PX, line.scrollLeft)}px`);
-    line.style.setProperty('--fr', `${Math.max(0, Math.min(EDGE_PX, line.scrollWidth - line.clientWidth - line.scrollLeft))}px`);
-  };
-  line.classList.add('fade-sides');
-  line.addEventListener('scroll', mark, { passive: true });
-  new ResizeObserver(mark).observe(line);
-}
-
 export function createShell({ onPage, onPanel }) {
   const { body } = document;
   const pages = [...document.querySelectorAll('.page')];
@@ -48,6 +37,9 @@ export function createShell({ onPage, onPanel }) {
     page = next;
     body.dataset.page = next;
     for (const node of pages) node.hidden = node.dataset.page !== next;
+    const label = next === 'play' ? 'ย่อกลับหน้าเดิม' : 'เปิดหน้ากำลังเล่น';
+    $('float-open').title = label;
+    $('float-open').setAttribute('aria-label', label);
     markLinks();
     onPage(next);
   }
@@ -117,7 +109,11 @@ export function createShell({ onPage, onPanel }) {
   WIDE.addEventListener('change', paint);
 
   for (const link of document.querySelectorAll('[data-go]')) link.addEventListener('click', () => go(link.dataset.go));
-  $('float-open').addEventListener('click', () => go('play'));
+  // กดปกในแถบเล่น: ขยายเป็นหน้ากำลังเล่น กดซ้ำย่อกลับหน้าเดิม
+  $('float-song').addEventListener('click', () => go(page === 'play' ? back : 'play'));
+  // วงโฟกัสขึ้นเฉพาะคนที่ใช้คีย์บอร์ด · เบราว์เซอร์ขึ้นให้ด้วยเมื่อคลิกปุ่มแล้วไปกดคีย์อื่น วงเลยค้างรอบไอคอน
+  document.addEventListener('keydown', (e) => e.key === 'Tab' && document.documentElement.setAttribute('data-keys', ''));
+  document.addEventListener('pointerdown', () => document.documentElement.removeAttribute('data-keys'));
   $('sheet-down').addEventListener('click', () => go(back));
   for (const node of pages) fadeEdges(node);
   fadeEdges($('queue'));

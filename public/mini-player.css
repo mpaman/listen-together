@@ -26,7 +26,7 @@ button { cursor: pointer; }
   --soft-2: color-mix(in srgb, var(--text) 15%, transparent);
   display: flex; flex-direction: column; height: 100%; overflow: hidden;
   background: var(--bg); color: var(--text);
-  font: 400 14px/1.35 'Prompt', system-ui, sans-serif;
+  font: 400 14px/1.35 -apple-system, 'SF Pro Text', 'Inter', 'SF Thonburi', 'IBM Plex Sans Thai', system-ui, sans-serif;
   transition: background-color 400ms, color 400ms;
 }
 .mini-line { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

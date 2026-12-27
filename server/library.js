@@ -3,7 +3,7 @@ import { cleanSec } from './validate.js';
 
 // คลังเพลงและการตั้งค่าของบัญชี · กรองทุกช่องก่อนลงฐาน เพราะหน้าเว็บส่งอะไรมาก็ได้
 const LIMITS = { liked: 5000, history: 500, lists: 200, items: 5000, queue: 200, outside: 200 };
-const PREF_KEYS = new Set(['listen-together:theme', 'listen-together:volume', 'duel-class', 'duel-skills']);
+const PREF_KEYS = new Set(['listen-together:theme', 'listen-together:accent', 'listen-together:glass', 'listen-together:lang', 'listen-together:volume', 'duel-class', 'duel-skills']);
 const SEASON_KEY = /^listen-together:season:[\w-]{1,30}:\d{13}$/;
 const MAX_PREFS = 20;
 
@@ -43,6 +43,7 @@ function cleanResume(raw) {
     position: Number.isFinite(raw.position) ? Math.max(0, raw.position) : 0,
     playing: raw.playing === true,
     mode: text(raw.mode, 20),
+    ...(raw.shuffle === true && { shuffle: true }),
   };
 }
 

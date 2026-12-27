@@ -27,6 +27,7 @@ export function restoreSolo(raw, now, version = 0) {
   state.currentId = (songs.get(items[raw?.index]?.videoId) ?? state.queue[0])?.id ?? null;
   state.position = sanitizeAction({ type: 'seek', position: raw?.position }, '')?.position ?? 0;
   state.whenEmpty = sanitizeAction({ type: 'mode', mode: raw?.mode }, '')?.mode ?? 'similar';
+  state.shuffle = raw?.shuffle === true;
   state.isPlaying = Boolean(state.currentId && raw?.playing === true);
   state.version = version;
   return trimPlayed(state);
@@ -77,15 +78,27 @@ function playNow(state, item, now) {
   return state.currentId && target?.videoId === item.videoId ? reduce(ready, { type: 'jump', id: target.id }, now) : ready;
 }
 
-// สลับเฉพาะเพลงที่รอ · เดิมหน้าเว็บส่งคิวใหม่ทั้งก้อน เพลงที่เล่นอยู่ได้รหัสใหม่แล้วถูกโหลดซ้ำ เสียงจึงขาด
-function shuffleNext(state, rand) {
-  const next = upcoming(state);
-  if (next.length < 2) return state;
-  for (let i = next.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rand() * (i + 1));
-    [next[i], next[j]] = [next[j], next[i]];
-  }
-  return { ...state, queue: [...state.queue.slice(0, indexOfCurrent(state) + 1), ...next] };
+const playable = items => items.filter(x => !x.blocked);
+const anyOf = (items, rand) => items[Math.floor(rand() * items.length)];
+
+// สุ่มเปิดอยู่: หยิบเพลงไหนก็ได้ที่รออยู่มาเล่น คิวที่เห็นคงลำดับเดิม
+function randomNext(state, now, rand) {
+  const waiting = playable(upcoming(state));
+  if (waiting.length) return reduce(state, { type: 'jump', id: anyOf(waiting, rand).id }, now);
+  const others = playable(state.queue).filter(x => x.id !== state.currentId);
+  if (state.whenEmpty !== 'loop' || !others.length) return reduce(state, { type: 'next' }, now);
+  // วนรอบใหม่: เพลงที่สุ่มได้ขึ้นหัวคิว ที่เหลือจึงนับเป็นเพลงรอเล่นครบทุกเพลง
+  const first = anyOf(others, rand);
+  const queue = [first, ...state.queue.filter(x => x !== first)];
+  return reduce({ ...state, queue }, { type: 'jump', id: first.id }, now);
+}
+
+// เพลงเปลี่ยนเองหรือกดถัดไป · คืน null เมื่อ action นี้ไม่ได้ขอเพลงถัดไป
+function shuffledStep(state, action, now, rand) {
+  if (!state.shuffle || state.currentId === null) return null;
+  if (action.type === 'next' || (action.type === 'ended' && action.id === state.currentId)) return randomNext(state, now, rand);
+  if (action.type !== 'blocked' || action.id !== state.currentId) return null;
+  return randomNext({ ...state, queue: reduce(state, action, now).queue }, now, rand);
 }
 
 // ไม่มีใครให้ฟังพร้อม ตัวเล่นจึงเป็นความจริง: โหลดช้าหรือติดโฆษณาก็เลื่อนเวลาของห้องตาม แทนการกรอเพลง
@@ -96,7 +109,7 @@ function drift(state, action, now) {
 
 function apply(state, action, now, rand) {
   if (action.type === 'reroll') return withoutAuto(state);
-  if (action.type === 'shuffle') return shuffleNext(state, rand);
+  if (action.type === 'shuffle') return state.shuffle === (action.on !== false) ? state : { ...state, shuffle: action.on !== false };
   if (action.type === 'drift') return drift(state, action, now);
   if (action.type === 'playNext' || action.type === 'playNow' || action.type === 'swap') {
     const item = cleanSong(action.item);
@@ -104,13 +117,14 @@ function apply(state, action, now, rand) {
     if (action.type === 'swap') return swap(state, item, now);
     return action.type === 'playNow' ? playNow(state, item, now) : playNext(state, item, now);
   }
-  const next = reduce(state, action, now);
+  const next = shuffledStep(state, action, now, rand) ?? reduce(state, action, now);
   return action.type === 'add' || action.type === 'addMany' ? chosenFirst(next) : next;
 }
 
 /** reducer ของห้องฟังคนเดียว · ไม่มีผล = คืน object เดิม เหมือน reduce ของห้องปกติ */
 export function soloAction(state, action, now, rand = Math.random) {
-  if (action.type === 'replace') return restoreSolo(action, now, state.version + 1);
+  // เปิดสุ่มไว้แล้วกดเล่นทั้งรายการ ปุ่มสุ่มต้องไม่ดับเอง
+  if (action.type === 'replace') return restoreSolo({ ...action, shuffle: action.shuffle ?? state.shuffle }, now, state.version + 1);
   const next = apply(state, action, now, rand);
   return next === state ? state : { ...trimPlayed(next), version: state.version + 1 };
 }

@@ -5,16 +5,17 @@ import { menuItem, openMenu } from './library-menu.js';
 import { canMove, move } from './motion.js';
 import { lengthCell } from './song-length.js';
 import { songArtist } from './song-name.js';
+import { SHOW_ALL } from './long-list.js';
 import { addButton, el, iconButton, markAdded, queueSub, soloSub, titleNode } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
-const PLAYED_SHOWN = 20; // เปิดดูแล้วเห็นแค่ชุดท้าย ที่เก่ากว่านั้นยังอยู่ในคิว
-const SUGGEST_PAGE = 4;
+const PLAYED_SHOWN = SHOW_ALL ? Infinity : 20; // เปิดดูแล้วเห็นแค่ชุดท้าย ที่เก่ากว่านั้นยังอยู่ในคิว
+const SUGGEST_PAGE = SHOW_ALL ? Infinity : 4;
 const OUT_MS = 240;
 const PUT_BACK_MS = 2500;
 
 /**
- * on = { jump(id), remove(ids), seed(id|null), dislike(id), like(item), isLiked(item), keep(anchor, item), history() }
+ * on = { artist(item), jump(id), remove(ids), seed(id|null), dislike(id), like(item), isLiked(item), keep(anchor, item), history() }
  */
 export function createQueueView(on) {
   const list = $('queue');
@@ -33,6 +34,7 @@ export function createQueueView(on) {
   function menuOf(item) {
     const items = [
       menuItem(on.isLiked(item) ? 'heart-on' : 'heart', on.isLiked(item) ? 'เลิกถูกใจ' : 'ถูกใจ', () => on.like(item)),
+      menuItem('user', `ไปหน้าศิลปิน ${songArtist(item)}`, () => on.artist(item)),
       menuItem('plus', 'เพิ่มลงเพลย์ลิสต์', () => on.keep(cache.get(item.id)?.node.querySelector('.row-more'), item)),
     ];
     if (room.whenEmpty === 'similar' && !item.blocked) {
@@ -152,7 +154,7 @@ export function createQueueView(on) {
     const li = el('li', 'suggest-block');
     const head = el('div', 'suggest-head');
     head.append(el('h3', '', 'แนะนำต่อจากเพลงนี้'));
-    const pages = Math.ceil(items.length / SUGGEST_PAGE);
+    const pages = Math.max(1, Math.ceil(items.length / SUGGEST_PAGE));
     if (pages > 1) {
       const more = el('button', 'text-btn', 'เพลงอื่น');
       more.type = 'button';
@@ -160,7 +162,7 @@ export function createQueueView(on) {
       head.append(more);
     }
     const ol = el('ol', 'list');
-    const start = (page % pages) * SUGGEST_PAGE;
+    const start = pages > 1 ? (page % pages) * SUGGEST_PAGE : 0;
     for (const item of items.slice(start, start + SUGGEST_PAGE)) ol.append(suggestSong(item, onAdd));
     li.append(head, ol);
     return li;

@@ -28,7 +28,7 @@ async function shrink(file) {
 
 // current() คืน { name, face, look } · save(ค่าเดียวกัน) คืน true เมื่อบันทึกสำเร็จ
 // guest = ไม่ได้ล็อกอิน เหลือแค่แต่งตัวละคร
-export function createProfileSheet({ current, save, backup, guest = false, onToggle = () => {} }) {
+export function createProfileSheet({ current, save, stats = () => [], guest = false, onToggle = () => {} }) {
   const dialog = $('profile');
   let character = null;
   // ตัวแต่งตัวละครลากโมเดล 3D มาด้วย (หลายร้อย KB) โหลดเมื่อเปิดหน้านี้ครั้งแรกเท่านั้น
@@ -96,6 +96,14 @@ export function createProfileSheet({ current, save, backup, guest = false, onTog
     $('profile-name').value = now.name;
     $('profile-note').textContent = guest ? GUEST_NOTE : '';
     paint();
+    $('profile-stats').replaceChildren(...stats().map(([label, count]) => {
+      const box = document.createElement('div');
+      const [term, number] = [document.createElement('dt'), document.createElement('dd')];
+      term.textContent = label;
+      number.textContent = count.toLocaleString();
+      box.append(number, term);
+      return box;
+    }));
     if (character) character.open(now.look);
     else loadCharacter().catch(() => { $('profile-note').textContent = 'โหลดตัวละครไม่ได้ ปิดแล้วลองเปิดใหม่'; });
     dialog.showModal();
@@ -113,7 +121,6 @@ export function createProfileSheet({ current, save, backup, guest = false, onTog
     onToggle(false);
   };
   $('profile-close').onclick = () => dialog.close();
-  $('profile-backup').onclick = backup;
   $('profile-upload').onclick = () => $('profile-file').click();
   $('profile-file').onchange = async event => {
     const [file] = event.target.files;

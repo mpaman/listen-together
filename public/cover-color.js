@@ -1,4 +1,6 @@
 // สีของหน้ากำลังเล่นตามปกเพลง · ไฟล์นี้หาแค่เฉดกับความสด ส่วนความสว่างล็อกไว้ใน shell.css ให้ตัวหนังสืออ่านออกทุกเพลง
+import { colorImage } from './cover.js';
+
 const SIDE = 32;
 const BINS = 24;
 const MAX_SAT = 60;
@@ -38,11 +40,8 @@ export function toneOf(data) {
   return { hue, sat: Math.round(Math.min(MAX_SAT, (total / (data.length / 4)) * 180)) };
 }
 
-async function readTone(videoId) {
-  const img = new Image();
-  img.crossOrigin = 'anonymous'; // ytimg อนุญาตให้อ่านพิกเซล
-  img.src = `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
-  await img.decode();
+async function readTone(item) {
+  const img = await colorImage(item);
   const canvas = document.createElement('canvas');
   canvas.width = SIDE;
   canvas.height = SIDE;
@@ -54,12 +53,13 @@ async function readTone(videoId) {
 export function createCoverColor(root = document.body) {
   const known = new Map();
   let wanted = null;
-  return async (videoId) => {
+  return async (item) => {
+    const videoId = item?.videoId ?? null;
     if (videoId === wanted) return;
     wanted = videoId;
     if (!videoId) return root.removeAttribute('data-tint');
     try {
-      if (!known.has(videoId)) known.set(videoId, await readTone(videoId));
+      if (!known.has(videoId)) known.set(videoId, await readTone(item));
     } catch {
       known.set(videoId, { hue: 0, sat: 0 }); // โหลดปกไม่ได้ ใช้เทา
     }

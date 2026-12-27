@@ -18,8 +18,16 @@ const MAX_SEC = 3 * 60 * 60; // คนค้นเองอาจอยากไ
 const CACHE_TTL_MS = 30 * 60 * 1000;
 const CACHE_MAX = 300;
 
-const runsOf = (row, i) => row?.flexColumns?.[i]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [];
+export const runsOf = (row, i) => row?.flexColumns?.[i]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [];
 const textOf = (runs) => runs.map((run) => run.text ?? '').join('');
+
+// ปกอัลบั้มจัตุรัสตัวจริง · เก็บแบบไม่มีขนาดต่อท้าย หน้าเว็บขอขนาดที่ต้องใช้เอง
+// คลิปวิดีโอไม่มีปกแบบนี้ (ได้ภาพจาก i.ytimg.com ซึ่งเป็นเฟรมแนวนอน) จึงคืน null
+const ART_RE = /^https:\/\/(?:(?:yt3|lh3)\.googleusercontent|yt3\.ggpht)\.com\/[\w/-]+/;
+export function artOf(row) {
+  const box = row?.thumbnail?.musicThumbnailRenderer?.thumbnail ?? row?.thumbnail;
+  return ART_RE.exec(box?.thumbnails?.at(-1)?.url ?? '')?.[0] ?? null;
+}
 
 // แถวผลค้น → เพลง · คอลัมน์สอง = "ศิลปิน • อัลบั้ม • 3:45" (เพลง) หรือ "ช่อง • ยอดวิว • 3:45" (วิดีโอ)
 export function parseRow(row) {
@@ -29,7 +37,8 @@ export function parseRow(row) {
   const sec = parseClock(parts.at(-1));
   if (!isVideoId(videoId) || !title.length || sec <= 0 || sec > MAX_SEC) return null;
   const type = title[0]?.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType;
-  return { videoId, title: textOf(title), channel: parts.length > 1 ? parts[0] : '', thumb: thumbnailFor(videoId), sec, ...(type === MV && { mv: true }) };
+  const art = artOf(row);
+  return { videoId, title: textOf(title), channel: parts.length > 1 ? parts[0] : '', thumb: thumbnailFor(videoId), sec, ...(type === MV && { mv: true }), ...(art && { art }) };
 }
 
 export function parseSearch(json) {
@@ -59,7 +68,7 @@ export function mergeResults(songs, videos, query) {
   return [...first, ...extra];
 }
 
-const flat = (text) => String(text ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+export const flat = (text) => String(text ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
 const bare = (title) => flat(String(title ?? '').replace(/[([].*$/, '')) || flat(title);
 
 /** MV ของเพลงนี้ · ต้องตรงทั้งชื่อเพลงและศิลปิน ไม่มีก็คือไม่มี ดีกว่าเปิดเพลงอื่นให้ */
@@ -71,6 +80,18 @@ export function pickMv(videos, { title, artist }) {
     const by = flat(item.channel);
     return item.mv && flat(item.title).includes(name) && ((by && (by.includes(who) || who.includes(by))) || flat(item.title).includes(who));
   }) ?? null;
+}
+
+const COVER_RE = /\bcover(?:ed)?\b|คัฟเวอร์/i; // คนอื่นเอามาร้อง ห้ามยืมปกของต้นฉบับ
+/** ปกอัลบั้มของเพลงที่เล่นเป็น MV: ยืมจากเพลงเดียวกันในแท็บเพลง · ชื่อเพลงต้องตรงพอดี ไม่งั้นได้ปกเพลงอื่น */
+export function pickArt(songs, { title, artist }) {
+  const name = bare(title);
+  const who = flat(artist);
+  if (!name || !who || COVER_RE.test(`${title} ${artist}`)) return null;
+  return songs.find((item) => {
+    const by = flat(item.channel);
+    return item.art && by && bare(item.title) === name && (by.includes(who) || who.includes(by));
+  })?.art ?? null;
 }
 
 // รอไม่เกิน ms · ตัวงานเดิมวิ่งต่อจนจบ callMusic จึงยังจับ 403 แล้วพักแหล่งได้ตามปกติ
@@ -122,6 +143,15 @@ export function createMusicSearch({ call = callMusic, now = Date.now, log = cons
     mv: async (song) => {
       const query = `${song.artist} ${song.title}`;
       return pickMv(await cached(`v:${query.toLowerCase()}`, () => find(query, 'videos')), song);
+    },
+    // ห่อเป็นรายการ เพราะ "ไม่มีปก" ก็ต้องจำไว้ ไม่งั้นถามใหม่ทุกครั้งที่เล่นเพลงนั้น
+    cover: async ({ videoId, title, artist }) => {
+      const [art] = await cached(`c:${videoId}`, async () => {
+        const queue = await call('music/get_queue', { videoIds: [videoId] });
+        const own = artOf(queue?.queueDatas?.[0]?.content?.playlistPanelVideoRenderer);
+        return [own ?? pickArt(await find(`${artist} ${title}`, 'songs'), { title, artist })];
+      });
+      return art;
     },
     terms: (input) => cached(`t:${input.toLowerCase()}`, () => loadTerms(input)),
   };

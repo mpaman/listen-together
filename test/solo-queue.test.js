@@ -82,15 +82,44 @@ test('ความยาวเพลงติดไปกับรายกา�
   for (const bad of [undefined, 0, -5, NaN, Infinity, '170', 1e9]) assert.equal('sec' in item(bad), false, String(bad));
 });
 
-test('สุ่มคิว: เพลงที่เล่นอยู่ไม่ถูกแตะ (รหัส ตำแหน่ง เวลาอ้างอิง) เปลี่ยนแค่ลำดับเพลงที่รอ', () => {
-  const state = { ...start(many(12), { index: 1, position: 40 }), refTime: 5 };
-  const next = soloAction(state, { type: 'shuffle' }, 9000, () => 0);
-  for (const key of ['currentId', 'position', 'refTime', 'isPlaying']) assert.equal(next[key], state[key], key);
-  assert.deepEqual(next.queue.slice(0, 2), state.queue.slice(0, 2));
-  assert.notDeepEqual(titles(upcoming(next)), titles(upcoming(state)));
-  assert.deepEqual(titles(upcoming(next)).toSorted(), titles(upcoming(state)).toSorted());
-  const last = start(['a']);
-  assert.equal(soloAction(last, { type: 'shuffle' }, 1), last);
+test('เปิดสุ่ม: คิวและเพลงที่เล่นอยู่ไม่ขยับ กดถัดไปหรือเล่นจบแล้วค่อยหยิบเพลงไหนก็ได้ที่รออยู่', () => {
+  const state = soloAction(start(['a', 'b', 'c', 'd', 'e']), { type: 'shuffle', on: true }, 1);
+  assert.deepEqual(titles(state.queue), ['a', 'b', 'c', 'd', 'e']);
+  assert.equal(soloAction(state, { type: 'shuffle', on: true }, 1), state);
+  for (const type of ['next', 'ended']) {
+    const next = soloAction(state, { type, id: state.currentId }, 2, () => 0.6);
+    assert.equal(next.queue.find((x) => x.id === next.currentId).title, 'd');
+    assert.deepEqual(titles(upcoming(next)), ['b', 'c', 'e']);
+  }
+  const back = soloAction(soloAction(state, { type: 'next' }, 2, () => 0.6), { type: 'prev' }, 3);
+  assert.equal(back.currentId, state.currentId);
+});
+
+test('สุ่มจนหมดคิว: ได้ครบทุกเพลงไม่ซ้ำ · วนคิวเริ่มรอบใหม่ได้ครบอีก · จบแล้วหยุดก็หยุด', () => {
+  const run = (mode, steps) => {
+    let state = soloAction(start(many(6), { mode }), { type: 'shuffle', on: true }, 0);
+    const heard = [state.currentId];
+    for (let i = 0; i < steps; i += 1) {
+      state = soloAction(state, { type: 'next' }, i, () => ((i * 7) % 10) / 10);
+      heard.push(state.currentId);
+    }
+    return { state, heard };
+  };
+  const loop = run('loop', 11).heard;
+  assert.equal(new Set(loop.slice(0, 6)).size, 6);
+  assert.equal(new Set(loop.slice(6)).size, 6);
+  assert.notEqual(loop[5], loop[6]);
+  assert.equal(run('stop', 6).state.isPlaying, false);
+});
+
+test('สุ่มข้ามเพลงที่เล่นในเว็บไม่ได้ และยังเปิดอยู่หลังเล่นรายการใหม่กับหลังเปิดเว็บใหม่', () => {
+  let state = soloAction(start(['a', 'b', 'c']), { type: 'shuffle', on: true }, 0);
+  state = soloAction(state, { type: 'next' }, 1, () => 0.9);
+  state = soloAction(state, { type: 'blocked', id: state.currentId }, 2, () => 0);
+  assert.equal(state.queue.find((x) => x.id === state.currentId).title, 'b');
+  assert.equal(soloAction(state, { type: 'replace', queue: [song('z')], index: 0, playing: true }, 3).shuffle, true);
+  assert.equal(start(['a'], { shuffle: true }).shuffle, true);
+  assert.equal(soloAction(state, { type: 'shuffle', on: false }, 4).shuffle, false);
 });
 
 test('ฟังคนเดียว: ตำแหน่งในห้องขยับตามตัวเล่นจริง เฉพาะเพลงที่เล่นอยู่', () => {

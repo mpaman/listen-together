@@ -2,7 +2,8 @@
 // - แอปที่ติดตั้ง: วางแถบทับหน้าเว็บแล้วหดหน้าต่างแอปเอง เห็นหน้าต่างเดียว (mini-app.js)
 // - แท็บธรรมดา: หน้าต่างลอยของ Chrome อยู่บนโปรแกรมอื่นตลอด เปิดและยืดหดได้เฉพาะตอนผู้ใช้กด ปิดหน้าเว็บแล้วปิดตาม
 // ทั้งสองแบบเป็นรีโมตเท่านั้น ตัวเล่น YouTube ไม่ถูกย้าย เพราะย้ายกรอบแล้วเพลงโหลดใหม่ตั้งแต่ต้น
-import { setCover } from './cover.js';
+import { findCover, setCover } from './cover.js';
+import { alsoTranslate } from './i18n.js';
 import { createCoverColor } from './cover-color.js';
 import { icon } from './icons.js';
 import { createAppBar, isAppWindow } from './mini-app.js';
@@ -255,8 +256,9 @@ function createView({ on, playNow, resize, onFull }) {
     if (item && cover.dataset.video !== item.videoId) {
       cover.dataset.video = item.videoId;
       setCover(cover, item.videoId, COVER_SIDE);
+      findCover(item).then(({ art }) => art && cover.dataset.video === item.videoId && setCover(cover, item.videoId, COVER_SIDE));
     }
-    tint(item?.videoId ?? null);
+    tint(item);
     const isPlaying = Boolean(room?.isPlaying);
     play.replaceChildren(icon(isPlaying ? 'pause' : 'play'));
     setLabel(play, isPlaying ? 'หยุด' : 'เล่น');
@@ -338,6 +340,7 @@ function createFloat({ api, build, show, gone }) {
       for (const link of document.querySelectorAll(FONT_LINKS)) addStyle(doc.head, link.href);
       await addStyle(doc.head, CSS_FILE);
       doc.body.append(cloneIcons(), mine.root);
+      alsoTranslate(mine.root);
       // Chrome จำขนาดล่าสุดได้ และผู้ใช้ลากขอบเองได้ จึงดูจากความสูงจริงเสมอ
       const fit = () => mine.setOpen(isTall(win.innerHeight));
       win.addEventListener('resize', fit);
@@ -386,6 +389,7 @@ function createInApp({ build, show, gone, fail }) {
       gone(mine);
     };
     document.body.append(host);
+    alsoTranslate(mine.root);
     await addStyle(shadow, CSS_FILE);
     shadow.append(cloneIcons(), mine.root);
     for (const node of covered) node.inert = true;
