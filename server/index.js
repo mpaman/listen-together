@@ -172,7 +172,11 @@ app.get('/api/cover', async (req, res) => {
 const artistOf = createArtists({
   call: callMusic,
   songs: music.songs,
-  paid: async (name) => (API_KEY && reserveUnits(UNITS_SEARCH + UNITS_LENGTH, Date.now()) ? search(name, API_KEY) : null),
+  // ค้นได้คลิปทุกแบบ จึงตัดคาราโอเกะ คลิปสั้น และคลิปรวมเพลงออก
+  async paid(name) {
+    if (!API_KEY || !reserveUnits(UNITS_SEARCH + UNITS_LENGTH, Date.now())) return null;
+    return keepSongLength((await search(name, API_KEY)).filter((item) => !isJunk(item.title)), API_KEY);
+  },
 });
 app.get('/api/artist', async (req, res) => {
   const videoId = String(req.query.v ?? '');

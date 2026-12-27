@@ -81,7 +81,7 @@ export function createArtists({ call, songs, paid, now = Date.now, log = console
     const partial = Boolean(all) && !found.length;
     // ศิลปินที่มีไม่กี่เพลงไม่มีเพลย์ลิสต์รวม ใช้แถวบนหน้าศิลปินต่อด้วยผลค้น
     if (!found.length) found = [...rowsIn(shelf?.contents).map((row) => parseTopRow(row) ?? parseRow(row)), ...ofArtist(await songs(name), name)];
-    return { name, photo: artOf(header), songs: unique(found), partial };
+    return { name, photo: artOf(header), songs: unique(found), ranked: Boolean(all) && !partial, partial };
   }
 
   const ofArtist = (items, name) => items.filter((item) => flat(`${item.channel} ${item.title}`).includes(flat(name)));
@@ -94,7 +94,7 @@ export function createArtists({ call, songs, paid, now = Date.now, log = console
       log('[artist:music]', err.message);
     }
     const items = await paid(wanted.name);
-    return items && { name: wanted.name, photo: null, songs: unique(ofArtist(items, wanted.name)), partial: false };
+    return items && { name: wanted.name, photo: null, songs: unique(ofArtist(items, wanted.name)), ranked: false, partial: false };
   }
 
   /** null = หาไม่ได้ตอนนี้ (โดนบล็อกและงบโควตาหมด) */

@@ -36,6 +36,11 @@
 .lib-sync { margin:14px 8px 0; color:var(--muted); font-size:.8rem; }
 
 .lib-menu { position:fixed; inset:auto; width:max-content; min-width:212px; max-width:min(290px,calc(100vw - 16px)); max-height:60dvh; margin:0; padding:6px; overflow-y:auto; border:0; border-radius:14px; background:color-mix(in srgb,var(--side) 94%,var(--text)); color:var(--text); box-shadow:0 10px 34px #0004,inset 0 0 0 1px var(--rule); }
+/* เมนูโผล่และหายแบบนุ่ม ใช้แค่ opacity กับ transform ไม่กระทบการจัดหน้า */
+.lib-menu { opacity:0; transform:translateY(-6px) scale(.98); transition:opacity 140ms ease-out, transform 180ms cubic-bezier(.22,1,.36,1), display 140ms allow-discrete, overlay 140ms allow-discrete; }
+.lib-menu:popover-open { opacity:1; transform:none; }
+@starting-style { .lib-menu:popover-open { opacity:0; transform:translateY(-6px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .lib-menu, .sheet, .sheet::backdrop { transition:none; } }
 .lib-menu button { display:flex; align-items:center; gap:11px; width:100%; min-height:44px; padding:0 12px; border-radius:9px; text-align:left; font-size:.92rem; }
 .lib-menu button span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .lib-menu button:is(:hover,:focus-visible) { background:var(--soft); }
@@ -43,6 +48,9 @@
 
 .sheet, .host-dialog { width:min(440px,calc(100vw - 24px)); max-height:94dvh; padding:0; overflow:auto; border:0; border-radius:22px; background:var(--bg); color:var(--text); box-shadow:0 20px 60px #0005; scrollbar-width:none; }
 .sheet::backdrop { background:#0007; backdrop-filter:none; }
+/* ปิดแล้วจางออก ไม่หายวับ · เบราว์เซอร์ที่ไม่รู้จัก allow-discrete จะปิดทันทีเหมือนเดิม */
+.sheet, .sheet::backdrop { opacity:0; transition:opacity 160ms ease-out, display 160ms allow-discrete, overlay 160ms allow-discrete; }
+.sheet[open], .sheet[open]::backdrop { opacity:1; }
 .sheet[open] { animation:sheet-in 300ms cubic-bezier(.22,1,.36,1); }
 .sheet[open]::backdrop { animation:veil-in 200ms; }
 @keyframes sheet-in { from { opacity:0; transform:translateY(24px) scale(.98); } }

@@ -5,7 +5,7 @@
 /* ---------- จอ ---------- */
 .stage { min-width: 0; }
 /* คอลัมน์ต้องเป็น minmax(0, 1fr): ค่าอัตโนมัติขยายตาม max-width ของจอ แล้วเวทีล้นไปอยู่ใต้แผงคิวที่จอราว 1024 */
-body[data-page='play'] .stage { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; padding: 28px calc(var(--r) + 30px) 116px calc(var(--l) + 30px); overflow: hidden auto; align-content: safe center; scrollbar-width: none; }
+body[data-page='play'] .stage { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; padding: 28px calc(var(--r) + 30px) 116px calc(var(--l) + 30px); transition: padding var(--slide); overflow: hidden auto; align-content: safe center; scrollbar-width: none; }
 body[data-page='play'] .player-card { width: 100%; max-width: min(900px, calc((100dvh - 285px) * 1.78)); margin: 0 auto; }
 body[data-page='play'][data-mv-theater] .player-card { max-width: min(1400px, calc((100dvh - 285px) * 1.78)); }
 .sheet-bar { display: none; }
@@ -102,6 +102,7 @@ body.is-solo .sync { display: none; }
   -webkit-backdrop-filter: blur(22px) saturate(1.6);
   backdrop-filter: blur(22px) saturate(1.6);
   translate: -50% 0;
+  transition: left var(--slide), width var(--slide);
 }
 .controls { display: flex; grid-area: keys; align-items: center; }
 .ctrl { position: relative; display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 50%; transition: background-color var(--t-fast), transform 120ms; }

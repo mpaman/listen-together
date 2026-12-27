@@ -44,9 +44,9 @@ export function createArtistPage(on) {
     return [back, top];
   }
 
-  function draw({ name, photo, songs }) {
+  function draw({ name, photo, songs, ranked }) {
     learnArt(songs);
-    page.replaceChildren(...head(name, photo, `${songs.length} เพลง เรียงตามยอดฟัง`, songs), songList(songs, on.add));
+    page.replaceChildren(...head(name, photo, ranked ? `${songs.length} เพลง เรียงตามยอดฟัง` : `${songs.length} เพลง`, songs), songList(songs, on.add));
   }
 
   function waiting(name) {

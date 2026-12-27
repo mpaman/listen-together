@@ -32,7 +32,18 @@ function mark(nodes) {
   });
 }
 
-const sizes = globalThis.ResizeObserver && new ResizeObserver((entries) => mark(entries.map((entry) => entry.target)));
+// ระหว่างหุบแผงชื่อทุกแถวเปลี่ยนขนาดทุกเฟรม รอให้นิ่งก่อนค่อยวัดทีเดียว
+const SETTLE_MS = 90;
+const resized = new Set();
+let settle = 0;
+const sizes = globalThis.ResizeObserver && new ResizeObserver((entries) => {
+  for (const { target } of entries) resized.add(target);
+  clearTimeout(settle);
+  settle = setTimeout(() => {
+    mark([...resized].filter((node) => node.isConnected));
+    resized.clear();
+  }, SETTLE_MS);
+});
 
 /** ให้ชื่อนี้จางท้ายเมื่อล้น และกดเลื่อนได้ */
 export function watchTitle(node) {

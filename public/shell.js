@@ -14,10 +14,17 @@ const write = (key, value) => { try { localStorage.setItem(key, value); } catch 
 
 /** ไม่มีแถบเลื่อน ใช้ขอบจางบอกว่ายังมีต่อ · ความจางลดเหลือศูนย์เมื่อสุดทาง */
 export function fadeEdges(box) {
+  const shown = {};
+  // กลางหน้าค่าเท่าเดิมตลอด เขียนซ้ำทุกเฟรมที่เลื่อนมีแต่เสียเวลา
+  const put = (name, px) => {
+    if (shown[name] === px) return;
+    shown[name] = px;
+    box.style.setProperty(name, `${px}px`);
+  };
   const mark = () => {
-    const rest = box.scrollHeight - box.clientHeight - box.scrollTop;
-    box.style.setProperty('--ft', `${Math.min(EDGE_PX, box.scrollTop)}px`);
-    box.style.setProperty('--fb', `${Math.max(0, Math.min(EDGE_PX, rest))}px`);
+    const { scrollTop, scrollHeight, clientHeight } = box;
+    put('--ft', Math.min(EDGE_PX, Math.max(0, scrollTop)));
+    put('--fb', Math.max(0, Math.min(EDGE_PX, scrollHeight - clientHeight - scrollTop)));
   };
   box.classList.add('fade-scroll');
   box.addEventListener('scroll', mark, { passive: true });
@@ -93,6 +100,7 @@ export function createShell({ onPage, onPanel }) {
     $('panel-toggle').setAttribute('aria-label', panelLabel);
     $('panel-toggle').setAttribute('aria-expanded', String(panel === 'on'));
   }
+  const sideWidth = () => parseFloat(getComputedStyle(body).getPropertyValue('--l')) || 0;
   function setPanel(next) {
     panel = next;
     write(PANEL_KEY, next);
@@ -102,7 +110,11 @@ export function createShell({ onPage, onPanel }) {
   $('side-toggle').addEventListener('click', () => {
     side = body.dataset.side === 'on' ? 'off' : 'on';
     write(SIDE_KEY, side);
+    const was = sideWidth();
     paint();
+    // หน้าแรกมีปกเยอะ ขยับ padding ทีละเฟรมต้องวาดใหม่ทั้งหมด จึงวางที่ใหม่เลยแล้วเลื่อนด้วย transform
+    const from = `translateX(${was - sideWidth()}px)`;
+    if (page === 'home') for (const row of $('page-home').children) move(row, [{ transform: from }, { transform: 'none' }]);
   });
   $('panel-toggle').addEventListener('click', () => setPanel(panel === 'on' ? 'off' : 'on'));
   $('panel-close').addEventListener('click', () => setPanel('off'));

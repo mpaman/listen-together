@@ -1,10 +1,11 @@
 // ปกเพลง · ปกอัลบั้มจริงเป็นจัตุรัส (YouTube Music) ส่วนรูปจาก i.ytimg.com เป็นเฟรมวิดีโอแนวนอน
 // เอาเฟรมวิดีโอมาตัดเป็นจัตุรัสแล้วคนกับตัวหนังสือแหว่ง จึงหาปกจริงก่อน ไม่มีค่อยโชว์เฟรมเต็มแบบแนวนอน
+import { findArtwork } from './itunes.js';
 import { songArtist, songName } from './song-name.js';
 
 const SMALL_HEIGHT = 180;
 const MISSING_WIDTH = 120; // คลิปที่ไม่มีรูปใหญ่ YouTube ส่งรูปเทา 120×90 มาแทน ไม่ได้ขึ้น error
-const ART_SIZES = [120, 240, 544, 1200]; // ใช้ไม่กี่ขนาด รูปเดิมจะได้มาจากแคช
+const ART_SIZES = [120, 240, 544, 800, 1200]; // ใช้ไม่กี่ขนาด รูปเดิมจะได้มาจากแคช
 const SAMPLE = 160; // ย่อก่อนหาขอบ
 const BAR_SPREAD = 26; // ขอบเป็นสีเดียว แต่ JPEG ทำให้เพี้ยนได้เล็กน้อย
 const WIDE_FROM = 1.2; // กว้างกว่านี้แสดงแนวนอน แคบกว่านี้ตัดเป็นจัตุรัส
@@ -37,7 +38,7 @@ export const bigCoverOf = (videoId) => `https://i.ytimg.com/vi_webp/${videoId}/h
 export const artAt = (art, side) => {
   const need = side * (globalThis.devicePixelRatio || 1);
   const size = ART_SIZES.find((s) => s >= need) ?? ART_SIZES.at(-1);
-  return `${art}=w${size}-h${size}-l90-rj`;
+  return art.includes('.mzstatic.com/') ? `${art}/${size}x${size}bb.jpg` : `${art}=w${size}-h${size}-l90-rj`;
 };
 /** ผลค้นกับหน้าศิลปินติดที่อยู่ปกมาด้วย จำไว้จะได้ไม่ต้องถาม server อีก */
 export const learnArt = (items) => { for (const { videoId, art } of items) if (art) arts.set(videoId, art); };
@@ -162,12 +163,12 @@ async function askArt(item) {
 async function search(item) {
   const { videoId } = item;
   if (!arts.has(videoId)) {
-    try {
-      const art = await askArt(item);
-      if (art) keepArt(videoId, art);
-    } catch {
-      jobs.delete(videoId); // server ถูกบล็อกอยู่ เล่นเพลงนี้รอบหน้าค่อยถามใหม่
-    }
+    const song = { title: songName(item), artist: songArtist(item) };
+    let failed = false;
+    const miss = () => { failed = true; };
+    const art = (await askArt(item).catch(miss)) ?? (await findArtwork(song).catch(miss));
+    if (art) keepArt(videoId, art);
+    else if (failed) jobs.delete(videoId); // ถูกบล็อกหรือเน็ตหลุด เล่นเพลงนี้รอบหน้าค่อยถามใหม่
   }
   return { art: arts.get(videoId) ?? null };
 }
@@ -192,5 +193,5 @@ export async function stageCover(item, side) {
 export async function colorImage(item) {
   const { art } = await findCover(item);
   const fromFrame = async () => loadPixels((await frameOf(item.videoId)).url);
-  return art ? loadPixels(`${art}=w160-h160-l90-rj`).catch(fromFrame) : fromFrame();
+  return art ? loadPixels(art.includes('.mzstatic.com/') ? `${art}/160x160bb.jpg` : `${art}=w160-h160-l90-rj`).catch(fromFrame) : fromFrame();
 }

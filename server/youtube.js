@@ -7,6 +7,7 @@ const YT_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'mu
 const SEARCH_CACHE_TTL_MS = 30 * 60 * 1000;
 const SEARCH_CACHE_MAX = 300;
 const FETCH_TIMEOUT_MS = 8000;
+const SEARCH_MAX = 50; // ค้นหนึ่งครั้งกิน 100 หน่วยเท่ากันไม่ว่าขอกี่ผล จึงขอเต็มที่ API ให้
 
 export const isVideoId = (value) => typeof value === 'string' && VIDEO_ID_RE.test(value);
 
@@ -199,7 +200,7 @@ export async function search(query, apiKey) {
     type: 'video',
     videoCategoryId: '10', // หมวด Music
     videoEmbeddable: 'true', // เอาเฉพาะเพลงที่ยอมให้ฝังในเว็บอื่น
-    maxResults: '12',
+    maxResults: String(SEARCH_MAX),
     q: query,
     key: apiKey,
   });

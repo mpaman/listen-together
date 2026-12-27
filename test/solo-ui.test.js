@@ -124,3 +124,16 @@ test('ไอคอนทุกตัวที่หน้าเว็บเร�
   for (const [id, box] of symbols) if (!['slide-left', 'slide-right', 'floor-sit', 'more'].includes(id)) assert.equal(box, '0 0 256 256', id);
   for (const id of ['home', 'search', 'heart', 'clock', 'library', 'users', 'disc']) assert.match(html, new RegExp(`id="i-${id}"[^>]*><g style="display:var\\(--icon-off`), id);
 });
+
+test('หุบแผงต้องลื่น: ห้ามใส่ transition ให้ตัวแปร CSS เพราะทำให้คิดสไตล์ทั้งหน้าใหม่ทุกเฟรม', () => {
+  for (const file of ['style.css', 'shell.css', 'player.css', 'library.css', 'account.css']) {
+    for (const [, value] of read(file).matchAll(/transition:([^;}]*)/g)) assert.doesNotMatch(value, /(?:^|,)\s*--/, `${file}: ${value}`);
+  }
+});
+
+test('เลื่อนหน้าต้องลื่น: ขอบจางไม่สืบทอดไปถึงลูก และการ์ดหน้าแรกที่อยู่นอกจอไม่ถูกวาด', () => {
+  const css = read('shell.css');
+  for (const name of ['--ft', '--fb']) assert.match(css, new RegExp(`@property ${name} \\{[^}]*inherits: false`));
+  assert.match(css, /\.tile, \.plain-row \{[^}]*content-visibility: auto/);
+  assert.doesNotMatch(css.match(/\.tile-btn \{[^}]*\}/)[0], /backdrop-filter/);
+});

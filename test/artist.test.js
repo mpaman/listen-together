@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { artistIdIn, createArtists, parseTopRow } from '../server/artist.js';
 import { artOf, createMusicSearch, pickArt } from '../server/ytm-search.js';
+import { findArtwork, pickArtwork } from '../public/itunes.js';
 
 const id = (s) => s.padEnd(11, 'x');
 const UC = (s) => `UC${s.padEnd(22, 'x')}`;
@@ -107,4 +108,21 @@ test('เพลงที่ไม่มีปกก็จำไว้ ไม่�
   assert.equal(await music.cover(song), null);
   assert.equal(await music.cover(song), null);
   assert.equal(calls, 2);
+});
+
+test('iTunes: ปกของเพลงและศิลปินที่ตรงเท่านั้น ชื่อศิลปินคนละภาษาใช้ได้ เพลงคนอื่นร้องไม่ใช้ปกต้นฉบับ', async () => {
+  const base = 'https://is1-ssl.mzstatic.com/image/thumb/Music/v4/a/b.jpg';
+  const hit = (trackName, artistName, n = base) => ({ trackName, artistName, artworkUrl100: `${n}/100x100bb.jpg` });
+  const rows = [hit('Woman (Live)', 'Doja Cat', `${base}1`), hit('Woman', 'ใครก็ไม่รู้ X', `${base}2`), hit('Woman', 'Doja Cat'), hit('ฮักเด้อ', 'Maithai Huajaisil', `${base}3`)];
+  assert.equal(pickArtwork(rows, { title: 'Woman (Official Video)', artist: 'Doja Cat' }), base);
+  assert.equal(pickArtwork(rows, { title: 'Woman (Live)', artist: 'Doja Cat' }), `${base}1`);
+  assert.equal(pickArtwork(rows, { title: 'ฮักเด้อ', artist: 'ไหมไทย หัวใจศิลป์' }), `${base}3`);
+  for (const miss of [{ title: 'Streets', artist: 'Doja Cat' }, { title: 'Woman', artist: 'Adele' }, { title: 'Woman', artist: 'Doja Cat (x cover)' }]) {
+    assert.equal(pickArtwork(rows.filter((x) => !x.artistName.includes('ใคร')), miss), null, JSON.stringify(miss));
+  }
+  assert.equal(pickArtwork([{ trackName: 'Woman', artistName: 'Doja Cat', artworkUrl100: 'https://evil.example/100x100bb.jpg' }], { title: 'Woman', artist: 'Doja Cat' }), null);
+  let asked = '';
+  assert.equal(await findArtwork({ title: 'Woman (feat. X)', artist: 'Doja Cat' }, async (url) => { asked = url; return { ok: true, json: async () => ({ results: rows }) }; }), base);
+  assert.match(asked, /term=Doja\+Cat\+Woman&/);
+  await assert.rejects(findArtwork({ title: 'a', artist: 'b' }, async () => ({ ok: false, status: 403 })));
 });

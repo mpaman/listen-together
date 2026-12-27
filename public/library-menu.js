@@ -53,7 +53,7 @@ export function openMenu(anchor, items) {
   menu.replaceChildren(...items.map(item => menuButton(menu, item)));
   menu.onkeydown = moveFocus;
   menu.showPopover();
-  const { left, top } = menuPlace(from, menu.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
+  const { left, top } = menuPlace(from, { width: menu.offsetWidth, height: menu.offsetHeight }, { width: innerWidth, height: innerHeight });
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
   menu.firstElementChild?.focus({ preventScroll: true });
