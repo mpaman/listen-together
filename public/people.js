@@ -5,8 +5,9 @@ import { createPersonMaterial } from './people-material.js';
 import { createSkirt } from './people-skirt.js';
 import { faceTexture } from './people-face.js';
 import { cleanLook, FITS, HAIR_COLORS, HAIRS, SEXES, SKINS } from './people-catalog.js';
-import { FLOOR } from './lounge-motion-pose.js';
+import { FLOOR, mix, smooth } from './lounge-motion-pose.js';
 
+const CAPE_LYING = [-.125, -.065, 0];
 const HOME = '/models/people/';
 const HANDS = [9, 15]; // เลขกลุ่มมือซ้ายและขวาในไฟล์ร่าง (BANDS ใน tools/bodies/human.py)
 const url = (name) => `${HOME}${name}.bin`;
@@ -95,20 +96,34 @@ export function createPerson() {
     s.vx += ((x - s.x) * stiff - s.vx * damp) * dt; s.x += s.vx * dt;
     s.vz += ((z - s.z) * stiff - s.vz * damp) * dt; s.z += s.vz * dt;
   };
-  function sway(dt, { speed = 0, lean = 0, air = null, time = 0, flat = 0 }) {
+  // ตอนนั่งพับปลายไปด้านหลัง พอนอนให้ผ้าแนบแผ่นหลังแทนที่จะห้อยลงใต้พื้น
+  function drapeCape(bone, index, sit, lie) {
+    const fold = smooth((sit - .35) / .65);
+    const tuck = 4 * lie * (1 - lie);
+    const seated = index === 2 ? 1.08 : .02;
+    const lying = CAPE_LYING[index];
+    bone.rotation.x = mix(mix(bone.rotation.x, seated, fold), lying, lie);
+    bone.rotation.z *= 1 - Math.max(fold, lie);
+    if (index === 0) bone.scale.set(1, 1 - tuck * .16, 1 - lie * .47);
+  }
+  function sway(dt, { speed = 0, lean = 0, air = null, time = 0, flat = 0, sitK = 0, lieK = 0 }) {
     const step = Math.min(dt, .033);
     root.getWorldQuaternion(holder).invert();
     for (const [i, s] of swing.entries()) {
-      // ลำตัวก้มแค่ไหน ผ้าต้องห้อยย้อนกลับเท่านั้น
-      s.bone.parent.getWorldQuaternion(turn).premultiply(holder);
-      up.set(0, 1, 0).applyQuaternion(turn);
-      const pitch = Math.atan2(up.z, up.y), roll = Math.atan2(up.x, up.y);
+      // ท่อนถัดไปตามข้อแม่อยู่แล้ว วัดมุมโลกเฉพาะจุดเกาะที่อกและศีรษะ
       const first = i === 0 || i === 3;
+      if (first) {
+        s.bone.parent.getWorldQuaternion(turn).premultiply(holder);
+        up.set(0, 1, 0).applyQuaternion(turn);
+      }
+      const pitch = first ? Math.atan2(up.z, up.y) : 0;
+      const roll = first ? Math.atan2(up.x, up.y) : 0;
       const push = (s.tail ? .22 : .34) * Math.min(speed, 2) + (air === null ? 0 : (s.tail ? .3 : .5) * -air) + .03 * Math.sin(time * 2.3 - i);
       const back = (first ? pitch + push : .35 * push) * (1 - flat);
       const low = s.tail ? -.5 : first ? .02 : -.12; // ไม่ให้ผ้าจมเข้าหลัง
-      swingTo(s, Math.max(low, Math.min(1.5, back)), (first ? roll : 0) * .8 - lean * .4, step, s.tail ? 90 : 70, s.tail ? 9 : 11);
+      swingTo(s, Math.max(low, Math.min(1.5, back)), roll * .8 - lean * .4, step, s.tail ? 90 : 70, s.tail ? 9 : 11);
       s.bone.rotation.set(Math.max(low, s.x), 0, s.z);
+      if (!s.tail) drapeCape(s.bone, i, sitK, lieK);
     }
   }
 

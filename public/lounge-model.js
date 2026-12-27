@@ -1,5 +1,6 @@
 import { isMelee, strikeTime } from './lounge-strike.js';
 import { createPoser, clamp, P, smooth } from './lounge-motion-pose.js';
+import { createRestMotion } from './lounge-motion-rest.js';
 import { createBody, strikeType } from './lounge-motion-body.js';
 import { EMOTES } from './lounge-motion-emote.js';
 import { createClear } from './lounge-motion-clear.js';
@@ -44,8 +45,6 @@ function setWorldQuat(o, q) {
   o.quaternion.copy(_qParent.invert().multiply(q));
 }
 
-const approach = (cur, target, dt, rate) => cur + (target - cur) * (1 - Math.exp(-dt * rate));
-
 const _qParent = new THREE.Quaternion();
 const _pivot = new THREE.Vector3();
 const _step = new THREE.Vector3();
@@ -67,6 +66,7 @@ export function createAvatar(look) {
   let crownWins = 0;
   let guardOn = false;
   let gesture = null; // { type, t, dur, hold, hit, def, acts }
+  const restMotion = createRestMotion();
   let sitK = 0;
   let atTable = false;
   let lieK = 0;
@@ -131,6 +131,7 @@ export function createAvatar(look) {
   // ---------- ของในมือ ----------
   let held = []; // ของที่ติดมืออยู่ตอนนี้ (ไว้ถอดออก)
   function attach(socket, obj) {
+    obj.visible = !atTable;
     socket.add(obj);
     held.push(obj);
   }
@@ -294,39 +295,47 @@ export function createAvatar(look) {
 
   function update(dt, opts = {}) {
     const { speed = 0, seated = false, groove = null, air = null, lean = 0, rest = null, glide = false, fly = false, swim = null, table = null, ladder = null } = opts;
-    sitK = approach(sitK, seated ? 1 : 0, dt, 9);
-    if (Math.abs(sitK - (seated ? 1 : 0)) < 0.002) sitK = seated ? 1 : 0;
+    ({ sitK, lieK } = restMotion(dt, seated, rest === 'lie'));
     if (!m) { // ยังโหลดไม่เสร็จ: ตัวกล่องทำงานเหมือนเดิม
       box.update(dt, opts);
       if (gesture && (gesture.t += dt) >= gesture.dur && !gesture.hold) gesture = null;
       return;
     }
     clock += dt;
-    lieK = approach(lieK, rest === 'lie' ? 1 : 0, dt, 6);
     stepGesture(dt);
     const hand = isWing(heldKind) || heldKind === 'fists' ? null : heldKind;
     const kind = isMelee(hand) ? hand : null;
-    const stowed = Boolean(table) || Boolean(ladder) || swim !== null || Boolean(kind && (sitK > 0.5 || lieK > 0.4));
+    // เก็บก่อนเริ่มยกมือ ไม่เช่นนั้นตัวกันอาวุธทะลุหัวจะผลักข้อมือระหว่างทาง
+    const busy = Boolean(table) || Boolean(ladder) || swim !== null;
+    const striking = gesture && strikeType(kind, gesture.type);
+    const stowed = busy || Boolean(kind && !striking && !guardOn && (sitK > 0 || lieK > 0));
+    const fit = arenaClass < 0 ? FITS[curLook.fit]?.id : CLASS_WEAPONS[arenaClass];
     const pose = body.step(dt, {
       ladder, speed, lean, air, rest, glide, fly, groove, table, seated, swim, sitK, lieK, gesture,
       seat: opts.seat, seatHeight: opts.seatHeight, guard: guardOn, fishing: Boolean(rod?.parent),
-      longHem: LONG_FITS.includes(arenaClass < 0 ? FITS[curLook.fit]?.id : CLASS_WEAPONS[arenaClass]),
-      local: readHeading(dt), wing: wingRig?.id ?? null, kind: stowed ? null : kind,
+      longHem: LONG_FITS.includes(fit), fullSkirt: fit === 'staff' || (fit === 'gown' && curLook.sex === 1),
+      // ซ่อนชิ้นอาวุธได้ แต่ต้องผสมแขนจากท่าถือจริงจนถึงตัก
+      local: readHeading(dt), wing: wingRig?.id ?? null, kind: busy ? null : kind,
       item: hand && !kind && !stowed ? { aim: ITEM_AIM[hand] ?? UPRIGHT, both: hand === 'shield' } : null,
     });
     m.poser.apply(pose);
     placeBody(groove);
     if (table) overlayTable(table);
+    // ปรับแขนให้พ้นอาวุธก่อนคำนวณข้อครึ่งมุม ปลอกแขนจะได้ตามศอกของเฟรมนี้
+    placeHeld(pose, stowed);
+    if (kind && !stowed) m.clear(pose, held.map((o) => [o, o.parent === m.sockets.l ? 'l' : 'r']), () => { m.poser.apply(pose); holder.updateMatrixWorld(true); placeHeld(pose, stowed); });
     person.setMood(moodNow(rest));
-    person.update(dt, { speed: Math.min(speed, 1.8) + body.flight.state.on * .8, lean, air: swim === null && !fly && !glide ? air : null, time: clock, flat: Math.max(sitK, lieK, swim === null ? 0 : .7) });
+    person.update(dt, {
+      speed: Math.min(speed, 1.8) + body.flight.state.on * .8, lean, time: clock,
+      air: swim === null && !fly && !glide ? air : null, seat: body.seatKind(), sitK, lieK,
+      flat: Math.max(sitK, lieK, swim === null ? 0 : .7),
+    });
     wingRig?.update(body.flight.state.open, clock, { flight: body.flight.state, lying: lieK });
     if (crown) {
       crownT += dt;
       crown.rotation.y = crownT * 0.9;
       crown.position.y = CROWN_Y + Math.sin(crownT * 2.4) * 0.04;
     }
-    placeHeld(pose, stowed);
-    if (kind && !stowed) m.clear(pose, held.map((o) => [o, o.parent === m.sockets.l ? 'l' : 'r']), () => { m.poser.apply(pose); holder.updateMatrixWorld(true); placeHeld(pose, stowed); });
     closeHands(pose, stowed);
     if (rod?.parent) rod.quaternion.copy(m.poser.grips.r.turn);
     tipBottle();
@@ -487,7 +496,7 @@ export function createAvatar(look) {
     setRod,
     isBusy: () => gesture !== null,
     gesture: () => gesture?.type ?? null,
-    sitAmount: () => sitK,
+    sitAmount: () => sitK * (1 - lieK),
     land,
     flash,
     // แรงกระแทกตอนกันติด ให้แขนยุบแล้วดันคืน

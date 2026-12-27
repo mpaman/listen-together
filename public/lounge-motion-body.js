@@ -64,8 +64,8 @@ function drink(p, gs) {
 }
 const TAU3 = Math.PI * 6;
 
-export function createBody() {
-  const pose = makePose(), seed = Math.random();
+export function createBody(seed = Math.random()) {
+  const pose = makePose();
   const gait = createGait(), flight = createFlight(), swim = createSwim();
   const w = { going: 0, run: 0, air: 0, guard: 0, swim: 0, hello: 0, still: 0, drag: 0, item: 0, sneak: 0, climb: 0 };
   const crouch = springState(), recoil = springState();
@@ -139,14 +139,17 @@ export function createBody() {
   function resting(s) {
     if (s.sitK > 0) {
       if (s.seated) { seatKind = s.rest === 'sit' ? 'floor' : s.seat ?? 'chair'; seatHeight = s.seatHeight; }
-      const p = seatPose(seatKind, clock, { height: seatHeight, seed });
-      if (s.item) blendRange(pose, p, s.sitK, 'px', 'ryaw');
-      else blend(pose, p, s.sitK);
+      const p = seatPose(seatKind, clock, { height: seatHeight, seed, fullSkirt: s.fullSkirt });
+      if (s.item) {
+        // มือยังถือของ แต่เข่าต้องหันตามเท้าเหมือนตอนมือว่าง
+        blendRange(pose, p, s.sitK, 'px', 'ryaw');
+        blendRange(pose, p, s.sitK, 'kneeUp', 'knee');
+      } else blend(pose, p, s.sitK);
       // กลางทางนั่ง: ก้มอกถ่ายน้ำหนักเหมือนลุก/นั่งจริง
       const through = Math.sin(Math.PI * s.sitK);
       pose[P.cpitch] += .32 * through; pose[P.ppitch] += .16 * through;
     }
-    if (s.lieK > 0) blend(pose, lyingPose(clock), smooth(s.lieK));
+    if (s.lieK > 0) blend(pose, lyingPose(clock), s.lieK);
   }
   function defend(dt, s) {
     const can = hasGuard(s.kind) && !s.sitK;
@@ -240,6 +243,7 @@ export function createBody() {
 
   return {
     pose, flight, weights: w, move,
+    seatKind: () => seatKind,
     land(strength) { crouch.v = Math.max(crouch.v, 5 + 7 * strength); },
     bump(strength = 1) { recoil.v = 9 * strength; },
     step(dt, input) {

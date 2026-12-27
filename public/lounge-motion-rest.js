@@ -5,24 +5,37 @@ const TAU = Math.PI * 2, SCALE = .72, ROOT_HIP = .45; // ROOT_HIP = SEAT_HIP: lo
 const DEFAULT_HEIGHT = { sofa: .5, chair: .5, bench: .46, beanbag: .4, hammock: .5, floor: .11 };
 export const SEAT_KINDS = Object.keys(DEFAULT_HEIGHT);
 
+// เก็บระยะก่อนผ่อนความเร็ว กดกลับกลางทางจึงเดินย้อนตามท่าเดิมและจบตรงเวลาแม้เฟรมเรตต่างกัน
+export function createRestMotion() {
+  let sit = 0, lie = 0;
+  const state = { sitK: 0, lieK: 0 };
+  return (dt, seated, lying) => {
+    sit = clamp(sit + (seated ? dt : -dt) / .48);
+    lie = clamp(lie + (lying ? dt : -dt) / .62);
+    state.sitK = smooth(sit);
+    state.lieK = smooth(lie);
+    return state;
+  };
+}
+
 // มือคว่ำพักบนหน้าขา · แกนมือขวางลำตัว นิ้วจึงชี้ตามปลายแขน ถ้าให้แกนชี้หน้าแบบถืออาวุธ ข้อมือจะพับเกือบ 90 องศา
 const lap = (more) => ({
-  Rx: -.25, Ry: .65, Rz: .32, Rax: 1, Ray: .1, Raz: .15, Lx: .25, Ly: .65, Lz: .32, Lax: -1, Lay: .1, Laz: .15,
+  Rx: -.25, Ry: .626, Rz: .32, Rax: 1, Ray: .1, Raz: .15, Lx: .25, Ly: .626, Lz: .32, Lax: -1, Lay: .1, Laz: .15,
   elbowR: .5, elbowL: .5, ...more,
 });
 // เท้าวัดจากพื้นใต้ที่นั่ง · hang = ห้อยจากระดับสะโพกเมื่อขาไม่ถึงพื้น · on = วางบนเบาะ จึงไม่ขึ้นกับว่าเบาะสูงแค่ไหน
 const SEATS = {
-  // โซฟา: เบาะลึกกว่าช่วงขา จึงเอนพิงพนักแล้วเหยียดขาบนเบาะ ไขว้ข้อเท้านิด ๆ มือข้างหนึ่งวางบนเบาะข้างตัว
-  sofa: { on: 0, v: lap({ pz: -.04, py: .0, ppitch: -.20, cpitch: -.02, hpitch: .02, lx: .11, ly: .505, lz: .47, lpitch: -1.02, lyaw: .22, rx: -.10, ry: .525, rz: .45, rpitch: -.92, ryaw: -.12, knee: .10, Rx: -.44, Ry: .53, Rz: .06, Raz: .3, Lz: .30 }) },
+  // โซฟา: เบาะลึกกว่าช่วงขา จึงเอนพิงพนักแล้วเหยียดขาบนเบาะ มือข้างหนึ่งวางบนเบาะข้างตัว
+  sofa: { lift: .105, on: 0, v: lap({ pz: -.04, py: .0, ppitch: -.20, cpitch: -.02, hpitch: .02, lx: .135, ly: .62, lz: .57, lpitch: -.87, lyaw: .12, rx: -.135, ry: .62, rz: .56, rpitch: -.82, ryaw: -.12, knee: .12, kneeUp: .82, Rx: -.44, Ry: .53, Rz: .06, Raz: .3, Ly: .708, Lz: .28 }) },
   chair: { hang: .30, v: lap({ py: .01, ppitch: -.05, cpitch: .02, lx: .13, lz: .36, lpitch: -.03, rx: -.13, rz: .36, rpitch: -.03, knee: .05 }) },
   // ม้านั่ง: โน้มหน้านิดเดียว มือวางบนเข่า
-  bench: { hang: .34, v: lap({ py: .0, pz: .03, ppitch: .02, cpitch: .08, hpitch: .02, lx: .17, lz: .34, lpitch: .0, lyaw: .22, rx: -.17, rz: .31, rpitch: .10, ryaw: -.22, knee: .22, Rx: -.27, Ry: .63, Rz: .44, Lx: .27, Ly: .64, Lz: .43 }) },
+  bench: { hang: .34, v: lap({ py: .0, pz: .03, ppitch: .02, cpitch: .08, hpitch: .02, lx: .17, lz: .34, lpitch: .0, lyaw: .22, rx: -.17, rz: .31, rpitch: .10, ryaw: -.22, knee: .10, Rx: -.235, Ry: .635, Rz: .43, Lx: .235, Ly: .636, Lz: .43 }) },
   // บีนแบ็ก: จมแอ่ง เอนมาก ขาพาดขอบหน้าของถุง
-  beanbag: { on: 0, v: lap({ py: -.05, pz: -.06, ppitch: -.44, cpitch: .06, hpitch: -.04, lx: .15, ly: .44, lz: .43, lpitch: -.62, lyaw: .25, rx: -.15, ry: .46, rz: .40, rpitch: -.55, ryaw: -.25, knee: .30, Rx: -.28, Ry: .60, Rz: .18, Lx: .27, Ly: .60, Lz: .20 }) },
-  // เปล: นอนตะแคงหลังตามผ้า ไขว้ข้อเท้า มือหนุนท้ายทอยหนึ่งข้าง
-  hammock: { lie: true, v: { py: -.02, pz: .0, ppitch: -1.02, cpitch: .18, hpitch: -.34, hroll: .06, lx: .06, lz: .56, lpitch: -.95, rx: -.05, rz: .57, rpitch: -.90, knee: .06, Rx: -.20, Ry: 1.38, Rz: -.62, Rax: -.77, Ray: .49, Raz: -.41, Lx: .10, Ly: .82, Lz: .06, Lax: .84, Lay: -.14, Laz: .52, elbowR: 1.8, elbowL: 1.1 } },
+  beanbag: { lift: .10, on: 0, v: lap({ py: -.05, pz: -.06, ppitch: -.44, cpitch: .06, hpitch: -.04, lx: .14, ly: .59, lz: .525, lpitch: -.63, lyaw: .15, rx: -.14, ry: .58, rz: .52, rpitch: -.56, ryaw: -.15, knee: .22, kneeUp: .76, Rx: -.29, Ry: .66, Rz: .185, Lx: .29, Ly: .66, Lz: .20 }) },
+  // เปล: เอนหลังตามผ้า พักมือบนตัก ไม่ต้องเหวี่ยงศอกผ่านหัวตอนลุก
+  hammock: { lift: .055, lie: true, v: lap({ py: -.02, pz: .0, ppitch: -1.02, cpitch: .18, hpitch: -.34, hroll: .06, lx: .12, lz: .51, lpitch: -.95, rx: -.125, rz: .52, rpitch: -.90, knee: .10, kneeUp: .92, Rx: -.27, Ry: .70, Rz: .02, Lx: .235, Ly: .72, Lz: .01 }) },
   // นั่งพื้น: ขัดสมาธิ หลังยืด มือพักบนเข่า
-  floor: { on: .472, v: lap({ py: -.05, ppitch: -.06, cpitch: .10, hpitch: .02, lx: -.10, ly: .035, lz: .25, lpitch: .35, lyaw: -1.25, rx: .12, ry: .0, rz: .33, rpitch: .35, ryaw: 1.25, knee: 1.9, Rx: -.27, Ry: .53, Rz: .34, Lx: .27, Ly: .55, Lz: .34 }) },
+  floor: { on: .472, v: lap({ py: -.05, ppitch: -.06, cpitch: .10, hpitch: .02, lx: -.10, ly: .07, lz: .25, lpitch: .12, lyaw: -1.25, rx: .12, ry: .045, rz: .33, rpitch: .13, ryaw: 1.25, knee: 1.9, Rx: -.27, Ry: .53, Rz: .34, Lx: .27, Ly: .55, Lz: .34 }) },
 };
 // ท่าพวกนี้วางไว้ตอนขาสั้นกว่านี้ ลดตัวกับมือลงเท่าที่ขายาวขึ้น ก้นจึงแตะเบาะที่เดิม
 function settle(pose) {
@@ -34,9 +47,15 @@ const sit = makePose();
 
 // พื้นอยู่สูงหรือต่ำกว่าระดับรากเท่าไร (หน่วยโมเดล)
 export const seatGround = (kind, height) => (ROOT_HIP - (height ?? DEFAULT_HEIGHT[kind] ?? .5)) / SCALE;
-export function seatPose(kind, time, { height, seed = 0 } = {}) {
+export function seatPose(kind, time, { height, seed = 0, fullSkirt = false } = {}) {
   const s = seats[kind] ?? seats.chair;
   sit.set(s.pose);
+  // ชุดยาวมีผ้าพาดเหนือหน้าขา แต่บนโซฟามือขวายันเบาะโดยตรง
+  if (fullSkirt) {
+    const lift = s.lift ?? .026;
+    if (kind !== 'sofa') sit[P.Ry] += lift;
+    sit[P.Ly] += lift;
+  }
   const ground = seatGround(kind, height), t = time + seed * 5, breath = Math.sin(t * 1.5);
   if (s.hang !== undefined) {
     // แกว่งปลายเท้าเบา ๆ เมื่อขาลอยจากพื้น ถ้าถึงพื้นก็วางให้เต็มเท้า
@@ -47,7 +66,7 @@ export function seatPose(kind, time, { height, seed = 0 } = {}) {
     sit[P.lpitch] += .22 * loose + .10 * swing; sit[P.rpitch] += .22 * loose - .10 * swing;
   } else if (s.lie) {
     const sway = Math.sin(t * .9);
-    sit[P.ly] = .56 + .012 * breath; sit[P.ry] = .62 + .012 * breath;
+    sit[P.ly] = .61 + .012 * breath; sit[P.ry] = .625 + .012 * breath;
     sit[P.proll] = .04 * sway;
   } else {
     const base = s.on ?? ground;
@@ -61,8 +80,8 @@ export function seatPose(kind, time, { height, seed = 0 } = {}) {
 
 export const lyingPose = (() => {
   // นอนหงายบนพื้น รากอยู่ที่พื้นเหมือนตอนยืน
-  const v = settle(poseOf({ py: -.43, pz: -.18, ppitch: -1.40, cpitch: .30, hpitch: -.98, lx: .15, ly: .02, lz: .45, lpitch: -1.15, lyaw: .25, rx: -.14, ry: .0, rz: .30, rpitch: .0, knee: .15, ryaw: -.1,
-    Rx: -.34, Ry: .16, Rz: -1.02, Rax: .7, Ray: .1, Raz: -.6, Lx: .14, Ly: .36, Lz: -.50, Lax: -.8, Lay: .2, Laz: .3, elbowR: 1.6, elbowL: 1.4 }));
+  const v = settle(poseOf({ py: -.43, pz: -.18, ppitch: -1.50, cpitch: .025, hpitch: -1.26, lx: .16, ly: .03, lz: .49, lpitch: -1.15, lyaw: .25, rx: -.15, ry: .02, rz: .43, rpitch: -.94, knee: .18, kneeUp: 1, ryaw: -.18,
+    Rx: -.46, Ry: .035, Rz: -.16, Rax: 1, Ray: -.12, Raz: .20, Lx: .43, Ly: .045, Lz: -.17, Lax: -1, Lay: .1, Laz: .2, elbowR: 1, elbowL: 1 }));
   const out = makePose();
   return (time) => {
     out.set(v);

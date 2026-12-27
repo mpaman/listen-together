@@ -1900,6 +1900,8 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   function step(now) {
     const dt = Math.max(0, Math.min((now - last) / 1000, 0.1)); // ไม่ให้ติดลบ (debugFrames เดินเวลาล่วงหน้า แล้ว rAF จริงตามมาทีหลัง)
     last = now;
+    // ถ้าวาดแผนที่เริ่มต้นก่อนรู้ห้อง การคอมไพล์ shader อาจบล็อกจนคำตอบ lounge:sync หมดเวลา
+    if (myId === null) return;
     const season = pickedSeason ?? (document.documentElement.dataset.sceneTheme === 'snow' ? 'snow' : 'green');
     updateSeason(season, dt, reducedMotion.matches);
     refreshClimb(season, now);
@@ -1947,7 +1949,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       const rising = entry.pos.y - entry.viewY > 0.08 && entry.pos.y - entry.viewY < 0.6 && entry.vy === 0;
       entry.viewY = rising ? entry.viewY + (entry.pos.y - entry.viewY) * (1 - Math.exp(-dt * 20)) : entry.pos.y;
       const bob = entry.swim === 'surface' ? swellAt(entry.pos.x, entry.pos.z, now / 1000) : 0;
-      entry.av.root.position.set(entry.pos.x, entry.viewY + bob + (entry.lastDrop ?? 0) * entry.av.sitAmount(), entry.pos.z);
+      entry.av.root.position.set(entry.pos.x, entry.viewY + bob, entry.pos.z);
       const ladder = inSky() ? ladderGrip(entry.pos.x, entry.viewY, entry.pos.z) : null;
       entry.av.root.rotation.order = 'YXZ'; // หันก่อนแล้วค่อยเอน ไม่งั้นเอนผิดทางตอนหันข้าง
       entry.av.root.rotation.x = duel.leanOf(entry); // ถูกแรงลมดีดถอย: ตัวเอนหลังแล้วตั้งตรงตอนลง
@@ -1956,6 +1958,8 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       // Man 12-04 ให้เอาการโยกเองบนพรมแดงออก (ไฟพื้นยังกะพริบตามเพลงเหมือนเดิม) · ท่าเต้นยังกดจากอีโมตได้
       const motion = trackMotion(entry, dt, seated);
       entry.av.update(animDt, { speed: entry.speed, seated, rest, swim: entry.swim ?? null, seat: seat?.kind ?? (rest === 'sit' ? 'floor' : undefined), seatHeight: seat?.h, ladder, ...motion });
+      // ใช้น้ำหนักท่าจากเฟรมเดียวกับที่พับเข่าและชายผ้า ไม่ให้เท้าลอดพื้นตอนลุก
+      entry.av.root.position.y += (entry.lastDrop ?? 0) * entry.av.sitAmount();
       if (entry.swim) swimTrail(entry, dt);
       drawFishing(id, entry, now);
     }

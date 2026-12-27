@@ -1,7 +1,7 @@
 // กระโปรงสี่ฝั่ง (หน้า/หลัง ซ้าย/ขวา) ฝั่งละสองท่อน หมุนให้อยู่นอกขาเสมอ
 // ถ้าผูกผ้ากับหน้าแข้งตรง ๆ ผ้าจะกลับด้านและฉีกตอนเตะขาไปหลัง
 import * as T from 'three';
-import { THIGH } from './lounge-motion-pose.js';
+import { THIGH, mix } from './lounge-motion-pose.js';
 
 const HIP = .519, KNEE = HIP - .2271 * THIGH;
 const PANELS = [['fl', 1, 1], ['fr', -1, 1], ['bl', 1, -1], ['br', -1, -1]]; // ชื่อ ข้าง หน้า/หลัง
@@ -13,27 +13,36 @@ export const SKIRT = Object.fromEntries([
 const MAX_LIFT = 1.05; // ชายหลังยกตามหน้าแข้งได้เท่านี้ เกินนี้ดูเหมือนโดนลมพัด
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-const FRONT_FLAT = .74, BACK_FLAT = [.84, 1.02]; // ผ้าแนบต้นขาตอนนั่ง · ผ้าหลัง [นั่งพื้น, เก้าอี้]: นั่งพื้นต้องบางกว่าไม่งั้นจมพื้น
-const UNDER = [.08, .18]; // ผ้าหลังลาดต่ำกว่าต้นขานิดหนึ่ง [นั่งพื้น, เก้าอี้] ก้นกางเกงจึงไม่ทะลุผ้า
-const LAID = [-1.42, -.45]; // นั่งพื้น: ผ้าหลังปูราบ ผ้าหน้าลาดจากเข่าลงแตะพื้น ชายไม่ห้อยทะลุพื้นและไม่เปิดเป็นอุโมงค์
-const ease = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// มุมแผงบนเทียบสะโพก มุมชายเทียบแผงบน และความลึกผ้าในท่าพัก
+// แผงหลังถูกทับกับเบาะ ส่วนแผงหน้าต้องเผื่อเข่ากับปลายรองเท้า
+const DRAPE = {
+  floor:   { front: [-1.51, 1.37, .85], back: [-1.51, 0, .46] },
+  chair:   { front: [-1.42, 1.52, .76], back: [-1.22, 1.34, 1] },
+  bench:   { front: [-1.52, 1.64, .84], back: [-1.18, 1.36, 1] },
+  sofa:    { front: [-1.59, .76, .84], back: [-1.55, .09, .48] },
+  beanbag: { front: [-1.42, .79, .83], back: [-1.40, .12, .46] },
+  hammock: { front: [-.92, .82, .87], back: [-.86, .12, .48] },
+  lie:     { front: [-.12, .38, .86], back: [-.10, 0, .43] },
+};
 
 export function createSkirt(bones) {
   const dir = new T.Vector3(), knee = new T.Quaternion();
   const state = PANELS.map(() => ({ top: 0, low: 0, side: 0, thin: 1 }));
   // มุมก้มของขา: ลบ = ยกไปหน้า · ใช้ความยาวรวมของอีกสองแกน ค่าจึงไม่กระโดดตอนขากางเกือบราบ
-  const read = (q) => { dir.set(0, -1, 0).applyQuaternion(q); return { pitch: Math.atan2(-dir.z, Math.hypot(dir.x, dir.y)), roll: Math.atan2(dir.x, Math.hypot(dir.y, dir.z)), down: -dir.y }; };
+  const read = (q) => { dir.set(0, -1, 0).applyQuaternion(q); return { pitch: Math.atan2(-dir.z, Math.hypot(dir.x, dir.y)), roll: Math.atan2(dir.x, Math.hypot(dir.y, dir.z)) }; };
   const legs = () => ['l', 'r'].map((s) => {
     const thigh = bones[`upperleg${s}`].quaternion;
     return { thigh: read(thigh), shin: read(knee.copy(thigh).multiply(bones[`lowerleg${s}`].quaternion)) };
   });
-  return function swing(dt, { speed = 0, air = null, time = 0, flat = 0 } = {}) {
-    const [left, right] = legs(), follow = 1 - Math.exp(-26 * Math.min(dt, .05));
-    // นั่ง = ลำตัวแนบเบาะและต้นขาทั้งสองยกไปหน้า · ท่านอนกับว่ายน้ำขาเหยียด จึงได้ค่าใกล้ศูนย์เอง
-    const lap = flat * ease(.55, 1.1, -Math.max(left.thigh.pitch, right.thigh.pitch));
-    const hangs = ease(.35, .8, Math.min(left.shin.down, right.shin.down)); // 1 = หน้าแข้งห้อยลงแบบนั่งเก้าอี้ 0 = ขัดสมาธิ
-    const sat = Math.min(left.thigh.pitch, right.thigh.pitch), shin = (left.shin.pitch + right.shin.pitch) / 2;
-    const mix = ([floor, chair]) => floor + (chair - floor) * hangs, under = mix(UNDER), back = mix(BACK_FLAT);
+  return function swing(dt, { speed = 0, air = null, time = 0, seat, sitK = 0, lieK = 0 } = {}) {
+    const [left, right] = legs();
+    const drape = DRAPE[seat] ?? DRAPE.chair;
+    const lap = sitK + (1 - sitK) * lieK;
+    // เก็บชายผ้าชั่วคราวตอนย่อตัว ก่อนที่แผงหลังจะราบถึงพื้น
+    const floor = seat === 'floor' ? sitK : 0;
+    const ground = mix(floor, 1, lieK);
+    const gather = 6.75 * ground * ground * (1 - ground);
+    const follow = 1 - Math.exp(-(26 + 90 * ground) * Math.min(dt, .05));
     PANELS.forEach(([name, side, face], i) => {
       const own = side > 0 ? left : right, other = side > 0 ? right : left, s = state[i];
       const out = face > 0 ? Math.min : Math.max;
@@ -41,18 +50,19 @@ export function createSkirt(bones) {
       // แผงหนึ่งตามขาข้างตัวเองเต็มที่ และตามอีกข้างครึ่งหนึ่ง ผ้ากลางจึงตึงต่อกัน
       const free = out(0, own.thigh.pitch, other.thigh.pitch * .5) + puff;
       const hang = face > 0 ? Math.min(0, own.shin.pitch) : clamp(own.shin.pitch, 0, MAX_LIFT) + .05 * Math.min(speed, 2);
-      // ตอนนั่ง ผ้าหน้าและหลังพาดไปกับตักทั้งผืนเหมือนนั่งทับชายกระโปรง ชายจึงไม่ห้อยใต้เบาะ
-      const top = free + (sat + (face > 0 ? 0 : under) - free) * lap;
-      const laid = LAID[face > 0 ? 1 : 0], seated = laid + (clamp(shin, -.5, .25) - laid) * hangs;
-      const low = hang + (seated - hang) * lap;
-      const thin = 1 + ((face > 0 ? FRONT_FLAT : back) - 1) * lap;
+      const section = face > 0 ? 'front' : 'back';
+      const onSeat = drape[section], lying = DRAPE.lie[section];
+      const top = mix(mix(free, onSeat[0], sitK), lying[0], lieK);
+      const low = mix(mix(hang - free, onSeat[1], sitK), lying[1], lieK);
+      const depth = mix(mix(1, onSeat[2], sitK), lying[2], lieK);
       s.top += (top - s.top) * follow;
-      s.low += (low - top - s.low) * follow;
-      s.side += (clamp(own.thigh.roll * side, 0, 1.2 - .75 * lap) * side - s.side) * follow;
-      s.thin += (thin - s.thin) * follow;
+      s.low += (low - s.low) * follow;
+      s.thin += (depth - s.thin) * follow;
+      s.side += (clamp(own.thigh.roll * side, 0, 1.2) * (1 - lap) * side - s.side) * follow;
       const panel = bones[`skirt${name}`];
       panel.rotation.set(s.top, 0, s.side);
-      panel.scale.set(1, 1, s.thin);
+      const back = face < 0;
+      panel.scale.set(1, 1 - (back ? .46 : .085) * gather, s.thin * (back ? 1 - .44 * gather : 1));
       bones[`hem${name}`].rotation.set(s.low, 0, 0);
     });
   };

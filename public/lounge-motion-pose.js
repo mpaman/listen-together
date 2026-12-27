@@ -13,6 +13,7 @@ const FIELDS = [
   'twin', 'twinAt', // มือซ้ายจับด้ามเดียวกับมือขวา ห่างกันเท่า twinAt ตามแนวด้าม
   'slide', // เลื่อนด้ามผ่านกำมือ เช่นจับคทาสูงขึ้นตอนยันพื้น
   'elbowR', 'elbowL', // ศอกกางออกข้างแค่ไหน
+  'kneeUp', // แนวเข่าตอนเหยียดขาบนเบาะ ถ้าแกนชี้ไปทางเดียวกับข้อเท้า เข่าจะพลิก
   'knee', // เข่าแบะออกข้าง
 ];
 export const P = Object.fromEntries(FIELDS.map((name, i) => [name, i]));
@@ -292,14 +293,16 @@ export function createPoser(model) {
     s.root.set(sign * REST.hip[0], REST.hip[1], 0).applyQuaternion(s.hipsQ).add(s.hipsP);
     s.end.set(p[at], p[at + 1] + ANKLE + FLOOR, p[at + 2] - .019);
     const yaw = p[at + 4];
-    s.pole.set(Math.sin(p[P.pyaw] * .5 + yaw * .7) + sign * p[P.knee], .05, Math.cos(p[P.pyaw] * .5 + yaw * .7));
+    s.pole.set(Math.sin(p[P.pyaw] * .5 + yaw * .7) + sign * p[P.knee], .05 + p[P.kneeUp], Math.cos(p[P.pyaw] * .5 + yaw * .7));
     solveLimb(s.root, s.end, s.pole, THIGH_LEN, SHIN_LEN, s.mid);
     const up = bones['upperleg' + side], low = bones['lowerleg' + side], foot = bones['foot' + side];
-    // หมุนต้นขาตามทิศเข่าด้วย ชายเกราะจึงหันตามขาแทนที่จะค้างหน้าเดิม
+    // ใช้แกนพับเดียวกันทั้งต้นขาและหน้าแข้ง ถ้าหาแยกกันต้นขาจะพลิกเมื่อยกเข่าผ่านแนวเป้า
+    s.from.crossVectors(s.pole, s.dir);
+    normalize(s.from, 1, 0, 0);
     s.dir.subVectors(s.mid, s.root).normalize();
-    limbFrame(s.upper, s.dir, s.pole);
+    limbFrame(s.upper, s.dir);
     s.dir.subVectors(s.end, s.mid).normalize();
-    limbFrame(s.lower, s.dir, s.pole);
+    limbFrame(s.lower, s.dir);
     turn(s.foot, p[at + 3], yaw, 0);
     s.upper.multiply(up.world);
     s.lower.multiply(low.world);
@@ -308,11 +311,8 @@ export function createPoser(model) {
     low.next.copy(s.upper).invert().multiply(s.lower);
     foot.next.copy(s.lower).invert().multiply(s.foot);
   }
-  // กรอบที่แกน -y ชี้ตามท่อนขา และแกน +z ใกล้ทิศเข่าที่สุด
-  function limbFrame(out, down, forward) {
+  function limbFrame(out, down) {
     s.face.copy(down).negate();
-    s.from.crossVectors(s.face, forward);
-    normalize(s.from, 1, 0, 0);
     s.edge.crossVectors(s.from, s.face);
     out.setFromRotationMatrix(s.basis.makeBasis(s.from, s.face, s.edge));
   }
