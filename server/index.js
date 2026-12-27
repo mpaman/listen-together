@@ -17,6 +17,7 @@ import {
   acceptChallenge, cancelChallenge, declineChallenge, sendChallenge, CHALLENGE_TTL_MS, joinTeam, leaveTeam, lobbyView,
 } from './duel.js';
 import { appendChat, cleanChatText, createChatLimiter } from './chat.js';
+import { createTypingGate } from './typing.js';
 import { appendVoice, cleanVoice, VOICE_BURST, VOICE_WINDOW_MS } from './voice.js';
 import { createRoomState, needsAutofill, reduce } from './room.js';
 import { cooldownLeftSec, decideHostStart, HOST_GRACE_MS } from './host.js';
@@ -748,6 +749,7 @@ io.on('connection', (socket) => {
   let userName = '';
   const allow = createRateLimiter();
   const allowChat = createChatLimiter();
+  const typingGate = createTypingGate();
   const allowVoice = createChatLimiter(VOICE_BURST, VOICE_WINDOW_MS);
   const allowPose = createPerSecondLimiter(POSE_LIMIT_PER_SEC);
   const allowGesture = createPerSecondLimiter(GESTURE_LIMIT_PER_SEC);
@@ -928,6 +930,12 @@ io.on('connection', (socket) => {
     if (!clean) return;
     if (clean.isPlaying) room.hostActiveAt = now;
     dispatch(roomId, room, { type: 'hostSync', ...clean, item: makeQueueItem(clean, userName) }, { name: userName, socketId: socket.id });
+  });
+
+  // กำลังพิมพ์: จุดในป้ายชื่อบนหัว ไม่เก็บและไม่ส่งตัวข้อความ
+  socket.on('typing', (raw) => {
+    const on = me() ? typingGate(raw, Date.now()) : null;
+    if (on !== null) socket.to(roomId).emit('typing', { id: socket.id, on });
   });
 
   // แชท: ตอบ ack ว่าส่งได้ไหม (หน้าเว็บจะได้บอกว่า "ส่งถี่ไป" แทนการเงียบหาย)

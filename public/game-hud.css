@@ -184,9 +184,30 @@
 .lounge-states i { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--k); border-radius: 7px; background: rgb(28 28 30 / 0.9); }
 .lounge-states svg { width: 18px; height: 18px; }
 .lounge-bubble {
-  padding: 7px 12px; border-radius: 14px; background: var(--paper); box-shadow: var(--lift); color: var(--ink);
+  padding: 7px 13px; border-radius: 16px; background: var(--paper); box-shadow: var(--lift); color: var(--ink);
 }
-.lounge-bubble::after { bottom: -5px; border: 0; }
+.lounge-bubble:last-child::after { bottom: -4px; border: 0; }
+.lounge-typing { display: flex; gap: 3px; margin-left: 2px; }
+.lounge-typing[hidden] { display: none; }
+.lounge-typing i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: typing-hop 1.1s ease-in-out infinite; }
+.lounge-typing i:nth-child(2) { animation-delay: 140ms; }
+.lounge-typing i:nth-child(3) { animation-delay: 280ms; }
+@keyframes typing-hop { 0%, 60%, 100% { transform: none; opacity: 0.45; } 30% { transform: translateY(-3px); opacity: 1; } }
+
+/* ---------- ประวัติแชทมุมขวาล่าง (game-chat.js) ----------
+   ปกติเห็นเฉพาะข้อความใหม่ · .is-chatting = กำลังอยู่ในช่องพิมพ์ เห็นครบและเลื่อนได้ */
+.game-chat { position: absolute; z-index: 1; right: 14px; bottom: 12px; display: flex; flex-direction: column; justify-content: flex-end; width: min(330px, 46%); max-height: min(62%, 300px); pointer-events: none; }
+.game-chat ol { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; min-height: 0; margin: 0; padding: 26px 0 0; overflow: hidden; list-style: none; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(#0000, #000 46px); mask-image: linear-gradient(#0000, #000 46px); }
+.game-chat ol::-webkit-scrollbar { display: none; }
+.game-chat li { flex: none; width: fit-content; max-width: 100%; padding: 4px 12px; border-radius: 14px; background: rgb(22 22 24 / 0.74); color: #fff; font-size: 0.88rem; line-height: 1.42; overflow-wrap: anywhere; opacity: 0; transition: opacity 420ms ease-out; }
+.game-chat b { margin-right: 2px; font-weight: 600; }
+.game-chat li.is-fresh, .is-chatting .game-chat li { opacity: 1; }
+.is-chatting .game-chat { cursor: default; }
+.is-chatting .game-chat ol { overflow-y: auto; pointer-events: auto; touch-action: pan-y; }
+/* ระหว่างประลองมุมล่างเป็นของหลอดเลือดกับสกิล ใช้ข้อความเด้งแบบเดิม */
+.lounge-view:has(> .duel-hud:not([hidden])) .game-chat { display: none; }
+@media (max-width: 700px) { .game-chat { right: 10px; bottom: 10px; width: 78%; max-height: 42%; } }
+@media (prefers-reduced-motion: reduce) { .lounge-typing i { animation: none; } .game-chat li, .lounge-bubble { transition: none; } }
 .lounge-emote { box-shadow: var(--lift); background: var(--paper); }
 
 /* เหลือคนสุดท้าย: คู่แข่งได้ถึงห้าคน แถวละบรรทัดเดียว ชื่อซ้าย หลอดขวา สีวงกลม = สีชุดและวงใต้เท้าของคนนั้น */

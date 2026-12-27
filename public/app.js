@@ -21,6 +21,8 @@ import { readSkills } from './duel-loadout.js';
 import { createStageView } from './stage-view.js';
 import { createScreenFull } from './screen-full.js';
 import { createVolume } from './volume.js';
+import { createGameChat } from './game-chat.js';
+import { createTypingSender } from './typing.js';
 import { canRecord, createRecorder, createVoicePlayer, formatDur } from './voice.js';
 import { createMediaSession, createSilence } from './media-session.js';
 import { createMiniPlayer } from './mini-player.js';
@@ -184,6 +186,7 @@ function join() {
     library.refresh(); // ข้อความบนปุ่มคลังต่างกันระหว่างฟังคนเดียวกับห้องเพื่อน
     ui.renderChatHistory(res.chat ?? [], isMine);
     if (wantHost) requestHost({ silent: true }); // หลุดแล้วต่อใหม่ระหว่างเป็น host → ขอคืน (server รอไว้ 30 วิ)
+    gameChat?.history(res.chat ?? []);
     if (firstTime) shell.go(currentItem(room) ? 'play' : 'home', { instant: true });
     bringQueue(res.users.length);
   });
@@ -370,6 +373,7 @@ socket.on('face', ({ name, face }) => {
 socket.on('avatar:name', ({ id, name }) => lounge?.rename(id, name));
 socket.on('profile', (profile) => member?.adopt(profile)); // บัญชีเดียวกันแก้โปรไฟล์จากอีกเครื่อง
 socket.on('chat', onChat);
+socket.on('typing', ({ id, on }) => lounge?.typing(id, on));
 socket.on('avatar:join', (av) => {
   lounge?.add(av);
   renderDuelButton(); // รายชื่อคนที่ท้าได้เปลี่ยน
@@ -762,17 +766,24 @@ async function onHostClick() {
 }
 
 // ---------- แชท ----------
+let gameChat = null; // ประวัติลอยมุมขวาล่างของเกม
+const typing = createTypingSender((on) => {
+  if (joined) socket.emit('typing', on);
+  lounge?.typing(socket.id, on);
+});
+// ข้อความเสียงไม่มี text → ใช้ป้ายแทน ทั้งบนหัวตัวละคร ในประวัติของเกม และในป๊อปอัป
+const saidIn = (msg) => (msg.voice ? `ข้อความเสียง ${formatDur(msg.voice.dur)}` : msg.text);
 function onChat(msg) {
   const mine = isMine(msg);
   ui.appendChatMessage(msg, mine);
-  // ข้อความเสียงไม่มี text → ใช้ป้ายแทน ทั้งบนหัวตัวละครและในป๊อปอัป
-  const said = msg.voice ? `ข้อความเสียง ${formatDur(msg.voice.dur)}` : msg.text;
+  gameChat?.add(msg);
+  const said = saidIn(msg);
   lounge?.say(msg.bySocket, said);
   if (!mine) notifier.chat(); // อยู่แท็บอื่น → ติ๊ง + ตัวเลขบนชื่อแท็บ
   if (mine || chatOnScreen()) return;
   unread += 1;
   ui.setUnread(unread);
-  if (!document.hidden) {
+  if (!document.hidden && !gameChat?.visible()) { // ในเกมเห็นมุมขวาล่างแล้ว ไม่ต้องเด้งซ้ำ
     const text = said.length > CHAT_TOAST_LEN ? `${said.slice(0, CHAT_TOAST_LEN)}…` : said;
     ui.toast(`${msg.name}: ${text}`, 'chat', msg.name);
   }
@@ -791,6 +802,16 @@ function readChat() {
 }
 
 function bindChat() {
+  gameChat = createGameChat({ view: $('lounge'), input: $('say-input'), isMine, textOf: saidIn });
+  // ผูกตั้งแต่ตอนนี้ ไม่รอลานโหลด ไม่งั้นกดส่งระหว่างโหลดแล้วหน้าเว็บรีโหลดหลุดห้อง
+  $('say-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendChat($('say-input'));
+  });
+  for (const input of [$('say-input'), $('chat-input')]) {
+    input.addEventListener('input', () => typing.input(input.value));
+    input.addEventListener('blur', typing.stop);
+  }
   for (const tab of document.querySelectorAll('.tabs [data-tab]')) {
     tab.addEventListener('click', () => {
       showTab(tab.dataset.tab);
@@ -882,6 +903,7 @@ function sendChat(input) {
   const text = input.value.trim();
   if (!text || !joined) return;
   input.value = '';
+  typing.stop();
   socket.emit('chat', text, (res) => {
     if (!res?.error) return;
     if (!input.value) input.value = text; // ส่งไม่ผ่าน → คืนข้อความให้ ไม่ต้องพิมพ์ใหม่
@@ -1007,10 +1029,6 @@ async function initLounge() {
   for (const btn of document.querySelectorAll('.lounge-zoom [data-zoom]')) {
     btn.addEventListener('click', () => lounge.zoomBy(btn.dataset.zoom === 'in' ? 1 / 1.15 : 1.15));
   }
-  $('say-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    sendChat($('say-input'));
-  });
   if (room) lounge.setScreen(currentItem(room)?.title ?? null, room.isPlaying);
   if ($('profile').open) lounge.setPaused(true);
   await syncLounge();

@@ -15,6 +15,8 @@ import { gpuNameOf, isSoftwareGpu } from './gpu-check.js';
 import { HEAD_TOP, SEAT_HIP } from './lounge-avatar.js';
 import { createAvatar } from './lounge-model.js';
 import { icon } from './icons.js';
+import { createSpeech } from './speech.js';
+import { TYPING_TTL_MS } from './typing.js';
 
 // นั่งพื้น: สะโพกลงมาเหลือแค่ความหนาขา (~0.11 m) → ขาเหยียดวางราบกับพื้นพอดี
 const FLOOR_SIT_DROP = 0.11 - SEAT_HIP;
@@ -53,9 +55,7 @@ const POSE_SEND_MS = 75; // ~13 ครั้ง/วิ (server ให้ไม�
 const PUNCH_RANGE = 1.6;
 const PUNCH_CONE = Math.cos((55 * Math.PI) / 180);
 const KNOCKBACK = 2.2;
-const BUBBLE_MS = 5000;
 const EMOTE_MS = 2200;
-const BUBBLE_LEN = 70;
 const SNAP_DIST = 4;
 const PICK_DIST = 1; // เดินเข้าใกล้ของเท่านี้ = เก็บ
 const PICK_RETRY_MS = 800; // server ปฏิเสธ (อีกคนเก็บไปก่อน) → ไม่ส่งซ้ำรัวๆ
@@ -104,11 +104,6 @@ export const EMOTES = { wave: 'wave', dance: 'note', laugh: 'laugh', love: 'hear
 const clampX = (x) => Math.max(-HALF_X, Math.min(HALF_X, x));
 const clampZ = (z) => Math.max(-HALF_Z, Math.min(HALF_Z, z));
 const angleLerp = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-const graphemes = (text) => Array.from(new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(text), (s) => s.segment);
-const clip = (text) => {
-  const g = graphemes(text);
-  return g.length > BUBBLE_LEN ? `${g.slice(0, BUBBLE_LEN).join('')}…` : text;
-};
 
 // จอบนเวที: ชื่อเพลงตอนไม่มีวิดีโอ เขียนลง canvas ความละเอียดเท่าจอจริง ตัวหนังสือจึงคมเมื่อเดินเข้าไปใกล้
 function buildScreen(scene) {
@@ -180,9 +175,7 @@ function buildScreen(scene) {
 function createTag(layer, name, isMe, bot = false) {
   const tag = document.createElement('div');
   tag.className = `lounge-tag${isMe ? ' is-me' : ''}`;
-  const bubble = document.createElement('div');
-  bubble.className = 'lounge-bubble';
-  bubble.hidden = true;
+  const speech = createSpeech();
   const emote = document.createElement('div');
   emote.className = 'lounge-emote';
   emote.hidden = true;
@@ -192,7 +185,11 @@ function createTag(layer, name, isMe, bot = false) {
   crown.className = 'lounge-crown';
   crown.hidden = true;
   const nameText = document.createTextNode(isMe ? `${name} (คุณ)` : name);
-  label.append(crown, ...(bot ? [icon('robot', 'icon lounge-bot-ico')] : []), nameText);
+  const typing = document.createElement('span'); // จุดเด้งท้ายชื่อตอนกำลังพิมพ์
+  typing.className = 'lounge-typing';
+  typing.hidden = true;
+  typing.append(...[0, 1, 2].map(() => document.createElement('i')));
+  label.append(crown, ...(bot ? [icon('robot', 'icon lounge-bot-ico')] : []), nameText, typing);
   // ตอนสู้: ไอคอนอาชีพหน้าชื่อ + หลอดเลือดเล็ก + ไอคอนสถานะเหนือป้าย (ซ่อนในลานฟังเพลง)
   const face = document.createElement('span');
   face.className = 'lounge-face';
@@ -215,7 +212,11 @@ function createTag(layer, name, isMe, bot = false) {
   bars.hidden = true;
   bars.append(mini, ult);
   label.append(bars);
-  tag.append(bubble, emote, states, label);
+  tag.append(speech.node, emote, states, label);
+  // ความสูงป้ายใต้คำพูด วัดเมื่อขนาดเปลี่ยนเท่านั้น ลูปวาดจะได้ไม่ต้องอ่าน DOM ทุกเฟรม
+  let below = 0;
+  const sizes = new ResizeObserver(() => { below = tag.offsetHeight - speech.node.offsetHeight; });
+  sizes.observe(tag);
   const fightKey = {};
   layer.append(tag);
   const timers = {};
@@ -232,7 +233,17 @@ function createTag(layer, name, isMe, bot = false) {
   };
   return {
     node: tag,
-    say: (text) => flash(bubble, 'bubble', clip(text), BUBBLE_MS),
+    say: speech.say,
+    setTyping: (on) => {
+      typing.hidden = !on;
+      clearTimeout(timers.typing);
+      if (on) timers.typing = setTimeout(() => (typing.hidden = true), TYPING_TTL_MS);
+    },
+    // คนยืนชิดขอบจอ คำพูดต้องไม่ตกขอบ
+    place: (x, y, width) => {
+      const down = speech.place(x, y, below, width);
+      tag.style.transform = `translate(${x}px, ${y + down}px)`;
+    },
     emote: (type) => {
       if (!EMOTES[type]) return;
       emote.dataset.emote = type;
@@ -275,6 +286,8 @@ function createTag(layer, name, isMe, bot = false) {
     },
     remove: () => {
       Object.values(timers).forEach(clearTimeout);
+      speech.clear();
+      sizes.disconnect();
       tag.remove();
     },
   };
@@ -890,7 +903,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     entry.vy = Math.max(entry.vy, 3);
     entry.ry = Math.atan2(-dx, -dz); // หันกลับไปมองคนต่อย
     gesture('hit');
-    entry.tag.say('โอ๊ย!');
+    entry.tag.say('โอ๊ย!', { alone: true });
     sendPose(performance.now(), true);
   }
 
@@ -1295,7 +1308,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       if (!visible) continue;
       const x = ((headPoint.x + 1) / 2) * width;
       const y = ((1 - headPoint.y) / 2) * height;
-      entry.tag.node.style.transform = `translate(${x}px, ${y}px)`;
+      entry.tag.place(x, y, width);
       entry.tag.node.style.zIndex = String(Math.round((1 - headPoint.z) * 1e5));
     }
   }
@@ -2515,8 +2528,10 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
     },
     softwareGpu, // CPU วาดอยู่ ของที่เปลืองเครื่อง (จอตัวอย่างสกิล) ให้ปิดไว้
     say(id, text) {
+      avatars.get(id)?.tag.setTyping(false);
       avatars.get(id)?.tag.say(text);
     },
+    typing: (id, on) => avatars.get(id)?.tag.setTyping(on),
     setItems,
     setHeld,
     dropHeld,

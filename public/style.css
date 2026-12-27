@@ -283,7 +283,8 @@ img {
 .lounge-sky[hidden] { display: none; }
 .lounge-sky .icon { flex: none; width: 16px; height: 16px; }
 .lounge-sky:not([hidden]) ~ .lounge-fps { top: 42px; }
-.lounge-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+/* isolation: ป้ายชื่อมี z-index ตามระยะห่างจากกล้อง ห้ามหลุดไปทับแผงและประวัติแชท */
+.lounge-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; isolation: isolate; }
 @media (max-width: 520px) { .lounge-view { aspect-ratio: 4 / 3; }} /* มือถือ: สูงขึ้น ตัวละครไม่เล็กเกิน */
 
 /* ป้ายเหนือหัว: วางที่จุดหัวตัวละคร (translate จาก JS) แล้วเลื่อนขึ้นให้ฐานป้ายอยู่ตรงหัว */
@@ -321,21 +322,28 @@ img {
 }
 .lounge-bubble {
   position: relative;
-  max-width: 200px;
+  max-width: min(230px, 60vw);
   width: max-content;
   padding: 6px 10px;
   border-radius: 14px;
   background: #f4f4f4;
   color: #262b44; /* พื้นขาวตายตัว ตัวหนังสือต้องเป็นหมึกเข้มตายตัว (--on-accent เป็นสีขาว = มองไม่เห็น) */
-  font-size: 0.8rem;
-  line-height: 1.35;
+  font-size: 0.88rem;
+  line-height: 1.42;
   overflow-wrap: anywhere;
+  transform-origin: 50% 100%;
+  transition: opacity 260ms, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
   box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.6);
 }
-.lounge-bubble::after {
+.lounge-says { display: flex; flex-direction: column; align-items: center; gap: 5px; transform: translateX(var(--dx, 0)); }
+.lounge-says:empty { display: none; }
+.lounge-bubble.is-old { opacity: 0.72; transform: scale(0.93); }
+.lounge-bubble.is-gone { opacity: 0; transform: translateY(-10px) scale(0.96); }
+/* หางมีเฉพาะกล่องล่างสุด และชี้ที่หัวเสมอแม้กล่องถูกดันเข้าจอ */
+.lounge-bubble:last-child::after {
   content: '';
   position: absolute;
-  left: 50%;
+  left: calc(50% - var(--dx, 0px));
   bottom: -5px;
   width: 10px;
   height: 10px;
@@ -354,7 +362,7 @@ img {
 .lounge-emote[data-emote="cry"] { color: #0099db; }
 .lounge-emote[data-emote="angry"] { color: #c0392b; }
 .lounge-emote[data-emote="hit"] { color: #feae34; }
-.lounge-bubble[hidden], .lounge-emote[hidden] { display: none; }
+.lounge-emote[hidden] { display: none; }
 .is-pop { animation: bubble-pop 260ms var(--ease-out); }
 @keyframes bubble-pop { from { opacity: 0; scale: 0.6; } }
 
