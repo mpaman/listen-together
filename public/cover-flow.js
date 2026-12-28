@@ -5,6 +5,10 @@ import { colorImage } from './cover.js';
 const WIDTH = 192;
 const TEXTURE = 48;
 const BLUR = 13;
+// ทางสำรองของ Safari: เบลอเองบนภาพครึ่งเดียว กล่องเฉลี่ยรัศมี 6 สามรอบฟุ้งเท่า blur 13px ของภาพเต็ม
+const SOFT_WIDTH = WIDTH / 2;
+const SOFT_RADIUS = 6;
+const SOFT_PASSES = 3;
 const FRAME_MS = 1000 / 24;
 const FADE_MS = 1200;
 // size = เท่าของเส้นทแยงจอ · at = จุดกลาง (ส่วนของจอ) · swing = ระยะที่แกว่ง · spin = เรเดียนต่อวินาที
@@ -38,6 +42,41 @@ export function tame(data, theme) {
     const now = lumaOf(scaled);
     const mix = Math.max(0, (goal - now) / (1 - now));
     scaled.forEach((v, k) => { data[i + k] = toByte(clamp(v + (1 - v) * mix)); });
+  }
+  return data;
+}
+
+/** Safari (iPad, iPhone) ไม่มี ctx.filter ตั้งค่าแล้วเงียบ ปกที่หมุนอยู่จึงคมชัดเหมือนมีวิดีโอซ่อนข้างหลัง */
+export function canBlur(pen) {
+  if (!('filter' in pen)) return false;
+  const was = pen.filter;
+  pen.filter = 'blur(1px)';
+  const works = pen.filter === 'blur(1px)';
+  pen.filter = was;
+  return works;
+}
+
+// เฉลี่ยทีละเส้นด้วยผลรวมเลื่อน เวลาจึงไม่ขึ้นกับรัศมี · เลยขอบใช้สีขอบ ขอบจอจะได้ไม่มืด
+function smear(data, line, start, step, count) {
+  const at = (i) => start + Math.min(count - 1, Math.max(0, i)) * step;
+  const span = SOFT_RADIUS * 2 + 1;
+  for (let k = 0; k < 3; k += 1) {
+    let sum = 0;
+    for (let i = -SOFT_RADIUS; i <= SOFT_RADIUS; i += 1) sum += data[at(i) + k];
+    for (let i = 0; i < count; i += 1) {
+      line[i] = sum / span;
+      sum += data[at(i + SOFT_RADIUS + 1) + k] - data[at(i - SOFT_RADIUS) + k];
+    }
+    for (let i = 0; i < count; i += 1) data[start + i * step + k] = line[i];
+  }
+}
+
+/** เบลอพิกเซลเอง · แก้ข้อมูลในที่เดิมเพราะเป็นบัฟเฟอร์ของ canvas */
+export function softBlur(data, width, height) {
+  const line = new Float32Array(Math.max(width, height));
+  for (let pass = 0; pass < SOFT_PASSES; pass += 1) {
+    for (let y = 0; y < height; y += 1) smear(data, line, y * width * 4, 4, width);
+    for (let x = 0; x < width; x += 1) smear(data, line, x * 4, width * 4, height);
   }
   return data;
 }
@@ -78,6 +117,9 @@ export function createCoverFlow(box) {
   const screen = canvasOf(WIDTH);
   const sharp = canvasOf(WIDTH);
   const [out, pen] = [screen.getContext('2d'), sharp.getContext('2d')];
+  const blurs = canBlur(out);
+  const soft = blurs ? null : canvasOf(SOFT_WIDTH);
+  const softPen = soft?.getContext('2d', { willReadFrequently: true });
   box.append(screen);
   let wanted = null;
   let img = null;
@@ -91,6 +133,15 @@ export function createCoverFlow(box) {
     const height = Math.max(60, Math.round((WIDTH * innerHeight) / Math.max(1, innerWidth)));
     if (screen.height !== height) screen.height = sharp.height = height;
   }
+  function paintSoft() {
+    const height = Math.round(screen.height / 2);
+    if (soft.height !== height) soft.height = height;
+    softPen.drawImage(sharp, 0, 0, SOFT_WIDTH, height);
+    const pixels = softPen.getImageData(0, 0, SOFT_WIDTH, height);
+    softBlur(pixels.data, SOFT_WIDTH, height);
+    softPen.putImageData(pixels, 0, 0);
+    out.drawImage(soft, 0, 0, screen.width, screen.height);
+  }
   function draw(time) {
     fit();
     const sec = time / 1000;
@@ -100,6 +151,7 @@ export function createCoverFlow(box) {
     drawScene(pen, now, sec);
     pen.globalAlpha = 1;
     if (fade === 1) old = null;
+    if (!blurs) return paintSoft();
     // วาดล้นขอบ ไม่งั้นขอบที่เบลอแล้วจะโปร่ง
     out.filter = `blur(${BLUR}px)`;
     out.drawImage(sharp, -BLUR * 2, -BLUR * 2, screen.width + BLUR * 4, screen.height + BLUR * 4);

@@ -1,6 +1,7 @@
 // โครงหน้าเว็บ: เมนูซ้าย หน้ากลาง แผงคิวขวา และแผ่น "กำลังเล่น" บนมือถือ
 // ตัวเล่น YouTube ห้ามถูกย้ายใน DOM (เพลงสะดุด) การเปลี่ยนหน้าจึงแค่สลับ data-page บน body แล้วให้ CSS ย้ายตำแหน่ง
 import { move } from './motion.js';
+import { bindShellSwipe } from './shell-swipe.js';
 
 const $ = (id) => document.getElementById(id);
 const PHONE = matchMedia('(max-width: 700px)');
@@ -107,14 +108,29 @@ export function createShell({ onPage, onPanel }) {
     paint();
     onPanel();
   }
-  $('side-toggle').addEventListener('click', () => {
-    side = body.dataset.side === 'on' ? 'off' : 'on';
+  function setSide(next) {
+    side = next;
     write(SIDE_KEY, side);
     const was = sideWidth();
     paint();
     // หน้าแรกมีปกเยอะ ขยับ padding ทีละเฟรมต้องวาดใหม่ทั้งหมด จึงวางที่ใหม่เลยแล้วเลื่อนด้วย transform
     const from = `translateX(${was - sideWidth()}px)`;
     if (page === 'home') for (const row of $('page-home').children) move(row, [{ transform: from }, { transform: 'none' }]);
+  }
+  $('side-toggle').addEventListener('click', () => setSide(body.dataset.side === 'on' ? 'off' : 'on'));
+  // แถบใสที่ขอบขวา: แผงหุบแล้วไม่เหลือตัวให้ปัด และถ้าจับที่หน้าแรกตรง ๆ จะแย่งนิ้วกับชั้นปก (shell.css)
+  const edge = Object.assign(document.createElement('div'), { className: 'swipe-edge' });
+  $('app').append(edge);
+  bindShellSwipe($('app'), {
+    zoneOf(target) {
+      if (PHONE.matches || body.classList.contains('is-gaming') || target.closest('.game, .transport, input, textarea')) return null;
+      if (target === edge) return 'edge';
+      if (target.closest('.side')) return 'side';
+      if (target.closest('.panel')) return 'panel';
+      return page === 'play' && target.closest('.stage') ? 'stage' : null;
+    },
+    state: () => ({ side: body.dataset.side, panel }),
+    apply: (which, next) => (which === 'side' ? setSide(next) : setPanel(next)),
   });
   $('panel-toggle').addEventListener('click', () => setPanel(panel === 'on' ? 'off' : 'on'));
   $('panel-close').addEventListener('click', () => setPanel('off'));
