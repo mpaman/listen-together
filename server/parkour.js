@@ -64,10 +64,12 @@ export function createWingPasses(secret = process.env.WING_PASS_SECRET, { open =
     if (passed.size >= MAX_PASSED) passed.delete(passed.values().next().value);
     passed.add(owner);
   }
-  const allowed = (socket) => open || socket.data.wings === true || passed.has(ownerOf(socket));
+  // เปิดให้ลองปีกได้ทุกคนโดยไม่แจกกรอบผู้พิชิตให้คนที่ยังไม่ผ่าน
+  const cleared = socket => socket.data.wings === true || passed.has(ownerOf(socket));
+  const allowed = socket => open || cleared(socket);
 
   function grant(socket, onGrant) {
-    const first = !allowed(socket);
+    const first = !cleared(socket);
     socket.data.wings = true;
     remember(ownerOf(socket));
     if (first) onGrant();
@@ -90,9 +92,10 @@ export function createWingPasses(secret = process.env.WING_PASS_SECRET, { open =
     });
     socket.on('parkour:claim', (token, ack) => {
       if (!allow()) return;
-      if (verifyPass(token, ownerOf(socket), key)) grant(socket, onGrant);
-      if (typeof ack === 'function') ack({ ok: allowed(socket) });
+      const valid = verifyPass(token, ownerOf(socket), key);
+      if (valid) grant(socket, onGrant);
+      if (typeof ack === 'function') ack({ ok: valid });
     });
   }
-  return { bind, allowed };
+  return { bind, allowed, cleared };
 }

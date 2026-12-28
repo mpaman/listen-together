@@ -96,7 +96,7 @@ export function forces(entry, before, now) {
   const dt = (now - before) / 1000;
   const { pos } = entry;
   let dx = 0, dy = 0, dz = 0, { vy } = entry;
-  const i = entry.grounded ? islandAt(pos.x, pos.z) : -1;
+  const i = entry.grounded ? islandAt(pos.x, pos.z, pos.y, 1) : -1;
   if (i >= 0) {
     const a = posOf(i, before), b = posOf(i, now), spin = islands[i].spin ?? 0, [bx, bz] = islands[i].belt ?? [0, 0];
     dx = b.x - a.x + spin * (pos.z - b.z) * dt + bx * dt;
@@ -144,6 +144,9 @@ export function obstacleHint(index, elapsed, age, pos) {
     const s = gateOf(g, elapsed);
     return (s.locked ? 'บานเกล็ดเปิดใน ' : 'บานเกล็ดปิดใน ') + sec(s.left);
   }
+  if (next.star === 'rise') return 'กระโดดซ้ำตอนใกล้ถึงจุดสูงสุด';
+  if (next.star === 'dash') return 'แดชจากขอบแท่น แล้วกระโดดข้ามช่องกว้าง';
+  if (next.star === 'turn') return 'เลี้ยวเข้าแนวผลึก แล้วเก็บแรงไว้แดช';
   if (next.kind === 'press') {
     const s = pressOf(next, elapsed);
     return s.left ? 'เครื่องตอกจะทุบใน ' + sec(s.left) : 'ทุบแล้ว รอหัวค้อนยกแล้วโดด';

@@ -182,7 +182,12 @@ function join() {
     lastEventSeq = res.state.event?.seq ?? 0; // เหตุการณ์ก่อนเราเข้าห้อง ไม่ต้องเด้ง
     applyState(res.state, true);
     for (const { name, face } of res.faces ?? []) setFace(name, face);
-    renderUsers(res.users);
+    renderUsers(res.users, res.frames ?? []);
+    // ขอคืนกรอบเมื่อเข้าห้องสำเร็จ แม้ยังไม่ได้เปิดฉาก 3D
+    try {
+      const pass = localStorage.getItem('chok.parkour.pass.v1');
+      if (pass && !document.documentElement.classList.contains('sky-winner')) socket.emit('parkour:claim', pass);
+    } catch { /* เบราว์เซอร์ที่ปิดพื้นที่เก็บข้อมูลยังรับกรอบได้ในรอบนี้ */ }
     library.refresh(); // ข้อความบนปุ่มคลังต่างกันระหว่างฟังคนเดียวกับห้องเพื่อน
     ui.renderChatHistory(res.chat ?? [], isMine);
     if (wantHost) requestHost({ silent: true }); // หลุดแล้วต่อใหม่ระหว่างเป็น host → ขอคืน (server รอไว้ 30 วิ)
@@ -359,10 +364,13 @@ socket.on('connect', () => {
 }); // หลุดแล้วต่อใหม่ → server ลืมเราแล้ว ต้อง join ซ้ำ
 socket.on('disconnect', () => mini?.setOnline(false));
 socket.on('state', (state) => applyState(state));
-let roomUsers = [];
-function renderUsers(users = roomUsers) {
+let roomUsers = [], roomFrames = [];
+function renderUsers(users = roomUsers, frames = roomFrames) {
   roomUsers = users;
-  ui.renderUsers(users, $('gate-name').value.trim());
+  roomFrames = frames;
+  const mine = frames.find(row => row.id === socket.id);
+  document.documentElement.classList.toggle('sky-winner', mine?.cleared === true);
+  ui.renderUsers(users, $('gate-name').value.trim(), frames, socket.id);
 }
 socket.on('radio:read', ({ videoId } = {}, ack) => readRadio(videoId).then(ack));
 socket.on('users', renderUsers);

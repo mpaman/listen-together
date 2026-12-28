@@ -3,7 +3,7 @@ import { BEAT, beatOf, bridges, fanOf, fans, islands, posOf, SAVES } from './sky
 import { ARM, armAngle, gateOf, gustOf, PRESS, pressOf, PENDULUM, pendulums, shutters, springs, swingOf } from './sky-trials.js';
 import { createPool, HUE, TAU } from './sky-kit.js';
 
-const SEEN = 5; // วาดเฉพาะแท่นใกล้ตัว ข้างหน้าไกลกว่านี้หมอกกลบแล้ว
+const SEEN = 8; // มองข้ามแกนหอไปเห็นแท่นอีกด้านได้
 const windy = bridges.find(b => b.wind);
 const byKind = kind => islands.flatMap((p, i) => (p.kind === kind ? [i] : []));
 const KIND = Object.fromEntries(['glider', 'record', 'feather', 'beat', 'belt', 'press'].map(k => [k, byKind(k)]));
@@ -11,7 +11,7 @@ const KIND = Object.fromEntries(['glider', 'record', 'feather', 'beat', 'belt', 
 export function buildMachines(scene, look) {
   const pool = createPool(scene, {
     'disc|wood': 60, 'disc|metal': 80, 'disc|glow': 40, 'hoop|metal': 60, 'hoop|glow': 60, 'rod|wood': 60, 'rod|metal': 60,
-    'box|wood': 120, 'box|metal': 40, 'box|glow': 120, 'ball|metal': 30, 'ball|glow': 12, 'feather|feather': 170, 'sail|cloth': 70, 'cone|metal': 30,
+    'box|wood': 120, 'box|metal': 40, 'box|glow': 200, 'ball|metal': 30, 'ball|glow': 12, 'feather|feather': 240, 'sail|cloth': 108, 'cone|metal': 30,
   }, look);
   const { put } = pool;
 
@@ -127,7 +127,9 @@ export function buildMachines(scene, look) {
   function saves(index, time) {
     for (const i of SAVES) {
       if (i < index - 6 || i > index + SEEN) continue;
-      const p = islands[i], on = index >= i, x = p.x + p.r * 0.8, z = p.z + p.r * 0.34, up = on ? 1.5 : 0.55;
+      const p = islands[i], on = index >= i, up = on ? 1.5 : .55;
+      const a = Math.atan2(p.x,p.z) + .62;
+      const x = p.x + Math.sin(a)*p.r*.92, z = p.z + Math.cos(a)*p.r*.92;
       put('rod', 'metal', HUE.brass, [x, p.y + 0.95, z], [0.028, 1.9, 0.028]);
       put('ball', on ? 'glow' : 'metal', on ? HUE.mint : HUE.iron, [x, p.y + 1.95, z], [0.08]);
       put('sail', 'cloth', on ? HUE.teal : 0x8b8494, [x, p.y + up, z], [0.66, 0.44, 1.6], [0, Math.sin(time * 2.4 + i) * 0.3 - 0.4, 0]);
@@ -195,7 +197,9 @@ export function buildMachines(scene, look) {
     for (const i of springs) {
       const p = islands[i], bounce = trial.index === i ? Math.sin(time * 10) * 0.012 : 0;
       for (const [k, c] of [[0.86, HUE.glow], [0.52, HUE.mint]]) put('hoop', 'glow', c, [p.x, p.y + 0.02 + bounce, p.z], [p.r * k, p.r * k, 0.3], [Math.PI / 2]);
-      for (const n of [0, 1, 2]) put('box', 'glow', HUE.mint, [p.x, p.y + 0.3 + n * 0.28 + (time * 0.5 % 0.28), p.z - p.r - 0.25], [0.5 - n * 0.1, 0.05, 0.05]);
+      const next = islands[i+1], a = Math.atan2(next.x-p.x,next.z-p.z);
+      const x = p.x + Math.sin(a)*(p.r+.25), z = p.z + Math.cos(a)*(p.r+.25);
+      for (const n of [0, 1, 2]) put('box', 'glow', HUE.mint, [x, p.y + .3 + n*.28 + (time*.5 % .28), z], [.5-n*.1,.05,.05],[0,a]);
     }
   }
 
@@ -210,7 +214,7 @@ export function buildMachines(scene, look) {
 
   return function update(trial, time) {
     const { index, elapsed: t } = trial;
-    const near = i => i >= index - 2 && i <= index + SEEN;
+    const near = i => Math.abs(i - index) <= SEEN;
     pool.begin();
     KIND.glider.filter(near).forEach(i => glider(i, t, time));
     KIND.record.filter(near).forEach(i => record(i, t, i === index || i === index + 1));
@@ -224,7 +228,7 @@ export function buildMachines(scene, look) {
     if (near(windy.index)) gust(t, time);
     if (near(shutters[0].index)) gates(t);
     if (springs.some(near)) drums(trial, time);
-    rotors(Math.max(0, index - 2), Math.min(islands.length - 1, index + SEEN), time);
+    rotors(Math.max(0, index - SEEN), Math.min(islands.length - 1, index + SEEN), time);
     pool.end();
   };
 }

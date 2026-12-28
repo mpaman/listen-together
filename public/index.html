@@ -44,6 +44,7 @@
   <link rel="stylesheet" href="/player.css">
   <link rel="stylesheet" href="/account.css">
   <link rel="stylesheet" href="/shell.css">
+  <link rel="stylesheet" href="/sky-run.css">
 </head>
 <body data-page="home">
   <!-- ไอคอนทั้งหมดอยู่ที่นี่ที่เดียว แล้วอ้างด้วย <use href="#i-..."> -->
@@ -456,10 +457,27 @@
           <canvas></canvas>
           <div class="lounge-layer" aria-hidden="true"></div>
           <button type="button" class="lounge-sky" id="map-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="map-panel" aria-label="แมพและเวลา"><span></span><b><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>แมพ</b></button>
+          <div class="map-flight" hidden>
+            <div class="flight-bar">
+              <button type="button" class="flight-return">กลับตัวละคร</button>
+              <span>ลากหมุนกล้อง <b>· WASD บิน · E ขึ้น · Q ลง · Shift เร่ง · Esc กลับ</b></span>
+            </div>
+            <div class="flight-pad" role="group" aria-label="บังคับกล้อง">
+              <button type="button" data-fly="forward" aria-label="เดินหน้า"><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg></button>
+              <button type="button" data-fly="left" aria-label="ซ้าย"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+              <button type="button" data-fly="back" aria-label="ถอยหลัง"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+              <button type="button" data-fly="right" aria-label="ขวา"><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+              <button type="button" data-fly="up" aria-label="บินขึ้น">ขึ้น</button>
+              <button type="button" data-fly="down" aria-label="บินลง">ลง</button>
+            </div>
+          </div>
           <section class="lounge-panel map-panel" id="map-panel" role="dialog" aria-labelledby="map-title" hidden>
             <header class="panel-head"><h3 id="map-title">แมพ</h3><button type="button" class="icon-btn panel-close" aria-label="ปิดแมพและเวลา"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></header>
             <p>เปลี่ยนให้ทุกคนในห้อง</p>
             <div class="map-cards" role="group" aria-label="เลือกแมพ"></div>
+            <button type="button" class="map-explore"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>ดูแมพ <small>บินสำรวจคนเดียว</small></button>
+            <button type="button" id="sky-go" hidden><svg class="icon" aria-hidden="true"><use href="#i-wing"/></svg> ปาร์กัวร์ · หอคอยดาวเหนือ</button>
+            <button type="button" id="sky-sound" aria-pressed="false" hidden>เสียงฉลองเมื่อผ่านด่าน</button>
             <div class="map-season">
               <h3>ฤดู</h3>
               <p>เห็นเฉพาะเครื่องคุณ</p>

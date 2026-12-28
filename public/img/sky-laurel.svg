@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 160" fill="none">
+  <defs>
+    <linearGradient id="gold" x1=".2" y1="0" x2=".7" y2="1">
+      <stop stop-color="#fff8bb"/><stop offset=".3" stop-color="#ffa52d"/><stop offset=".57" stop-color="#ffea87"/><stop offset="1" stop-color="#ae5317"/>
+    </linearGradient>
+    <linearGradient id="pearl" x2=".5" y2="1">
+      <stop stop-color="#fff"/><stop offset=".57" stop-color="#76fbf7"/><stop offset="1" stop-color="#1988ba"/>
+    </linearGradient>
+    <g id="side" stroke="#632e1c" stroke-width="1.45" stroke-linejoin="round">
+      <path fill="url(#gold)" d="M39 46Q18 41 4 24Q5 52 24 60L9 56Q14 74 25 78L13 76Q18 91 26 92L23 109L35 99Q26 64 39 46Z"/>
+      <path fill="url(#pearl)" d="M29 49L10 35Q15 52 29 57L15 49Q19 57 26 61L18 61Q23 69 27 70Z"/>
+      <path fill="url(#gold)" d="M28 90Q40 127 76 133L63 143L64 136Q49 139 34 128L49 129Q30 122 23 107L36 116Z"/>
+      <path fill="#fff6bc" stroke="none" d="M25 83L34 74L27 63L22 74Z"/>
+      <path fill="url(#pearl)" d="M28 80L34 74L28 65L24 74Z"/>
+    </g>
+  </defs>
+  <circle cx="80" cy="80" r="54" stroke="#39203a" stroke-width="10"/>
+  <circle cx="80" cy="80" r="54" stroke="url(#gold)" stroke-width="7"/>
+  <circle cx="80" cy="80" r="50" stroke="#fff5bc" stroke-width="2"/>
+  <circle cx="80" cy="80" r="59" stroke="#ffd575" stroke-width="1.8" stroke-dasharray="1 7.43" stroke-linecap="round"/>
+  <use xlink:href="#side"/><use xlink:href="#side" transform="translate(160 0) scale(-1 1)"/>
+  <g fill="url(#gold)" stroke="#733713" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M52 32L46 15L67 24L80 3L93 24L114 15L108 32Q80 21 52 32Z"/>
+    <path d="M80 38L67 24L80 9L93 24Z"/>
+    <path d="M54 128L72 131L80 122L88 131L106 128L90 139L80 154L70 139Z"/>
+    <path fill="url(#pearl)" d="M80 14L87 24L80 33L73 24ZM80 129L87 136L80 146L73 136Z"/>
+  </g>
+  <path fill="#fff" d="M77 21L80 16L82 22L86 24L81 25L80 29L78 25L74 24Z"/>
+</svg>

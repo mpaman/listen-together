@@ -65,6 +65,17 @@ test('บอกว่าถึงยอดเฉย ๆ ไม่ได้ปี
   assert.equal(passes.allowed(fakeSocket({ id: 'b' })), false);
 });
 
+test('เปิดปีกให้ทุกคนก็ยังต้องยืนยันการผ่านก่อนรับกรอบและแจกครั้งเดียว', () => {
+  const passes = createWingPasses(SECRET, { open: true });
+  let grants = 0, reply;
+  const guest = fakeSocket();
+  passes.bind(guest, { ready: () => true, allow: () => true, onGrant: () => { grants++; } });
+  guest.send('parkour:claim', '', res => { reply = res; });
+  assert.deepEqual([reply.ok, passes.allowed(guest), grants], [false, true, 0]);
+  for (let i = 0; i < 2; i++) guest.send('parkour:claim', signPass(null, 1, SECRET), res => { reply = res; });
+  assert.deepEqual([reply.ok, passes.cleared(guest), grants], [true, true, 1]);
+});
+
 test('ยังไม่ผ่านด่านคนอื่นไม่เห็นปีก แต่ที่เลือกไว้ไม่หาย', () => {
   const wish = Object.freeze({ cls: 1, wing: 3 });
   assert.deepEqual(wornLook(wish, false), { cls: 1 });

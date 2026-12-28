@@ -228,9 +228,9 @@ export function createSky({ scene, container, sun, hemi, lamps, softwareGpu, red
     const low = hexOf(cur.low);
     scene.background.setHex(low);
     scene.fog.color.setHex(low);
-    // เมืองรอบดาดฟ้าไกลราว 40-160 ม. หมอกต้องกลืนตึกไกลให้ซ้อนเป็นชั้น
-    scene.fog.near = inArena ? 26 : cur.fogNear * (city ? 0.75 : 1);
-    scene.fog.far = inArena ? 46 : cur.fogFar * (city ? 0.95 : 1);
+    // สถานีอโศกอยู่ห่างเกือบ 200 ม. ให้ตึกถัดจากแยกค่อย ๆ กลืนไปกับฟ้า
+    scene.fog.near = inArena ? 26 : cur.fogNear * (city ? 3.28 : 1);
+    scene.fog.far = inArena ? 46 : cur.fogFar * (city ? 2.95 : 1);
     hemi.color.setHex(hexOf(cur.amb));
     hemi.intensity = (inArena ? Math.max(cur.ambI, ARENA_MIN.ambI) : cur.ambI) + flash * 0.9;
     sun.color.setHex(hexOf(cur.key));

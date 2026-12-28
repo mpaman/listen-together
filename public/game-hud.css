@@ -300,6 +300,36 @@
 :is(.map-times, .map-seasons) .icon { width: 20px; height: 20px; }
 :is(.map-times, .map-seasons) button:hover { filter: brightness(1.12); }
 .map-panel :is(.map-times, .map-seasons) [aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.map-panel .map-explore {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px;
+  background: var(--surface-3); color: var(--text); border-radius: 12px; font-weight: 700; margin-bottom: 8px;
+}
+.map-explore small { font-weight: 400; opacity: .8; }
+.map-explore .icon { width: 20px; height: 20px; }
+.map-flight[hidden], .is-exploring :is(.world-mini, .parkour, .lounge-sky, .lounge-tag) { display: none; }
+.map-flight { position: absolute; inset: 0; z-index: 5; pointer-events: none; color: #fff; }
+.flight-bar { position: absolute; left: 10px; top: 10px; display: flex; align-items: center; gap: 8px; }
+.flight-bar span, .map-flight button {
+  background: rgb(12 19 30 / .84); color: white; padding: 8px 14px; border: 1px solid #ffffff30;
+  border-radius: 24px; font: 600 13px/1.4 var(--font-ui);
+}
+.flight-bar b { font-weight: 400; }
+.map-flight button { pointer-events: auto; cursor: pointer; min-height: 46px; touch-action: none; user-select: none; }
+.map-flight button:is(:active, :focus-visible) { background: #ffda95; color: #26190b; }
+.flight-pad { display: none; }
+@media (any-pointer: coarse), (max-width: 650px) {
+  .flight-bar b { display: none; }
+  .flight-pad {
+    display: grid; position: absolute; bottom: 12px; left: 12px; right: 12px;
+    grid-template-columns: repeat(3, 48px) 1fr 48px; gap: 4px;
+  }
+  .flight-pad button { height: 48px; display: grid; place-items: center; padding: 0; }
+  .flight-pad .icon { width: 22px; height: 22px; }
+  [data-fly="forward"] { grid-area: 1 / 2; }
+  [data-fly="up"] { grid-area: 1 / 5; }
+  [data-fly="down"] { grid-area: 2 / 5; }
+  [data-fly="left"], [data-fly="back"], [data-fly="right"] { grid-row: 2; }
+}
 .map-panel button:active { transform: scale(0.97); }
 .map-panel input { width: 100%; height: 40px; margin: 0; accent-color: var(--amber); }
 .map-clock { display: flex; justify-content: space-between; margin-top: -4px; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }

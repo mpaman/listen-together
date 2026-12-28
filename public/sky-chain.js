@@ -19,7 +19,7 @@ export function tether(me, mate, length, dt, blockedAt = skyLand.blockedAt) {
   const dist = Math.hypot(x, y, z), gap = dist - length;
   const holding = me.grounded && !mate.grounded && y < -0.5 && gap > -0.5;
   // เก็บโซ่สุดแล้วแต่ยังติดขอบแท่น: เพื่อนฉุดข้ามขอบให้ ไม่งั้นห้อยคาอยู่ใต้ขอบเพราะโซ่ไม่ตึงพอจะยกต่อ
-  if (!me.grounded && mate.grounded && length <= CHAIN.min + 0.05 && gap < 0.4 && y > -LIP) {
+  if (!me.grounded && mate.grounded && length <= CHAIN.min + 0.05 && gap < 0.4 && y > -LIP && me.vy <= 0) {
     const flat = Math.hypot(x, z) || 1, move = CHAIN.climb * dt, dy = move, dx = x / flat * move, dz = z / flat * move;
     const free = !blockedAt(me.pos.x + dx, me.pos.z + dz, me.pos.y + dy, AIR_STEP);
     return { ...STILL, dy, dx: free ? dx : 0, dz: free ? dz : 0, dvx: -me.vel.x, dvy: -me.vy, dvz: -me.vel.z, taut: true, hanging: true };
@@ -50,11 +50,13 @@ export function tether(me, mate, length, dt, blockedAt = skyLand.blockedAt) {
 }
 
 // ปีนโซ่กับสาวโซ่: คืนความยาวที่ "เก็บ" ไว้ฝั่งเรา ยืนพื้นทั้งคู่แล้วค่อยคลายกลับเต็มเส้น
-export function nextReel(reel, { hanging, holding, mateDown }, { climb, haul }, dt) {
+export function nextReel(reel, { hanging, holding, mateDown, otherReel = 0 }, { climb, haul }, dt) {
   const max = CHAIN.length - CHAIN.min;
+  // ทั้งคู่สาวพร้อมกันได้ แต่เมื่อยืนได้แล้วต้องคลายจากความยาวที่เก็บได้จริง
+  if (mateDown) return Math.max(0, Math.min(reel, max - otherReel) - CHAIN.relax * dt);
   if (hanging && climb) return Math.min(max, reel + CHAIN.climb * dt);
   if (holding && haul) return Math.min(max, reel + CHAIN.haul * dt);
-  return mateDown ? Math.max(0, reel - CHAIN.relax * dt) : reel;
+  return reel;
 }
 
 export function createLink({ socket, serverNow = Date.now, input = () => ({}) }) {
@@ -123,7 +125,7 @@ export function createLink({ socket, serverNow = Date.now, input = () => ({}) })
       }
       if (!mate.target) return;
       follow(dt);
-      reel = nextReel(reel, { ...state, mateDown: me.grounded && mate.grounded }, input(), dt);
+      reel = nextReel(reel, { ...state, mateDown: me.grounded && mate.grounded, otherReel: mate.reel }, input(), dt);
       state = tether(me, mate, chainLength(reel, mate.reel), dt);
       me.pos.x += state.dx;
       me.pos.y += state.dy;

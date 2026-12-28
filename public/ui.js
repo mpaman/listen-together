@@ -470,7 +470,7 @@ function repaintPeople() {
 }
 
 // รายชื่อในหน้า "ฟังกับเพื่อน" และจำนวนคนในเมนู
-export function renderUsers(users, myName = '') {
+export function renderUsers(users, myName = '', frames = [], myId = null) {
   setRoomLooks(users); // แจกสัตว์/สีไม่ให้ซ้ำในห้องก่อนวาดทุกครั้งที่รายชื่อเปลี่ยน
   repaintPeople();
   const inRoom = !document.body.classList.contains('is-solo') && users.length > 0;
@@ -480,10 +480,16 @@ export function renderUsers(users, myName = '') {
   $('people-count').textContent = `อยู่ในห้อง ${users.length} คน`;
   let markedMe = false; // ชื่อซ้ำกันได้ → มาร์ค "คุณ" แค่คนแรกที่ชื่อตรง
   $('people-list').replaceChildren(
-    ...users.map((name) => {
+    ...users.map((name, index) => {
       const li = el('li', 'person');
-      li.append(avatar(name), el('span', 'person-name', name));
-      if (!markedMe && name === myName) {
+      const portrait = avatar(name);
+      if (frames[index]?.cleared) {
+        portrait.classList.add('sky-frame');
+        portrait.setAttribute('role', 'img');
+        portrait.setAttribute('aria-label', 'ผ่านด่านหอคอยดาวเหนือแล้ว');
+      }
+      li.append(portrait, el('span', 'person-name', name));
+      if (frames[index] ? frames[index].id === myId : !markedMe && name === myName) {
         markedMe = true;
         li.append(el('span', 'person-me', 'คุณ'));
       }

@@ -5,6 +5,7 @@ import { Scene, Vector3 } from 'three';
 import { aim, climbStep, islandAt, islands, ladderAt, posOf, setClock, skyLand } from '../public/sky-land.js';
 import { forces, jumpSpeed, trapHit } from '../public/sky-trials.js';
 import { AIR_STEP, STEP_UP } from '../public/lounge-terrain.js';
+import { createStride, DASH_SPEED } from '../public/sky-stride.js';
 import { createParkour } from '../public/lounge-parkour.js';
 
 const source = readFileSync(new URL('../public/lounge.js', import.meta.url), 'utf8');
@@ -28,21 +29,26 @@ export function openGame(socket = null, link = null) {
 }
 
 // หนึ่งเฟรมของเกม: ลำดับเดียวกับ step() → parkour.tick → updateMe → updateVertical
-export function frame({ game, p }, now, dt, { run, jump, at }) {
+export function frame({ game, p }, now, dt, { run, jump, at, dash = false, twice = false }) {
   game.tick(p, false, now);
-  if (jump && now - p.groundedAt <= G.COYOTE_MS && !ladderAt(p.pos.x, p.pos.z)) {
-    p.vy = game.jump(G.JUMP_SPEED);
-    p.groundedAt = -Infinity;
+  const stride = game.stride ??= createStride();
+  if ((jump || twice) && !ladderAt(p.pos.x, p.pos.z, p.pos.y)) {
+    const vy = stride.leap(game.jump(G.JUMP_SPEED), now - p.groundedAt <= G.COYOTE_MS);
+    if (vy) {
+      p.vy = vy;
+      p.groundedAt = -Infinity;
+    }
   }
+  const fast = stride.step(dt, dash, run, p.grounded && !p.vy);
   const to = at ?? (run ? game.next() : null);
   const dx = to ? to.x - p.pos.x : 0, dz = to ? to.z - p.pos.z : 0, len = Math.hypot(dx, dz);
-  const want = Math.min(G.RUN_SPEED, len * 6);
+  const want = Math.min(fast ? DASH_SPEED : G.RUN_SPEED, len * 6);
   const k = 1 - Math.exp(-dt * (game.loose?.() ? LOOSE : len > 0 ? 10 : 7));
   p.vel.x += ((len > 0 ? dx / len * want : 0) - p.vel.x) * k;
   p.vel.z += ((len > 0 ? dz / len * want : 0) - p.vel.z) * k;
   const [mx, mz] = climbStep(p.pos, p.vel.x, p.vel.z, dt);
   slide(p, p.pos.x + mx, p.pos.z + mz);
-  const floorY = skyLand.supportAt(p.pos.x, p.pos.z), was = p.grounded;
+  const floorY = skyLand.supportAt(p.pos.x, p.pos.z, p.pos.y, p.grounded ? STEP_UP : AIR_STEP), was = p.grounded;
   p.vy -= G.GRAVITY * dt;
   p.pos.y += p.vy * dt;
   p.grounded = p.pos.y <= floorY || (was && p.vy <= 0 && p.pos.y - floorY < G.SNAP_DOWN);
@@ -68,12 +74,13 @@ export function press(index, p, elapsed) {
   const next = islands[index + 1];
   if (next.climb || next.bridge) return { run: true, jump: false };
   const here = posOf(index, elapsed), to = aim(index, p.pos);
+  if (next.star === 'rise' && !p.grounded && p.vy < .75) return { run:true, twice:true };
   const x = p.pos.x - here.x, z = p.pos.z - here.z;
-  if (Math.hypot(x, z) > here.r + 0.2) return { run: true, jump: false }; // เฟรมที่เพิ่งแตะแท่นใหม่ ยังไม่กดกระโดดซ้ำ
+  if (Math.hypot(x, z) > here.r + 0.2) return { run: true, dash: next.star === 'dash', jump: false }; // เฟรมที่เพิ่งแตะแท่นใหม่ ยังไม่กดกระโดดซ้ำ
   const leaving = (to.x - p.pos.x) * x + (to.z - p.pos.z) * z > -0.05;
   const seen = { x: p.pos.x + p.vel.x * SEE_MS / 1000, y: p.pos.y, z: p.pos.z + p.vel.z * SEE_MS / 1000 };
   const danger = here.y !== undefined && islands[index].kind === 'record' && trapHit(index, seen, elapsed + SEE_MS);
-  return { run: true, jump: p.grounded && (Boolean(danger) || (leaving && here.r - Math.hypot(x, z) < EDGE_JUMP)) };
+  return { run: true, dash: next.star === 'dash', jump: p.grounded && (Boolean(danger) || (leaving && here.r - Math.hypot(x, z) < EDGE_JUMP)) };
 }
 
 export const standing = (i, elapsed) => ({
@@ -104,8 +111,8 @@ export function attempt(index, from, elapsed, age, wait, dt = 1 / 60) {
     frame({ game, p }, now, dt, keys);
     if (trapHit(index, p.pos, now)) return null;
     if (p.pos.y < islands[index].y - 3) return null;
-    if (!p.grounded || ladderAt(p.pos.x, p.pos.z)) continue;
-    if (islandAt(p.pos.x, p.pos.z) === index + 1) return { p, took: t };
+    if (!p.grounded || ladderAt(p.pos.x, p.pos.z, p.pos.y)) continue;
+    if (islandAt(p.pos.x, p.pos.z, p.pos.y) === index + 1) return { p, took: t };
   }
   return null;
 }
