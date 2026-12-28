@@ -5,12 +5,12 @@ import { actionOf } from './keybinds.js';
 import { aim, islandAt, islands, ladderAt, posOf, SAVES, setClock, skyLand } from './sky-land.js';
 import { forces, jumpSpeed, obstacleHint, trapHit } from './sky-trials.js';
 import { WINGWRIGHT, groundAt } from './lounge-terrain.js';
-import { WINGS_FOR_ALL } from './wing-options.js';
+import { createSkyHud } from './sky-hud.js';
 import { CHAIN } from './sky-chain.js';
 
 const FINISH = islands.length - 1;
-const BEST_KEY = 'chok.parkour.wingwright.v2';
-const DUO_KEY = 'chok.parkour.duo.v1';
+const BEST_KEY = 'chok.parkour.tower.v1';
+const DUO_KEY = 'chok.parkour.tower.duo.v1';
 export const PASS_KEY = 'chok.parkour.pass.v1';
 const TALK_RANGE = 1.5;
 const FALL_LIMIT = 3;
@@ -31,7 +31,7 @@ function keep(key, value) {
   try { localStorage.setItem(key, String(value)); } catch { /* ปิดพื้นที่เก็บข้อมูล: ยังใช้ค่าในหน้านี้ได้ */ }
 }
 
-export function createParkour(scene, container, move, { socket = null, link = null, guide = null, onNotice = () => {} } = {}) {
+export function createParkour(scene, container, move, { socket = null, link = null, guide = null, stride = null, atWorkshop = () => true, onNotice = () => {} } = {}) {
   const panel = document.createElement('div');
   panel.className = 'parkour';
   panel.innerHTML = '<span></span><button type="button">Parkour</button><button type="button" hidden>ออก</button>';
@@ -45,7 +45,17 @@ export function createParkour(scene, container, move, { socket = null, link = nu
   ring.rotation.x = -Math.PI / 2;
   ring.visible = false;
 
-  const trial = { index: 0, elapsed: 0, age: 0 };
+  const trial = { index: 0, elapsed: 0, age: 0, victory: -1 };
+  const hud = stride ? createSkyHud(container) : null;
+  const shortcut = container.querySelector?.('#sky-go');
+  const soundButton = container.querySelector?.('#sky-sound');
+  let round = 0, preview = false;
+  const cleared = () => document.documentElement?.classList.contains('sky-winner') ?? false;
+  if (shortcut) shortcut.onclick = () => {
+    if (!available || !exit.hidden) return;
+    container.querySelector('#map-panel .panel-close').click();
+    begin();
+  };
   let best = Number(recall(BEST_KEY)) || 0;
   let duoBest = Number(recall(DUO_KEY)) || 0;
   let sent = 0;
@@ -58,18 +68,6 @@ export function createParkour(scene, container, move, { socket = null, link = nu
   let notice = '';
   let player;
   let lastPaint = -Infinity;
-  let hasPass = false;
-
-  // ใบผ่านด่านจากครั้งก่อน: ยื่นทุกครั้งที่ต่อเซิร์ฟเวอร์ใหม่ (เซิร์ฟเวอร์ตรวจลายเซ็นเอง)
-  function claim() {
-    const pass = recall(PASS_KEY);
-    if (pass) socket.emit('parkour:claim', pass, res => { hasPass = res?.ok === true; });
-  }
-  if (socket) {
-    socket.on('connect', claim);
-    if (socket.connected) claim();
-  }
-
   const duo = () => Boolean(link?.active());
   // โดนโซ่เหวี่ยงข้ามแท่นได้ในโหมดคู่ เซิร์ฟเวอร์นับทีละแท่น จึงรายงานแท่นที่ข้ามให้ครบ
   function reportUpTo(step) {
@@ -79,13 +77,18 @@ export function createParkour(scene, container, move, { socket = null, link = nu
   }
 
   function report(step) {
-    if (!socket) return;
+    if (!socket || preview) return;
     if (step < FINISH) return socket.emit('parkour:step', step);
+    const id = round, previously = cleared();
     socket.timeout(ACK_MS).emit('parkour:step', step, (err, res) => {
-      if (err || !res?.ok) return onNotice('ถึงยอดแล้ว แต่เซิร์ฟเวอร์ยืนยันรอบนี้ไม่ได้ ลองใหม่อีกรอบ');
-      if (res.pass) keep(PASS_KEY, res.pass);
-      onNotice(hasPass ? 'ผ่านด่านอีกครั้ง' : WINGS_FOR_ALL ? 'ผ่านด่านบนเมฆแล้ว' : 'ได้สิทธิ์สวมปีกแล้ว เลือกปีกได้ในหน้าแต่งตัว');
-      hasPass = true;
+      if (res?.ok && res.pass) keep(PASS_KEY, res.pass);
+      // ผลยืนยันรอบเก่าห้ามไปทับหน้าจอของคนที่กดเริ่มใหม่ทันที
+      if (round !== id) return;
+      if (err || !res?.ok) {
+        hud?.reward('failed');
+        return onNotice('ถึงยอดแล้ว แต่เซิร์ฟเวอร์ยืนยันรอบนี้ไม่ได้ ลองใหม่อีกรอบ');
+      }
+      hud?.reward(previously ? 'repeat' : 'unlocked');
     });
   }
 
@@ -113,6 +116,11 @@ export function createParkour(scene, container, move, { socket = null, link = nu
   }
 
   function close() {
+    if (!exit.hidden) {
+      round++;
+      hud?.reset();
+      trial.victory = -1;
+    }
     started = null;
     ring.visible = false;
     exit.hidden = true;
@@ -126,6 +134,7 @@ export function createParkour(scene, container, move, { socket = null, link = nu
       || 'จุดเซฟถัดไป ' + ((SAVES.find(s => s > index) ?? FINISH) + 1);
     label.textContent = (message || warning || hint) + ' · ' + (index + 1) + '/' + islands.length + ' · ' + seconds(trial.elapsed)
       + (record() ? ' · ดีสุด ' + seconds(record()) : '');
+    hud?.paint(trial, stride, message || warning || hint, record());
     lastPaint = now;
   }
   const record = () => (duo() ? duoBest : best);
@@ -137,16 +146,20 @@ export function createParkour(scene, container, move, { socket = null, link = nu
     return taut ? 'โซ่ตึงแล้ว รอ ' + mate.name : '';
   }
 
-  const nearGate = () => Boolean(player?.grounded && player.pos.distanceTo(gate) <= TALK_RANGE);
+  const nearGate = () => Boolean(atWorkshop() && player?.grounded && player.pos.distanceTo(gate) <= TALK_RANGE);
 
   function begin() {
     if (!player || !available) return;
     sent = 0;
+    preview = false;
+    round++;
+    trial.victory = -1;
+    hud?.reset();
     panel.hidden = false;
     index = 0;
     started = performance.now();
     landedAt = started;
-    notice = '';
+    notice = 'กระโดดซ้ำกลางอากาศได้อีก 1 ครั้ง';
     syncClock(started);
     move(spot(0), spot(1));
     socket?.emit('parkour:start');
@@ -169,9 +182,12 @@ export function createParkour(scene, container, move, { socket = null, link = nu
 
   function complete(now) {
     const elapsed = duo() ? trial.elapsed : now - started;
-    const fastest = !record() || elapsed < record();
+    const fastest = !preview && (!record() || elapsed < record());
     if (fastest && duo()) keep(DUO_KEY, duoBest = elapsed);
     else if (fastest) keep(BEST_KEY, best = elapsed);
+    syncClock(now);
+    trial.victory = 0;
+    hud?.finish(elapsed, fastest);
     paint(now, fastest ? 'สถิติใหม่!' : 'ถึงยอดแล้ว');
     started = null;
     ring.visible = false;
@@ -181,7 +197,7 @@ export function createParkour(scene, container, move, { socket = null, link = nu
     panel.hidden = !nearGate();
     guide?.greet(!panel.hidden);
     if (panel.hidden || label.textContent) return;
-    label.textContent = hasPass ? 'โรงช่างปีก · ผ่านด่านแล้ว วิ่งทำเวลาได้อีก' : WINGS_FOR_ALL ? 'โรงช่างปีก · ปีกหยิบไปสวมได้เลย หรือขึ้นไปลองด่านบนเมฆ' : 'โรงช่างปีก · ผ่านด่านบนเมฆแล้วรับปีกไปสวม';
+    label.textContent = cleared() ? 'โรงช่างปีก · ลองทำลายสถิติของคุณ' : 'โรงช่างปีก · พิชิตยอดเพื่อรับกรอบปีกดาวเหนือ';
     const action = actionOf('KeyF');
     start.textContent = !action || action === 'attack' ? 'F · ขึ้นไปลอง' : 'ขึ้นไปลอง';
   }
@@ -224,6 +240,10 @@ export function createParkour(scene, container, move, { socket = null, link = nu
     player = entry;
     clockNow = now;
     available = Boolean(entry && !blocked);
+    if (shortcut && shortcut.hidden === available) {
+      shortcut.hidden = !available;
+      soundButton.hidden = !available;
+    }
     if (blocked || !entry) return;
     if (exit.hidden) return invite(entry);
     if (started === null) {
@@ -247,20 +267,21 @@ export function createParkour(scene, container, move, { socket = null, link = nu
   }
 
   function summit(now) {
-    reportUpTo(FINISH);
     complete(now);
+    if (preview) hud?.reward('preview');
+    else reportUpTo(FINISH);
   }
   function land(entry, now) {
     // ตรวจระดับเท้าด้วย เพราะยืนชิดหน้าผาจากพื้นด้านล่างได้
     const { x, y, z } = entry.pos;
-    if (ladderAt(x, z)) return;
-    const landed = islandAt(x, z);
+    if (ladderAt(x, z, y)) return;
+    const landed = islandAt(x, z, y);
     if (landed < 0 || landed === index) return;
     if (Math.abs(posOf(landed).y - y) > 0.2) return;
     if (landed !== index + 1 && !duo()) return reset(now, 'ข้ามแท่นไม่ได้');
     index = landed;
     landedAt = now;
-    notice = '';
+    notice = SAVES.includes(index) ? 'บันทึกจุดพักแล้ว' : '';
     if (index < FINISH) reportUpTo(index);
     else if (!duo()) return summit(now);
     syncClock(now);
@@ -295,7 +316,7 @@ export function createParkour(scene, container, move, { socket = null, link = nu
     return true;
   }
   function pick(raycaster) {
-    if (!available || !guide || !exit.hidden || !guide.hit(raycaster)) return false;
+    if (!available || !atWorkshop() || !guide || !exit.hidden || !guide.hit(raycaster)) return false;
     begin();
     return true;
   }
@@ -310,7 +331,11 @@ export function createParkour(scene, container, move, { socket = null, link = nu
     hanging: () => duo() && link.state().hanging,
     panel, link,
     active: () => started !== null,
+    animate(dt) {
+      if (trial.victory >= 0) trial.victory = Math.min(6, trial.victory + dt);
+    },
     debugAt(i) {
+      preview = true;
       index = i;
       landedAt = performance.now();
       syncClock(landedAt);

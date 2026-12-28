@@ -332,6 +332,7 @@ export function createAvatar(look) {
       flat: Math.max(sitK, lieK, swim === null ? 0 : .7),
     });
     // ในตู้เปิดปีกให้ดูได้โดยไม่ต้องให้ตัวละครลอยหรือเริ่มท่าบิน
+    if (wingRig) wingRig.mount.visible = !opts.celebrating;
     if (opts.previewWings) wingRig?.update(1, clock);
     else wingRig?.update(body.flight.state.open, clock, { flight: body.flight.state, lying: lieK });
     if (crown) {

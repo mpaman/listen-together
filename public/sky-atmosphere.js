@@ -49,8 +49,9 @@ export function cloudSea(scene, path, rand) {
   const count = 90, geo = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry());
   const at = new Float32Array(count * 4);
   for (let i = 0; i < count; i += 1) {
-    const near = path[Math.floor(rand() * path.length)], side = rand() < 0.5 ? -1 : 1, off = 3 + rand() * 30;
-    at.set([near.x + side * off, near.y - 5 - rand() * 9 - off * 0.05, near.z + (rand() - 0.5) * 12, 7 + rand() * 12], i * 4);
+    const y = path[Math.floor(rand() * path.length)].y - 5 - rand()*8;
+    const a = rand()*Math.PI*2, radius = 29 + rand()*23;
+    at.set([Math.cos(a)*radius, y, Math.sin(a)*radius, 7 + rand()*12], i*4);
   }
   geo.setAttribute('at', new T.InstancedBufferAttribute(at, 4));
   geo.instanceCount = count;

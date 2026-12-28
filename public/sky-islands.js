@@ -1,11 +1,12 @@
 // ฉากด่าน "โรงช่างปีกเหนือเมฆ": เกาะหินมีสวนเป็นจุดพัก แท่นไม้ลอยด้วยใบพัด และโต๊ะช่างกับโครงปีกค้างงานอยู่ตามทาง
 // ของที่วางบนแท่นอยู่ริมขอบด้านข้างหรือด้านหลังเท่านั้น แนวกระโดดกลางแท่นต้องโล่ง
 import * as T from 'three';
-import { bridges, climbs, fans, islands, SAVES, skyLand } from './sky-land.js';
+import { bridges, climbs, CORE_RADIUS, fans, islands, SAVES, skyLand } from './sky-land.js';
 import { PENDULUM, pendulums, PRESS, shutters } from './sky-trials.js';
 import { cascade, cascadeMaterial, cloudSea, eveningEnv, flowerMaterial, glow, sunset } from './sky-atmosphere.js';
 import { createKit, HUE, shapes, TAU } from './sky-kit.js';
 import { workshop } from './sky-props.js';
+import { createSpectacle, finishCamera } from './sky-spectacle.js';
 import { buildMachines } from './sky-machines.js';
 
 const FLAT = [Math.PI / 2, 0, 0];
@@ -156,13 +157,22 @@ function scenery(kit, rand, env) {
   function bunting() {
     for (const p of islands) {
       if (p.kind !== 'garden' || p === summit) continue;
-      const x = p.x - p.r * 0.86, a = [x, p.y + 1.75, p.z + p.r * 0.45], b = [x, p.y + 1.75, p.z - p.r * 0.45];
+      const yaw = Math.atan2(p.x,p.z);
+      const point = t => {
+        const a = yaw + (t-.5)*.84;
+        return [p.x+Math.sin(a)*p.r, p.y+1.5, p.z+Math.cos(a)*p.r];
+      };
+      const a = point(0), b = point(1);
       for (const q of [a, b]) beam([q[0], p.y - 0.05, q[2]], q, 0.03, HUE.walnut);
-      const n = 7, spot = t => [x, a[1] - Math.sin(t * Math.PI) * 0.26, a[2] + (b[2] - a[2]) * t];
+      const n = 7, spot = t => {
+        const q = point(t);
+        q[1] -= Math.sin(t * Math.PI) * .26;
+        return q;
+      };
       for (let i = 0; i < n; i += 1) {
         beam(spot(i / n), spot((i + 1) / n), 0.009, HUE.rope, 'cloth');
         const [fx, fy, fz] = spot((i + 0.5) / n);
-        add('sail', 'cloth', [HUE.rust, HUE.sail, HUE.teal][i % 3], [fx, fy, fz], [0.26, 0.2, 0.6], [0, Math.PI / 2, -Math.PI / 2]);
+        add('sail', 'cloth', [HUE.rust, HUE.sail, HUE.teal][i % 3], [fx, fy, fz], [0.26, 0.2, 0.6], [0, yaw, -Math.PI / 2]);
       }
     }
   }
@@ -306,6 +316,76 @@ function scenery(kit, rand, env) {
     },
   };
 
+  // แกนหออยู่ใต้ลานยอดสุด ขอบโลหะมีรัศมีเดียวกับแนวชนและมีแถบสีบอกช่วงความสูง
+  function clockTower() {
+    const r = CORE_RADIUS, h = summit.y - .55;
+    add('disc', 'rock', 0x364055, [0, h/2 - 6, 0], [r-.26, h+12, r-.26]);
+    ringOf(12, r-.2, (x,z,a,i) => {
+      add('box','metal', HUE.copper, [x,h/2-6,z], [.18,h+12,.2], [0,a]);
+      if (i%2) return;
+      add('box','metal', HUE.brass,[x,h/2-6,z], [.07,h+12,.32], [0,a]);
+    });
+    for (let i=0; i<SAVES.length; i++) {
+      const bottom = islands[SAVES[i]].y - 1;
+      const top = i+1 < SAVES.length ? islands[SAVES[i+1]].y - 1 : h;
+      const accent = [HUE.teal, HUE.rust, 0x385169, 0x804455][Math.floor(i/3)];
+      add('disc','metal',accent,[0,bottom,0],[r,.6,r]);
+      for (const y of [bottom-.32,bottom+.32]) {
+        add('disc','metal',HUE.brass,[0,y,0],[r+.02,.08,r+.02]);
+      }
+      ringOf(12,r-.21,(x,z,a,n) => {
+        const mid = (top+bottom)/2;
+        const ht = Math.min(3.5, (top-bottom)*.62);
+        const pane = (n+i)%3 ? 0x28455d : 0xffce88;
+        add('box','metal',accent,[x,mid,z],[.85,ht,.11],[0,a]);
+        add('box',pane===0xffce88?'glow':'metal',pane,[x,mid,z],[.63,ht-.26,.14],[0,a]);
+        add('box','metal',HUE.iron,[x,mid,z],[.055,ht,.18],[0,a]);
+        for (const dy of [-.21,.21]) add('box','metal',HUE.brass,[x,mid+ht*dy,z],[.72,.055,.18],[0,a]);
+      },TAU/24);
+    }
+    for (const level of [9,24,40,50]) {
+      const y = islands[level].y + 1.4;
+      ringOf(4,r,(x,z,a) => {
+        const at = (u,v,d) => [x+Math.cos(a)*u+Math.sin(a)*d,y+v,z-Math.sin(a)*u+Math.cos(a)*d];
+        add('disc','metal',HUE.night,at(0,0,0),[1.4,.22,1.4],[Math.PI/2,a]);
+        add('hoop','metal',HUE.brass,at(0,0,.13),[1.39,1.39,1.3],[0,a]);
+        ringOf(12,1.14,(u,v,b,n) => {
+          add('box','glow',0xffde9a,at(u,v,.125),[n%3?.042:.09,n%3?.14:.27,.04],[0,a,-b]);
+        });
+        for (const [u,v] of [[-.61,.39],[.46,.86]]) beam(at(0,0,.17),at(u,v,.17),.045,HUE.brass,'metal');
+        add('ball','glow',HUE.glow,at(0,0,.2),[.1]);
+      });
+    }
+  }
+
+  function waymark(p, next) {
+    const a = Math.atan2(next.x-p.x,next.z-p.z);
+    for (const k of [.47,.7]) {
+      const x = p.x + Math.sin(a)*p.r*k, z = p.z + Math.cos(a)*p.r*k;
+      for (const side of [-1,1]) {
+        const b = a + Math.PI + side*.98;
+        const color = next.star === 'dash' ? 0xffa137 : next.star === 'rise' ? HUE.mint : 0xffefb8;
+        beam([x,p.y+.055,z],[x+.32*Math.sin(b),p.y+.055,z+.32*Math.cos(b)],.034,color,'glow');
+      }
+    }
+  }
+
+  function starGate(p, i) {
+    const {x,y,z,r} = p;
+    const ice = p.star === 'dash' ? 0xffaf52 : 0x60ebed;
+    const a = Math.atan2(islands[i+1].x-islands[i-1].x, islands[i+1].z-islands[i-1].z);
+    for (const side of [-1,1]) {
+      for (let n = 0; n < 3; n++) {
+        const h = [.64,1.35,.92][n], d = side*(r + .25 + .24*n);
+        const dx = x + d*Math.cos(a), dz = z - d*Math.sin(a);
+        add('shard','metal',HUE.brass,[dx,y-.49,dz],[.21,.85,.21],[0,0,Math.PI]);
+        add('shard','glow',ice,[dx,y+h/2-.18,dz],[.16,h,.16],[0,a,-side*(.08+.12*n)]);
+      }
+    }
+    add('hoop', 'glow', ice, [x,y+.035,z], [r*.89,r*.89,.38], FLAT);
+  }
+
+  clockTower();
   islands.forEach((p, i) => {
     if (p.kind === 'garden') {
       rockIsland(p);
@@ -315,6 +395,8 @@ function scenery(kit, rand, env) {
     else if (p.kind === 'drum') drum(p);
     else if (p.kind === 'belt') chassis(p);
     else if (p.kind === 'press') { chassis(p); pressFrame(p); }
+    if (p.star) starGate(p,i);
+    if (p !== summit && ['garden','deck'].includes(p.kind)) waymark(p,islands[i+1]);
     props[i]?.(p);
   });
   bridges.forEach(bridge);
@@ -331,15 +413,16 @@ function scenery(kit, rand, env) {
   }
   for (const [i, s, r, dy] of [[25, -1, 3.4, -1], [26, 1, 4.6, 0.5], [28, -1, 5.2, 1.6], [29, 1, 3, -2]]) {
     const p = islands[i];
-    gear(p.x + s * (7 + r), p.y + dy, p.z, r, [0, s * -0.9, 0.2], s > 0 ? 0x9a7a4a : 0x8c5a3c);
+    const angle = i*2.4 + s*.4;
+    gear(Math.cos(angle)*23, p.y + dy, Math.sin(angle)*23, r, [0, -angle + Math.PI/2, 0.2], s > 0 ? 0x9a7a4a : 0x8c5a3c);
   }
   bunting();
 
-  // เกาะไกลเรียงตามแนวด่าน ห่างพอไม่ให้สับสนกับทางเดิน
-  for (let i = 0; i < 31; i += 1) {
-    const side = i % 2 ? 1 : -1, z = 8 - i * 6.6, x = side * (13 + rand() * 17) + 1.5;
-    const near = islands.reduce((a, b) => (Math.abs(b.z - z) < Math.abs(a.z - z) ? b : a));
-    const y = near.y - 5 + rand() * 9, r = 1.6 + rand() * 2.6;
+  // เกาะฉากหลังล้อมรอบทางวนทุกระดับ โดยเว้นวงด้านในไว้สำหรับทางกระโดดและกล้อง
+  for (let i = 0; i < 36; i += 1) {
+    const side = i % 2 ? 1 : -1, angle = i*2.4, radius = 28 + rand()*17;
+    const x = Math.cos(angle)*radius, z = Math.sin(angle)*radius;
+    const y = i/36*summit.y - 6 + rand()*7, r = 1.6 + rand()*2.6;
     rockIsland({ x, y, z, r });
     if (i % 4 === 1) windmill(x, y, z, 0.8 + rand() * 0.5, rand());
     else if (i % 4 === 3) tree(x, y, z, 1 + rand() * 0.5, side);
@@ -349,7 +432,9 @@ function scenery(kit, rand, env) {
 
 function balloons(kit) {
   const { add, beam } = kit;
-  for (const [x, y, z, c, s] of [[-11, 6, -26, HUE.rust, 1.3], [17, 8, -52, HUE.teal, 1.6], [-12, 13, -78, 0xe6b04c, 1.5], [17, 20, -100, HUE.rust, 1.4], [-11, 25, -128, HUE.teal, 1.6], [19, 31, -146, 0xe6b04c, 1.8], [-13, 33, -166, HUE.rust, 1.5]]) {
+  for (let i = 0; i < 9; i++) {
+    const x = 24*Math.sin(i*2.4), z = 24*Math.cos(i*2.4), y = 4+i*9;
+    const c = [HUE.rust,HUE.teal,0xe6b04c][i%3], s = 1.26 + (i%4)*.15;
     add('ball', 'cloth', c, [x, y, z], [1.5 * s, 1.75 * s, 1.5 * s]);
     for (const k of [-0.45, 0, 0.45]) add('hoop', 'cloth', HUE.sail, [x, y + k * 1.75 * s, z], [Math.sqrt(1 - k * k) * 1.5 * s, Math.sqrt(1 - k * k) * 1.5 * s, 1.3], FLAT);
     add('keg', 'wood', HUE.oak, [x, y - 2.9 * s, z], [0.42 * s, 0.5 * s, 0.42 * s]);
@@ -399,7 +484,7 @@ function drift(scene) {
 
 export function buildIslands({ landscape = null } = {}) {
   const scene = new T.Scene();
-  scene.fog = new T.FogExp2(0xc3b2dc, 0.0185);
+  scene.fog = new T.FogExp2(0xc3b2dc, 0.015);
   let seed = 74;
   const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const dome = sunset(scene);
@@ -416,18 +501,23 @@ export function buildIslands({ landscape = null } = {}) {
   glow(scene, 0xffc866, summit.x, summit.y + 1.95, summit.z - 2.3, 6);
   const runMachines = buildMachines(scene, look);
   const fly = drift(scene);
+  const spectacle = createSpectacle(scene,!landscape);
   keepShadowStatic(scene);
   const shade = new T.Mesh(new T.CircleGeometry(0.38, 24), new T.MeshBasicMaterial({ color: 0x341742, transparent: true, opacity: 0.36, depthWrite: false }));
   shade.rotation.x = -Math.PI / 2;
   scene.add(shade);
-  function update(camera, feet, trial, time) {
+  function update(camera, feet, trial, time, stride, yaw) {
+    const calm = time === 0;
+    if (stride) spectacle.move(feet, yaw, stride, calm || trial.victory >= 0);
+    spectacle.show(feet, trial.victory ?? -1, calm);
+    if (trial.victory >= 0) finishCamera(camera, feet, trial.victory, calm);
     follow(trial.index);
     runMachines(trial, time);
     fly(feet, time);
     water.uniforms.clock.value = time;
     if (clouds) clouds.value = time;
     // เงาใต้เท้าใช้กะจุดลงกลางอากาศ
-    const ground = skyLand.supportAt(feet.x, feet.z);
+    const ground = skyLand.supportAt(feet.x, feet.z, feet.y);
     shade.visible = ground > feet.y - 12;
     shade.position.set(feet.x, ground + 0.026, feet.z);
     dome.position.copy(camera.position);

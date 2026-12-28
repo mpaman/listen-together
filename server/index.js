@@ -281,6 +281,8 @@ app.get('/api/rooms', (_req, res) => {
 
 // event = "ใครทำอะไรล่าสุด" ให้หน้าเว็บเด้งข้อความบอกคนอื่น (ไม่ใช่ส่วนของ reducer เพราะเป็นแค่การแจ้งเตือน)
 const snapshot = (room) => ({ ...room.state, event: room.event ?? null, serverTime: Date.now() });
+// ส่งตำแหน่งในรายชื่อแทนการเทียบชื่อ เพราะผู้เล่นตั้งชื่อซ้ำกันได้
+const frameList = room => [...room.users.entries()].map(([id, user]) => ({ id, cleared: user.skyClear === true }));
 const userList = (room) => [...room.users.values()].map((user) => user.name);
 // รูปโปรไฟล์ส่งแยกจากรายชื่อ เพราะรูปที่อัปโหลดใหญ่กว่าชื่อมาก และเปลี่ยนไม่บ่อย
 const faceList = (room) => [...room.users.values()].filter((user) => user.face).map(({ name, face }) => ({ name, face }));
@@ -723,7 +725,14 @@ io.on('connection', (socket) => {
     // เจ้าของได้รับกลับเฉพาะตอนที่ต่างจากที่ตัวเองสวม: ปีกถูกถอดเพราะยังไม่ผ่านด่าน หรือเพิ่งได้สิทธิ์
     if (granted || user.look !== user.wish) socket.emit('avatar:look', { id: socket.id, look: user.look });
   };
-  wingPasses.bind(socket, { ready: () => Boolean(me()), allow, onGrant: () => me() && showLook(me(), true) });
+  function showReward() {
+    const user = me(), room = rooms.get(roomId);
+    if (!user || !room) return;
+    user.skyClear = true;
+    showLook(user, true);
+    io.to(roomId).emit('users', userList(room), frameList(room));
+  }
+  wingPasses.bind(socket, { ready: () => Boolean(me()), allow, onGrant: showReward });
   chains.bind(socket, { users: () => rooms.get(roomId)?.users ?? null, allow });
   socket.on('time', (ack) => typeof ack === 'function' && allow() && ack(Date.now()));
 
@@ -759,6 +768,7 @@ io.on('connection', (socket) => {
     userName = cleanName(payload?.name);
     const wish = cleanLook(payload?.look);
     const user = { name: userName, wish, look: wornLook(wish, wingPasses.allowed(socket)), pose: spawnPose(Math.random, room.map), held: null, face: socket.data.account?.avatar ?? null };
+    user.skyClear = wingPasses.cleared(socket);
     room.users.set(socket.id, user);
     socket.join(roomId);
     socket.data.onProfile = (profile) => {
@@ -766,14 +776,14 @@ io.on('connection', (socket) => {
       Object.assign(user, { name: profile.name, face: profile.avatar });
       io.to(roomId).emit('face', { name: user.name, face: user.face });
       io.to(roomId).emit('avatar:name', { id: socket.id, name: user.name });
-      io.to(roomId).emit('users', userList(room));
+      io.to(roomId).emit('users', userList(room), frameList(room));
       socket.emit('profile', profile);
     };
-    ack({ state: snapshot(room), users: userList(room), faces: faceList(room), chat: room.chat, duelQueue: queueNames(room.arena), duelLobby: lobbyView(room.arena), duelFfa: ffaView(room.arena), ...loungeView(room) });
+    ack({ state: snapshot(room), users: userList(room), frames: frameList(room), faces: faceList(room), chat: room.chat, duelQueue: queueNames(room.arena), duelLobby: lobbyView(room.arena), duelFfa: ffaView(room.arena), ...loungeView(room) });
     if (solo) maybeMix(roomId, room);
     checkWeather(); // คนแรกหลัง server ว่างมานาน: ดึงทันที ไม่ต้องรอรอบถัดไป
     if (user.face) socket.to(roomId).emit('face', { name: userName, face: user.face });
-    socket.to(roomId).emit('users', userList(room));
+    socket.to(roomId).emit('users', userList(room), frameList(room));
     socket.to(roomId).emit('avatar:join', avatarOf(socket.id, user));
   });
 
@@ -1217,7 +1227,7 @@ io.on('connection', (socket) => {
         if (rooms.get(id) === room && room.state.host?.socketId === socket.id) stopHost(id, room, 'left');
       }, HOST_GRACE_MS);
     }
-    io.to(roomId).emit('users', userList(room));
+    io.to(roomId).emit('users', userList(room), frameList(room));
     io.to(roomId).emit('avatar:leave', { id: socket.id });
     if (room.users.size === 0) {
       const id = roomId;

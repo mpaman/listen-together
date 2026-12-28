@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ปีกดาวเหนือ · ตัวอย่างฉากจบ</title>
+  <link rel="stylesheet" href="/sky-run.css">
+  <style>
+    * { box-sizing:border-box; }
+    body { --font-ui:system-ui,sans-serif; background:#171729; color:#fff; margin:0; font:15px var(--font-ui); }
+    header,footer { padding:12px 4vw; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+    a { color:#8eebef; }
+    h1 { margin:0; font-size:18px; }
+    main { position:relative; height:calc(100dvh - 158px); min-height:310px; }
+    canvas { width:100%; height:100%; display:block; }
+    button { font:inherit; min-height:44px; border:1px solid #ffffff42; border-radius:12px; padding:0 15px; color:#fff; background:#333252; cursor:pointer; }
+    button:first-of-type,button[aria-pressed=true] { color:#291931; background:#ffe298; }
+    input { flex:1; min-width:90px; accent-color:#ffcd65; }
+    #notice { position:absolute; inset:40% auto auto 50%; transform:translateX(-50%); background:#171729; border-radius:16px; padding:16px; }
+    @media(max-width:600px){main { height:calc(100dvh - 218px); } input { flex-basis:100%; }}
+  </style>
+  <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.min.js", "three/addons/": "/vendor/three-addons/" } }</script>
+</head>
+<body>
+  <header><h1>ตัวอย่างฉากจบ · ปีกดาวเหนือ</h1><a href="/">กลับไปเล่น</a></header>
+  <main class="is-sky"><canvas aria-label="ตัวละครรับกรอบที่ยอดโรงช่างปีก"></canvas><div id="notice">กำลังเตรียมฉาก</div></main>
+  <footer>
+    <button id="replay">เล่นซ้ำ</button>
+    <button id="slow" aria-pressed="false">ช้าครึ่งหนึ่ง</button>
+    <button id="sound" aria-pressed="false">เสียงเอฟเฟกต์</button>
+    <input id="time" aria-label="เลื่อนเวลา" type="range" step=".01" min="0" max="5" value="0">
+  </footer>
+  <script type="module" src="/sky-preview.js"></script>
+</body>
+</html>

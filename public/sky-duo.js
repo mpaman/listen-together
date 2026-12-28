@@ -108,7 +108,7 @@ export function buildChain(scene, env) {
       const t = i / LINKS, belly = 4 * t * (1 - t), curl = Math.sin(t * 15) * wave * Math.min(1, belly * 2);
       const x = a.x + (b.x - a.x) * t + Math.sin(side) * curl, z = a.z + (b.z - a.z) * t + Math.cos(side) * curl;
       const y = y0 + (y1 - y0) * t - sag * belly + (taut ? Math.sin(time * 38 + t * 30) * 0.012 * belly : 0);
-      const ground = skyLand.supportAt(x, z) + 0.035;
+      const ground = skyLand.supportAt(x, z, y) + 0.035;
       points[i].set(x, ground - y < sag + 0.3 ? Math.max(y, ground) : y, z);
     }
     for (let i = 0; i < LINKS; i += 1) {

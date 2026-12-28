@@ -7,8 +7,50 @@ import { ARM, armAngle, forces, gustOf, jumpSpeed, obstacleHint, PENDULUM, pendu
 import { earliest, finished, startRun, stepRun } from '../server/parkour.js';
 import { G, openGame, playThrough, standing, windows } from './sky-bot.js';
 
+import { CHAIN, nextReel, tether } from '../public/sky-chain.js';
+
 const FINISH = islands.length - 1;
 const LAST_JUMP_MS = 200;
+
+test('หอสูงเกิน 70 เมตร วนเกินสี่รอบและลงยอดตรงกลาง ต้องดีดตัวสองจังหวะหลายครั้ง', () => {
+  let angle = 0;
+  for (const [i,p] of islands.entries()) {
+    assert.ok(Math.hypot(p.x,p.z) + p.r < 14);
+    if (!i) continue;
+    const a = islands[i-1];
+    assert.ok(p.y >= a.y);
+    angle += Math.atan2(a.z*p.x-a.x*p.z,a.x*p.x+a.z*p.z);
+  }
+  assert.ok(angle > 8*Math.PI);
+  assert.ok(islands[FINISH].y > 70);
+  assert.equal(Math.hypot(islands[FINISH].x,islands[FINISH].z),0);
+  assert.ok(islands.filter(p => p.star === 'rise').length >= 8);
+});
+
+test('แท่นซ้อนกันคนละชั้นรับเท้าตามความสูง และบันไดไม่ขวางคนที่อยู่ชั้นอื่น', () => {
+  const low = islands[0], high = islands[12];
+  assert.ok(Math.hypot(high.x-low.x, high.z-low.z) < high.r+low.r);
+  const x = (high.x*low.r + low.x*high.r)/(low.r+high.r);
+  const z = (high.z*low.r + low.z*high.r)/(low.r+high.r);
+  for (const p of [low,high]) {
+    assert.equal(skyLand.supportAt(x,z,p.y),p.y);
+    assert.ok(!skyLand.blockedAt(x,z,p.y,.05));
+  }
+  const c = climbs[0];
+  assert.equal(ladderAt(c.x,(c.start+c.end)/2,low.y),undefined);
+});
+
+test('หลังช่วยกันสาวโซ่ ไม่ค้างความยาวเกินเส้นและไม่ตัดแรงกระโดดรอบต่อไป', () => {
+  const remaining = nextReel(4,{ mateDown:true, otherReel:3 },{},1/60);
+  assert.ok(remaining + 3 < CHAIN.length - CHAIN.min);
+  const p = standing(3,0), mate = standing(3,0);
+  p.grounded=false;
+  p.vy=G.JUMP_SPEED;
+  p.pos.y+=.04;
+  const force = tether(p,mate,CHAIN.min,1/60);
+  assert.equal(force.dvy,0);
+  assert.equal(force.hanging,false);
+});
 
 function begin(opened) {
   const { x, z } = WINGWRIGHT.gate;
@@ -28,7 +70,7 @@ test('ทุกช่วงผ่านได้จริง: ยืนนิ่
   }
 });
 
-test('บอทที่กดได้แค่วิ่งกับกระโดดเล่นด่านจริงจนถึงยอด และเซิร์ฟเวอร์ยอมรับผลรอบนั้น', () => {
+test('บอทที่วิ่ง แดช และกระโดดสองจังหวะเล่นด่านจริงจนถึงยอด และเซิร์ฟเวอร์ยอมรับผลรอบนั้น', () => {
   for (const dt of [1 / 60, 1 / 30]) {
     let run = startRun(0), clock = 0;
     const socket = {
@@ -85,7 +127,7 @@ test('แท่นที่เห็นคือแท่นที่เหย�
   const b = islands.findIndex(q => q.kind === 'beat');
   for (const t of [0, 1000, 2000, 2399]) {
     setClock(t, b - 1, 0);
-    assert.equal(islandAt(islands[b].x, islands[b].z) === b, beatOf(b, t).on);
+    assert.equal(islandAt(islands[b].x, islands[b].z, islands[b].y) === b, beatOf(b, t).on);
   }
   const w = islands.findIndex(q => q.fall);
   setClock(0, w, islands[w].fall - 1);
@@ -151,20 +193,21 @@ test('ปีนแนวซี่ทองได้ที่ 10 และ 60 FPS
       for (let n = 0; n < 5 / dt && p.z > c.end; n += 1) {
         p.z += climbStep(p, 0, -5.2, dt)[1];
         assert.ok(!skyLand.blockedAt(p.x, p.z, p.y, 0.55));
-        p.y = skyLand.supportAt(p.x, p.z);
+        p.y = skyLand.supportAt(p.x, p.z, p.y);
       }
       assert.equal(p.y, c.top);
     }
     const mid = (c.start + c.end) / 2;
-    assert.equal(ladderAt(c.x, mid), c);
-    assert.ok(skyLand.supportAt(c.x + 0.6, mid) < 0);
+    assert.equal(ladderAt(c.x, mid, (c.bottom+c.top)/2), c);
+    assert.ok(skyLand.supportAt(c.x + 0.6, mid, (c.bottom + c.top)/2) < 0);
   }
 });
 
 test('ทุกแท่นบอกใบ้ได้โดยไม่พัง และจุดนำทางชี้ไปข้างหน้าเสมอ', () => {
   for (let i = 0; i < FINISH; i += 1) {
     assert.equal(typeof obstacleHint(i, 1234, 500, islands[i]), 'string');
-    assert.ok(aim(i, islands[i]).z < islands[i].z);
+    const p = islands[i], target = aim(i,p), next = posOf(i+1);
+    assert.ok((target.x-p.x)*(next.x-p.x) + (target.z-p.z)*(next.z-p.z) > 0);
     assert.ok(minStepMs(i + 1) >= 0);
   }
 });
