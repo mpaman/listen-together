@@ -29,6 +29,14 @@ test('ตัวละครที่สุ่มให้คนเข้าเ�
   }
 });
 
+test('ออกจากหน้ากำลังเล่นแล้วจอ MV ซ่อนเสมอ ไม่เหลือจอเล็กหรือช่องว่างบนแผงคิว', () => {
+  const rule = read('player.css').match(/^body:not\(\[data-page='play'\]\) \.screen:not\(\.is-full\):not\(\.is-on-stage\) \{([^}]*)\}/m);
+  assert.match(rule[1], /opacity: 0;/);
+  assert.match(rule[1], /pointer-events: none;/);
+  assert.doesNotMatch(rule[1], /display: none|visibility: hidden/); // ตัวเล่นต้องยังอยู่ ไม่งั้นเพลงอาจหยุด
+  assert.doesNotMatch(read('index.html') + read('shell.css'), /mini-slot/);
+});
+
 test('ฟังซ้ำนับเพิ่มและขึ้นบนสุด · ข้ามนับแยก · เลิกถูกใจไม่เกี่ยว', () => {
   let history = addHeard([song('b'), { ...song('a'), at: 1, plays: 2 }], song('a'), 9);
   assert.deepEqual(history.map((x) => [x.title, x.plays]), [['a', 3], ['b', undefined]]);

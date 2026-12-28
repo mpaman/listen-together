@@ -273,8 +273,6 @@ body:not(.is-solo) .page[data-page='friends'] section:has(> .lobby:empty) { disp
 .panel { position: fixed; z-index: 3; top: 0; right: 0; bottom: 0; width: var(--panel-w); overflow: hidden; border-left: 1px solid var(--rule); background: color-mix(in srgb, var(--side) var(--glass, 60%), transparent); box-shadow: 0 10px 40px #0003; -webkit-backdrop-filter: saturate(2.2) blur(16px); backdrop-filter: saturate(2.2) blur(16px); transition: translate var(--slide); }
 body[data-panel='off'] .panel { translate: 100% 0; visibility: hidden; transition: translate var(--slide), visibility 0s 340ms; }
 .pin { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 12px 12px 14px 14px; } /* กว้างคงที่ ตัวหนังสือไม่ขยับตอนหุบ */
-.mini-slot { flex: none; aspect-ratio: 16 / 9; margin-bottom: 8px; }
-body:is([data-page='play'], :not([data-view='video'])) .mini-slot { display: none; }
 .panel-top { display: flex; flex: none; align-items: center; gap: 4px; min-height: 46px; }
 .panel-top .icon-btn { width: 44px; height: 44px; border-radius: 50%; }
 .chat-sound .icon-off, .chat-sound[aria-pressed='false'] .icon-on { display: none; }
