@@ -89,7 +89,7 @@ const PRESS_MS = 150; // กดนิ่งนานเท่านี้ = ต�
 const LOOK_SPEED = 0.0028; // ล็อกเมาส์ในลานประลอง: ขยับเมาส์ 1 px = หมุนกล้องเท่านี้ (rad)
 const desktopQuery = matchMedia('(hover: hover) and (pointer: fine)');
 const PITCH_DEFAULT = Math.atan2(12, 8.5);
-const ROOF_PITCH = 0.29;
+const ROOF_PITCH = 0.44;
 const ROOF_CAM_SCALE = 0.86; // พื้นที่เล็กกว่าลานเดิม กล้องใกล้ขึ้นจะไม่เห็นขอบตึกกินครึ่งจอ
 const CAM_DIST = Math.hypot(12, 8.5);
 const CAM_CLEARANCE = 0.8; // กล้องอยู่สูงกว่าพื้นใต้มันอย่างน้อยเท่านี้ (ไม่มุดเข้าภูเขา)

@@ -1,8 +1,6 @@
 import { Euler, MathUtils, Vector3 } from 'three';
-import { STREET } from './roof-district.js';
 
 // กล้องเท่านั้นที่เคลื่อนที่ ไม่มีการย้ายตัว ส่งพิกัด หรือเปลี่ยนระยะซูมของผู้เล่น
-const CITY = { span: 530, low: STREET + 1.6, high: 245, speed: 22 };
 const PARK = { span: 57, low: 1.2, high: 49, speed: 9 };
 const bindings = {
   KeyW:'forward', ArrowUp:'forward', KeyS:'back', ArrowDown:'back',
@@ -17,8 +15,8 @@ export function mapFlight(camera) {
   let bounds = null;
   const release = () => inputs.clear();
 
-  function enter(city) {
-    bounds = city ? CITY : PARK;
+  function enter() {
+    bounds = PARK;
     rotation.setFromQuaternion(camera.quaternion, 'YXZ');
     rotation.z = 0;
     release();
@@ -83,8 +81,9 @@ export function createMapView(container, camera, onEnter) {
     container.focus({ preventScroll: true });
   };
   launch.onclick = () => {
-    if (!onEnter()) return;
-    flight.enter(container.dataset.map === 'roof');
+    // เมืองรอบดาดฟ้าเป็นฉากหลังที่ทำไว้ดูจากบนลาน บินเข้าไปใกล้แล้วเห็นของไม่ครบ
+    if (container.dataset.map === 'roof' || !onEnter()) return;
+    flight.enter();
     panel.querySelector('.panel-close').click();
     controls.hidden = false;
     container.classList.add('is-exploring');
