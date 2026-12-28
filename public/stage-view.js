@@ -27,7 +27,6 @@ export function createStageView({ onChange }) {
 
   function apply() {
     stage.dataset.view = view;
-    document.body.dataset.view = view; // จอเล็กในแผงขวามีเฉพาะตอนดู MV
     for (const btn of buttons) btn.setAttribute('aria-checked', String(btn.dataset.view === view));
     $('screen-art').hidden = view === 'video';
     $('lyrics').hidden = view !== 'lyrics';
