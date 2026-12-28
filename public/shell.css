@@ -350,6 +350,14 @@ body:has(.gate:not([hidden])) .toasts { z-index: 40; }
   body { --panel-w: 300px; }
   .start-cover { width: 120px; height: 120px; }
 }
+/* ปัดนิ้วหุบ/กาง (shell-swipe.js): ให้เบราว์เซอร์เลื่อนแค่ขึ้นลง ปัดข้างส่งมาให้เรา · ต้องใส่ที่กล่องเลื่อนข้างในด้วย */
+.swipe-edge { display: none; }
+@media (min-width: 701px) {
+  :is(.side, .panel, .stage, .queue, .chat-log, .lyrics-scroll) { touch-action: pan-y pinch-zoom; }
+}
+@media (min-width: 701px) and (any-pointer: coarse) {
+  body[data-panel='off'] .swipe-edge { position: fixed; z-index: 2; top: 0; right: 0; bottom: 0; display: block; width: 20px; touch-action: none; }
+}
 @media (prefers-reduced-motion: reduce) { body, .panel, .side, .page, .stage, .shelf-line, .transport, .tile-cover { transition: none !important; } }
 
 /* ---------- มือถือ ---------- */

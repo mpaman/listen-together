@@ -19,6 +19,10 @@ body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-o
 body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-on-stage) :is(.screen-art, .screen-empty) { background: none; overflow: visible; }
 body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-on-stage) .art-bg { display: none; }
 body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-on-stage) .cover-art { height: 100%; box-shadow: 0 18px 44px #0004; }
+/* ตัวเล่นเล็กสุด 200px ปกจึงต้องใหญ่กว่า (212 เผื่อมุมโค้งด้วย) ไม่งั้น MV โผล่รอบปก (iPad แนวตั้งตอนกางเมนูกับคิวพร้อมกัน)
+   จัดกลางด้วย translate เพราะปกกว้างกว่ากล่องได้ และต้องตรงกลางเดียวกับตัวเล่น */
+body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-on-stage) { min-height: 212px; }
+body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-on-stage) .cover-art { position: absolute; top: 50%; left: 50%; min-width: 212px; min-height: 212px; translate: -50% -50%; }
 body:not(.needs-tap)[data-page='play'] .stage[data-view='cover'] .screen:not(.is-on-stage) #player { top: calc(50% - 100px); left: calc(50% - 100px); }
 /* ไม่มีปกอัลบั้ม: โชว์เฟรมจากคลิปเต็มภาพ ไม่ตัดเป็นจัตุรัส */
 .screen-art.is-wide .cover-art { width: 100%; height: auto !important; aspect-ratio: 16 / 9; }
@@ -308,7 +312,7 @@ body.is-following .queue .song-in { pointer-events: none; }
   .sheet-room { overflow: hidden; font-size: 0.9rem; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
   body[data-page='play'] .stage[data-view='cover'] .screen:not(.is-full):not(.is-on-stage) { aspect-ratio: 1.12; }
   /* จอแคบภาพแนวนอนเตี้ยกว่าตัวเล่น 200px ที่ซ่อนอยู่ข้างหลัง ต้องสูงพอบังให้มิด */
-  body[data-page='play'] .screen-art.is-wide .cover-art { height: 204px !important; aspect-ratio: auto; }
+  body[data-page='play'] .screen-art.is-wide .cover-art { height: 212px !important; aspect-ratio: auto; }
   body[data-page='play'] .stage[data-view='lyrics'] .screen:not(.is-full):not(.is-on-stage) { height: 52dvh; }
   .now-row { flex-wrap: wrap; }
   .now-text { flex: 1 0 calc(100% - 160px); }
