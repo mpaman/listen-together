@@ -1,5 +1,6 @@
 // ผังส่วนที่มองเห็นชัดจากชั้นบน วัดระยะบนแนวสุขุมวิทก่อนหมุนเข้าหาลานเดิม
-import { LANDMARKS, STATION, STREET, SUKHUMVIT } from './roof-district.js';
+import { DISTRICT_YAW, LANDMARKS, STATION, STREET, SUKHUMVIT } from './roof-district.js';
+import { ROOF } from './roof-land.js';
 
 const SILVER = 0xadbbc3, STONE = 0xe7e3d8, DARK = 0x263641, GOLD = 0xd3a057;
 const PI = Math.PI;
@@ -114,6 +115,23 @@ export function landmarks(wall) {
     }
   }
 
+  // ตึกใต้ลาน: ใช้ขนาดกับทิศของลานเอง ไม่ใช่แนวถนน มุมลานจึงไม่ยื่นพ้นผนัง
+  function homeTower(top) {
+    const base = 18, rim = 0.3, ry = -DISTRICT_YAW; // rim = ฐานปูนของลานกว้างกว่าแนวขอบข้างละเท่านี้ (buildRoofFloor)
+    const c = Math.cos(ry), s = Math.sin(ry);
+    const w = ROOF.x1-ROOF.x0+rim*2, d = ROOF.z1-ROOF.z0+rim*2;
+    const cx = (ROOF.x0+ROOF.x1)/2, cz = (ROOF.z0+ROOF.z1)/2;
+    const local = (u,v) => [(cx+u)*c+(cz+v)*s, (cz+v)*c-(cx+u)*s];
+    const part = (u,v,y,pw,ph,pd,color) => { const [x,z] = local(u,v); box(x,y,z,pw,ph,pd,color,ry); };
+    const [x,z] = local(0,0), tall = top-base, mid = base+tall/2;
+    block(x,z,base,top,w,d,0x2784b1,0,3.55,ry);
+    for (const side of [-1,1]) {
+      for (let i=1; i<13; i++) part(-w/2+i*w/13,side*(d/2+.03),mid,.09,tall,.15,DARK);
+      for (let i=1; i<10; i++) part(side*(w/2+.03),-d/2+i*d/10,mid,.15,tall,.09,DARK);
+    }
+    part(0,0,base+.3,w+.5,.6,d+.5,SILVER);
+  }
+
   function timesSquare() {
     const {h} = LANDMARKS.times;
     block(0,3,0,18,65,61,0x678294,0,4.5);
@@ -130,17 +148,13 @@ export function landmarks(wall) {
       box(x,16.54,-27.985,.019,3.83,.042,0x5b6f81);
     }
     for (const y of [10.92,12.74]) box(0,y,-28.05,65.2,.041,.1,0x1e2330);
-    block(0,-3,18,82,38,36,0x2784b1,0,3.55);
     for (const x of [-9,-3,5,11]) {
       box(x,18.97,-28.4,0.09,0.68,0.13,0x2b343d);
       box(x,19.15,-28.5,.48,.23,.29,DARK);
       box(x,19.12,-28.67,.37,.12,.045,0xfff4cd,0,true);
       box(x,18.91,-28.31,.26,.39,.19,0x68757e);
     }
-    block(0,-0.3,82,h-0.36,22.6,16.8,0x4d9fc1,0,3.46);
-    for (let x=-17; x<=17; x+=1.7) box(x,50,-21.05,0.09,64,0.15,DARK);
-    for (let x=-11; x<=11; x+=1.7) box(x,89,-8.73,0.08,13.2,0.11,DARK);
-    for (const x of [-16,16]) box(x,52,11,3.4,67,7,0x364a5e);
+    homeTower(h-0.36);
     for (const x of [-29,-22,-15,-8,-1,6,13,20,27]) box(x,4,-28.1,0.56,8,0.56,STONE);
     box(0,7.7,-29,63,0.28,3.5,SILVER);
   }

@@ -259,16 +259,21 @@ function surf(tex, { size = 1, axis = 1, tint = 0xffffff, bump = 0.02, rough = 0
       if (aLp.w < 0.5) { vLp = aLp.xyz; vLn = aLn; vSeed = aSeed; } // ชิ้นที่ไม่ได้รวมไม่มี aLp ค่าเริ่มต้นของ WebGL คือ w = 1`)}`;
     s.fragmentShader = `varying vec3 vLp, vLn, vSeed; varying float vPiece; uniform sampler2D tMap, tNoise, tSnow; uniform float uSnowK, uFade, uSize, uBumpM, uMoss, uSnow, uBump; uniform int uAxis; ${GLSL_BUMP}
       vec3 sw(vec3 p){ return uAxis == 0 ? p.yxz : uAxis == 2 ? p.xzy : p; }
-      vec4 tri(vec3 p, vec3 w){ return texture2D(tMap, p.zy) * w.x + texture2D(tMap, p.xy) * w.z + texture2D(tMap, p.xz) * w.y; }\n${s.fragmentShader
+      // อ่านเฉพาะด้านที่มีน้ำหนัก: ผิวส่วนใหญ่ตรงแกนเดียว ลดจาก 9 ครั้งต่อพิกเซลเหลือ 3 · ระยะเกลี่ยลายต้องส่งเข้ามาเอง เพราะในเงื่อนไขการ์ดจอคิดให้ไม่ได้
+      vec4 tri(vec3 p, vec3 w, vec3 dx, vec3 dy){ vec4 c = vec4(0.0);
+        if (w.x > 0.01) c += textureGrad(tMap, p.zy, dx.zy, dy.zy) * w.x;
+        if (w.z > 0.01) c += textureGrad(tMap, p.xy, dx.xy, dy.xy) * w.z;
+        if (w.y > 0.01) c += textureGrad(tMap, p.xz, dx.xz, dy.xz) * w.y;
+        return c; }\n${s.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
         // ของที่คั่นระหว่างกล้องกับผู้เล่นโปร่งเป็นจุด
         if (length(vViewPosition) < uFade * (0.5 + 0.5 * fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453))) discard;
         vec3 tw = pow(abs(sw(normalize(vLn))), vec3(5.0)); tw /= tw.x + tw.y + tw.z; vec3 tp = sw(vLp) * uSize + vSeed;
-        vec4 tx = tri(tp, tw); diffuseColor.rgb *= tx.rgb * tx.rgb * mix(0.55, 1.12, smoothstep(0.1, 0.7, tx.a)) * (0.86 + 0.28 * vPiece);
+        vec3 gx = dFdx(tp), gy = dFdy(tp); vec4 tx = tri(tp, tw, gx, gy); diffuseColor.rgb *= tx.rgb * tx.rgb * mix(0.55, 1.12, smoothstep(0.1, 0.7, tx.a)) * (0.86 + 0.28 * vPiece);
         float capK = 0.0;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + (0.5 - tx.a) * 0.25, 0.3, 1.0);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        float bx = tri(tp + dFdx(tp), tw).a - tx.a, by = tri(tp + dFdy(tp), tw).a - tx.a;
+        float bx = tri(tp + gx, tw, gx, gy).a - tx.a, by = tri(tp + gy, tw, gx, gy).a - tx.a;
         normal = bumpN(-vViewPosition, normal, bx * uBumpM * uBump, by * uBumpM * uBump);
         float upK = (vec4(nonPerturbedNormal, 0.0) * viewMatrix).y;
         float mk = uMoss * smoothstep(0.35, 0.85, upK + (texture2D(tNoise, tp.xz * 0.4).g - 0.5) * 1.3);

@@ -42,6 +42,15 @@ test('อัตโนมัติ: ช้าต่อเนื่องลดท
   play(ok, 60, 60);
 });
 
+test('อัตโนมัติ: ค้างแถว 40 เฟรมถือว่าช้า ต้องลด (การ์ดจอออนบอร์ดที่คมสุดได้ราวนี้)', () => {
+  const drops = [];
+  const auto = createAutoTier({ start: 3, onDrop: (t) => drops.push(t) });
+  const now = play(auto, 42, 6);
+  assert.deepEqual(drops, [2]);
+  play(auto, 60, 30, now); // ลดแล้วลื่น หยุดที่ระดับนั้น
+  assert.deepEqual(drops, [2]);
+});
+
 test('อัตโนมัติ: กระตุกชั่วคราวหรือสลับแท็บไม่นับ', () => {
   const auto = createAutoTier({ start: 3, onDrop: () => assert.fail('ไม่ควรลด') });
   let now = play(auto, 60, 10);

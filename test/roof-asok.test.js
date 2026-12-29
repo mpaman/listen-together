@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import {
-  ASOK, CARS, HALF_TRAIN, LANDMARKS, PERIOD, RAIL, SOIS, STATION,
+  ASOK, CARS, DISTRICT_YAW, HALF_TRAIN, LANDMARKS, PERIOD, RAIL, SOIS, STATION,
   STREET, SUKHUMVIT, asokX, soiX, trainCenter,
 } from '../public/roof-district.js';
 import { createRoofKit } from '../public/roof-kit.js';
-import { DECK, roofLand } from '../public/roof-land.js';
+import { DECK, ROOF, roofLand } from '../public/roof-land.js';
 import { buildRoofFloor } from '../public/roof-world.js';
 import { landmarks } from '../public/roof-landmarks.js';
 import { mapFlight } from '../public/roof-view.js';
@@ -150,5 +150,22 @@ test('กระเบื้องรอบชานไม้ไม่ซ้อ�
     assert.ok(Math.abs(walk.point.y-roofLand.groundAt(x,z))<1e-6);
     const gap = walk.point.y-base.point.y;
     assert.ok(gap>=.02, `พื้น (${x},${z}) ห่างจากฐานเพียง ${gap} ม.`);
+  }
+});
+
+test('ตัวตึกใต้ดาดฟ้ากว้างเท่าลานและหันตรงกันตั้งแต่เหนือห้างถึงยอด ไม่มีมุมลานยื่น', () => {
+  const corners = [];
+  landmarks((a,b,base,h1) => {
+    if (base>=18 && [a,b].every(([x,z]) => Math.hypot(x,z)<30)) corners.push({ p:a, base, h1 });
+  });
+  assert.equal(corners.length,4,'ต้องเป็นแท่งเดียว ไม่ซ้อนชั้น');
+  const c = Math.cos(DISTRICT_YAW), s = Math.sin(DISTRICT_YAW);
+  for (const { p:[x,z], base, h1 } of corners) {
+    const wx = x*c+z*s, wz = z*c-x*s; // ผังเมืองหมุนทั้งก้อน แปลงกลับมาเป็นพิกัดลาน
+    const gap = (v,lo,hi) => Math.min(Math.abs(v-lo),Math.abs(v-hi));
+    assert.ok(gap(wx,ROOF.x0-.3,ROOF.x1+.3)<.01, `x ${wx}`);
+    assert.ok(gap(wz,ROOF.z0-.3,ROOF.z1+.3)<.01, `z ${wz}`);
+    assert.equal(base,18);
+    assert.ok(STREET+h1<0 && STREET+h1>-.5);
   }
 });
