@@ -1,5 +1,5 @@
 // ฟังเพลงบนมือถือและ iPad: YouTube ที่ฝังในเว็บเล่นต่อหลังพับจอไม่ได้ (กฎของ YouTube)
-// จึงทำสามอย่างแทน คือไม่ฝืนตอนระบบหยุดให้ กันจอดับระหว่างฟัง และส่งต่อไปแอป YouTube ที่วินาทีเดิม
+// จึงไม่ฝืนตอนระบบหยุดให้ กลับมาที่หน้าแล้วค่อยเล่นต่อจากเดิม
 
 export const HIDE_PAUSE_MS = 4000; // หยุดภายในเวลานี้หลังพับจอ = ระบบหยุดให้ ไม่ใช่คนกด
 
@@ -25,6 +25,3 @@ export function createRest({ touch }) {
     },
   };
 }
-
-export const watchUrl = (videoId, seconds) =>
-  `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&t=${Math.max(0, Math.floor(seconds || 0))}s`;

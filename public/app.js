@@ -26,14 +26,14 @@ import { createTypingSender } from './typing.js';
 import { canRecord, createRecorder, createVoicePlayer, formatDur } from './voice.js';
 import { createMediaSession, createSilence } from './media-session.js';
 import { createMiniPlayer } from './mini-player.js';
-import { createWakeLock, registerServiceWorker } from './pwa.js';
+import { registerServiceWorker } from './pwa.js';
 import { createShell } from './shell.js';
 import { createQueueView } from './queue-view.js';
 import { createHome } from './home.js';
 import { createFriends } from './friends.js';
 import { createCoverColor } from './cover-color.js';
 import { createCoverFlow } from './cover-flow.js';
-import { createRest, HIDE_PAUSE_MS, watchUrl } from './phone-listen.js';
+import { createRest, HIDE_PAUSE_MS } from './phone-listen.js';
 import { setCover } from './cover.js';
 import { songArtist, songName } from './song-name.js';
 import { drawWall } from './gate-wall.js';
@@ -666,8 +666,6 @@ function renderStage() {
   lyrics?.setSong(item);
   mediaSession?.update(item, room.isPlaying, { mine: !room.host });
   mini?.update(room);
-  wakeLock?.update(Boolean(item && room.isPlaying));
-  $('phone-listen').hidden = !(onPhone && item);
   paintCover(item);
   flowCover(item);
 }
@@ -718,19 +716,9 @@ function initStage() {
       fail: (text) => ui.toast(text),
     },
   });
-  if (onPhone) {
-    wakeLock = createWakeLock($('wake-toggle'), { onNotice: (text) => ui.toast(text) });
-    $('yt-open').addEventListener('click', openInYouTube);
-  }
+  // ปุ่ม "จอไม่ดับ" ปิดไว้ก่อน (ดูคอมเมนต์ใน index.html) — wakeLock เป็น null แล้ว wakeLock?.resume() เลยไม่ทำอะไร
+  // wakeLock = createWakeLock($('wake-toggle'), { onNotice: (text) => ui.toast(text) });
   registerServiceWorker();
-}
-
-// ฟังคนเดียวหยุดฝั่งเว็บก่อนไป เสียงจะได้ไม่ซ้อนกัน · ในห้องเพื่อนไม่หยุด เพราะจะหยุดของทุกคน
-function openInYouTube(e) {
-  const item = room && currentItem(room);
-  if (!item) return e.preventDefault();
-  e.currentTarget.href = watchUrl(item.videoId, syncer?.position() ?? 0);
-  if (solo && room.isPlaying) send({ type: 'pause' });
 }
 
 async function requestHost({ force = false, silent = false } = {}) {

@@ -380,11 +380,13 @@
           <button type="button" class="now-btn" id="screen-more" aria-label="ตัวเลือกของจอ" aria-haspopup="menu" title="เต็มจอ / ขนาดจอ"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
         </div>
         <p class="mv-find"><button type="button" class="btn-ghost" id="mv-open" hidden><svg class="icon" aria-hidden="true"><use href="#i-video"/></svg>ดู MV ของเพลงนี้</button><span id="mv-note" role="status" hidden></span></p>
-        <!-- เฉพาะมือถือและ iPad: พับจอแล้วตัวเล่นของ YouTube หยุด (phone-listen.js) -->
-        <div class="phone-listen" id="phone-listen" hidden>
-          <button type="button" class="btn-ghost" id="wake-toggle" aria-pressed="false" title="กันหน้าจอดับเองระหว่างเพลงเล่น" hidden><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg>จอไม่ดับ</button>
-          <a class="btn-ghost" id="yt-open" target="_blank" rel="noopener" title="ฟังต่อในแอป YouTube จากวินาทีนี้"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>ฟังต่อใน YouTube</a>
-        </div>
+        <!-- ปุ่ม "จอไม่ดับ" (Wake Lock) ปิดไว้ก่อน (2026-11-24): ยังออกจากแอปแล้วฟังต่อแบบ Spotify ไม่ได้อยู่ดี (YouTube embed หยุดเมื่อไม่อยู่บนจอ)
+             จะเปิดกลับ: เอาคอมเมนต์ออกทั้งที่นี่ และบรรทัด createWakeLock ใน app.js
+        <button type="button" class="room-btn wake-btn" id="wake-toggle" aria-pressed="false" title="กันหน้าจอดับเอง (มือถือจอดับแล้วเพลงหยุด)" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg>
+          <span>จอไม่ดับ</span>
+        </button>
+        -->
         <!-- โผล่เฉพาะตอนยังไม่มีเพลง: ทางลัดไปหน้าค้นหา -->
         <button type="button" class="btn-primary now-cta" id="now-cta"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>ค้นเพลงแรก</button>
       </div>
