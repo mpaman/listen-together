@@ -9,7 +9,7 @@ const BLUR = 13;
 const SOFT_WIDTH = WIDTH / 2;
 const SOFT_RADIUS = 6;
 const SOFT_PASSES = 3;
-const FRAME_MS = 1000 / 24;
+const FRAME_MS = 1000 / 12; // ภาพเบลอและไหลช้า ถี่กว่านี้ไม่เห็นต่าง แต่กระจกที่ทับอยู่ต้องเบลอใหม่ทุกเฟรม
 const FADE_MS = 1200;
 // size = เท่าของเส้นทแยงจอ · at = จุดกลาง (ส่วนของจอ) · swing = ระยะที่แกว่ง · spin = เรเดียนต่อวินาที
 const LAYERS = [

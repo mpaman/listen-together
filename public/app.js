@@ -26,13 +26,14 @@ import { createTypingSender } from './typing.js';
 import { canRecord, createRecorder, createVoicePlayer, formatDur } from './voice.js';
 import { createMediaSession, createSilence } from './media-session.js';
 import { createMiniPlayer } from './mini-player.js';
-import { registerServiceWorker } from './pwa.js';
+import { createWakeLock, registerServiceWorker } from './pwa.js';
 import { createShell } from './shell.js';
 import { createQueueView } from './queue-view.js';
 import { createHome } from './home.js';
 import { createFriends } from './friends.js';
 import { createCoverColor } from './cover-color.js';
 import { createCoverFlow } from './cover-flow.js';
+import { createRest, HIDE_PAUSE_MS, watchUrl } from './phone-listen.js';
 import { setCover } from './cover.js';
 import { songArtist, songName } from './song-name.js';
 import { drawWall } from './gate-wall.js';
@@ -99,6 +100,7 @@ let screenFull = null; // ดูจอเต็มจอ (screen-full.js)
 // autoMuted: เบราว์เซอร์ไม่ยอมเริ่มเสียงเอง (iPad/iPhone) → เล่นแบบปิดเสียงไปก่อนจนกว่าจะแตะปุ่มเปิดเสียง
 let autoMuted = false;
 const volume = createVolume({ getPlayer: () => player, forcedMute: () => isHosting || autoMuted });
+const onPhone = matchMedia('(pointer: coarse)').matches;
 let wakeLock = null;
 let mediaSession = null;
 let mini = null; // หน้าต่างเพลงลอย
@@ -664,6 +666,8 @@ function renderStage() {
   lyrics?.setSong(item);
   mediaSession?.update(item, room.isPlaying, { mine: !room.host });
   mini?.update(room);
+  wakeLock?.update(Boolean(item && room.isPlaying));
+  $('phone-listen').hidden = !(onPhone && item);
   paintCover(item);
   flowCover(item);
 }
@@ -714,9 +718,19 @@ function initStage() {
       fail: (text) => ui.toast(text),
     },
   });
-  // ปุ่ม "จอไม่ดับ" ปิดไว้ก่อน (ดูคอมเมนต์ใน index.html) — wakeLock เป็น null แล้ว wakeLock?.resume() เลยไม่ทำอะไร
-  // wakeLock = createWakeLock($('wake-toggle'), { onNotice: (text) => ui.toast(text) });
+  if (onPhone) {
+    wakeLock = createWakeLock($('wake-toggle'), { onNotice: (text) => ui.toast(text) });
+    $('yt-open').addEventListener('click', openInYouTube);
+  }
   registerServiceWorker();
+}
+
+// ฟังคนเดียวหยุดฝั่งเว็บก่อนไป เสียงจะได้ไม่ซ้อนกัน · ในห้องเพื่อนไม่หยุด เพราะจะหยุดของทุกคน
+function openInYouTube(e) {
+  const item = room && currentItem(room);
+  if (!item) return e.preventDefault();
+  e.currentTarget.href = watchUrl(item.videoId, syncer?.position() ?? 0);
+  if (solo && room.isPlaying) send({ type: 'pause' });
 }
 
 async function requestHost({ force = false, silent = false } = {}) {
@@ -1105,11 +1119,11 @@ function reportBlocked() {
 
 // กดหยุด/เล่นจากแถบสื่อของเบราว์เซอร์ → ส่งเข้าห้องเหมือนกดปุ่มในเว็บ
 // มือถือหยุดเพลงให้เองตอนพับจอหรือมีสายเข้า แยกจากคนกดไม่ออก จึงไม่ให้หยุดเพลงของเพื่อนทั้งห้อง
-const HIDE_PAUSE_MS = 4000;
+const rest = createRest({ touch: onPhone });
 let hiddenAt = 0;
 function pressedOutside(type) {
   if (!joined || room?.host) return false;
-  const byPhone = matchMedia('(pointer: coarse)').matches && (!solo || (document.hidden && Date.now() - hiddenAt < HIDE_PAUSE_MS));
+  const byPhone = onPhone && (!solo || (document.hidden && Date.now() - hiddenAt < HIDE_PAUSE_MS));
   if (type === 'pause' && byPhone) return false;
   if (socket.connected) send({ type }); // เน็ตหลุดอยู่ก็ยังหยุดไว้ ตัวซิงก์จะถามซ้ำเอง
   return true;
@@ -1179,6 +1193,7 @@ function updateSyncBadge(now) {
 
 function tick() {
   if (!room || !player || !joined) return;
+  if (rest.check(player.state() === player.states.PAUSED, Date.now())) return;
   const now = clock.serverNow();
   syncer.reconcile(room, now);
   handleBlockedAudio();
@@ -1209,7 +1224,7 @@ let shownYtmLive = false;
 // แต่ iOS ยอมให้เล่นเองถ้าปิดเสียง → ปิดเสียงแล้วสั่งเล่น ให้เพลงเดินตามห้องไปก่อน แล้วโชว์ปุ่มเปิดเสียงของเว็บเรา
 // ถ้าเปิดเสียงแล้ว iOS ยังไม่ยอม ตัวเล่นจะหยุด → ครบ 4.5 วิก็กลับมาปิดเสียงเล่นต่อเอง ไม่ค้างตลอด
 function handleBlockedAudio() {
-  const stuck = syncer.needsTap() && !isHosting;
+  const stuck = syncer.needsTap() && !isHosting && !document.hidden;
   if (stuck) {
     if (!autoMuted) {
       autoMuted = true;
@@ -1246,8 +1261,13 @@ function renderTapHint(on) {
 
 // พับจอ/สลับแอปแล้วกลับมา: iOS หยุดเพลงกับตัวจับเวลาไว้ → วัดนาฬิกาใหม่แล้วตามห้องทันที
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) hiddenAt = Date.now();
-  if (document.hidden || !syncer) return;
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    rest.hide(hiddenAt);
+    return;
+  }
+  rest.show();
+  if (!syncer) return;
   syncer.resume();
   if (socket.connected) clock.measure();
 });

@@ -67,6 +67,10 @@ body:not([data-page='play']) .screen:not(.is-full):not(.is-on-stage) {
 .view-switch button[aria-checked='true'] { background: var(--soft-2); color: var(--accent-text); }
 .mv-find { min-height: 0; margin: 10px 0 0; color: var(--muted); font-size: 0.86rem; }
 .mv-find:not(:has(> :not([hidden]))) { display: none; }
+.phone-listen { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.phone-listen[hidden], .phone-listen > [hidden] { display: none; }
+.phone-listen .btn-ghost { padding: 0 16px; text-decoration: none; }
+.phone-listen [aria-pressed='true'] { background: var(--now-soft); color: var(--accent-text); }
 .mv-tag { margin-right: 6px; padding: 1px 6px; border-radius: 5px; background: var(--soft-2); color: var(--text); font-size: 0.72rem; font-weight: 600; }
 body:not(.is-empty) .now-cta { display: none; }
 body.is-empty .now { text-align: center; }
@@ -199,9 +203,11 @@ body.is-following .queue-bar { opacity: 0.4; }
 .eq { display: none; gap: 2px; align-items: end; width: 14px; height: 12px; margin-right: 7px; vertical-align: -1px; }
 :is(.is-on, .song.is-current) .eq { display: inline-flex; }
 .eq i { flex: 1; height: 100%; background: currentColor; transform: scaleY(0.45); transform-origin: bottom; }
-body.is-playing .eq i { animation: eq 0.9s ease-in-out infinite alternate; }
-body.is-playing .eq i:nth-child(2) { animation-delay: -0.5s; }
-body.is-playing .eq i:nth-child(3) { animation-delay: -0.25s; }
+/* แท่งอยู่บนกระจกเบลอ ขยับหนึ่งครั้ง = เบลอใหม่ทั้งแผ่น จึงขยับเป็นขั้นทุก 0.18 วิ
+   delay ต้องหาร 0.18 ลงตัว ทุกแท่งจะได้ขยับพร้อมกันในเฟรมเดียว */
+body.is-playing .eq i { animation: eq 0.9s steps(5, jump-none) infinite alternate; }
+body.is-playing .eq i:nth-child(2) { animation-delay: -0.54s; }
+body.is-playing .eq i:nth-child(3) { animation-delay: -0.18s; }
 @keyframes eq { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
 
 /* ชื่อเพลงยาวจางท้าย กดที่ชื่อแล้วเลื่อน (marquee.js) */
