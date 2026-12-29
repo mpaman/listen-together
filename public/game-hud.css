@@ -304,7 +304,6 @@
   display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px;
   background: var(--surface-3); color: var(--text); border-radius: 12px; font-weight: 700; margin-bottom: 8px;
 }
-[data-map="roof"] .map-explore { display: none; }
 .map-explore small { font-weight: 400; opacity: .8; }
 .map-explore .icon { width: 20px; height: 20px; }
 .map-flight[hidden], .is-exploring :is(.world-mini, .parkour, .lounge-sky, .lounge-tag) { display: none; }

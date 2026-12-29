@@ -3,7 +3,7 @@ import { CHILL_SEATS, STAGE_SEATS } from './lounge-terrain.js';
 import { ROOF_SEATS } from './roof-land.js';
 
 export const MAPS = {
-  roof: { name: 'ดาดฟ้ากลางเมือง' },
+  roof: { name: 'ดาดฟ้า Times Square' },
   park: { name: 'ลานเดิม' },
 };
 export const DEFAULT_MAP = 'roof';

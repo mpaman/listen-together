@@ -1,4 +1,4 @@
-// ดาดฟ้ากลางเมือง (Man เลือก 12-24): ชานไม้ จอหนังใต้ซุ้มเลื้อย สวนกระถาง ไฟราว กับเมืองทั้งเมืองเป็นฉากหลัง
+// ดาดฟ้าจำลองบน Times Square สุขุมวิท: ชานไม้ จอหนังใต้ซุ้มเลื้อย สวนกระถาง ไฟราว กับเมืองทั้งเมืองเป็นฉากหลัง
 // ตำแหน่งของทุกชิ้นที่ชนหรือนั่งได้อยู่ใน roof-land.js ที่นี่มีแต่ภาพ
 import * as THREE from 'three';
 import { mergeStatic, sleepWhenHidden } from './lounge-batch.js';
@@ -20,12 +20,13 @@ const IRON = 0x35302d, OAK = 0xd2b796;
 const span = (a, b) => [b - a, (a + b) / 2];
 
 // ---------- พื้น ขอบตึก ----------
-function buildFloor(k, root, landscape) {
+export function buildRoofFloor(k, root, landscape) {
   const { box, cyl, tube, mat } = k;
   const wall = mat(0xe2d6c5, 'plaster'), cap = mat(0xb9ad9d, 'concrete'), iron = mat(IRON, 'metal');
   const [w, cx] = span(ROOF.x0, ROOF.x1), [d, cz] = span(ROOF.z0, ROOF.z1);
-  box(w + 0.6, 17.6, d + 0.6, mat(0xb9785c, 'brick'), cx, -9.2, cz);
-  for (const y of [-0.62, -4.2, -7.8]) box(w + 0.95, 0.26, d + 0.95, cap, cx, y, cz);
+  // เว้นความหนากระเบื้องเหนือฐานปูนเพื่อไม่ให้สองผิวแย่งกันแสดงผลเมื่อหมุนกล้อง
+  const slabBottom = -0.42, slabTop = -0.03;
+  box(w + 0.6, slabTop - slabBottom, d + 0.6, cap, cx, (slabBottom + slabTop) / 2, cz);
   // ขอบด้านหน้าเตี้ยกว่า กล้องที่ถอยออกไปจะได้ไม่โดนบัง
   for (const [bw, bd, x, z, tall] of [[w + 0.6, 0.34, cx, ROOF.z1, 0.42], [w + 0.6, 0.34, cx, ROOF.z0, 0.85], [0.34, d, ROOF.x0, cz, 0.85], [0.34, d, ROOF.x1, cz, 0.85]]) {
     box(bw, tall, bd, wall, x, tall / 2, z);
@@ -52,6 +53,11 @@ function buildFloor(k, root, landscape) {
   // แถบไฟซ่อนใต้ขอบชาน กลางคืนชานจึงดูลอยจากพื้น
   const strip = k.glow(0xffa657, 0.05, 2, 0xe8c9a0);
   for (const s of [-1, 1]) { box(dw, 0.015, 0.02, strip, dx, 0.02, dz + s * (dd / 2 + 0.03), { round: 0.004 }); box(0.02, 0.015, dd, strip, dx + s * (dw / 2 + 0.03), 0.02, dz, { round: 0.004 }); }
+  return [plane(w, d, tiles, cx, 0, cz), plane(dw, dd, boards, dx, DECK.h, dz)];
+}
+
+function buildRug(k, root) {
+  const { cyl, mat } = k;
   const pile = weaveBump().clone();
   pile.repeat.set(26, 26);
   const rug = new THREE.Mesh(new THREE.CircleGeometry(RUG.r, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: rugTexture(['#3f6076', '#e8d5b3', '#b8603f']), bumpMap: pile, bumpScale: 2.4, roughness: 1 }));
@@ -60,7 +66,7 @@ function buildFloor(k, root, landscape) {
   root.add(rug);
   cyl(RUG.r + 0.02, RUG.r + 0.03, 0.013, mat(0xe2cfae, 'cloth'), RUG.x, DECK.h + 0.007, RUG.z, 72);
   k.add(fringe(RUG.r, 170), mat(0xe8d9bd, '', { side: THREE.DoubleSide, roughness: 1 }), RUG.x, DECK.h + 0.008, RUG.z);
-  return [plane(w, d, tiles, cx, 0, cz), plane(dw, dd, boards, dx, DECK.h, dz), rug];
+  return rug;
 }
 
 // ---------- ซุ้มเลื้อยกับจอหนัง ----------
@@ -256,7 +262,8 @@ function addSeatHits(root) {
 export function buildRoof(scene, env) {
   const { landscape } = env, root = new THREE.Group(), k = createRoofKit(root, env), plants = createPlants(root, landscape, k.sway);
   root.name = 'Roof';
-  const floor = buildFloor(k, root, landscape);
+  const floor = buildRoofFloor(k, root, landscape);
+  floor.push(buildRug(k, root));
   buildPergola(k, plants);
   const speakers = SPEAKERS.map((s) => buildSpeaker(root, env, s));
   const record = buildSeating(k, root, env, plants);
@@ -265,7 +272,7 @@ export function buildRoof(scene, env) {
   buildGarden(k, plants);
   buildScope(k);
   buildLights(k);
-  const city = buildCity(root, env), rail = buildRail(root, k, env);
+  const city = buildCity(root, env), rail = buildRail(city.root, env);
   k.finish();
   plants.finish();
   const cat = buildCat();
