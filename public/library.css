@@ -30,11 +30,7 @@
 .lib-text > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .lib-name { font-size:.94rem; font-weight:500; }
 .lib-text small { color:var(--muted); font-size:.83rem; }
-/* ชื่อศิลปินยาวให้ตัดที่ชื่อ เวลาต้องเห็นครบเสมอ */
-.lib-by { display:flex; }
-.lib-by span { overflow:hidden; text-overflow:ellipsis; }
-.lib-by time { flex:none; font-variant-numeric:tabular-nums; }
-.lib-by time::before { content:'·'; margin:0 .4em; }
+.lib-song .song-len { flex:none; }
 .lib-day { padding:14px 8px 4px; color:var(--muted); font-size:.82rem; font-weight:600; }
 .long-list-row { display:flex; gap:8px; padding:8px 0; }
 .long-list-row button { display:flex; flex:1; align-items:center; justify-content:center; gap:8px; min-height:44px; border-radius:10px; background:var(--soft); font-size:.88rem; font-weight:600; }

@@ -32,6 +32,7 @@ GRANT USAGE ON SCHEMA listen_auth TO listen_app;
 GRANT SELECT, INSERT (google_sub), UPDATE (name, look, avatar, last_login) ON listen_auth.accounts TO listen_app;
 GRANT SELECT, INSERT, DELETE ON listen_auth.sessions TO listen_app;
 GRANT SELECT, INSERT, UPDATE ON listen_auth.libraries TO listen_app;
+GRANT SELECT, INSERT, UPDATE ON listen_auth.plays TO listen_app;
 ```
 
 - ตั้ง ACCOUNT_DATABASE_URL บนเซิร์ฟเวอร์และนำ ACCOUNT_STORE=memory ออก ใช้การเชื่อมต่อที่ตรวจใบรับรอง TLS ตามผู้ให้บริการฐานข้อมูล สำหรับเว็บจริงใช้ ACCOUNT_ORIGIN เป็น HTTPS ที่ตรงกับ origin ของเว็บจริงและใช้ Google Cloud project สำหรับ production แยกจากการพัฒนา

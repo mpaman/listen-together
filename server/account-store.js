@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { randomUUID } from 'node:crypto';
+import { databasePlays, temporaryPlays } from './plays-store.js';
 
 // โหมดทดลองเฉพาะ localhost ข้อมูลหายเมื่อจบโปรเซส
 function temporaryStore() {
@@ -32,6 +33,7 @@ function temporaryStore() {
       libraries.set(id, { revision: revision + 1, library, prefs });
       return revision + 1;
     },
+    ...temporaryPlays((hash) => get(hash)?.id),
   };
 }
 
@@ -80,6 +82,7 @@ export function openStore(connectionString, temporary, injectedPool) {
           AND l.revision=$4 RETURNING l.revision`, [hash, library, prefs, revision]);
       return result.rows[0]?.revision ?? null;
     },
+    ...databasePlays(pool),
   };
 }
 

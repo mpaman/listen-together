@@ -4,7 +4,9 @@ import { menuItem, openMenu, svgIcon } from './library-menu.js';
 import { uniqueSongs } from './library-sync.js';
 import { clockLabel, createLongList, dayLabel } from './long-list.js';
 import { coverImg } from './cover.js';
+import { durationText, monthStats } from './play-stats.js';
 import { lengthCell } from './song-length.js';
+import { dayOf } from './play-log.js';
 import { songArtist } from './song-name.js';
 import { t } from './i18n.js';
 import { addButton, markAdded, markRow, titleNode } from './ui.js';
@@ -167,16 +169,13 @@ export function createLibraryPanel(lib) {
     return node;
   }
 
-  // ประวัติการฟังบอกเวลาด้วย · ไม่ไว้ท้ายแถวเพราะตรงนั้นเป็นความยาวเพลง ตัวเลขสองชุดติดกันอ่านสับสน
-  function byline(song) {
-    const node = element('small', '', songArtist(song));
+  // ประวัติการฟังใช้ช่องท้ายแถวบอกเวลาที่ฟังแทนความยาวเพลง แถวละตัวเลขเดียวจะได้ไม่รก (Man 2026-12-30)
+  function endCell(song) {
     const clock = view === 'history' ? clockLabel(song.at) : '';
-    if (!clock) return node;
-    const time = element('time', '', clock);
+    if (!clock) return lengthCell(song);
+    const time = element('time', 'song-len', clock);
     time.dateTime = new Date(song.at).toISOString();
-    node.className = 'lib-by';
-    node.replaceChildren(element('span', '', songArtist(song)), time);
-    return node;
+    return time;
   }
 
   function row(song, isNewest) {
@@ -187,7 +186,7 @@ export function createLibraryPanel(lib) {
     main.title = song.title;
     const art = coverImg(song.videoId, 44, { className: 'lib-art' });
     const text = element('span', 'lib-text');
-    text.append(titleNode('lib-name', song), byline(song));
+    text.append(titleNode('lib-name', song), element('small', '', songArtist(song)));
     main.append(art, text);
     // แตะเพลง = เพิ่มเข้าคิว เพลงที่ฟังอยู่ไม่ถูกเปลี่ยน · อยากฟังทั้งรายการมีปุ่มเล่นทั้งหมดด้านบน
     const add = addButton(song);
@@ -201,7 +200,7 @@ export function createLibraryPanel(lib) {
     more.setAttribute('aria-haspopup', 'menu');
     more.append(svgIcon('more'));
     more.onclick = () => songMenu(more, song);
-    node.append(main, lengthCell(song), add, more);
+    node.append(main, endCell(song), add, more);
     return node;
   }
 
@@ -233,6 +232,15 @@ export function createLibraryPanel(lib) {
     return (four.length === 4 ? four : four.slice(0, 1)).map(song => coverImg(song.videoId, side));
   }
 
+  // ทางเข้าหน้าสรุป มีเฉพาะในประวัติการฟัง
+  function statsLink() {
+    const link = $('lib-stats');
+    link.hidden = view !== 'history' || !lib.plays().length;
+    if (link.hidden) return;
+    const { heard } = monthStats(lib.month(), dayOf(Date.now()).slice(0, 7));
+    link.replaceChildren(element('span', '', 'สรุปการฟัง'), element('small', '', heard ? `เดือนนี้ ${durationText(heard)}` : ''), svgIcon('chevron-right'));
+  }
+
   function render() {
     if (lib.locked()) return; // หน้านี้ไม่มีทางเข้าสำหรับคนที่ยังไม่ล็อกอิน
     if (typeof view === 'object' && !list()) view = 'liked'; // ถูกลบ หรืออีกเครื่องเปลี่ยนชื่อไปแล้ว
@@ -248,6 +256,7 @@ export function createLibraryPanel(lib) {
     $('lib-cover').replaceChildren(...covers(songs));
     $('lib-cover').classList.toggle('is-four', songs.length >= 4);
     lib.onView?.();
+    statsLink();
     const solo = lib.isSolo();
     $('lib-go').hidden = !items.length;
     $('lib-shuffle').hidden = !solo;
@@ -265,6 +274,7 @@ export function createLibraryPanel(lib) {
     render();
   };
   $('lib-filter').oninput = render;
+  $('lib-stats').onclick = lib.openStats;
   $('lib-more').onclick = () => moreMenu($('lib-more'));
   $('lib-play').onclick = () => play(shown());
   $('lib-shuffle').onclick = () => play(lib.shuffle(shown()));

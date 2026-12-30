@@ -138,6 +138,12 @@ export function createLibrarySync({ read, apply, request, base = null, onBase = 
 
   return {
     run,
+    /** ดึงของที่อีกเครื่องบันทึกไว้มารวม · รอรอบที่ค้างอยู่ก่อน ไม่งั้นรอบนั้นเขียนทับเลขรุ่น */
+    async refresh() {
+      await running;
+      pulled = false;
+      return run();
+    },
     changed() { onState('saving'); schedule(); },
     clean: () => pulled && same(read(), base),
   };

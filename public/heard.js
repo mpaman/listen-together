@@ -48,10 +48,13 @@ export function createRound() {
   let lastPos = 0;
   let isCounted = false;
   let isReplay = false; // ฟังเพลงเดิมต่อจากรอบก่อน กดข้ามรอบนี้ไม่ได้แปลว่าไม่ชอบ
+  let listenedSec = 0;
 
   return {
     get isCounted() { return isCounted; },
     get isReplay() { return isReplay; },
+    /** วินาทีที่ฟังจริงใน tick ล่าสุด · กดเลื่อนเพลงหรือหยุดอยู่ = 0 */
+    get listenedSec() { return listenedSec; },
     // เปิดหน้าใหม่แล้วฟังต่อกลางเพลง = ฟังมาแล้วเท่านั้น · เข้าห้องเพื่อนกลางเพลงเริ่มนับจากศูนย์
     // isLast = เป็นเพลงบนสุดของประวัติอยู่แล้ว เปิดมากลางเพลงแปลว่ารอบนี้จดไปแล้วก่อนรีเฟรช
     start(position, { solo, isLast }) {
@@ -69,7 +72,8 @@ export function createRound() {
         isCounted = false;
         isReplay = true;
       }
-      if (step > 0 && step < TICK_MAX_SEC) heardSec += step;
+      listenedSec = step > 0 && step < TICK_MAX_SEC ? step : 0;
+      heardSec += listenedSec;
       if (isCounted || !canCount || heardSec < HEARD_SEC) return false;
       isCounted = true;
       return true;

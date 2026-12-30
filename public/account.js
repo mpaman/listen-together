@@ -22,8 +22,8 @@ async function request(path, body, { keepalive = false, method = 'POST', marker 
   return response.status === 204 ? null : response.json();
 }
 
-// ช่องทางของคลังเพลง · เบราว์เซอร์จำกัดคำขอแบบ keepalive ที่ 64 KB
-const libraryRequest = marker => (method, body, { leaving = false } = {}) => request('library', body, {
+// ช่องทางของคลังเพลงและยอดฟัง · เบราว์เซอร์จำกัดคำขอแบบ keepalive ที่ 64 KB
+const libraryRequest = marker => (method, body, { leaving = false, path = 'library' } = {}) => request(path, body, {
   method, marker, keepalive: leaving && new Blob([JSON.stringify(body)]).size < KEEPALIVE_LIMIT,
 });
 

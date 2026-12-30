@@ -62,6 +62,7 @@ const desktopQuery = matchMedia('(hover: hover) and (pointer: fine)');
 const isDesktop = () => desktopQuery.matches;
 
 import { createLibrary, shuffle } from './library.js';
+import { createStatsPage } from './stats-page.js';
 import { menuItem, openMenu } from './library-menu.js';
 import { bindMarquee } from './marquee.js';
 import { heardOnly } from './heard.js';
@@ -1352,6 +1353,12 @@ function openArtist(item, name = songArtist(item)) {
   artistPage.show(item, name);
   shell.go('artist');
 }
+// ---------- หน้าสรุปการฟัง ----------
+let statsPage = null;
+function openStats() {
+  statsPage.open();
+  shell.go('stats');
+}
 // ฟังคนเดียวเปลี่ยนทั้งคิวได้ ในห้องเพื่อนต่อท้ายคิวแทน กันคิวของทุกคนหาย
 const ARTIST_ROOM_MAX = 50;
 function playSongs(items) {
@@ -1631,6 +1638,14 @@ function setupPages() {
     back: () => shell.go(beforeArtist),
     isSolo: () => solo,
   });
+  statsPage = createStatsPage({
+    ...library.plays,
+    isSolo: () => solo,
+    add: addToQueue,
+    play: playSongs,
+    artist: openArtist,
+    back: () => openLibrary('history'),
+  });
   queueView = createQueueView({
     artist: openArtist,
     jump: (id) => send({ type: 'jump', id }),
@@ -1678,7 +1693,7 @@ function openLibrary(view) {
 }
 
 async function main() {
-  library = createLibrary({ openArtist, send, toast: message => ui.toast(message), start: startSolo, ready: () => accountReady.promise, isSolo: () => solo, askLogin,
+  library = createLibrary({ openArtist, openStats, onPlays: () => statsPage?.refresh(), send, toast: message => ui.toast(message), start: startSolo, ready: () => accountReady.promise, isSolo: () => solo, askLogin,
     onView: () => shell?.markLinks(),
     onTaste: (taste) => joined && solo && socket.emit('taste', taste),
     enqueue(items, img) {
@@ -1697,7 +1712,7 @@ async function main() {
     if (solo && room) library.checkpoint(expectedPosition(room, clock.serverNow()), true);
     library.flush();
   };
-  document.addEventListener('visibilitychange', () => document.hidden && saveBeforeLeaving());
+  document.addEventListener('visibilitychange', () => (document.hidden ? saveBeforeLeaving() : library.wake()));
   window.addEventListener('pagehide', saveBeforeLeaving);
   window.addEventListener(PREFS_EVENT, () => { volume.reload(); if (settings.isOpen()) return; theme.reload(); look.reload(); language.reload(); });
   setupPages();

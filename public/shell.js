@@ -54,8 +54,9 @@ export function createShell({ onPage, onPanel }) {
 
   // สามแถวของคลังไปหน้าเดียวกัน แยกด้วย data-lib
   function markLinks() {
+    const shown = page === 'stats' ? 'lib' : page; // หน้าสรุปเป็นหน้าลูกของประวัติการฟัง เมนูจึงยังบอกว่าอยู่ในคลัง
     for (const link of document.querySelectorAll('[data-go]')) {
-      const here = link.dataset.go === page && (!link.dataset.lib || link.dataset.lib === body.dataset.lib);
+      const here = link.dataset.go === shown && (!link.dataset.lib || link.dataset.lib === body.dataset.lib);
       if (here) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }

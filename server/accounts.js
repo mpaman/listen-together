@@ -3,6 +3,7 @@ import express from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import { openStore } from './account-store.js';
 import { installLibrary } from './library.js';
+import { installPlays } from './plays.js';
 import { cleanLook } from './avatar.js';
 import { cleanFace } from './face.js';
 import { cleanName } from './validate.js';
@@ -135,6 +136,7 @@ export function installAccounts(app, io, env = process.env, injected = {}) {
   });
   // คลังเพลงใหญ่กว่าโปรไฟล์มาก จึงมีเพดานขนาดของตัวเอง ต้องมาก่อนตัวอ่านแบบ 12kb
   installLibrary(router, { read, store });
+  installPlays(router, { read, store });
   // รูปโปรไฟล์ที่อัปโหลดมากับคำขอบันทึกโปรไฟล์ จึงต้องเผื่อมากกว่าชื่อกับชุด
   router.use(express.json({ limit: '32kb' }));
   router.get('/me', async (req, res) => {
