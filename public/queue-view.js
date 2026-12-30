@@ -3,6 +3,7 @@
 import { icon } from './icons.js';
 import { menuItem, openMenu } from './library-menu.js';
 import { canMove, move } from './motion.js';
+import { createEntrance } from './queue-enter.js';
 import { lengthCell } from './song-length.js';
 import { songArtist } from './song-name.js';
 import { SHOW_ALL } from './long-list.js';
@@ -20,6 +21,8 @@ const PUT_BACK_MS = 2500;
 export function createQueueView(on) {
   const list = $('queue');
   const cache = new Map(); // id ของเพลงในคิว → { node, sig }
+  const entrance = createEntrance(list);
+  let entering = []; // แถวที่เพิ่งมีคนเพิ่ม รอวางลงรายการก่อนแล้วค่อยเล่นท่าเข้า
   let room = null;
   let solo = false;
   let picked = null; // Set ของ id ระหว่างเลือกหลายเพลง · null = ไม่ได้เลือกอยู่
@@ -120,7 +123,7 @@ export function createQueueView(on) {
     let node = cache.get(item.id);
     if (!node) {
       node = { node: songNode(item) };
-      node.node.classList.toggle('is-new', !first);
+      if (!first && !item.auto && index >= current) entering.push({ node: node.node, videoId: item.videoId });
       cache.set(item.id, node);
     }
     dress(node.node, item, index, current);
@@ -253,8 +256,10 @@ export function createQueueView(on) {
       for (const id of picked) if (!alive.has(id)) picked.delete(id);
     }
     const before = first || !canMove() ? [] : [...list.querySelectorAll(':scope > .song')].map((node) => [node, node.getBoundingClientRect().top]);
+    entering = [];
     place(wanted(suggest));
     slide(before);
+    entrance.play(entering);
     const alive = new Set(room.queue.map((q) => q.id));
     for (const id of cache.keys()) if (!alive.has(id)) cache.delete(id);
     first = false;
@@ -266,6 +271,7 @@ export function createQueueView(on) {
     const locked = Boolean(room.host);
     list.classList.toggle('is-picking', Boolean(picked));
     $('queue-count').textContent = picked ? `เลือกไว้ ${picked.size} เพลง` : left ? `ต่อไป ${left} เพลง` : '';
+    if (entering.length) move($('queue-count'), [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }]);
     $('queue-pick').textContent = picked ? 'เสร็จ' : 'เลือก';
     $('queue-pick').setAttribute('aria-pressed', String(Boolean(picked)));
     $('queue-pick').hidden = !picked && (left === 0 || locked);
@@ -339,6 +345,10 @@ export function createQueueView(on) {
       list.replaceChildren();
     },
     drop: (id) => drop([id]),
+    /** ช่องปกในคิวที่เพลงใหม่จะไปลง (null = คิวไม่ได้เปิดอยู่) */
+    landing: () => (room ? entrance.landing(room, solo) : null),
+    /** ปกของเพลงนี้กำลังบินมา แถวใหม่จะรอปกถึงก่อนค่อยโชว์ปกจริง */
+    expect: entrance.expect,
     isPicking: () => picked !== null,
   };
 }

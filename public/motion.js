@@ -15,11 +15,10 @@ export function move(node, frames, { ms = MS, delay = 0, hold = false } = {}) {
 
 export const pop = (node) => move(node, [{ transform: 'scale(0.55)' }, { transform: 'scale(1.18)', offset: 0.6 }, { transform: 'none' }]);
 
-/** ปกเพลงบินจากแถวที่กดไปหาปุ่มคิว บอกว่าเพลงไปอยู่ตรงไหน */
-export async function fly(img, target) {
-  if (!img || !target?.clientWidth || !canMove()) return;
-  const from = img.getBoundingClientRect();
-  const to = target.getBoundingClientRect();
+/** ปกเพลงบินจากแถวที่กดไปหา to (กรอบบนจอ) บอกว่าเพลงไปอยู่ตรงไหน · จบเมื่อถึงที่ */
+export async function fly(img, to, { fade = 0.7 } = {}) {
+  const from = img?.getBoundingClientRect();
+  if (!from?.width || !to || !canMove()) return;
   const copy = document.createElement('img');
   copy.src = img.currentSrc || img.src;
   copy.alt = '';
@@ -27,7 +26,6 @@ export async function fly(img, target) {
   Object.assign(copy.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
   document.body.append(copy);
   const end = `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width}, ${to.height / from.height})`;
-  await move(copy, [{ transform: 'none', opacity: 1 }, { transform: end, opacity: 0.7 }], { ms: 460, hold: true });
+  await move(copy, [{ transform: 'none', opacity: 1 }, { transform: end, opacity: fade }], { ms: 460, hold: true });
   copy.remove();
-  pop(target);
 }

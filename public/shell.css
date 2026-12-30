@@ -358,7 +358,7 @@ body:has(.gate:not([hidden])) .toasts { z-index: 40; }
 .toast.is-leaving { animation: toast-out var(--t-fast) ease-in forwards; }
 .toast.has-action { padding-right: 6px; pointer-events: auto; }
 .toast-btn { min-height: 40px; padding: 0 12px; border-radius: 10px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
-.fly { position: fixed; z-index: 19; border-radius: 8px; object-fit: cover; pointer-events: none; transform-origin: 0 0; }
+.fly { position: fixed; z-index: 21; border-radius: 8px; object-fit: cover; pointer-events: none; transform-origin: 0 0; }
 .botnav { display: none; }
 
 @media (max-width: 1080px) {

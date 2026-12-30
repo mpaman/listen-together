@@ -12,6 +12,7 @@ const MAX_POSITION_SEC = 24 * 60 * 60;
 const MAX_ADD_MANY = 100; // = PLAYLIST_MAX ใน youtube.js
 const ID_ACTIONS = new Set(['jump', 'remove', 'ended', 'blocked', 'dislike']);
 const PLAIN_ACTIONS = new Set(['play', 'pause', 'next', 'prev', 'restore']);
+const PICKS_NEXT = new Set(['next', 'ended']);
 const isItemId = (id) => typeof id === 'string' && id.length <= 64;
 
 const cleanText = (value, max) =>
@@ -80,8 +81,10 @@ export function cleanHostState(raw, now) {
 export function sanitizeAction(raw, addedBy) {
   if (!raw || typeof raw !== 'object') return null;
   const { type } = raw;
-  if (PLAIN_ACTIONS.has(type)) return { type };
-  if (ID_ACTIONS.has(type)) return typeof raw.id === 'string' && raw.id.length <= 64 ? { type, id: raw.id } : null;
+  // เพลงที่หน้าเว็บสุ่มได้ตอนเปิดสุ่ม (solo-rules.js) · ห้องเพื่อนไม่มีโหมดสุ่ม จึงไม่มีผล
+  const pick = PICKS_NEXT.has(type) && isItemId(raw.pick) ? { pick: raw.pick } : {};
+  if (PLAIN_ACTIONS.has(type)) return { type, ...pick };
+  if (ID_ACTIONS.has(type)) return isItemId(raw.id) ? { type, id: raw.id, ...pick } : null;
   if (type === 'removeMany') {
     if (!Array.isArray(raw.ids)) return null;
     const ids = [...new Set(raw.ids.slice(0, MAX_QUEUE).filter(isItemId))];
