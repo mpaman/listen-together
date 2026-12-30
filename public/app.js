@@ -7,6 +7,7 @@ import { isRoomId, normalizeRoomId } from './room-name.js';
 import { createMvFinder } from './mv-find.js';
 import { createMvSize } from './mv-size.js';
 import { createSyncer, currentItem, expectedPosition } from './sync.js';
+import { createInstant } from './instant.js';
 import { createQueueDrag } from './queue-drag.js';
 import { createNotifier } from './notify.js';
 import { cleanLook, LOOK_VERSION, randomLook } from './people-catalog.js';
@@ -40,7 +41,7 @@ import { createRest, HIDE_PAUSE_MS } from './phone-listen.js';
 import { setCover } from './cover.js';
 import { songArtist, songName } from './song-name.js';
 import { drawWall } from './gate-wall.js';
-import { fly, move } from './motion.js';
+import { fly, move, pop } from './motion.js';
 import { createTheme } from './theme.js';
 import { createAppearance } from './appearance.js';
 import { createSettings } from './settings.js';
@@ -164,7 +165,23 @@ function setSolo(on) {
   syncer?.setFree(on);
 }
 
-const send = (action) => joined && socket.emit('action', action);
+// กดเปลี่ยนเพลงแล้วแสดงผลเลย ไม่รอ server (instant.js) · คำสั่งอื่นส่งไปแล้วรอสถานะกลับมาตามเดิม
+const instant = createInstant({
+  isSolo: () => solo,
+  now: () => clock.serverNow(),
+  me: () => socket.id,
+  newId: () => globalThis.crypto?.randomUUID?.(), // เปิดผ่าน http ธรรมดาจะไม่มี
+  giveUp: (actual) => {
+    reportedEndKey = null;
+    show(actual, { isWrong: true });
+  },
+});
+function send(action) {
+  if (!joined) return;
+  const guess = socket.connected ? instant.press(action) : null;
+  socket.emit('action', guess?.action ?? action);
+  if (guess) show(guess.room);
+}
 
 function join() {
   startPlayer();
@@ -255,15 +272,46 @@ function bringQueue(people) {
 }
 
 function applyState(next, force = false) {
-  if (!force && room && next.version <= room.version) return; // ข้อความเก่ามาช้า → ทิ้ง
-  room = next;
-  ui.setQueued(upcomingVideoIds());
-  library.capture(room, expectedPosition(room, clock.serverNow()));
-  const ev = room.event;
+  const actual = instant.receive(next, force);
+  if (!actual) return; // ข้อความเก่ามาช้า → ทิ้ง
+  const ev = next.event;
   if (ev && ev.seq > lastEventSeq) {
     lastEventSeq = ev.seq;
     if (ev.bySocket !== socket.id) ui.toastEvent(ev); // ของที่เรากดเองไม่ต้องเด้งบอกตัวเอง
   }
+  show(actual.room, actual);
+}
+
+// วาดอยู่แล้วมีคำสั่งเปลี่ยนเพลงซ้อนเข้ามา (หน้าต่างลอยสั่งเล่นเพลงที่เพิ่งเข้าคิว) → วาดรอบนี้ให้จบก่อน ไม่งั้นปกเก่าทับปกใหม่
+let isShowing = false;
+let nextShow = null;
+function show(next, how = {}) {
+  if (isShowing) {
+    nextShow = [next, how];
+    return;
+  }
+  isShowing = true;
+  nextShow = null; // รอบก่อนพังกลางทาง ของที่ค้างไว้เก่าแล้ว
+  try {
+    draw(next, how);
+  } finally {
+    isShowing = false;
+  }
+  if (!nextShow) return;
+  const queued = nextShow;
+  nextShow = null;
+  show(...queued);
+}
+
+function draw(next, { isEcho = false, isWrong = false }) {
+  room = next;
+  // server ตอบว่าได้รับคำสั่งของเราแล้ว เวลาเริ่มเพลงต่างไปเสี้ยววินาที ไม่ใช่คนเลื่อนเพลง
+  if (isEcho) syncer?.accept(room);
+  // สั่งโหลดเพลงก่อนวาด: วาดทั้งหน้าใช้ 30-50 ms ตัวเล่นอยู่คนละกรอบ โหลดไปพร้อมกันได้
+  syncer?.reconcile(room, clock.serverNow());
+  ui.setQueued(upcomingVideoIds());
+  // เพลงที่แสดงไปก่อนไม่ใช่เพลงที่ห้องเล่นจริง ไม่มีใครกดข้ามมัน จึงไม่นับเข้าประวัติ
+  library.capture(isWrong ? { ...room, event: null } : room, expectedPosition(room, clock.serverNow()));
   // host ของห้องไม่ใช่ socket ไหนของเราแล้ว (ถูกแย่ง/หมดเวลารอ) → เลิกทำตัวเป็น host
   // เช็คกับ mySocketIds เพราะตอนต่อใหม่ host ยังเป็น socket เก่าของเราอยู่ (กำลังขอคืน)
   if (isHosting && !mySocketIds.has(room.host?.socketId)) {
@@ -280,7 +328,6 @@ function applyState(next, force = false) {
   lounge?.setScreen(currentItem(room)?.title ?? null, room.isPlaying);
   $('game-song').textContent = currentItem(room)?.title ?? 'ยังไม่มีเพลง';
   placeStageMv();
-  syncer?.reconcile(room, clock.serverNow());
 }
 
 // เพลงแนะนำต่อจากเพลงที่เล่นอยู่ (กล่องท้ายคิว): ขอ server ครั้งเดียวต่อเพลง · โหมด host ไม่ใช้คิว เลยไม่แสดง
@@ -1300,10 +1347,19 @@ function upcomingVideoIds() {
 
 function addToQueue(item, img) {
   if (upcomingVideoIds().has(item.videoId)) return ui.toast('เพลงนี้อยู่ในคิวแล้ว');
-  // ปกลอยไปที่ปุ่มคิว บอกว่าเพลงไปอยู่ที่ไหน · มือถือไม่มีปุ่มคิวให้ลอยไปหา จึงบอกเป็นข้อความ
-  if ($('panel-toggle').clientWidth) fly(img, $('panel-toggle'));
-  else ui.toast(`เพิ่ม ${songName(item)} เข้าคิวแล้ว`);
+  if (!room?.host) flyToQueue(item, img);
   send({ type: 'add', item: songOf(item) });
+}
+
+// ปกลอยไปที่ที่เพลงจะไปอยู่: ช่องในคิวถ้าคิวเปิดอยู่ ไม่งั้นปุ่มคิว · มือถือไม่มีปุ่มคิว จึงลอยลงแถบเล่นแล้วบอกเป็นข้อความ
+function flyToQueue(item, img) {
+  const slot = queueView.landing();
+  if (slot) return queueView.expect(item.videoId, fly(img, slot, { fade: 1 }));
+  const button = $('panel-toggle');
+  if (button.clientWidth) return fly(img, button.getBoundingClientRect()).then(() => pop(button));
+  const bar = $('float-song').getBoundingClientRect();
+  const middle = bar.width ? { left: bar.left + bar.width / 2 - 12, top: bar.top + bar.height / 2 - 12, width: 24, height: 24 } : null;
+  return fly(img, middle).then(() => ui.toast(`เพิ่ม ${songName(item)} เข้าคิวแล้ว`));
 }
 
 // ส่งทั้งชุดเป็น action เดียว (server เพิ่มรวดเดียว คิวไม่กระพริบทีละเพลง) · server ตัดเพลงซ้ำเองด้วย
@@ -1312,6 +1368,7 @@ function addAllToQueue(items) {
   const dup = items.filter((item) => upcoming.has(item.videoId)).length;
   if (dup === items.length) return ui.toast('ทุกเพลงอยู่ในคิวแล้ว');
   if (dup > 0) ui.toast(`ข้าม ${dup} เพลงที่อยู่ในคิวแล้ว`);
+  if (!queueView.landing()) pop($('panel-toggle'));
   send({ type: 'addMany', items: items.map(songOf) });
 }
 const hasPlaylist = (text) => /[?&]list=[A-Za-z0-9_-]{10,}/.test(text);
@@ -1372,7 +1429,7 @@ function songMenu(anchor, item) {
   const liked = library.isLiked(item);
   openMenu(anchor, [
     ...(solo ? [menuItem('play', 'เล่นเลย', () => playNow(item))] : []),
-    menuItem('queue', 'เพิ่มเข้าคิว', () => addToQueue(item)),
+    menuItem('queue', 'เพิ่มเข้าคิว', () => addToQueue(item, anchor.closest('li')?.querySelector('img'))),
     menuItem('user', `ไปหน้าศิลปิน ${songArtist(item)}`, () => openArtist(item)),
     menuItem(liked ? 'heart-on' : 'heart', liked ? 'เลิกถูกใจ' : 'ถูกใจ', () => likeSong(item)),
     menuItem('plus', 'เพิ่มลงเพลย์ลิสต์', () => library.keep(anchor, item)),

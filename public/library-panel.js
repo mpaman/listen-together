@@ -113,7 +113,7 @@ export function createLibraryPanel(lib) {
   function songMenu(anchor, song) {
     const owner = list();
     const items = [
-      menuItem('queue', 'เพิ่มเข้าคิว', () => lib.enqueue([song])),
+      menuItem('queue', 'เพิ่มเข้าคิว', () => lib.enqueue([song], anchor.closest('li')?.querySelector('img'))),
       menuItem('user', `ไปหน้าศิลปิน ${songArtist(song)}`, () => lib.openArtist(song)),
       menuItem('plus', 'เพิ่มลงเพลย์ลิสต์', () => pickList(anchor, song)),
       ...orderItems(owner, song),

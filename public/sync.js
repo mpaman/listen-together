@@ -225,6 +225,8 @@ export function createSyncer(player, { now: clockNow = Date.now, onDrift = () =>
 
   return {
     reconcile,
+    /** สถานะเดิมที่ server เพิ่งยืนยัน เวลาอ้างอิงขยับตามความช้าของเน็ต อย่านับว่ามีคนเลื่อนเพลง */
+    accept(room) { lastRoom = room; },
     setFree(on) { free = on; },
     loadedItemId: () => loadedItemId,
     position,

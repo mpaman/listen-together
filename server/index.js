@@ -446,6 +446,7 @@ setInterval(checkWeather, 60_000).unref();
 
 function describeEvent(action, actor, seq, state) {
   const event = { seq, type: action.type, by: actor.name, bySocket: actor.socketId };
+  if (actor.ref) event.ref = actor.ref; // หน้าเว็บใช้จับคู่ว่าคำสั่งไหนของตัวเองถึงแล้ว (instant.js)
   if (action.type === 'add') event.title = action.item.title;
   if (action.type === 'autofill' || action.type === 'addMany') event.count = action.items.length;
   if (action.type === 'removeMany') event.count = action.ids.length;
@@ -853,13 +854,14 @@ io.on('connection', (socket) => {
   socket.on('action', (raw) => {
     const room = roomId && rooms.get(roomId);
     if (!room || !allow()) return;
-    if (soloRoom(roomId) && SOLO_ACTIONS.has(raw?.type)) return dispatch(roomId, room, raw, { name: userName, socketId: socket.id });
+    const actor = { name: userName, socketId: socket.id, ref: Number.isSafeInteger(raw?.ref) ? raw.ref : 0 };
+    if (soloRoom(roomId) && SOLO_ACTIONS.has(raw?.type)) return dispatch(roomId, room, raw, actor);
     const clean = sanitizeAction(raw, userName);
     // "ไม่เอาแนวนี้": หาศิลปิน + เพลงที่ต้องเอาออกที่ server (client ส่งมาแค่ id)
     let action = clean?.type === 'dislike' ? planDislike(room.state, clean.id) : clean;
     // เอากลับมาได้เฉพาะเพลงที่ตัวเองเพิ่งเอาออก
     if (clean?.type === 'restore') action = { type: 'restore', entries: room.undo.take(socket.id, Date.now()) };
-    if (action) dispatch(roomId, room, action, { name: userName, socketId: socket.id });
+    if (action) dispatch(roomId, room, action, actor);
   });
 
   // ฟังคนเดียว: คลังเปลี่ยน (กดถูกใจ นำเข้าข้อมูล) → ใช้รสนิยมล่าสุดกับเพลงชุดต่อไป
