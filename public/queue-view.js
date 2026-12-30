@@ -139,9 +139,9 @@ export function createQueueView(on) {
     return li;
   }
 
-  // เพลงที่เล่นไปแล้วพับไว้ (Man 12-04) · ฟังคนเดียวเพลงเก่าอยู่ใน "ฟังล่าสุด" แทน
+  // เพลงที่เล่นไปแล้วพับไว้ (Man 12-04) · ฟังคนเดียวเพลงเก่าอยู่ใน "ประวัติการฟัง" แทน
   function playedRow(count) {
-    if (solo) return document.body.classList.contains('is-guest') ? null : foldRow('clock', 'ฟังล่าสุด', on.history);
+    if (solo) return document.body.classList.contains('is-guest') ? null : foldRow('clock', 'ประวัติการฟัง', on.history);
     const capped = showPlayed && count > PLAYED_SHOWN ? ` (เห็น ${PLAYED_SHOWN} เพลงท้าย)` : '';
     return foldRow('chevron-right', `${showPlayed ? 'ซ่อน' : 'ดู'}เพลงที่เล่นไปแล้ว ${count} เพลง${capped}`, () => {
       showPlayed = !showPlayed;

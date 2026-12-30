@@ -1,9 +1,10 @@
 const $ = id => document.getElementById(id);
 import { createLibrarySync, mergeState, same, uniqueSongs } from './library-sync.js';
-import { addHeard, addImported, addSkip, HEARD_SEC, heardOnly, track } from './heard.js';
+import { addHeard, addImported, addSkip, createRound, heardOnly, track } from './heard.js';
 import { coverImg } from './cover.js';
 import { svgIcon } from './library-menu.js';
 import { createLibraryPanel } from './library-panel.js';
+import { createPlayLog } from './play-log.js';
 import { readPrefs, writePrefs } from './prefs.js';
 import { songName } from './song-name.js';
 import { t } from './i18n.js';
@@ -14,7 +15,6 @@ const OWNER_KEY = 'chok.account';
 const CARRY_KEY = 'chok.carry'; // คิวของคนที่กำลังไปล็อกอิน อยู่แค่ในแท็บนี้และใช้ครั้งเดียว
 const ATTACH_WAIT_MS = 4000; // ฐานข้อมูลที่หลับอยู่ตื่นช้า เกินนี้ให้เข้าฟังด้วยของในเครื่องไปก่อน
 const PREFS_CHECK_MS = 5000;
-const TICK_MAX_SEC = 3; // เวลากระโดดเกินนี้ = เลื่อนเพลง ไม่ใช่ฟัง
 const SKIP_EVENTS = new Set(['next', 'remove', 'removeMany', 'dislike']);
 const TASTE_LIMIT = 300; // server/mix.js รับเท่านี้
 const TASTE_DELAY_MS = 1500;
@@ -118,9 +118,13 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
   let repeat = false;
   let shuffled = false;
   let lastTime = 0;
-  let heardSec = 0; // ฟังเพลงปัจจุบันไปแล้วกี่วินาที
-  let lastPos = 0;
-  let noted = false; // เพลงปัจจุบันลงฟังล่าสุดแล้ว
+  const round = createRound();
+  // เข้าถึง localStorage ตรงนี้อาจพังในบางโหมด จึงห่อให้พังตอนใช้ ซึ่งมี try รออยู่แล้ว
+  const playLog = createPlayLog({
+    getItem: name => localStorage.getItem(name),
+    setItem: (name, value) => localStorage.setItem(name, value),
+    removeItem: name => localStorage.removeItem(name),
+  });
   let tasteTimer = null;
   // 'guest' = ยังไม่ล็อกอิน ฟังได้แต่ไม่มีคลัง · 'open' = เซิร์ฟเวอร์ไม่ได้เปิดระบบบัญชี ใช้แบบเก็บในเครื่อง
   let access = 'guest';
@@ -150,7 +154,7 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
       start();
     };
     panel = createLibraryPanel({
-      openArtist, data: () => data, current: () => current, mix: () => personalMix(data), isSolo, send, toast, enqueue, shuffle, locked, onView,
+      openArtist, data: () => data, plays: () => playLog.list(data.history), current: () => current, mix: () => personalMix(data), isSolo, send, toast, enqueue, shuffle, locked, onView,
       toggleLike, isLiked, keep, addList, renameList, removeList, removeFrom, shift, backup: exportData,
     });
     $('like-btn').onclick = gated('กดถูกใจ', () => current && toggleLike(current));
@@ -250,10 +254,7 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
     lastId = current?.id;
     if (switched) {
       if (previous) closeSong(previous, room.event?.type);
-      // เปิดหน้าใหม่แล้วฟังต่อกลางเพลง = ฟังมาแล้วเท่านั้น · เข้าห้องเพื่อนกลางเพลงเริ่มนับจากศูนย์
-      heardSec = isSolo() ? position : 0;
-      lastPos = position;
-      noted = current?.videoId === heardOnly(data.history)[0]?.videoId;
+      round.start(position, { solo: isSolo(), isLast: Boolean(current) && current.videoId === heardOnly(data.history)[0]?.videoId });
     }
     shuffled = Boolean(room.shuffle);
     paintMode('btn-shuffle', 'สุ่มเพลงถัดไป', shuffled);
@@ -264,22 +265,24 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
     updateLike();
     if (switched || queueChanged) panel.refresh();
   }
+  // จดทั้งของเดิมและของใหม่ เพราะคลังเหลือแค่เวลาล่าสุดของเพลง แถวของวันก่อนจะหายถ้าไม่เก็บไว้ก่อน
+  function heard(song) {
+    const next = addHeard(data.history, song, Date.now());
+    playLog.add([...next, ...data.history]);
+    data.history = next;
+  }
   // เพลงสั้นกว่าเกณฑ์ที่เล่นจนจบก็นับว่าฟัง · ในห้องเพื่อนคนอื่นกดข้ามได้ จึงไม่นับว่าเราไม่ชอบ
   function closeSong(song, why) {
-    if (locked() || noted) return;
-    if (why === 'ended') data.history = addHeard(data.history, song, Date.now());
-    else if (isSolo() && SKIP_EVENTS.has(why)) data.history = addSkip(data.history, song, Date.now());
+    if (locked() || round.isCounted) return;
+    if (why === 'ended') heard(song);
+    else if (isSolo() && !round.isReplay && SKIP_EVENTS.has(why)) data.history = addSkip(data.history, song, Date.now());
     else return;
     tasteChanged();
     save();
   }
   function listen(position) {
-    const step = position - lastPos;
-    lastPos = position;
-    if (step > 0 && step < TICK_MAX_SEC) heardSec += step;
-    if (noted || locked() || !current || heardSec < HEARD_SEC) return;
-    noted = true;
-    data.history = addHeard(data.history, current, Date.now());
+    if (!round.tick(position, !locked() && Boolean(current))) return;
+    heard(current);
     tasteChanged();
     changed();
   }
@@ -301,14 +304,17 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
   function exportData() {
     const link = document.createElement('a');
     link.download = 'chok-library.json';
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    link.href = URL.createObjectURL(new Blob([JSON.stringify({ ...data, plays: playLog.rows() })], { type: 'application/json' }));
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 5000);
   }
   function replace(next) {
     if (!checkLibrary(next)) return toast('ไฟล์นี้ไม่ใช่คลังเพลง');
     if (!confirm(t('แทนที่คลังและคิวปัจจุบันด้วยข้อมูลในไฟล์นี้?'))) return;
-    data = { ...next, history: uniqueSongs(next.history) };
+    const { plays, ...library } = next; // บันทึกรายวันอยู่นอกคลัง ถ้าปนเข้าไปจะถูกส่งขึ้นบัญชีด้วย
+    data = { ...library, history: uniqueSongs(library.history) };
+    playLog.replace(plays);
+    playLog.add(data.history);
     loaded = false;
     save();
     if (isSolo() && data.resume) send({ ...data.resume, type: 'replace', playing: false });
@@ -337,6 +343,7 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
     const songs = heardSongs(opened);
     data.outside = topArtists(counts);
     data.history = addImported(data.history, songs);
+    playLog.add(data.history);
     data.lists = withOften(data.lists, songs);
     changed();
     tasteChanged();
@@ -358,12 +365,15 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
     const sameOwner = lastOwner(accountKey);
     const base = cached?.base && { ...cached.base, prefs: sameOwner ? cached.base.prefs : null };
     if (hasGuest || guest.resume) data = mergeState(null, { library: guest, prefs: {} }, { library: data, prefs: {} }).library;
+    playLog.open(accountKey);
+    playLog.add(data.history);
     synced = base ?? null;
     cloud = createLibrarySync({
       request, base: synced,
       read: () => ({ library: data, prefs: readPrefs() }),
       apply(next) {
         data = next.library;
+        playLog.add(data.history); // รอบที่ฟังจากเครื่องอื่น ก่อนที่รอบถัดไปจะมาแทนเวลานี้
         writePrefs(next.prefs);
         store();
         refresh();
@@ -391,6 +401,10 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
   }
   function setAccess(next) {
     access = next;
+    if (next === 'open') {
+      playLog.open('');
+      playLog.add(data.history);
+    }
     refresh();
   }
   function refresh() {
@@ -407,12 +421,15 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
     if (!cloud) return;
     await cloud.run();
     closed = true;
-    if (cloud.clean()) forget(key);
+    if (!cloud.clean()) return;
+    forget(key);
+    playLog.leave();
   }
   // ออกจากระบบไม่สำเร็จ → เก็บลงเครื่องต่อเหมือนเดิม
   function stay() {
     closed = false;
     store();
+    playLog.stay();
   }
   function carry() {
     if (!data.resume?.queue.length) return;

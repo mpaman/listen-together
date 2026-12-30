@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLengths, LENGTHS_MAX } from '../server/lengths.js';
-import { dayLabel } from '../public/long-list.js';
+import { clockLabel, dayLabel } from '../public/long-list.js';
 
 const id = (n) => `video${String(n).padStart(6, '0')}`;
 const reply = (sec) => ({ videoDetails: { lengthSeconds: String(sec) } });
@@ -43,9 +43,19 @@ test('ความยาว: โดนบล็อกแล้วหยุดถ
   assert.equal(Object.keys(await many(Array.from({ length: 80 }, (_, i) => id(i)))).length, LENGTHS_MAX);
 });
 
-test('หัววันของฟังล่าสุด', () => {
+test('หัววันของฟังล่าสุดเป็นวันจริง', () => {
   const now = new Date(2026, 11, 24, 0, 30).getTime();
+  const on = (...date) => dayLabel(new Date(...date).getTime(), now);
   assert.equal(dayLabel(now - 60_000, now), 'วันนี้');
   assert.equal(dayLabel(now - 3_600_000, now), 'เมื่อวาน');
+  assert.equal(on(2026, 11, 22, 23, 59), 'อังคาร 22 ธ.ค.');
+  assert.equal(on(2026, 9, 29, 8, 0), 'พฤหัสบดี 29 ต.ค.');
+  assert.equal(on(2025, 11, 31, 20, 0), 'พุธ 31 ธ.ค. 2025', 'คนละปีต้องบอกปี ไม่งั้นดูเหมือนเพิ่งฟัง');
   assert.equal(dayLabel(undefined, now), 'ก่อนหน้านี้');
+});
+
+test('เวลาที่ฟังเป็นแบบ 24 ชั่วโมง · เพลงเก่าที่ไม่มีเวลาไม่แสดงอะไร', () => {
+  assert.equal(clockLabel(new Date(2026, 11, 24, 9, 5).getTime()), '09:05 น.');
+  assert.equal(clockLabel(new Date(2026, 11, 24, 0, 0).getTime()), '00:00 น.');
+  assert.equal(clockLabel(undefined), '');
 });

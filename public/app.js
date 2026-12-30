@@ -10,7 +10,9 @@ import { createSyncer, currentItem, expectedPosition } from './sync.js';
 import { createQueueDrag } from './queue-drag.js';
 import { createNotifier } from './notify.js';
 import { cleanLook, LOOK_VERSION, randomLook } from './people-catalog.js';
+import { bindPlayKey } from './play-key.js';
 import { readRadio } from './radio-reader.js';
+import { createRecentTerms } from './recent-terms.js';
 import { actionOf } from './keybinds.js';
 import { createHostLink } from './host-link.js';
 import { createLyrics } from './lyrics.js';
@@ -1376,6 +1378,7 @@ function searchFor(term) {
   runSearch(term);
 }
 
+let recentTerms = null;
 const TERMS_DELAY_MS = 180;
 let termsSeq = 0; // คำตอบที่มาช้ากว่าการค้นจริงหรือตัวอักษรถัดไป ต้องไม่ทับของใหม่
 function bindTerms() {
@@ -1385,6 +1388,8 @@ function bindTerms() {
     clearTimeout(timer);
     const seq = (termsSeq += 1);
     const q = input.value.trim();
+    // ลบคำจนว่าง = จะค้นเรื่องใหม่ กลับไปเห็นคำค้นล่าสุด · ชาร์ตไม่ได้มาจากช่องนี้จึงไม่ปิด
+    if (!q && $('chart-bar').hidden) ui.setPopover(false);
     if (q.length < 2 || looksLikeLink(q)) return;
     timer = setTimeout(async () => {
       const { terms } = await getJson(`/api/terms?q=${encodeURIComponent(q)}`).catch(() => ({ terms: [] }));
@@ -1406,6 +1411,7 @@ async function runSearch(text) {
     const { items, label, note = '', options } = await lookUp(q);
     ui.renderResults(items, label, addToQueue, options);
     ui.setHint(note);
+    if (items.length && !looksLikeLink(q)) recentTerms.add(q); // ลิงก์กับคำที่ไม่เจอเพลง ไม่มีใครอยากกดซ้ำ
   } catch (err) {
     ui.setPopover(false);
     ui.setHint(err.message, true);
@@ -1588,6 +1594,9 @@ function bindSearch() {
   bindTerms();
 }
 
+// เกมใช้ Space กระโดด · กล่องกับเมนูที่เปิดอยู่มีปุ่มของตัวเองให้กด
+const isSpaceTaken = () => !$('gate').hidden || !$('game').hidden || Boolean(document.querySelector('dialog[open]')) || $('lib-menu').matches(':popover-open');
+
 // ชาร์ตไทยบนหน้าแรก: ขอครั้งเดียวต่อการเปิดเว็บ ใช้ที่เก็บเดียวกับหน้าค้นหา
 async function loadHomeChart() {
   if (chartCache.has('TH')) return;
@@ -1693,6 +1702,11 @@ async function main() {
   window.addEventListener(PREFS_EVENT, () => { volume.reload(); if (settings.isOpen()) return; theme.reload(); look.reload(); language.reload(); });
   setupPages();
   bindGate();
+  // ต้องมีก่อนรู้ผลบัญชี เพราะผลบัญชีเป็นตัวบอกว่าเปิดคำค้นของใคร
+  recentTerms = createRecentTerms({
+    pick: searchFor,
+    undo: (message, back) => ui.toast(message, null, null, { label: 'เอากลับมา', run: back }),
+  });
   setupAccount({
     device: () => ({ name: $('gate-name').value, look: myLook }),
     onMember(session, profile) {
@@ -1704,12 +1718,16 @@ async function main() {
     onGuest: () => library.guest(),
     onAccess(access, opening) {
       library.setAccess(access);
+      if (access !== 'member') recentTerms.open(access === 'open' ? '' : null); // สมาชิกเปิดใน openLibrary ซึ่งรู้รหัสบัญชี
       document.body.classList.toggle('is-guest', access === 'guest');
       document.body.classList.toggle('is-member', access === 'member');
       libraryReady = opening ?? Promise.resolve();
       accountReady.resolve();
     },
-    openLibrary: (key, request) => library.attach(key, request),
+    openLibrary(key, request) {
+      recentTerms.open(key || null);
+      return library.attach(key, request);
+    },
     onName(name) {
       $('gate-name').value = name;
       if (joined) renderUsers();
@@ -1718,10 +1736,16 @@ async function main() {
     onProfileOpen: (open) => lounge?.setPaused(open), // วาดสองฉากพร้อมกันหนักเกินมือถือ
     stats() {
       const { liked, lists, history } = library.songs() ?? { liked: [], lists: [], history: [] };
-      return [['ถูกใจ', liked.length], ['เพลย์ลิสต์', lists.length], ['ฟังล่าสุด', heardOnly(history).length]];
+      return [['ถูกใจ', liked.length], ['เพลย์ลิสต์', lists.length], ['ประวัติการฟัง', heardOnly(history).length]];
     },
-    closeLibrary: () => library.leave(),
-    reopenLibrary: () => library.stay(),
+    closeLibrary() {
+      recentTerms.leave();
+      return library.leave();
+    },
+    reopenLibrary() {
+      recentTerms.stay();
+      library.stay();
+    },
     beforeLogin: () => library.carry(),
     keepName(name) {
       try { localStorage.setItem(NAME_KEY, name); } catch { /* โหมดส่วนตัว: กรอกใหม่หลังล็อกอิน */ }
@@ -1733,6 +1757,11 @@ async function main() {
   });
   bindMarquee();
   bindTransport();
+  bindPlayKey({
+    isBusy: isSpaceTaken,
+    byKeys: () => document.documentElement.hasAttribute('data-keys'),
+    press: () => $('btn-play').click(),
+  });
   bindSearch();
   bindChat();
   const theme = createTheme([...$('theme-modes').children]);

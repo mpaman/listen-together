@@ -3,7 +3,9 @@
 .lib-cover { display:grid; flex:none; width:210px; aspect-ratio:1; margin-right:22px; overflow:hidden; border-radius:10px; background:var(--soft-2); }
 .lib-cover.is-four { grid-template:1fr 1fr / 1fr 1fr; }
 .lib-cover img { display:block; width:100%; height:100%; min-height:0; object-fit:cover; }
-.lib-about { flex:1; min-width:0; }
+.lib-about { flex:1; min-width:0; container-type:inline-size; }
+/* "ประวัติการฟัง" ยาวกว่าชื่ออื่น ช่องแคบแล้วตัดเป็นสองบรรทัด จึงย่อตามความกว้างช่อง */
+[data-lib='history'] #lib-title { font-size:clamp(1.15rem,14.5cqi,1.9rem); white-space:nowrap; }
 .lib-count { margin:2px 0 0; color:var(--muted); }
 .lib-go { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
 .lib-top > .icon-btn, .lib-song > .icon-btn { flex:none; width:44px; height:44px; border-radius:50%; }
@@ -28,6 +30,11 @@
 .lib-text > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .lib-name { font-size:.94rem; font-weight:500; }
 .lib-text small { color:var(--muted); font-size:.83rem; }
+/* ชื่อศิลปินยาวให้ตัดที่ชื่อ เวลาต้องเห็นครบเสมอ */
+.lib-by { display:flex; }
+.lib-by span { overflow:hidden; text-overflow:ellipsis; }
+.lib-by time { flex:none; font-variant-numeric:tabular-nums; }
+.lib-by time::before { content:'·'; margin:0 .4em; }
 .lib-day { padding:14px 8px 4px; color:var(--muted); font-size:.82rem; font-weight:600; }
 .long-list-row { display:flex; gap:8px; padding:8px 0; }
 .long-list-row button { display:flex; flex:1; align-items:center; justify-content:center; gap:8px; min-height:44px; border-radius:10px; background:var(--soft); font-size:.88rem; font-weight:600; }

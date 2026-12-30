@@ -410,6 +410,7 @@ export function renderNowPlaying(room) {
   drawNowSub($('now-sub'), item, sub, 'ค้นเพลงแล้วกด + เพื่อเริ่ม');
   $('screen-empty').hidden = Boolean(item);
   $('btn-play').setAttribute('aria-label', room.isPlaying ? 'หยุดชั่วคราว' : 'เล่น');
+  $('btn-play').title = room.isPlaying ? 'หยุดชั่วคราว (Space)' : 'เล่น (Space)';
   document.body.classList.toggle('is-playing', room.isPlaying);
   // ห้องว่าง: CSS ลดปุ่มเล่นลง แล้วชูช่องค้น + ปุ่ม "ค้นเพลงแรก" แทน
   document.body.classList.toggle('is-empty', !item);
