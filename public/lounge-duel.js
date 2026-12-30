@@ -24,7 +24,7 @@ import { readSkills, saveSkills } from './duel-loadout.js';
 import { createThrownWeapon } from './thrown-weapon.js';
 import { skillOmens } from './duel-omens.js';
 import {
-  aimedSpec, FFA, halfOf, isBigMap, STORM, withWalls, ARENA_MAPS, attackSpec, BLOCK_MOVE, BODY_RADIUS, canPlunge, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, COMBO_WINDOW, GAUGE, PASSIVES, cleanSkills, placeSkill, SKILL_POOL, formOf, placeReach, sameSkill, skillOf, slotOf, throwPoint, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, farthestSpot, leapLanding, linePoints, obstaclesOf, PLUNGE, plungeBusy, PLUNGES, plungeWindup, POTION, RESULT_MS, RIPOSTE,
+  aimedSpec, FFA, halfOf, isBigMap, STORM, withWalls, ARENA_MAPS, attackSpec, castPoint, BLOCK_MOVE, BODY_RADIUS, canPlunge, CHARGE, chargePower, CHARGES, clampArena, CLASS_CHARGE, CLASS_NAMES, COMBO_WINDOW, GAUGE, PASSIVES, cleanSkills, placeSkill, SKILL_POOL, formOf, placeReach, sameSkill, skillOf, slotOf, throwPoint, nextComboStep, DASH_DIST, DASH_ENABLED, DASH_MS, hpMaxOf, inPillar, farthestSpot, leapLanding, linePoints, obstaclesOf, PLUNGE, plungeBusy, PLUNGES, plungeWindup, POTION, RESULT_MS, RIPOSTE,
   MIRE_MOVE, pullSpeed, ROLL_MS, slideSpeed, SKILL_RECOVER_MS, SKILLS, SLOW_MOVE, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS, REVIVE, STATUSES, TEAMS,
 } from './arena-rules.js';
 import { boxBlocks, wallBlocks } from './arena-view.js';
@@ -882,6 +882,7 @@ export function createDuel(ctx) {
     container.classList.add('is-dueling');
     syncFighters();
     syncField(next.field);
+    for (const ev of next.six ?? []) six(ev);
     ui.hud.hidden = false;
     renderWatchBar();
     ctx.snapCamera(-Math.PI / 2); // มองจากด้านข้าง คนแรกอยู่ซ้าย ตรงกับหลอดเลือดบนจอ
@@ -1024,6 +1025,7 @@ export function createDuel(ctx) {
     spawnNpcs();
     enter();
     syncField(next.field);
+    for (const ev of next.six ?? []) six(ev);
     showBanner('READY?', 900);
     if (next.ffa) ctx.notice(`${ARENA_MAPS[next.map]?.name ?? 'ลานใหญ่'} · ${next.fighters.length} คน ล้มแล้วตกรอบ คนสุดท้ายชนะ`);
     if (next.teams) {
@@ -1687,6 +1689,7 @@ export function createDuel(ctx) {
   function ownPlace(entry, s, ry) {
     const from = toLocal(entry.pos.x, entry.pos.z);
     const others = foes().map((f) => toLocal(f.entry.pos.x, f.entry.pos.z));
+    if (s.type === 'seesaw' || s.type === 'stillair') return skillPlace(castPoint(from, ry, s, others, obstacles));
     if (s.type === 'line') return skillPlace({ points: linePoints(from, ry, s, obstacles) });
     if (s.type === 'leap') return skillPlace(leapLanding(from, ry, s, others, obstacles));
     if (s.type === 'hop') return skillPlace(farthestSpot(from, ry + Math.PI, s.back, obstacles));
@@ -1698,6 +1701,39 @@ export function createDuel(ctx) {
     motion = { vx: (at.x - entry.pos.x) / sec, vz: (at.z - entry.pos.z) / sec, until: now + ms };
   }
   // server ยืนยันสกิล: ของคู่ = เล่นท่า+ภาพ · ของเราเล่นท่าไปแล้วตอนกด เหลือภาพของท่าที่ต้องรอจุดจริง
+  const riders = new Map();
+  const dolls = new Set();
+  const dismounts = new Map();
+  let followUntil = 0;
+  function six(ev) {
+    if (!viewing()) return;
+    const e = ctx.avatars.get(ev.by);
+    const now = performance.now();
+    wonders.six(ev, now);
+    if (ev.skill === 'blooddoll') {
+      if (ev.step === 'state') dolls.add(ev.by);
+      else if (ev.step === 'end') dolls.delete(ev.by);
+    }
+    if (ev.skill === 'windstag') {
+      if (ev.dash && riders.has(ev.by)) dismounts.set(ev.by, now);
+      if (ev.step === 'end' || ev.dash) riders.delete(ev.by);
+      else if (ev.step === 'state') riders.set(ev.by, ev.ry);
+    }
+    if (ev.step === 'flip' && ev.flying?.length && ev.actor === ctx.myId() && myFighter()?.weapon === 'hammer') {
+      readyAt = Math.min(readyAt, now);
+      followUntil = now + SKILLS.seesaw.launch;
+    }
+    if (ev.step === 'move' && e) {
+      const pos = { ...toWorld(ev.x, ev.z), y: ev.y };
+      Object.assign(e.pos, pos);
+      if (e.target) Object.assign(e.target, pos);
+      e.viewY = ev.y;
+      e.vy = 0;
+      if (e === ctx.me()) motion = null;
+    } else if (e) {
+      vfx.art(ev.skill, ev.step, { e, ev, foe: ctx.avatars.get(ev.target), toWorld, reason: ev.reason });
+    }
+  }
   function skillEvent(ev) {
     if (!viewing()) return;
     const mine = ev.id === ctx.myId();
@@ -1839,6 +1875,10 @@ export function createDuel(ctx) {
     thrown.delete(entry);
   }
   function clearArts() {
+    riders.clear();
+    dolls.clear();
+    dismounts.clear();
+    followUntil = 0;
     inkOmens.clear();
     wonders.clear();
     aim.cancel();
@@ -2035,7 +2075,8 @@ export function createDuel(ctx) {
     const step = riposte ? 0 : nextComboStep(f.weapon, combo, now, comboUntil);
     const spec = attackSpec(f.weapon, step);
     const ry = aimRy(entry);
-    const windup = riposte ? Math.round(spec.windup * RIPOSTE.speed) : spec.windup;
+    const windup = now < followUntil ? SKILLS.seesaw.followMs : riposte ? Math.round(spec.windup * RIPOSTE.speed) : spec.windup;
+    followUntil = 0;
     riposteUntil = 0;
     vfx.riposte(entry, 0); // ใช้สิทธิ์สวนไปแล้ว
     readyFrom = now;
@@ -2073,6 +2114,7 @@ export function createDuel(ctx) {
 
   // บล็อก (คลิกขวา/X ค้าง): ยกการ์ดทันทีในเครื่อง · server ยืนยัน/ปฏิเสธทีหลัง
   function block(on) {
+    if (on && riders.has(ctx.myId())) return;
     blockHeld = on;
     if (on && aim.holding() !== CHARGE_KEY && aim.cancel()) flashStatus('ยกเลิกสกิล');
     const now = performance.now();
@@ -2088,7 +2130,7 @@ export function createDuel(ctx) {
     aim.cancel();
     const entry = ctx.me();
     const now = performance.now();
-    if (!entry || !canAct(now) || (type === 'dash' && !DASH_ENABLED)) return;
+    if (!entry || !canAct(now) || riders.has(ctx.myId()) || (type === 'dash' && !DASH_ENABLED)) return;
     if (isRooted(now)) return flashStatus('ขาถูกตรึงอยู่');
     const cost = STAMINA[type];
     if (myStamina() < cost) return flashStatus('สตามินาไม่พอ');
@@ -2136,7 +2178,7 @@ export function createDuel(ctx) {
       face = { ry, until: now + lock + FACE_HOLD_MS };
     }
     lockBody(entry, s, now, windup, ms);
-    const place = ownPlace(entry, s, ry);
+    const place = ownPlace(entry, aimedSpec(s, aimed?.put), ry);
     if (s.type === 'parry') startParry(entry, s, now, slot);
     if (DASHES.has(s.type)) {
       dashTo(entry, place.at, windup, now);
@@ -2875,7 +2917,7 @@ export function createDuel(ctx) {
     warp,
     kit,
     drift,
-    canJump: () => !inArena || (!isStunned(performance.now()) && !isRooted(performance.now())),
+    canJump: () => !inArena || (!riders.has(ctx.myId()) && !isStunned(performance.now()) && !isRooted(performance.now())),
     healed,
     cinematic,
     stamina: updateStamina,
@@ -2911,6 +2953,11 @@ export function createDuel(ctx) {
       sfx.setDetail(q);
       vfx.setDetail(q.fx);
     },
+    warmPipeline() {
+      if (!viewing()) return;
+      sfx.warm();
+      vfx.warm();
+    },
     debugVfx: vfx.stats, // จำนวนชิ้นภาพกับคำสั่งวาดตอนนี้ (เฉพาะ ?debug)
     // ดูภาพท่าโดยไม่ต้องกดจริง (เฉพาะ ?debug): debugPlay('skill'|'charge'|'swing', ชื่อ, จังหวะ)
     debugPlay: (what, key, step = 0) => {
@@ -2934,7 +2981,20 @@ export function createDuel(ctx) {
     // ฉากควรมืด/ซีดแค่ไหนจากท่าที่กำลังออก (null = ไม่ได้อยู่ในลาน)
     mood: () => (viewing() ? vfx.mood() : null),
     showArena(visible) { if (arena) arena.root.visible = visible; },
-    art: wonders.art,
+    art: wonders.art, six,
+    rider: id => riders.get(id),
+    tagLift: id => riders.has(id) ? 1.05 : dolls.has(id) ? 1.15 : 0,
+    dismount(id, now) {
+      if (!dismounts.has(id)) return null;
+      const k = (now - dismounts.get(id)) / 560;
+      if (k < 1) return Math.max(0, k);
+      dismounts.delete(id);
+      return null;
+    },
+    rideAim() {
+      const d = riders.has(ctx.myId()) && ctx.moveDir();
+      return d ? Math.atan2(d.x, d.z) : undefined;
+    },
     clearSight(cam, foot) { if (arena && viewing()) clearSight(arena, cam, foot); },
     inArena: () => inArena,
     watch,
@@ -2964,7 +3024,7 @@ export function createDuel(ctx) {
     moveScale: () => {
       if (!inArena) return 1;
       const now = performance.now();
-      if (downed() || isStunned(now) || isRooted(now) || now < stillUntil || match?.phase === 'over') return 0; // จบแมตช์แล้วยืนนิ่ง (ท่าปิดเกมพาเดินเอง)
+      if (riders.has(ctx.myId()) || downed() || isStunned(now) || isRooted(now) || now < stillUntil || match?.phase === 'over') return 0; // จบแมตช์แล้วยืนนิ่ง (ท่าปิดเกมพาเดินเอง)
       return WEAPONS[myFighter()?.weapon ?? 'fists'].move * (blocking ? BLOCK_MOVE : 1) * (now < drinkUntil ? POTION.move : 1)
         * (buffed('mire', now) ? MIRE_MOVE : 1) * (book.has(ctx.myId(), 'slow', now) ? SLOW_MOVE : 1) * (now < spin.until ? spin.move : 1) * Math.max(windy(now) ? PASSIVES.bow.move : 1, buffed('gale', now) ? SKILLS.galeheart.move : 1, buffed('moon', now) ? SKILLS.bloodmoon.move : 1) * (chargeFrom ? CHARGE.move : 1);
     },

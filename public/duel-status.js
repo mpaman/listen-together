@@ -15,6 +15,10 @@ const PATHS = {
   doom: '<circle cx="12" cy="12" r="9"/><path d="M7.5 7.5l9 9M16.5 7.5l-9 9"/>',
   moon: '<path d="M19 14.5A8 8 0 119.5 5a6.5 6.5 0 009.5 9.5z"/>',
   gale: '<path d="M3 8h10a3 3 0 10-3-3M3 12h15a3 3 0 11-3 3M3 16h7a2.5 2.5 0 11-2.5 2.5"/>',
+  debt: '<path d="M12 4a8 8 0 1 0 8 8M12 8v5l4 2M15 3h6v6M21 3l-6 6"/>',
+  loop: '<path d="M6 7a7 7 0 1 1-1 8M6 2v5h5M12 9v4l3 2"/>',
+  quiver: '<path d="M4 20L19 5M12 5h7v7M3 14l6 6M2 9l6-6M15 22l6-6"/>',
+  rider: '<path d="M9 22l-2-9 5-4 5 4-2 9H9zM10 11L3 5V2M14 11l7-6V2M7 8V2M17 8V2"/>',
   scroll: '<path d="M6 4h12M6 20h12M7.5 4v16M16.5 4v16"/><path d="M10 15c1-4 2-6 4.5-7"/>',
   bleed: '<path d="M4 4l9 9M8 3l10 10"/><path d="M17 15c2 2.5 2.5 3.5 2.5 4.5a2.5 2.5 0 01-5 0c0-1 .5-2 2.5-4.5z"/>',
 };

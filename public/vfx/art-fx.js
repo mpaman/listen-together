@@ -200,8 +200,15 @@ export function createArtFx(scene, core, kit, stage) {
       iC.setXYZW(i, ...s.c, Math.min(1, k * 10) * (1 - k) ** 0.7);
     });
     sparkMesh.visible = sparks.length > 0 || warming > 0;
-    sparkMesh.geometry.instanceCount = sparks.length;
-    if (sparks.length) iP.needsUpdate = iV.needsUpdate = iC.needsUpdate = true;
+    // WebGL ข้ามการวาดถ้าจำนวนเป็นศูนย์ จึงส่งประกายใสหนึ่งชิ้นตอนเตรียม
+    const prime = warming > 0 && sparks.length === 0;
+    if (prime) {
+      iP.setXYZW(0, 0, 0, 0, .001);
+      iV.setXYZ(0, 0, 1, 0);
+      iC.setXYZW(0, 0, 0, 0, 0);
+    }
+    sparkMesh.geometry.instanceCount = prime ? 1 : sparks.length;
+    if (sparks.length || prime) iP.needsUpdate = iV.needsUpdate = iC.needsUpdate = true;
   }
   function release(it) {
     it.mesh.visible = false;

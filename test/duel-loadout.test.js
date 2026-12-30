@@ -14,10 +14,10 @@ const memory = () => {
   return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v) };
 };
 
-test('ทุกอาชีพมีธรรมดา 5 ไม้ตาย 3 (นักธนูมีท่าเสริมพลังเพิ่มอีก 1 · นับสกิลหลายรูปแบบเป็นหนึ่ง) · มีรูป คำบอก และป้ายครบ', () => {
+test('คลังหลังเพิ่ม 7 ท่าชุด 6 นับสกิลหลายรูปแบบเป็นหนึ่ง · มีรูป คำบอก และป้ายครบ', () => {
   for (const cls of CLASS_KINDS) {
     const { skill, ult } = SKILL_POOL[cls];
-    assert.deepEqual([poolTiles(skill).length, poolTiles(ult).length], [cls === 'bow' ? 6 : 5, cls === 'sword' ? 4 : 3], cls);
+    assert.deepEqual([poolTiles(skill).length, poolTiles(ult).length], { sword: [5, 4], dagger: [6, 4], hammer: [6, 3], bow: [7, 4], staff: [6, 4] }[cls], cls);
     for (const key of all(cls)) {
       assert.equal(SKILLS[key].cls, cls, key);
       assert.equal(Boolean(SKILLS[key].gauge), ult.includes(key), key);

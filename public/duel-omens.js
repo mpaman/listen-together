@@ -11,6 +11,12 @@ export function skillOmens(s, pos, { windup, ry, at, points = [], spots = [], li
   const lane = (dir) => ({ strip: { ry: dir, length: s.length + BODY_RADIUS } });
   switch (s.type) {
     // วงที่ติดตัวคนเดินไปด้วยเตือนแค่ก่อนเริ่ม หลังจากนั้นดูจากไฟรอบตัว
+    case 'seesaw': return [{ ...(at ?? pos), radius: s.radius, cls, ms: windup + s.warn, stone: true }];
+    case 'stillair': return at ? [warn(at, radius, windup + s.readyMs + s.warn)] : [];
+    case 'blooddoll': return [warn(pos, radius, windup, { strip: { ry, length: s.reach } })];
+    case 'windstag': return [warn(pos, radius, windup, { strip: { ry, length: 2 } })];
+    case 'bloodtrail': return [warn(pos, 0.3, windup, { strip: { ry, length: s.range } })];
+    case 'timeloop': return [warn(pos, radius, windup)];
     case 'around': return [warn(pos, radius, windup)];
     // กระโจนถล่มมีแผ่นดินไหวตามอีกวง: เตือนต่อหลังลงพื้น
     case 'leap': return [warn(at, radius, windup), ...(s.quake ? [warn(at, s.quake.outer, windup + s.quake.wait, { wait: windup })] : [])];

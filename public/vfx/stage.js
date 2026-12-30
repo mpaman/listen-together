@@ -9,14 +9,20 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 // เงาจริง (Man ขอ 2026-12-26): ดำสนิท ขอบลุกเป็นเปลวเงา ท่อนล่างแตกเป็นควันละลายลงพื้น ไม่ใช่โมเดลทาสีดำ
 // ใช้ exp2/log2 แทนยกกำลังตรง ๆ: ฐานติดลบให้ NaN แล้วแสงฟุ้งทำจอดำ
-const NOISE = `varying vec3 vGhost;uniform float uGhostT,uGhostY;float gh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+const NOISE = `varying vec3 vGhost;uniform float uGhostT,uGhostY,uEcho;float gh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float gn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(gh(i),gh(i+vec3(1,0,0)),f.x),mix(gh(i+vec3(0,1,0)),gh(i+vec3(1,1,0)),f.x),f.y),mix(mix(gh(i+vec3(0,0,1)),gh(i+vec3(1,0,1)),f.x),mix(gh(i+vec3(0,1,1)),gh(i+vec3(1,1,1)),f.x),f.y),f.z);}`;
 const RIM = `float edge=1.-abs(dot(normalize(normal),normalize(vViewPosition)));float wisp=gn(vGhost*vec3(3.2,1.7,3.2)-vec3(0.,uGhostT*1.9,0.))*.7+gn(vGhost*7.-vec3(0.,uGhostT*3.4,0.))*.3;
-float tall=vGhost.y-uGhostY;if(wisp>.22+smoothstep(-.05,.6,tall)*.85+(1.-edge)*.2)discard;
-diffuseColor.rgb*=.4;totalEmissiveRadiance*=1.1*exp2(4.5*log2(max(edge,1e-4)))*smoothstep(.3,.75,wisp);`;
+float tall=vGhost.y-uGhostY;if(uEcho<.5&&wisp>.22+smoothstep(-.05,.6,tall)*.85+(1.-edge)*.2)discard;
+if(uEcho>.5){
+  float rim=clamp(edge,0.,1.);
+  diffuseColor.rgb=totalEmissiveRadiance*.64;
+  totalEmissiveRadiance*=.17+rim*rim*1.45+.09*wisp;
+}else{
+  diffuseColor.rgb*=.4;totalEmissiveRadiance*=1.1*exp2(4.5*log2(max(edge,1e-4)))*smoothstep(.3,.75,wisp);
+}`;
 function shadeMaterial() {
   const m = new THREE.MeshLambertMaterial({ color: 0x020103, transparent: true, opacity: 0.8 });
-  const uniforms = { uGhostT: { value: 0 }, uGhostY: { value: 0 } };
+  const uniforms = { uEcho: { value: 0 }, uGhostT: { value: 0 }, uGhostY: { value: 0 } };
   m.userData.ghost = uniforms;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
@@ -94,15 +100,17 @@ export function createVfxStage(scene, core, { makeAvatar = null, light = true } 
     for (const child of part.children) paintShadow(child, material);
   }
   // คืน { end() } · null = ยังไม่มีโมเดลให้ใช้ (ผู้เรียกวาดเงาแบบแผ่นแทน)
-  function ghost(e, { x, y = 0, z, ry = 0, anim, sec = 0.5, hitAt, life = 0.6, lit = [1, 0.1, 0.2], glow = 0.8, move }) {
+  function ghost(e, { x, y = 0, z, ry = 0, anim, sec = 0.5, hitAt, life = 0.6, lit = [1, 0.1, 0.2], glow = 0.8, scale = 1, echo = false, move }) {
     const mine = ghosts.get(e);
     // เอาร่างที่ว่างก่อน เงาที่ยืนค้างอยู่จะได้ไม่ถูกท่าอื่นแย่งไปใช้
     const spare = mine?.list.filter((x) => x.t >= x.life) ?? [];
     const g = spare[0] ?? mine?.list[mine.turn % mine.list.length];
     if (!g || !isReady(g)) return null;
     mine.turn += 1;
+    g.mat.userData.ghost.uEcho.value = echo ? 1 : 0;
     g.mat.emissive.setRGB(...lit).multiplyScalar(glow);
     g.av.root.position.set(x, y, z);
+    g.av.root.scale.setScalar(scale);
     g.av.root.rotation.y = ry;
     g.av.stop();
     if (anim) g.av.play(anim, { sec, hitAt });
@@ -122,15 +130,19 @@ export function createVfxStage(scene, core, { makeAvatar = null, light = true } 
     };
   }
   function stepGhosts(dt) {
-    for (const { list } of ghosts.values()) for (const g of list) {
+    for (const [actor, { list }] of ghosts) for (const g of list) {
       g.t += dt;
       const on = g.t < g.life;
       g.av.root.visible = on || (warming > 0 && isReady(g));
       if (!g.av.root.visible) continue;
       g.mat.opacity = on ? 0.94 * Math.min(1, (g.life - g.t) / Math.min(0.25, g.life * 0.4)) * Math.min(1, g.t * 14) : 0;
-      if (g.move) {
-        const [x, y, z] = g.move(g.t / g.life);
+      if (!on && actor.pos) {
+        // ร่างที่จุดกำเนิดอยู่นอกกล้องสนาม จึงต้องยืมตำแหน่งเจ้าของเพื่อเตรียมวัสดุก่อนใช้
+        g.av.root.position.copy(actor.pos);
+      } else if (g.move) {
+        const [x, y, z, ry] = g.move(g.t / g.life);
         g.av.root.position.set(x, y, z);
+        if (Number.isFinite(ry)) g.av.root.rotation.y = ry;
       }
       g.av.update(dt, { speed: 0 });
       g.mat.userData.ghost.uGhostT.value = core.clock();
@@ -143,6 +155,10 @@ export function createVfxStage(scene, core, { makeAvatar = null, light = true } 
     realms, // ฉากของไม้ตาย
     models, // โมเดล 3 มิติของท่า (มังกร มือหิน หมาก ฯลฯ)
     cast,
+    warm() {
+      warming = 3;
+      realms.warm([], true);
+    },
     ready: () => [...ghosts.values()].every(({ list }) => list.every(isReady)),
     ghost,
     // หรี่ฉากเหลือกี่ส่วน นานกี่วินาที แล้วสว่างกลับเอง

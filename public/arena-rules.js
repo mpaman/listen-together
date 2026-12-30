@@ -183,8 +183,12 @@ export const hpMaxOf = (cls) => CLASS_HP[cls] ?? HP_MAX;
 // มึน/ลอย = ทำอะไรไม่ได้ · ตรึง = เดิน กลิ้ง กระโดดไม่ได้ แต่ตีกับบล็อกได้ · ช้า = เดิน ×SLOW_MOVE · พิษ/เลือดไหล = เสียเลือดเรื่อยๆ
 // หนืด = ช้าแบบเบา (หมึก ทราย เศษหิน) · ไฟไหม้ = เสียเลือดเรื่อยๆ สไลด์ดับได้
 // ตราล่า/เปราะ/ตราประหาร = คู่หมายไว้ ต้องโชว์เวลาให้เห็นทั้งสองฝั่ง · สองตัวท้าย = พลังเสริมของตัวเอง
-export const STATUS_KINDS = ['stun', 'launch', 'root', 'slow', 'mire', 'burn', 'poison', 'bleed', 'hunt', 'expose', 'doom', 'moon', 'gale', 'scroll'];
+export const STATUS_KINDS = ['stun', 'launch', 'root', 'slow', 'mire', 'burn', 'poison', 'bleed', 'hunt', 'expose', 'doom', 'moon', 'gale', 'scroll', 'debt', 'loop', 'quiver', 'rider'];
 export const STATUSES = {
+  debt: { name: 'หนี้เวลา', hex: 0xe2ae56, buff: true },
+  loop: { name: 'วงเวลาซ้อน', hex: 0xe2ae56, buff: true },
+  quiver: { name: 'ศรค้างฟ้า', hex: 0x62e1aa, buff: true },
+  rider: { name: 'ขี่กวาง', hex: 0x62e1aa, buff: true },
   stun: { name: 'มึน', hex: 0xfee761 },
   launch: { name: 'ลอย', hex: 0xf77622 },
   root: { name: 'ตรึง', hex: 0x8bd3e6 },
@@ -216,6 +220,41 @@ export const BACKSTAB_BLEED = 3000;
 // pull = แรงดูดเข้ากลาง (speed m/s ต้องช้ากว่าเดินปกติ จะได้เดินสวนออกได้)
 // free = ระหว่างท่ายังทำงานอยู่ คนใช้ตี/เดินได้ตามปกติ · dash = คนใช้ไปโผล่ปลายแนว · finish = ค่าของทีสุดท้ายในท่าหมุน
 export const SKILLS = {
+  bloodtrail: {
+    cls: 'dagger', name: 'ตามรอยเลือด', type: 'bloodtrail', dmg: 5, range: 3.1, arc: 120, knock: 0, windup: 160, cd: 8200, anim: 'jab',
+    life: 2700, gatherMs: 650, spacing: 0.5, prints: 9, speed: 22, warn: 350, pauseMs: 60, finish: 6,
+    hint: 'แทงแล้วทิ้งรอยเลือด ก่อนพุ่งตามไปแทงซ้ำเอง · เห็นรอยเรืองให้ยกการ์ดหรือสไลด์หลบ',
+  },
+  blooddoll: {
+    cls: 'dagger', slot: 'v', gauge: true, name: 'ตุ๊กตาเลือดสาป', type: 'blooddoll', dmg: 4, reach: 7, radius: 0.65, knock: 0, windup: 650, cd: 1000, anim: 'dchop',
+    life: 2400, tugMs: 1050, drag: 3, tugDamage: 10, wallDamage: 4, claim: 500, selfStun: 800,
+    hint: 'ปาเข็มสร้างหุ่น แล้วหุ่นลากตัวจริงพร้อมทำแผลเอง · กันเข็ม สไลด์ตอนหุ่นตึง หรือเข้าไปชิงหุ่น',
+  },
+  seesaw: {
+    cls: 'hammer', name: 'กระดานหกศิลา', type: 'seesaw', dmg: 9, reach: 5.8, width: 1.5, radius: 1.45, knock: 0, recover: 0, windup: 400, cd: 12000, anim: 'slam',
+    life: 1600, warn: 350, launch: 700, followMs: 490, extra: 7, max: 20,
+    hint: 'ปักกระดานแล้วปลายไกลดีดคู่ขึ้นเอง · จะตีซ้ำตอนคู่ลอยก็ได้ · ฝั่งรับกระโดดหรือออกจากปลายที่ปริ',
+  },
+  stillair: {
+    cls: 'bow', name: 'ศรค้างฟ้า', type: 'stillair', dmg: 4, reach: 12, radius: 0.32, knock: 0, windup: 250, cd: 11000, anim: 'cast',
+    life: 1950, readyMs: 440, count: 4, warn: 330, gap: 80, speed: 21, look: 'bow',
+    hint: 'เรียกศรค้างแล้วทุกดอกพุ่งไปยังจุดเล็งเอง · ตีศรให้ร่วงหรือหลบเมื่อหัวศรหัน',
+  },
+  windstag: {
+    cls: 'bow', slot: 'v', gauge: true, name: 'ขี่กวางพายุ', type: 'windstag', dmg: 10, reach: 9, radius: 1, knock: 0.55, windup: 700, cd: 1000, anim: 'wave',
+    life: 2800, rideMs: 1950, speed: 6.5, turn: 2.8, run: 0.8, rushDamage: 18, dashMs: 760, branches: 3, selfStun: 800,
+    hint: 'กวางพาวิ่งแล้วพุ่งปิดท้ายเอง · ใช้ปุ่มเดินเลือกทิศหรือยิงระหว่างขี่ได้ · หลบแนววิ่งหรือตีกวางจากข้าง',
+  },
+  timedebt: {
+    cls: 'staff', name: 'หนี้เวลา', type: 'timedebt', windup: 200, cd: 14000, knock: 0, anim: 'cast',
+    life: 4400, deferMs: 2200, repay: 2200, max: 45, share: 0.5, cap: 15,
+    hint: 'พักแผลช่วงสั้น ๆ แล้วส่งคืนบางส่วนให้คนที่ตีล่าสุดเอง · ส่วนที่เหลือเราทยอยจ่าย · ฝั่งรับรอให้นาฬิกาเริ่มเดินก่อนตี',
+  },
+  timeloop: {
+    cls: 'staff', slot: 'v', gauge: true, name: 'วงเวลาซ้อน', type: 'timeloop', dmg: 12, radius: 2.2, knock: 0.6, windup: 600, cd: 1000, anim: 'cast',
+    life: 4400, lap: 2200, warn: 400, share: 0.5, echo: 8, max: 26, selfStun: 600,
+    hint: 'เรียกร่างอดีตหนึ่งร่าง · ร่างยิงซ้ำตามเรา หรือยิงเองถ้าเราไม่ได้ยิง · วงระเบิดตรงจุดที่เริ่ม · ออกจากวงหรือตีร่างสองครั้ง',
+  },
   // ชุดที่ 3 (Man เลือก 2026-12-25 จากหน้าข้อเสนอ 15 ท่า) ----------
   riftwave: {
     cls: 'sword', name: 'คลื่นผ่ามิติ', type: 'shot', dmg: 11, speed: 15, radius: 0.6, life: 0.4, windup: 220, knock: 0.8, cd: 7000, anim: 'hslice', look: 'riftwave',
@@ -642,10 +681,10 @@ export function chargeSpec(key, power) {
 // skill = ลงช่อง Q หรือ R ก็ได้ ห้ามซ้ำกัน · ult = ลงช่อง V อย่างเดียว เพราะใช้เกจ · ตัวหน้าสุดคือชุดเริ่มต้น
 export const SKILL_POOL = {
   sword: { skill: ['riftwave', 'riftburst', 'parry', 'inkring', 'inkline'], ult: ['riftcut', 'daybreak', 'sakura', 'inkworld'] },
-  dagger: { skill: ['shadow', 'bloodrush', 'bloodweb', 'bloodfan', 'shadowchain'], ult: ['bloodmoon', 'deathmark', 'nightbeast'] },
-  hammer: { skill: ['thrown', 'leap', 'voltleap', 'faultline', 'eruption', 'rockwall'], ult: ['gravity', 'stormpillar', 'titanhand'] },
-  bow: { skill: ['cyclone', 'windstep', 'trap', 'volley', 'galepush', 'huntmark', 'galeheart'], ult: ['skybeam', 'hawk', 'winddrake'] },
-  staff: { skill: ['blackhole', 'rewind', 'orbit', 'sandglass', 'starjelly'], ult: ['timestop', 'loom', 'starchess'] },
+  dagger: { skill: ['shadow', 'bloodrush', 'bloodweb', 'bloodfan', 'shadowchain', 'bloodtrail'], ult: ['bloodmoon', 'deathmark', 'nightbeast', 'blooddoll'] },
+  hammer: { skill: ['thrown', 'leap', 'voltleap', 'faultline', 'eruption', 'rockwall', 'seesaw'], ult: ['gravity', 'stormpillar', 'titanhand'] },
+  bow: { skill: ['cyclone', 'windstep', 'trap', 'volley', 'galepush', 'huntmark', 'galeheart', 'stillair'], ult: ['skybeam', 'hawk', 'winddrake', 'windstag'] },
+  staff: { skill: ['blackhole', 'rewind', 'orbit', 'sandglass', 'starjelly', 'timedebt'], ult: ['timestop', 'loom', 'starchess', 'timeloop'] },
   // อาชีพที่พักไว้ มีท่าเดียว
   spear: { skill: ['spikes'], ult: [] },
   shield: { skill: ['bash'], ult: [] },
@@ -788,7 +827,7 @@ export function inPillar(x, z, pad = 0, obstacles = PILLARS) {
 // ใช้ร่วมกันทั้ง server (ตัดสิน) และหน้าเว็บ (พุ่งทันทีตอนกด ไม่รอ server ตอบ) · foes = [{ x, z }]
 const cm = (v) => Math.round(v * 100) / 100;
 // ท่าที่เล็งเองได้ว่าจะลงใกล้หรือไกล · s.put = จุดลงห่างกี่เมตร (ไม่มี = ล็อกคู่ให้เอง)
-const PLACED = new Set(['leap', 'shadow', 'loom', 'grab', 'stars', 'chess', 'inkring', 'pillar', 'hawk', 'drake', 'scroll']);
+const PLACED = new Set(['leap', 'shadow', 'loom', 'grab', 'stars', 'chess', 'inkring', 'pillar', 'hawk', 'drake', 'scroll', 'seesaw', 'stillair']);
 export const placeReach = (s) => (PLACED.has(s?.type) || (s?.type === 'area' && !s.self) ? s.reach : 0);
 // ค่าที่หน้าเว็บส่งมา → สเปกของครั้งนี้ · ห้ามเกินระยะของท่า
 export function aimedSpec(s, put) {

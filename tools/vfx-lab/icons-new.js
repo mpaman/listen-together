@@ -6,7 +6,50 @@ const RED = { c1: [0.85, 0.05, 0.03], c2: [1.2, 0.3, 0.2] };
 const ROCK = [0.3, 0.26, 0.22];
 const slab = (x, y, h, turn, s, heat = 0.05) => ({ kind: 'slab', at: [x, y, 0], size: [h * 0.42, h, h * 0.5], tip: [0.1, s, turn], seed: s * 3, heat, body: ROCK });
 
+const sky = (tint, tilt, base = []) => [tint, [
+  ['glow', 0, 0, 1.26, 1.26, 0, { a: .76 }],
+  ['arc', 0, 0, 1.07, 1.07, tilt, { k: .2, a: .9 }], ...base,
+]];
+const six = {
+  bloodtrail: sky('blood', -1, [['arc', -.16, .02, .8, .9, .66, { k:.16 }]]),
+  blooddoll: sky('blood', 2.22),
+  seesaw: sky('silver', -.45, [slab(-.52,-.68,.61,.71,1),slab(.25,-.75,.59,-.55,2)]),
+  stillair: sky('gale', 2.1),
+  windstag: sky('gale', -.25),
+  timedebt: sky('gold', .92),
+  timeloop: sky('gold', 2.15),
+};
+const paths = {
+  bloodtrail: ['M25 77 Q13 61 26 49 Q34 41 40 51 L35 70 Z M26 82 L35 75 L37 83 L30 88 Z M53 49 L46 38 Q46 12 68 17 Q75 22 65 34 Z M56 54 L67 40 L70 48 L62 57 Z','M41 89 Q72 69 83 25 Q84 69 41 89'],
+  blooddoll: ['M35 37 A20 20 0 1 1 64 37 L59 43 L80 49 L77 58 L61 54 L66 81 L55 84 L49 67 L43 84 L32 80 L38 53 L18 55 L17 46 L41 42 Z','M73 20 L84 9 L78 23 L52 53 Z','M47 49 L51 56 L58 49 L54 60 L47 61 Z'],
+  seesaw: ['M10 58 L87 29 L92 41 L16 70 Z M40 78 L52 59 L68 80 Z','M69 26 L67 13 L73 8 L80 16 Z M54 33 L46 26 L50 21 L57 24 Z M29 47 L11 31 L22 34 L27 22 Z'],
+  stillair: ['M14 65 L43 26 L36 27 L54 11 L51 36 L48 30 L20 70 Z M23 83 L65 27 L53 32 L84 9 L76 45 L72 32 L32 88 Z M44 85 L77 44 L70 46 L92 31 L85 57 L83 50 L50 88 Z'],
+  windstag: ['M49 89 L37 68 L32 56 L18 46 L34 48 L16 32 L12 9 L23 29 L31 34 L29 11 L38 30 L39 41 L48 53 L54 52 L64 38 L64 26 L73 11 L72 34 L80 27 L87 8 L85 32 L66 50 L84 44 L68 58 L62 69 L55 89 Z','M48 73 L44 56 L50 47 L56 56 L53 74 Z'],
+  timedebt: ['M44 85 A36 36 0 1 1 84 41 L76 38 A28 28 0 1 0 38 75 Z M46 24 L51 18 L54 24 L54 48 L65 56 L53 58 L46 53 Z','M58 88 L71 65 L57 67 L87 39 L76 58 L92 55 Z'],
+  timeloop: ['M18 63 A34 34 0 0 1 72 23 L79 14 L81 39 L55 35 L66 30 A26 26 0 0 0 25 60 Z M82 41 A34 34 0 0 1 28 78 L19 87 L19 64 L44 66 L35 72 A26 26 0 0 0 76 44 Z','M38 35 L62 35 L55 48 L55 52 L62 66 L38 66 L46 52 L46 48 Z'],
+};
+export function emblem(pen, id, size) {
+  if (!paths[id]) return;
+  pen.save();
+  pen.scale(size/100,size/100);
+  const color={gale:'#37ebc2',blood:'#ff2b46',gold:'#ffaf21',silver:'#9baecc'}[six[id][0]];
+  const g=pen.createLinearGradient(30,14,63,84);
+  g.addColorStop(0,'white');g.addColorStop(.64,color);g.addColorStop(1,'#fff6dc');
+  pen.lineJoin='round';
+  for(const [i,data] of paths[id].entries()) {
+    const path=new Path2D(data);
+    pen.shadowBlur=size*.07; pen.shadowColor=color;
+    pen.strokeStyle='#190d1b'; pen.lineWidth=3.1; pen.stroke(path);
+    pen.shadowBlur=0;pen.fillStyle=i?'#fff4db':g;pen.fill(path);
+  }
+  pen.strokeStyle='#270923';pen.lineWidth=3.6;
+  if(id==='blooddoll')pen.stroke(new Path2D('M38 23 l8 8 m0 -8 l-8 8 M55 26 l8 8 m0 -8 l-8 8 M42 35 l11 4'));
+  if(id==='windstag')pen.stroke(new Path2D('M38 59 l7 6 M63 59 l-7 6 M48 82 l5 0'));
+  pen.restore();
+}
+
 export const ICON_NEW = {
+  ...six,
   // ---------- นักดาบ: ชุดหมึกบนกระดาษ ----------
   inkring: ['ink', [['inkland', 0, 0, 0.74, 0.74, 0, { p: 1, k: 0.2, s: 5 }], ['brushring', 0, 0, 1.04, 1.04, 0.6, { p: 1.1, s: 5 }], ['seal', 0.62, -0.62, 0.24, 0.24, 0.08, RED]]],
   inkline: ['ink', [['ink', 0, 0, 0.3, 1.22, 0.8, { p: 1.1, s: 4 }], ['ink', 0, 0, 0.3, 1.22, -0.72, { p: 1.1, s: 9 }], ['inksplash', 0, 0.02, 0.72, 0.72, 0, { k: 0.28, s: 7 }], ['seal', 0.02, -0.68, 0.22, 0.22, 0.06, RED]]],

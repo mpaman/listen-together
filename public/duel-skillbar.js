@@ -3,9 +3,12 @@ import { GAUGE, PASSIVES, SKILLS, SLOTS } from './arena-rules.js';
 
 export const skillImage = (key) => `/img/skills/${key}.webp`;
 
+// แต่ละครึ่งตัดขอบไว้แล้ว จึงเปลี่ยนแค่การหมุนแผ่นสีเวลาคูลดาวน์เดิน
+const COOLDOWN_SWEEP = '<span class="sweep" aria-hidden="true"><span class="sweep-half is-right"><i></i></span><span class="sweep-half is-left"><i></i></span></span>';
+
 export const SKILLBAR_HTML = SLOTS.map((slot) => `
       <div class="duel-skill" data-slot="${slot}" hidden>
-        <span class="duel-skill-art"><img alt="" width="192" height="192" draggable="false"><i class="fill"></i><i class="sweep"></i><b class="sec"></b><kbd></kbd><em class="ult-tag" hidden>พร้อม</em></span>
+        <span class="duel-skill-art"><img alt="" width="192" height="192" draggable="false"><i class="fill"></i>${slot === 'v' ? '' : COOLDOWN_SWEEP}<i class="ready-flash" aria-hidden="true"></i><b class="sec"></b><kbd></kbd><em class="ult-tag" hidden>พร้อม</em></span>
         <span class="duel-skill-nm"></span>
       </div>`).join('');
 export const PASSIVE_HTML = '<div class="duel-passive" hidden><span></span><i class="pips" aria-hidden="true"></i></div>';
@@ -17,20 +20,34 @@ const put = (el, text) => {
 
 export function createSkillBar(root) {
   const tiles = Object.fromEntries(SLOTS.map((slot) => [slot, root.querySelector(`.duel-skill[data-slot="${slot}"]`)]));
+  const timed = ['q', 'r'].map((slot) => ({
+    slot, tile: tiles[slot],
+    right: tiles[slot].querySelector('.sweep-half.is-right i'),
+    left: tiles[slot].querySelector('.sweep-half.is-left i'),
+    turn: 0,
+  }));
   const passive = root.querySelector('.duel-passive');
   const pips = passive.querySelector('.pips');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   // พร้อมใช้พอดี = วาบขอบหนึ่งครั้ง ให้รู้โดยไม่ต้องอ่านเลข
   function setCooling(tile, cooling) {
-    if (tile.classList.contains('is-cd') && !cooling) {
-      tile.classList.remove('is-ready');
-      void tile.offsetWidth; // เริ่มแอนิเมชันใหม่
-      tile.classList.add('is-ready');
+    if (tile.classList.contains('is-cd') && !cooling && !reducedMotion.matches) {
+      const flash = tile.querySelector('.ready-flash');
+      for (const anim of flash.getAnimations()) anim.cancel();
+      flash.animate([{ opacity: .62 }, { opacity: 0 }], { duration: 520, easing: 'ease-out' });
     }
     tile.classList.toggle('is-cd', cooling);
   }
-  function drawTimed(tile, { left, total }, { empty, again }) {
-    tile.style.setProperty('--p', (again ? 0 : left / Math.max(1, total)).toFixed(3));
+  function drawTimed(view, { left, total }, { empty, again }) {
+    const { tile } = view;
+    const fraction = again ? 0 : Math.min(1, Math.max(0, left / Math.max(1, total)));
+    const turn = Math.round(360 * fraction);
+    if (turn !== view.turn) {
+      view.right.style.transform = `rotate(${Math.min(turn, 180) - 180}deg)`;
+      view.left.style.transform = `rotate(${Math.max(0, turn - 180)}deg)`;
+      view.turn = turn;
+    }
     put(tile.querySelector('.sec'), again ? 'กดซ้ำ' : secText(left));
     setCooling(tile, left > 0 && !again);
     tile.classList.toggle('is-empty', Boolean(empty) && left <= 0);
@@ -72,7 +89,10 @@ export function createSkillBar(root) {
     // cds = { q: { left, total }, r: … } ms · emptySlot = ช่องที่เงื่อนไขยังไม่ครบ · aimSlot = ช่องที่กดค้างดูระยะ · swapSlot = ช่องที่กดซ้ำได้ตอนนี้
     render({ cds, gauge, stack, emptySlot, swapSlot, aimSlot }) {
       for (const slot of SLOTS) tiles[slot].classList.toggle('is-aim', slot === aimSlot);
-      for (const slot of ['q', 'r']) drawTimed(tiles[slot], cds[slot], { empty: slot === emptySlot, again: slot === swapSlot });
+      for (const view of timed) {
+        const { slot } = view;
+        drawTimed(view, cds[slot], { empty: slot === emptySlot, again: slot === swapSlot });
+      }
       drawGauge(tiles.v, gauge);
       [...pips.children].forEach((pip, i) => pip.classList.toggle('is-on', i < stack));
       passive.classList.toggle('is-max', stack > 0 && stack >= pips.children.length);

@@ -29,6 +29,7 @@ const OMEN = {
 const LAVA = new Color(0xff6a14);
 // โดนตีด้วยท่าไหน แผลสีอะไร
 const WOUND = {
+  blooddoll: 'blood', bloodtrail: 'blood', seesaw: 'stone', stillair: 'gale', windstag: 'gale', timedebt: 'gold', timeloop: 'gold',
   riftwave: 'void', riftburst: 'void', riftcut: 'void', riftstep: 'void', daybreak: 'dawn', shadow: 'blood', bloodrush: 'blood', bloodweb: 'blood', redmoon: 'blood', nightline: 'blood', bloodfan: 'blood',
   thrown: 'volt', leap: 'stone', faultline: 'stone', gravity: 'magma', firewheel: 'magma', eruption: 'magma', galepush: 'gale', cyclone: 'gale', volley: 'gale', skybeam: 'gale', stormbird: 'gale',
   blackhole: 'gold', orbit: 'gold', timestop: 'gold', loom: 'gold', sandglass: 'gold',
@@ -100,8 +101,8 @@ export function createArts(fx, core, stage, kit) {
 
   // ---------- สัญญาณเตือน (แทนวงแดง) ----------
   // เขตที่คลุม = จะโดนตรงไหน · ลายลามจากขอบถึงกลาง (นักดาบ = พู่กันลากครบรอบ) = จะโดนเมื่อไหร่
-  function omen({ x, z, radius, ms, cls, wait = 0, strip }) {
-    const { f, ...c } = OMEN[cls] ?? OMEN.hammer;
+  function omen({ x, z, radius, ms, cls, wait = 0, strip, stone }) {
+    const { f, ...c } = stone ? { f: 'omenRock', c1: [0.18, 0.2, 0.23], c2: [0.78, 0.8, 0.86] } : OMEN[cls] ?? OMEN.hammer;
     let piece = null;
     let gone = false;
     core.after(wait / 1000, () => {
@@ -135,6 +136,15 @@ export function createArts(fx, core, stage, kit) {
   const steps = { ...tricks.steps, ...earth.steps, ...Object.assign({}, ...wonders.map((x) => x.steps)) };
   // ท่าเดิม = ภาพเดิม + ชั้นเสริมของท่านั้น
   const skill = Object.assign({}, ...[sword, dagger, hammer, earth, bow, staff, ...wonders].map((x) => x.skill));
+  for (const key of ['bloodtrail', 'blooddoll', 'seesaw', 'stillair', 'windstag', 'timedebt', 'timeloop']) {
+    const c = key === 'seesaw' ? STONE : TINT[WOUND[key]];
+    skill[key] = (e, s, ry, ex = {}) => {
+      const g = own(e, ry);
+      const at = [0, 1, .55];
+      star(g, c, at, .86);
+      if (!ex.again) gather(g, c, at, Math.max(.16, s.windup/1000));
+    };
+  }
   for (const [key, more] of Object.entries(boost)) {
     const base = skill[key];
     skill[key] = (e, s, ry, ex = {}) => {

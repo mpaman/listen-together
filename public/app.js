@@ -21,6 +21,7 @@ import { readSkills } from './duel-loadout.js';
 import { createStageView } from './stage-view.js';
 import { createScreenFull } from './screen-full.js';
 import { createVolume } from './volume.js';
+import { duelSound } from './duel-six-sound.js';
 import { createGameChat } from './game-chat.js';
 import { createTypingSender } from './typing.js';
 import { canRecord, createRecorder, createVoicePlayer, formatDur } from './voice.js';
@@ -599,10 +600,18 @@ socket.on('duel:end', (ev) => {
   renderDuelButton(); // คู่ที่จบแล้วออกจากรายการดู
 });
 socket.on('duel:act', (ev) => lounge?.duel.act(ev));
-socket.on('duel:skill', (ev) => lounge?.duel.skill(ev));
+const battleAudio = duelSound(() => {
+  const { level, muted } = volume.get();
+  return muted || autoMuted || isHosting || document.hidden || $('game').hidden ? 0 : level / 175;
+});
+socket.on('duel:skill', (ev) => {
+  lounge?.duel.skill(ev);
+  battleAudio.cast(ev);
+});
+socket.on('duel:six', (ev) => battleAudio.event(ev));
 socket.on('duel:charge', (ev) => lounge?.duel.charge(ev));
 socket.on('duel:parry', (ev) => lounge?.duel.parry(ev));
-for (const name of ['status', 'dot', 'trap', 'trapEnd', 'zone', 'orb', 'rift', 'pull', 'warp', 'kit', 'art']) socket.on(`duel:${name}`, (ev) => lounge?.duel[name](ev));
+for (const name of ['status', 'dot', 'trap', 'trapEnd', 'zone', 'orb', 'rift', 'pull', 'warp', 'kit', 'art', 'six']) socket.on(`duel:${name}`, (ev) => lounge?.duel[name](ev));
 socket.on('duel:stamina', (values) => lounge?.duel.stamina(values));
 socket.on('duel:dodge', (ev) => lounge?.duel.dodge(ev));
 socket.on('duel:healed', (ev) => lounge?.duel.healed(ev));
@@ -926,7 +935,10 @@ function sendChat(input) {
 function setGameOpen(open) {
   const game = $('game');
   if (game.hidden === !open) return;
-  if (!open) lounge?.tracks.exit();
+  if (!open) {
+    battleAudio.clear();
+    lounge?.tracks.exit();
+  }
   game.hidden = !open;
   document.body.classList.toggle('is-gaming', open);
   if (open) screenFull?.exit(); // จอต้องกลับมาเป็นจอปกติ ไม่งั้นทับหน้าเกม/ยกขึ้นเวทีไม่ได้
@@ -937,6 +949,11 @@ function setGameOpen(open) {
 }
 
 function bindGame() {
+  const enableEffects = () => {
+    if (!$('game').hidden && lounge?.duel.inArena()) battleAudio.unlock();
+  };
+  window.addEventListener('keydown', enableEffects, true);
+  window.addEventListener('pointerdown', enableEffects, true);
   $('game-open').addEventListener('click', () => setGameOpen(true));
   $('game-close').addEventListener('click', () => setGameOpen(false));
   $('game-play').addEventListener('click', () => $('btn-play').click());

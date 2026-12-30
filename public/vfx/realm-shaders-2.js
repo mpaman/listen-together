@@ -2,6 +2,35 @@
 import { REALMS } from './realm-shaders.js';
 
 Object.assign(REALMS, {
+  blooddoll:{
+    tint:[1.35,.68,.77],lit:.7,air:{n:72,fall:-.45,size:.061,shape:3,c1:[.66,.009,.057],c2:[1.5,.12,.21]},
+    sky:`float a=az(d);float fold=.5+.5*sin(a*46.+d.y*1.5+2.*sin(7.*a));
+      float velvet=.18+.82*pw(fold,2.);float light=1.-smoothstep(-.2,.65,d.y);
+      return vec3(.022,.002,.012)+vec3(.58,.005,.04)*velvet*light;`,
+    ground:`float cloth=vn(p*2.);float line=ln(fract(p.x*.8)-.5,.013);
+      glow=vec3(.52,.003,.025)*line*.26;
+      return vec3(.16,.016,.047)*(.45+.4*cloth+.2*sin(p.x*5.));`},
+  windstag:{
+    tint:[.84,1.08,1.04],lit:.89,air:{n:167,fall:.93,size:.038,swirl:.16,shape:0,c1:[.66,.91,1.],c2:[1.,1.,1.]},
+    sky:`float a=az(d);float h=d.y-.18*sin(a*3.+uT*.38)-.1*sin(a*7.+uT*.2);
+      float v=ln(h-.18,.31)*(.55+vn(vec2(a*76.,uT*.33))*.55);
+      vec3 c=vec3(.018,.035,.087)+vec3(.012,.71,.36)*v+vec3(.08,.44,.37)*ln(h-.12,.054);
+      float m=rg(a,4.,2.)*.23-.05;
+      return mix(vec3(.115,.23,.27),c+stars(d,51.)*.85,smoothstep(m-.01,m,d.y));`,
+    ground:`float f=fbm(p*.56+vec2(uT*.12,0.));glow=vec3(.02,.14,.17)*f;
+      return vec3(.43,.62,.74)*(.67+f*.45);`},
+  timeloop:{
+    tint:[1.12,.96,.76],lit:.74,air:{n:96,fall:-.44,size:.048,shape:1,c1:[1.,.48,.05],c2:[1.5,1.1,.64]},
+    sky:`float a=az(d);vec2 uv=vec2(fract(a/TAU*12.+.5)-.5,d.y*1.65);
+      vec3 c=vec3(.043,.021,.064);for(int i=0;i<7;i++){
+        float sc=1.+float(i)*.83;vec2 q=uv*sc;
+        float arc=length(vec2(q.x,max(0.,q.y-.26)));
+        float floorLine=ln(q.y+.18,.021)*step(abs(q.x),.42);
+        float glow=ln(arc-.415,.045)+.55*ln(arc-.33,.012)+floorLine;
+        c+=vec3(1.22,.58,.077)*glow/sc;
+      }return c+stars(d,41.)*.3;`,
+    ground:`vec2 q=p*.75;float tiles=ln(abs(fract(q.x)-.5),.017)+ln(abs(fract(q.y)-.5),.017);
+      glow=vec3(.83,.41,.062)*tiles*.25;return vec3(.15,.086,.173)*(.42+.32*vn(q));`},
   // ---------- คนเถื่อน ----------
   // ภูผาถล่ม: ฟ้าถล่ม ควันเถ้า หินร่วงไกล ๆ
   gravity: { tint: [1.12, 0.86, 0.7], lit: 0.55, edge: [1.5, 0.5, 0.12], air: { n: 110, c1: [0.30, 0.27, 0.25], c2: [1.6, 0.5, 0.1], fall: 1.4, size: 0.04, shape: 3 },

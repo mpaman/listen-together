@@ -1,0 +1,107 @@
+/* ใช้สีหมึกกับสีปุ่มจากแล็บเดิม ภาพบนเวทีจึงเด่นกว่าส่วนควบคุม */
+:root{color-scheme:dark;--bg:#1c1c1e;--bar:#252527;--button:#313134;--hover:#404044;--fg:#faf9f8;--dim:#b9b9bf;--rule:#3a3a3d;--accent:#ff927c;--on:#301410;--yes:#7cdfb3;--no:#ff907f}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 Prompt,"Leelawadee UI",Tahoma,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit;accent-color:var(--accent)}
+button,select{min-height:44px;border:none;background:var(--button);cursor:pointer;padding:0 14px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;transition:background .15s,color .15s}
+button:hover,select:hover{background:var(--hover)}
+button:active{transform:translateY(1px)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled,input:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true]{color:var(--accent)}
+svg{width:20px;height:20px;display:block;flex:none;fill:currentColor}
+header,main{width:min(100%,1490px);margin:auto;padding:0 clamp(15px,2.5vw,42px)}
+header,.brand,.heading,.toolbar,.modes,.vote,#challenge,.answer{display:flex;align-items:center;gap:12px}
+header{height:74px;border-bottom:1px solid var(--rule)}
+h1,h2,h3,p{margin:0}
+h1{font-size:20px}
+h1 span,#clock,#count,#saved,p,small{color:var(--dim)}
+h1 span{font-weight:400;margin-left:5px}
+h2{font-size:clamp(23px,2.1vw,32px);line-height:1.28}
+h3,label{font-size:15px;font-weight:600}
+.spacer{flex:1}
+#count,#clock{font-variant-numeric:tabular-nums;font-size:14px}
+main{display:grid;grid-template-columns:clamp(213px,20vw,282px) minmax(0,1fr);gap:clamp(18px,2.7vw,46px);padding-bottom:16px}
+aside{padding:19px 15px 0 0;border-right:1px solid var(--rule)}
+nav{display:grid;gap:4px}
+nav button{min-height:clamp(52px,7.25vh,76px);justify-content:start;background:none;gap:12px;text-align:left;padding:6px 11px}
+nav button[aria-current=true]{background:var(--button);box-shadow:inset 3px 0 var(--accent)}
+nav b,nav span{display:block}
+nav b{font-size:16px;font-weight:600}
+nav small{font-size:13px}
+nav i{margin-left:auto;font-style:normal}
+nav i[data-mark=yes],#yes[aria-pressed=true]{color:var(--yes)}
+nav i[data-mark=no],#no[aria-pressed=true]{color:var(--no)}
+nav .badge{height:39px;width:39px;flex:none;display:grid;place-items:center;border-radius:11px;background:var(--ink);color:var(--dye)}
+.badge svg{height:26px;width:26px}
+nav button:nth-child(even) .badge{background:var(--dye);color:var(--ink)}
+#credit{display:block;font-size:11px;margin:17px 10px}
+section{min-width:0}
+.heading{min-height:94px;justify-content:space-between;padding:15px 0}
+.heading p{margin-top:5px}
+.modes,.vote{gap:4px}
+.modes button{background:transparent;color:var(--dim)}
+.modes button[aria-pressed=true]{color:var(--fg);background:var(--button)}
+article{background:#101012;color:#fff;border-radius:16px;overflow:hidden}
+.screen{height:clamp(315px,min(52vh,42vw),725px);position:relative;isolation:isolate}
+canvas{display:block;width:100%;height:100%}
+.views,#note,#caption{position:absolute}
+.views{right:12px;top:12px;display:flex;gap:5px}
+.views select{background:#141416db;color:white;min-height:44px;font-size:14px;padding:0 6px}
+#caption{bottom:10px;left:50%;transform:translateX(-50%);background:#0b0b0fd9;color:#fff;border-radius:8px;padding:6px 13px;text-align:center;white-space:nowrap;max-width:97%}
+#note{inset:0;display:grid;place-items:center;background:#161618}
+#note:empty{display:none}
+.track{position:relative;height:22px;margin:0 18px}
+#seek{width:100%;height:26px;margin:0;cursor:pointer;position:relative;z-index:1}
+#ticks{position:absolute;inset:21px 7px 0;pointer-events:none}
+#ticks i{position:absolute;height:4px;border-left:1px solid #b7b7bb}
+.toolbar{padding:7px 12px 10px;gap:4px}
+.toolbar button{background:none;min-width:44px;padding:0 9px}
+.toolbar button:hover{background:#303034}
+#play,#action{background:var(--accent);color:var(--on);font-weight:600}
+#play{border-radius:50%}
+#clock{margin-left:7px;color:#d2d2d6}
+#challenge{margin-top:12px;flex-wrap:wrap}
+#challenge p{flex:1}
+.answer{gap:clamp(16px,3vw,42px);align-items:flex-start;margin-top:21px}
+.vote{margin-top:7px;gap:8px}
+.vote button{min-width:95px}
+.vote button[aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor}
+label{flex:1}
+textarea{margin-top:7px;display:block;resize:vertical;background:var(--bar);border:1px solid var(--rule);border-radius:10px;padding:10px 13px;width:100%;font-weight:400}
+textarea::placeholder{color:var(--dim)}
+#status{margin-top:8px;color:var(--accent)}
+#saved{font-weight:400;font-size:13px;margin-left:9px}
+@media(prefers-color-scheme:light){
+ :root{color-scheme:light;--bg:#faf9f8;--bar:white;--button:#ecebed;--hover:#e2e0df;--fg:#211f20;--dim:#656268;--rule:#dedddd;--accent:#b53925;--on:white;--yes:#086b47;--no:#b22c24}
+ article{--accent:#ff927c;--on:#301410;color-scheme:dark}
+}
+@media(max-width:1010px){
+ main{grid-template-columns:1fr;gap:0}
+ aside{min-width:0;padding:12px 0 0;border:none}
+ nav{display:flex;overflow-x:auto;padding:3px;scrollbar-width:thin}
+ nav button{min-height:57px}
+ nav b{font-size:15px}
+ #credit{display:none}
+ .screen{height:clamp(228px,53vw,58vh)}
+}
+@media(max-width:690px){
+ header{height:60px;gap:7px}h1{font-size:17px}.brand{gap:6px}.brand img{width:27px}
+ h1 span{display:none}#copy{padding:0 9px;font-size:14px}
+ main,header{padding-inline:10px}
+ .heading,.answer{display:block}
+ .heading{padding-bottom:7px}.modes{margin-top:8px}
+ .modes button{flex:1}.toolbar{gap:0;padding:8px 5px;flex-wrap:wrap}
+ .toolbar button{padding:0 5px;font-size:14px}
+ .toolbar #lite{font-size:13px}#clock{order:5;width:100%;text-align:center;margin:0}
+ .views{top:4px;right:4px}.views select{font-size:12px}
+ #caption{font-size:12px;bottom:4px;white-space:normal;width:max-content}
+ .answer{margin-top:13px}.vote{margin-bottom:12px}.vote button{flex:1}
+ #challenge p{min-width:130px}
+}
+@media(max-width:346px){
+ .toolbar #lite{order:6}
+ #clock{flex:1 0 60%;width:auto}
+}
+@media(prefers-reduced-motion:reduce){button{transition:none}}

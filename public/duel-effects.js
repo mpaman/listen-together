@@ -37,6 +37,9 @@ export const EFFECTS = {
 
 // จุดเด่นข้อเดียวของแต่ละท่า ขึ้นบรรทัดใหญ่สุดในการ์ด
 export const STARS = {
+  bloodtrail: 'พุ่งตามรอยโดยอัตโนมัติ', blooddoll: 'หุ่นลากตัวจริงเอง',
+  seesaw: 'ดีดเองหลังปลายหินปริ', stillair: 'เรียกศรพร้อมกันแล้วพุ่งใส่จุดเล็ง', windstag: 'กวางพุ่งปิดท้ายเอง',
+  timedebt: 'ส่งแผลบางส่วนคืนโดยอัตโนมัติ', timeloop: 'มีร่างอดีตช่วยยิงหนึ่งร่าง',
   riftwave: 'ทิ้งรอยแยกจากระยะไกล', riftburst: 'ระเบิดรอยแยกทุกรอยพร้อมกัน', parry: 'รับแล้วสวนกลับ มึนยาว', inkring: 'ขังคู่ไว้ในวง ข้ามเส้นเมื่อไหร่โดน', inkline: 'ลากสองเส้นให้ตัดกัน โดนสองที',
   riftcut: 'ทำการ์ดแตก', daybreak: 'ทิ้งวงฟื้นเลือดไว้ให้เรา', sakura: 'ยิ่งติดกลีบมาก ดอกยิ่งแรง', inkworld: 'ฟันดาบแล้วโดนไกล 7 เมตร',
   shadow: 'มีเงาช่วยตีอีกแรง', bloodrush: 'ฟันรัวแล้วดูดเลือดคืน', bloodweb: 'ตรึงขาแล้วติดพิษ', bloodfan: 'ปักครบ 3 เล่ม เลือดไหลยาว', shadowchain: 'ลากคู่เข้ามาหาตัว',
@@ -50,6 +53,13 @@ export const STARS = {
 // ผลที่กติกาไม่ได้เก็บเป็นชื่อสถานะตรง ๆ · foe = ใส่คู่, self = ให้เรา · [ผล, ตัวเลขประกอบ]
 const windy = () => ['haste', sec(SKILLS.windstep.tail?.wind ?? 2500)];
 const MORE = {
+  bloodtrail: s => ({ self: [['warp', 'ตามรอย ' + s.speed + ' ม./วิ']] }),
+  blooddoll: s => ({ foe: [['pull', s.drag + ' ม.']], self: [['stun', 'ถูกชิง ' + sec(s.selfStun)]] }),
+  seesaw: s => ({ foe: [['launch', sec(s.launch)]] }),
+  stillair: s => ({ self: [['quiver', s.count + ' ดอก']] }),
+  windstag: s => ({ self: [['rider', sec(s.rideMs)], ['speed', s.speed + ' ม./วิ'], ['stun', 'ตกกวาง ' + sec(s.selfStun)]] }),
+  timedebt: s => ({ self: [['debt', 'พักได้ ' + s.max]], foe: [['debt', 'รับได้ ' + s.cap]] }),
+  timeloop: s => ({ self: [['loop', sec(s.life)], ['clone', pct(s.share)], ['stun', 'วงแตก ' + sec(s.selfStun)]] }),
   riftwave: () => ({ self: [['rift']] }), inkring: () => ({ self: [['rift']] }),
   parry: (s) => ({ self: [['guard'], ['reflect'], ['gauge', `+${s.gain}`]] }),
   riftcut: (s) => ({ foe: [['shatter', sec(s.shatter)]] }),
