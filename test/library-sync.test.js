@@ -90,6 +90,24 @@ test('สองเครื่องเริ่มพร้อมกัน ช�
   assert.equal(b.states.at(-1), 'saved');
 });
 
+test('เปิดค้างไว้แล้วกลับมาดู ได้ของที่อีกเครื่องเพิ่งบันทึก โดยของที่แก้ในเครื่องนี้ไม่หาย', async () => {
+  const server = backend();
+  const phone = device(server);
+  const computer = device(server);
+  await phone.sync.run();
+  await computer.sync.run();
+  phone.now.library.liked = [song(1)];
+  await phone.sync.run();
+  await computer.sync.run();
+  assert.equal(ids(computer.now.library.liked), '', 'รันปกติไม่ถามบัญชีซ้ำ');
+  computer.now.library.liked = [song(2)];
+  await Promise.all([computer.sync.run(), computer.sync.refresh()]);
+  assert.deepEqual(new Set(ids(computer.now.library.liked)), new Set('12'));
+  await phone.sync.refresh();
+  assert.deepEqual(new Set(ids(phone.now.library.liked)), new Set('12'));
+  assert.ok(phone.sync.clean() && computer.sync.clean());
+});
+
 test('ไม่มีอะไรเปลี่ยน = ไม่เขียนฐานซ้ำ แม้ฐานเรียงคีย์ต่างกัน', async () => {
   const server = backend();
   const a = device(server, { liked: [song(1)] });

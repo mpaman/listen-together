@@ -10,7 +10,7 @@ const MAX_PREFS = 20;
 class TooLarge extends Error {}
 
 // jsonb ไม่รับ NUL และตัวอักษรครึ่งตัว ตัดออกก่อนจะได้ไม่พังทั้งคำขอ
-const text = (value, max) => (typeof value === 'string' ? value.replaceAll('\0', '').toWellFormed().slice(0, max).toWellFormed() : '');
+export const text = (value, max) => (typeof value === 'string' ? value.replaceAll('\0', '').toWellFormed().slice(0, max).toWellFormed() : '');
 
 function track(raw) {
   if (!/^[\w-]{11}$/.test(raw?.videoId) || typeof raw.title !== 'string') return null;
@@ -67,14 +67,16 @@ export function cleanPrefs(raw) {
     .slice(0, MAX_PREFS).map(([key, value]) => [key, text(value, 200)]));
 }
 
+// ตรวจรหัสแท็บด้วย: แท็บเก่าที่เปิดค้างก่อนสลับบัญชีต้องไม่เขียนข้อมูลลงบัญชีใหม่
+export const ownerOnly = (read) => async (req, res, next) => {
+  const row = await read(req.headers.cookie);
+  if (!row || row.marker !== req.get('X-Chok-Marker')) return res.sendStatus(401);
+  res.locals.hash = row.hash;
+  next();
+};
+
 export function installLibrary(router, { read, store }) {
-  // ตรวจรหัสแท็บด้วย: แท็บเก่าที่เปิดค้างก่อนสลับบัญชีต้องไม่เขียนคลังลงบัญชีใหม่
-  const owner = async (req, res, next) => {
-    const row = await read(req.headers.cookie);
-    if (!row || row.marker !== req.get('X-Chok-Marker')) return res.sendStatus(401);
-    res.locals.hash = row.hash;
-    next();
-  };
+  const owner = ownerOnly(read);
   router.get('/library', owner, async (_req, res) => {
     const row = await store.getLibrary(res.locals.hash);
     res.json(row ?? { revision: 0, library: null, prefs: {} });

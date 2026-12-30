@@ -26,6 +26,21 @@ CREATE TABLE IF NOT EXISTS listen_auth.libraries (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 REVOKE ALL ON listen_auth.libraries FROM PUBLIC;
+-- ยอดฟังรายวัน แยกแถวตามเครื่อง: แต่ละเครื่องเขียนยอดสะสมของตัวเอง แล้วบวกกันตอนอ่าน ส่งซ้ำจึงไม่นับซ้ำ
+CREATE TABLE IF NOT EXISTS listen_auth.plays (
+  account_id uuid NOT NULL REFERENCES listen_auth.accounts(id) ON DELETE CASCADE,
+  day date NOT NULL,
+  video_id text NOT NULL CHECK (length(video_id) = 11),
+  device text NOT NULL CHECK (length(device) <= 40),
+  title text NOT NULL CHECK (length(title) <= 300),
+  channel text NOT NULL DEFAULT '' CHECK (length(channel) <= 200),
+  length_sec integer,
+  heard_at bigint NOT NULL DEFAULT 0 CHECK (heard_at >= 0),
+  rounds integer NOT NULL DEFAULT 0 CHECK (rounds >= 0),
+  heard_sec integer NOT NULL DEFAULT 0 CHECK (heard_sec >= 0),
+  PRIMARY KEY (account_id, day, video_id, device)
+);
+REVOKE ALL ON listen_auth.plays FROM PUBLIC;
 CREATE INDEX IF NOT EXISTS listen_session_expiry ON listen_auth.sessions(expires_at);
 CREATE INDEX IF NOT EXISTS listen_session_owner ON listen_auth.sessions(account_id);
 COMMIT;

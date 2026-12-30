@@ -41,6 +41,7 @@
   <link rel="stylesheet" href="/game-hud.css" />
   <link rel="stylesheet" href="/tracks.css" />
   <link rel="stylesheet" href="/library.css">
+  <link rel="stylesheet" href="/stats.css">
   <link rel="stylesheet" href="/player.css">
   <link rel="stylesheet" href="/account.css">
   <link rel="stylesheet" href="/shell.css">
@@ -243,6 +244,7 @@
           <button type="button" class="icon-btn" id="lib-find" aria-label="ค้นในคลัง" title="ค้นในคลัง" aria-expanded="false" aria-controls="lib-filter"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
           <button type="button" class="icon-btn" id="lib-more" aria-label="ตัวเลือกของคลัง" title="ตัวเลือกของคลัง" aria-haspopup="menu"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
         </div>
+        <button type="button" class="stats-link" id="lib-stats" hidden></button>
         <input type="search" class="lib-filter" id="lib-filter" placeholder="ชื่อเพลงหรือศิลปิน" aria-label="ค้นในรายการนี้" hidden>
         <ol class="list lib-songs" id="lib-songs"></ol>
         <p class="lib-sync" id="lib-sync" role="status">เก็บในเบราว์เซอร์นี้</p>
@@ -252,6 +254,7 @@
 
       <!-- หน้าศิลปิน (artist-page.js): กดชื่อศิลปินจากหน้าไหนก็มาที่นี่ -->
       <div class="page" data-page="artist" id="page-artist" hidden></div>
+      <div class="page" data-page="stats" id="page-stats" hidden></div>
 
       <!-- ฟังกับเพื่อน (friends.js): ยังไม่อยู่ในห้อง = เปิดห้องจากเพลงที่ฟังอยู่ · อยู่ในห้อง = ชวน ดูคน ออก -->
       <div class="page" data-page="friends" hidden>

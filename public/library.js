@@ -4,7 +4,9 @@ import { addHeard, addImported, addSkip, createRound, heardOnly, track } from '.
 import { coverImg } from './cover.js';
 import { svgIcon } from './library-menu.js';
 import { createLibraryPanel } from './library-panel.js';
-import { createPlayLog } from './play-log.js';
+import { createPlayLog, dayOf } from './play-log.js';
+import { shiftMonth } from './play-stats.js';
+import { createPlaySync } from './play-sync.js';
 import { readPrefs, writePrefs } from './prefs.js';
 import { songName } from './song-name.js';
 import { t } from './i18n.js';
@@ -15,6 +17,7 @@ const OWNER_KEY = 'chok.account';
 const CARRY_KEY = 'chok.carry'; // คิวของคนที่กำลังไปล็อกอิน อยู่แค่ในแท็บนี้และใช้ครั้งเดียว
 const ATTACH_WAIT_MS = 4000; // ฐานข้อมูลที่หลับอยู่ตื่นช้า เกินนี้ให้เข้าฟังด้วยของในเครื่องไปก่อน
 const PREFS_CHECK_MS = 5000;
+const WAKE_MS = 30_000; // สลับแท็บไปมาถี่ ๆ ไม่ต้องถามบัญชีทุกครั้ง
 const SKIP_EVENTS = new Set(['next', 'remove', 'removeMany', 'dislike']);
 const TASTE_LIMIT = 300; // server/mix.js รับเท่านี้
 const TASTE_DELAY_MS = 1500;
@@ -106,7 +109,9 @@ function takeCarry() {
   } catch { return null; }
 }
 
-export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue, askLogin, onView, onTaste = () => {}, ready = async () => {} }) {
+const thisMonth = () => dayOf(Date.now()).slice(0, 7);
+
+export function createLibrary({ openArtist, openStats, send, toast, start, isSolo, enqueue, askLogin, onView, onPlays = () => {}, onTaste = () => {}, ready = async () => {} }) {
   let data = empty();
   let key = GUEST_KEY;
   let cloud = null;
@@ -125,6 +130,8 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
     setItem: (name, value) => localStorage.setItem(name, value),
     removeItem: name => localStorage.removeItem(name),
   });
+  let playSync = null;
+  let wokenAt = 0;
   let tasteTimer = null;
   // 'guest' = ยังไม่ล็อกอิน ฟังได้แต่ไม่มีคลัง · 'open' = เซิร์ฟเวอร์ไม่ได้เปิดระบบบัญชี ใช้แบบเก็บในเครื่อง
   let access = 'guest';
@@ -154,7 +161,7 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
       start();
     };
     panel = createLibraryPanel({
-      openArtist, data: () => data, plays: () => playLog.list(data.history), current: () => current, mix: () => personalMix(data), isSolo, send, toast, enqueue, shuffle, locked, onView,
+      openArtist, data: () => data, plays: () => playLog.list(data.history), month: () => playLog.month(thisMonth(), data.history), openStats, current: () => current, mix: () => personalMix(data), isSolo, send, toast, enqueue, shuffle, locked, onView,
       toggleLike, isLiked, keep, addList, renameList, removeList, removeFrom, shift, backup: exportData,
     });
     $('like-btn').onclick = gated('กดถูกใจ', () => current && toggleLike(current));
@@ -254,6 +261,7 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
     lastId = current?.id;
     if (switched) {
       if (previous) closeSong(previous, room.event?.type);
+      playSync?.changed(); // เวลาฟังของเพลงที่เพิ่งจบ
       round.start(position, { solo: isSolo(), isLast: Boolean(current) && current.videoId === heardOnly(data.history)[0]?.videoId });
     }
     shuffled = Boolean(room.shuffle);
@@ -265,11 +273,12 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
     updateLike();
     if (switched || queueChanged) panel.refresh();
   }
-  // จดทั้งของเดิมและของใหม่ เพราะคลังเหลือแค่เวลาล่าสุดของเพลง แถวของวันก่อนจะหายถ้าไม่เก็บไว้ก่อน
   function heard(song) {
-    const next = addHeard(data.history, song, Date.now());
-    playLog.add([...next, ...data.history]);
-    data.history = next;
+    const at = Date.now();
+    playLog.addRound(song, at, data.history.find(x => x.videoId === song.videoId));
+    data.history = addHeard(data.history, song, at);
+    playSync?.changed();
+    onPlays();
   }
   // เพลงสั้นกว่าเกณฑ์ที่เล่นจนจบก็นับว่าฟัง · ในห้องเพื่อนคนอื่นกดข้ามได้ จึงไม่นับว่าเราไม่ชอบ
   function closeSong(song, why) {
@@ -281,7 +290,9 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
     save();
   }
   function listen(position) {
-    if (!round.tick(position, !locked() && Boolean(current))) return;
+    const isHeard = round.tick(position, !locked() && Boolean(current));
+    if (current && !locked()) playLog.addTime(current, round.listenedSec);
+    if (!isHeard) return;
     heard(current);
     tasteChanged();
     changed();
@@ -313,8 +324,10 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
     if (!confirm(t('แทนที่คลังและคิวปัจจุบันด้วยข้อมูลในไฟล์นี้?'))) return;
     const { plays, ...library } = next; // บันทึกรายวันอยู่นอกคลัง ถ้าปนเข้าไปจะถูกส่งขึ้นบัญชีด้วย
     data = { ...library, history: uniqueSongs(library.history) };
-    playLog.replace(plays);
-    playLog.add(data.history);
+    // มีบัญชี: ยอดอยู่ในบัญชีแล้ว เอาจากไฟล์แค่ว่าวันไหนฟังอะไร ไม่งั้นนับสองเท่า
+    if (access === 'open') playLog.replace(plays);
+    else playLog.keep((Array.isArray(plays) ? plays : []).filter(valid));
+    playSync?.changed();
     loaded = false;
     save();
     if (isSolo() && data.resume) send({ ...data.resume, type: 'replace', playing: false });
@@ -342,8 +355,9 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
     if (!counts.size) return toast('ไม่เจอชื่อศิลปินในไฟล์นี้');
     const songs = heardSongs(opened);
     data.outside = topArtists(counts);
+    playLog.keep(data.history);
+    playSync?.changed();
     data.history = addImported(data.history, songs);
-    playLog.add(data.history);
     data.lists = withOften(data.lists, songs);
     changed();
     tasteChanged();
@@ -366,14 +380,17 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
     const base = cached?.base && { ...cached.base, prefs: sameOwner ? cached.base.prefs : null };
     if (hasGuest || guest.resume) data = mergeState(null, { library: guest, prefs: {} }, { library: data, prefs: {} }).library;
     playLog.open(accountKey);
-    playLog.add(data.history);
+    playSync = createPlaySync({ log: playLog, request, onLoad: showPlays });
+    wokenAt = Date.now();
     synced = base ?? null;
     cloud = createLibrarySync({
       request, base: synced,
       read: () => ({ library: data, prefs: readPrefs() }),
       apply(next) {
-        data = next.library;
-        playLog.add(data.history); // รอบที่ฟังจากเครื่องอื่น ก่อนที่รอบถัดไปจะมาแทนเวลานี้
+        // เครื่องนี้กำลังเล่นอยู่ให้ยึดคิวของตัวเอง · ไม่ได้เล่นใช้คิวของอีกเครื่อง และห้ามเอาตำแหน่งเพลงของเครื่องนี้ไปทับ
+        const isPlayingHere = loaded && isSolo() && data.resume?.playing;
+        data = isPlayingHere ? { ...next.library, resume: data.resume } : next.library;
+        loaded = Boolean(isPlayingHere);
         writePrefs(next.prefs);
         store();
         refresh();
@@ -391,6 +408,8 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
       seen = now;
       cloud.changed();
     }, PREFS_CHECK_MS);
+    loadPlays(shiftMonth(thisMonth(), -1), thisMonth());
+    playSync.push();
     await Promise.race([cloud.run(), new Promise(resolve => setTimeout(resolve, ATTACH_WAIT_MS))]);
     if (hasGuest && cloud.clean()) toast('รวมเพลงในเครื่องนี้เข้าบัญชีแล้ว');
   }
@@ -401,10 +420,7 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
   }
   function setAccess(next) {
     access = next;
-    if (next === 'open') {
-      playLog.open('');
-      playLog.add(data.history);
-    }
+    if (next === 'open') playLog.open('');
     refresh();
   }
   function refresh() {
@@ -413,17 +429,38 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
     updateLike();
     panel.refresh();
   }
+  // ---------- ยอดฟังรายวัน ----------
+  function showPlays() {
+    panel.refresh();
+    onPlays();
+  }
+  /** คืน false เมื่อดึงยอดจากเครื่องอื่นไม่ได้ หน้าจอยังแสดงยอดของเครื่องนี้ได้ */
+  async function loadPlays(from, to) {
+    try {
+      await playSync?.load(from, to);
+      return true;
+    } catch { return false; }
+  }
+  // กลับมาดูหน้าเว็บ: เอาเพลงที่ถูกใจ เพลย์ลิสต์ และประวัติจากเครื่องอื่นมาแสดง ไม่ต้องรีเฟรชเอง
+  function wake() {
+    if (!cloud || closed || Date.now() - wokenAt < WAKE_MS) return;
+    wokenAt = Date.now();
+    cloud.refresh();
+    loadPlays(thisMonth());
+  }
   // หน้าจะถูกซ่อนหรือปิด: ส่งของค้างตอนนี้ · keepalive รับได้ไม่เกิน 64 KB ก้อนใหญ่ยังอยู่ในเครื่องและส่งต่อรอบหน้า
   function flush() {
+    playLog.settle();
+    // คลังไปก่อน: เพดาน 64 KB นับรวมทุกคำขอ ยอดฟังที่ไปไม่ทันยังอยู่ในเครื่องและส่งซ้ำได้โดยยอดไม่บวม
     if (cloud && !cloud.clean()) cloud.run({ leaving: true });
+    playSync?.push({ leaving: true });
   }
   async function leave() {
     if (!cloud) return;
-    await cloud.run();
+    await Promise.all([cloud.run(), playSync.push()]);
     closed = true;
-    if (!cloud.clean()) return;
-    forget(key);
-    playLog.leave();
+    if (playSync.clean()) playLog.leave(); // ยังส่งไม่ครบให้เก็บในเครื่องไว้ เข้าบัญชีนี้ครั้งหน้าค่อยส่งต่อ
+    if (cloud.clean()) forget(key);
   }
   // ออกจากระบบไม่สำเร็จ → เก็บลงเครื่องต่อเหมือนเดิม
   function stay() {
@@ -435,5 +472,15 @@ export function createLibrary({ openArtist, send, toast, start, isSolo, enqueue,
     if (!data.resume?.queue.length) return;
     try { sessionStorage.setItem(CARRY_KEY, JSON.stringify(data.resume)); } catch { /* โหมดส่วนตัว: เริ่มคิวใหม่หลังล็อกอิน */ }
   }
-  return { taste, isLiked, like: likeSong, keep: keepSong, carry, adopt, songs: () => (locked() ? null : data), show: view => panel.show(view), connect, setAccess, attach, flush, leave, stay, guest: () => lastOwner(null), capture, checkpoint, refresh, backup: exportData, repeat: () => repeat, resume: () => data.resume };
+  function show(view) {
+    panel.show(view);
+    if (view === 'history') wake();
+  }
+  const plays = {
+    month: name => playLog.month(name, data.history),
+    firstMonth: () => playLog.firstMonth(data.history),
+    load: loadPlays,
+    isShared: () => access === 'member',
+  };
+  return { plays, wake, taste, isLiked, like: likeSong, keep: keepSong, carry, adopt, songs: () => (locked() ? null : data), show, connect, setAccess, attach, flush, leave, stay, guest: () => lastOwner(null), capture, checkpoint, refresh, backup: exportData, repeat: () => repeat, resume: () => data.resume };
 }
