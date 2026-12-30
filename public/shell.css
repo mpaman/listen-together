@@ -219,6 +219,21 @@ body[data-side='off'] .side .lab { opacity: 0; }
 .term-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0 12px; border-radius: 10px; text-align: left; }
 .term-row:is(:hover, :focus-visible) { background: var(--soft); }
 .term-row .icon { width: 17px; height: 17px; color: var(--muted); }
+/* คำค้นล่าสุด: หลบให้ผลค้นหา · ปุ่มเอาออกโผล่ตอนชี้ จอสัมผัสไม่มีชี้จึงเห็นตลอดแบบจาง */
+.recent { margin-top: 18px; }
+.results:not([hidden]) ~ .recent { display: none; }
+.recent-clear { min-height: 44px; padding: 0 14px; border-radius: 10px; color: var(--muted); font-weight: 500; }
+.recent-clear:hover { background: var(--soft); color: var(--text); }
+.recent-row { display: flex; align-items: center; border-radius: 10px; }
+.recent-row:hover { background: var(--soft); }
+.recent-row .term-row { flex: 1; min-width: 0; }
+.recent-row .term-row:hover { background: none; }
+.recent-row .term-row .icon { flex: none; }
+.recent-row .term-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-cut { flex: none; width: 44px; height: 44px; border-radius: 50%; color: var(--muted); opacity: 0; }
+.recent-cut:hover { color: var(--text); }
+.recent-row:hover .recent-cut, .recent-cut:focus-visible { opacity: 1; }
+@media (hover: none) { .recent-cut { opacity: 1; } }
 /* ศิลปิน */
 .artist-link { cursor: pointer; }
 .artist-link:is(:hover, :focus-visible) { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }

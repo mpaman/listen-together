@@ -6,7 +6,7 @@ import { EN } from '../public/i18n-en.js';
 import { translate } from '../public/i18n.js';
 
 const THAI = /[\u0E00-\u0E7F]/;
-const FILES = ['app', 'ui', 'home', 'queue-view', 'library', 'library-panel', 'artist-page', 'color-wheel', 'account', 'profile-sheet', 'friends', 'mv-find', 'mv-size', 'volume', 'lyrics', 'mini-player', 'long-list', 'shell'];
+const FILES = ['app', 'ui', 'home', 'queue-view', 'library', 'library-panel', 'artist-page', 'color-wheel', 'account', 'profile-sheet', 'friends', 'mv-find', 'mv-size', 'volume', 'lyrics', 'mini-player', 'long-list', 'shell', 'recent-terms'];
 const read = (file) => readFileSync(new URL(`../public/${file}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const without = (text, from, to) => {
   const [a, b] = [text.indexOf(from), text.indexOf(to)];
@@ -86,6 +86,9 @@ test('ตัวแปรอยู่ครบ ลำดับถูก และ
   assert.equal(translate('วนเพลงเดียว: เปิดอยู่'), 'Repeat One: On');
   assert.equal(translate(' ใหม่ · '), ' New · ');
   assert.equal(translate('เพิ่ม $& เข้าคิว'), 'Add $& to queue');
+  assert.equal(translate('พุธ 30 ธ.ค.'), 'Wednesday, 30 Dec');
+  assert.equal(translate('พฤหัสบดี 31 ต.ค. 2025'), 'Thursday, 31 Oct 2025');
+  assert.equal(translate('14:32 น.'), '14:32');
 });
 
 test('ข้อความที่ไม่รู้จักและชื่อเพลงคงเดิม', () => {

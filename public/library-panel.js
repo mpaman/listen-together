@@ -1,8 +1,8 @@
 // หน้าตาของคลังเพลงในแผงขวา: แถบรายการ เพลงแต่ละแถว และเมนูจุดสามจุด
 // ข้อมูลกับการบันทึกอยู่ที่ library.js ไฟล์นี้ขอผ่าน lib เท่านั้น
-import { heardOnly } from './heard.js';
 import { menuItem, openMenu, svgIcon } from './library-menu.js';
-import { createLongList, dayLabel } from './long-list.js';
+import { uniqueSongs } from './library-sync.js';
+import { clockLabel, createLongList, dayLabel } from './long-list.js';
 import { coverImg } from './cover.js';
 import { lengthCell } from './song-length.js';
 import { songArtist } from './song-name.js';
@@ -29,22 +29,23 @@ export function createLibraryPanel(lib) {
 
   function source() {
     if (view === 'liked') return lib.data().liked;
-    if (view === 'history') return heardOnly(lib.data().history);
+    if (view === 'history') return lib.plays();
     return list()?.items ?? [];
   }
 
   const isLists = () => view === 'lists' || typeof view === 'object';
   const title = () => {
     if (view === 'liked') return 'ถูกใจ';
-    return view === 'history' ? 'ฟังล่าสุด' : list()?.name ?? 'เพลย์ลิสต์';
+    return view === 'history' ? 'ประวัติการฟัง' : list()?.name ?? 'เพลย์ลิสต์';
   };
 
-  function shown() {
+  function shown(all = source()) {
     const query = $('lib-filter').value.trim().toLowerCase();
-    return source().filter(song => `${song.title} ${song.channel}`.toLowerCase().includes(query));
+    return all.filter(song => `${song.title} ${song.channel}`.toLowerCase().includes(query));
   }
 
-  function play(items) {
+  function play(rows) {
+    const items = uniqueSongs(rows); // ประวัติมีเพลงเดิมได้หลายวัน เข้าคิวครั้งเดียวพอ
     if (!items.length) return;
     if (!lib.isSolo()) return lib.enqueue(items.slice(0, ROOM_ADD_LIMIT));
     lib.send({ type: 'replace', queue: items.slice(0, PLAY_LIMIT), index: 0, playing: true });
@@ -166,14 +167,27 @@ export function createLibraryPanel(lib) {
     return node;
   }
 
-  function row(song) {
-    const node = markRow(element('li', 'lib-song'), song);
+  // ประวัติการฟังบอกเวลาด้วย · ไม่ไว้ท้ายแถวเพราะตรงนั้นเป็นความยาวเพลง ตัวเลขสองชุดติดกันอ่านสับสน
+  function byline(song) {
+    const node = element('small', '', songArtist(song));
+    const clock = view === 'history' ? clockLabel(song.at) : '';
+    if (!clock) return node;
+    const time = element('time', '', clock);
+    time.dateTime = new Date(song.at).toISOString();
+    node.className = 'lib-by';
+    node.replaceChildren(element('span', '', songArtist(song)), time);
+    return node;
+  }
+
+  function row(song, isNewest) {
+    const node = element('li', 'lib-song');
+    if (isNewest) markRow(node, song);
     const main = element('button', 'lib-song-main');
     main.type = 'button';
     main.title = song.title;
     const art = coverImg(song.videoId, 44, { className: 'lib-art' });
     const text = element('span', 'lib-text');
-    text.append(titleNode('lib-name', song), element('small', '', songArtist(song)));
+    text.append(titleNode('lib-name', song), byline(song));
     main.append(art, text);
     // แตะเพลง = เพิ่มเข้าคิว เพลงที่ฟังอยู่ไม่ถูกเปลี่ยน · อยากฟังทั้งรายการมีปุ่มเล่นทั้งหมดด้านบน
     const add = addButton(song);
@@ -194,11 +208,12 @@ export function createLibraryPanel(lib) {
   function songRows(items) {
     const nodes = [];
     let day = '';
+    const newest = new Set(uniqueSongs(items)); // เพลงเดิมหลายวันให้สว่างเฉพาะแถวล่าสุด ไม่งั้นดูเหมือนเล่นอยู่หลายเพลง
     items.slice(0, longList.limit).forEach((song) => {
       const label = view === 'history' ? dayLabel(song.at) : '';
       if (label !== day) nodes.push(element('li', 'lib-day', label));
       day = label;
-      nodes.push(row(song));
+      nodes.push(row(song, newest.has(song)));
     });
     const footer = longList.footer(items.length);
     return footer ? [...nodes, footer] : nodes;
@@ -221,21 +236,23 @@ export function createLibraryPanel(lib) {
   function render() {
     if (lib.locked()) return; // หน้านี้ไม่มีทางเข้าสำหรับคนที่ยังไม่ล็อกอิน
     if (typeof view === 'object' && !list()) view = 'liked'; // ถูกลบ หรืออีกเครื่องเปลี่ยนชื่อไปแล้ว
-    $('lib-chips').replaceChildren(chip('ถูกใจ', 'liked', 'heart-on'), chip('ฟังล่าสุด', 'history'),
+    $('lib-chips').replaceChildren(chip('ถูกใจ', 'liked', 'heart-on'), chip('ประวัติการฟัง', 'history'),
       ...lib.data().lists.map(item => chip(item.name, { list: item.name })), createChip());
-    const items = shown();
+    const all = source();
+    const songs = uniqueSongs(all);
+    const items = shown(all);
     document.body.dataset.lib = isLists() ? 'lists' : view;
     $('pane-library').classList.toggle('is-lists', isLists());
     $('lib-title').textContent = title();
-    $('lib-count').textContent = source().length ? `${source().length} เพลง` : '';
-    $('lib-cover').replaceChildren(...covers(source()));
-    $('lib-cover').classList.toggle('is-four', source().length >= 4);
+    $('lib-count').textContent = songs.length ? `${songs.length} เพลง` : '';
+    $('lib-cover').replaceChildren(...covers(songs));
+    $('lib-cover').classList.toggle('is-four', songs.length >= 4);
     lib.onView?.();
     const solo = lib.isSolo();
     $('lib-go').hidden = !items.length;
     $('lib-shuffle').hidden = !solo;
     $('lib-play').replaceChildren(svgIcon(solo ? 'play' : 'plus'),
-      element('span', '', solo ? 'เล่นทั้งหมด' : `เพิ่ม ${Math.min(items.length, ROOM_ADD_LIMIT)} เพลงเข้าคิว`));
+      element('span', '', solo ? 'เล่นทั้งหมด' : `เพิ่ม ${Math.min(uniqueSongs(items).length, ROOM_ADD_LIMIT)} เพลงเข้าคิว`));
     $('lib-songs').replaceChildren(...(items.length ? songRows(items) : [element('li', 'empty', emptyText())]));
   }
 

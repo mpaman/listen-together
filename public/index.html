@@ -173,7 +173,7 @@
         <div class="side-group for-member" role="group" aria-labelledby="side-mine">
           <span class="side-head lab" id="side-mine">คลังของฉัน</span>
           <button type="button" class="link" data-go="lib" title="ถูกใจ" data-lib="liked"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg><span class="lab">ถูกใจ</span></button>
-          <button type="button" class="link" data-go="lib" title="ฟังล่าสุด" data-lib="history"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span class="lab">ฟังล่าสุด</span></button>
+          <button type="button" class="link" data-go="lib" title="ประวัติการฟัง" data-lib="history"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span class="lab">ประวัติการฟัง</span></button>
           <button type="button" class="link" data-go="lib" title="เพลย์ลิสต์" data-lib="lists"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg><span class="lab">เพลย์ลิสต์</span></button>
         </div>
         <div class="side-group" role="group" aria-labelledby="side-room">
@@ -216,6 +216,14 @@
             <div class="chart-bar" id="results-kind" role="group" aria-label="เลือกชนิดของผลค้น" hidden></div>
             <ul class="list" id="results"></ul>
           </div>
+          <!-- คำค้นล่าสุด (recent-terms.js) · เห็นตอนไม่มีผลค้นเปิดอยู่ -->
+          <section class="recent" id="recent-terms" aria-labelledby="recent-title" hidden>
+            <div class="results-head">
+              <h2 id="recent-title">คำค้นล่าสุด</h2>
+              <button type="button" class="recent-clear" id="recent-clear" aria-label="ล้างคำค้นล่าสุด">ล้าง</button>
+            </div>
+            <ul class="list" id="recent-list"></ul>
+          </section>
         </div>
       </div>
 
@@ -397,7 +405,7 @@
         <div class="controls">
           <button class="ctrl ctrl-side" id="btn-shuffle" type="button" aria-label="สุ่มเพลงถัดไป" title="สุ่มเพลงถัดไป" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg></button>
           <button class="ctrl ctrl-prev" id="btn-prev" type="button" aria-label="เพลงก่อนหน้า" title="เพลงก่อนหน้า"><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></button>
-          <button class="ctrl ctrl-main" id="btn-play" type="button" aria-label="เล่น">
+          <button class="ctrl ctrl-main" id="btn-play" type="button" aria-label="เล่น" title="เล่น (Space)" aria-keyshortcuts="Space">
             <svg class="icon icon-play" aria-hidden="true"><use href="#i-play"/></svg>
             <svg class="icon icon-pause" aria-hidden="true"><use href="#i-pause"/></svg>
           </button>
@@ -692,7 +700,7 @@
       <p class="sheet-note">เลือกไฟล์ที่แอปเดิมให้มา เว็บอ่านไฟล์ในเครื่องนี้ แล้วเก็บเฉพาะเพลง ศิลปิน และจำนวนครั้งที่ฟังไว้ในคลังของคุณ</p>
       <ul class="taste-list">
         <li><strong>Spotify</strong> หน้าความเป็นส่วนตัวของบัญชี ขอดาวน์โหลดข้อมูล แล้วเลือกไฟล์ StreamingHistory ใช้ช่วยแนะนำเพลง</li>
-        <li><strong>YouTube Music</strong> Google Takeout ประวัติการดูแบบ JSON ได้เพลงลงฟังล่าสุดสูงสุด 500 เพลง และเพลย์ลิสต์ฟังบ่อย</li>
+        <li><strong>YouTube Music</strong> Google Takeout ประวัติการดูแบบ JSON ได้เพลงลงประวัติการฟังสูงสุด 500 เพลง และเพลย์ลิสต์ฟังบ่อย</li>
         <li><strong>แอปอื่น</strong> เพลย์ลิสต์ CSV ที่มีคอลัมน์ Artist ใช้ช่วยแนะนำเพลง</li>
       </ul>
       <div class="sheet-actions"><button type="button" class="btn-primary" id="taste-pick">เลือกไฟล์</button></div>

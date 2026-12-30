@@ -36,12 +36,25 @@ export function createLongList({ first, step, redraw }) {
   };
 }
 
-// หัววันของ "ฟังล่าสุด"
+const DAYS = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
+const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+// หัววันของ "ประวัติการฟัง" · เพลงที่จดไว้ก่อนเว็บเริ่มเก็บเวลาไม่มี at
 export function dayLabel(at, now = Date.now()) {
   if (!at) return 'ก่อนหน้านี้';
   const midnight = (time) => new Date(time).setHours(0, 0, 0, 0);
   const days = Math.round((midnight(now) - midnight(at)) / 86_400_000);
   if (days <= 0) return 'วันนี้';
   if (days === 1) return 'เมื่อวาน';
-  return days < 7 ? 'สัปดาห์นี้' : days < 31 ? 'เดือนนี้' : 'ก่อนหน้านี้';
+  const date = new Date(at);
+  const label = `${DAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}`;
+  return date.getFullYear() === new Date(now).getFullYear() ? label : `${label} ${date.getFullYear()}`;
+}
+
+/** เวลาที่ฟัง เช่น 14:32 น. · ไม่มีเวลา = ข้อความว่าง */
+export function clockLabel(at) {
+  if (!at) return '';
+  const date = new Date(at);
+  const two = (n) => String(n).padStart(2, '0');
+  return `${two(date.getHours())}:${two(date.getMinutes())} น.`;
 }
