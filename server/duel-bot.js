@@ -1,6 +1,8 @@
 // NPC คู่ซ้อมในลานประลอง: คิดบน server ทุก tick (ใช้กฎเดียวกับคนจริงทุกอย่าง — เก็บอาวุธ ติด cooldown โดนตีเลือดลด)
 // ความยากต่างกันที่ "ความไวในการตอบสนอง / ความแม่นในการเล็ง / โอกาสหลบ / ความเร็ว" ไม่ได้โกงดาเมจ
 // ไม่แตะ socket: คืนเหตุการณ์ให้ index.js กระจาย เหมือน duel.js
+import { driven, onStag } from './duel-set6.js';
+import { gap, toward, turn } from './duel-set6-core.js';
 import { act, attack, charge, createMatch, MAX_MATCHES, matchOf, specOf, startFfa, useSkill } from './duel.js';
 import { keyIn, riftsOf, shadowOut, slotReady } from './duel-arts.js';
 import { disabled, held, immune } from './duel-status.js';
@@ -191,6 +193,13 @@ function inStrikeRange(kind, me, them, ry, obstacles) {
 // จังหวะนี้ควรใช้สกิล Q ไหม (danger = ท่าของคู่ที่กำลังมา) · สวนกลับใช้ตอนโดนฟันประชิดเท่านั้น ที่เหลือดูระยะ
 export function skillFits(key, d, danger, clearLine) {
   switch (key) {
+    case 'bloodtrail': return d < SKILLS.bloodtrail.range && clearLine;
+    case 'blooddoll': return d < 6 && clearLine;
+    case 'seesaw': return d > 1.3 && d < SKILLS.seesaw.reach && clearLine;
+    case 'stillair': return d > 3 && d < 9 && clearLine;
+    case 'windstag': return d < 8 && clearLine;
+    case 'timedebt': return Boolean(danger) || d < 4;
+    case 'timeloop': return d < 7 && clearLine;
     case 'parry': return danger?.kind === 'melee' || danger?.kind === 'slam';
     case 'leap': case 'voltleap': return d > 1.2 && d < 5.4;
     case 'spikes': return d > 0.8 && d < 5.4;
@@ -213,7 +222,8 @@ export function skillFits(key, d, danger, clearLine) {
     case 'sweep': return d < 2.8;
     case 'frost': return d < 2.6;
     // ท่าเพิ่ม 2026-12-26
-    case 'daybreak': case 'gravity': case 'loom': return d < 7;
+    case 'daybreak': return d < 5.5 && clearLine;
+    case 'gravity': case 'loom': return d < 7;
     case 'bloodweb': return d < 5.4;
     case 'nightline': return d < 6.5;
     case 'riftstep': return d > 1.5 && d < 4.8;
@@ -231,7 +241,7 @@ export function skillFits(key, d, danger, clearLine) {
     case 'inkline': return d > 1 && d < 6;
     case 'sakura': return d < 3.4;
     case 'shadowchain': return d > 1.8 && d < 6 && clearLine;
-    case 'nightbeast': return d < 6.5;
+    case 'nightbeast': return d < 4.8 && clearLine;
     case 'rockwall': return danger?.kind === 'shot' || (d > 2 && d < 5);
     case 'titanhand': return d < 6;
     case 'huntmark': return d > 1.5 && d < 10 && clearLine;
@@ -243,7 +253,7 @@ export function skillFits(key, d, danger, clearLine) {
     case 'windstep': return d < 4 && clearLine; // ไว้หนีคนที่เข้ามาติดตัว
     case 'starfall': return d < 7.5;
     // ชุดที่ 5
-    case 'inkring': return d < 5.5;
+    case 'inkring': return d < 6.5 && clearLine;
     case 'inkworld': return d < 6;
     case 'bloodmoon': return d < 3.5;
     case 'deathmark': return d < 6.3;
@@ -304,11 +314,47 @@ function pickSlot(match, botId, now, d, danger, clearLine) {
 const spinMove = (bot) => Math.max(...SLOTS.map((slot) => SKILLS[keyIn(bot, slot)]).filter((s) => s && (s.ticks || s.combo)).map((s) => s.move ?? 1), 0) || SKILLS.whirl.move;
 
 // เดิน 1 tick ของบอท · คืนเหตุการณ์ (swing / state / act) ให้ index.js กระจาย
+// บอทอ่านสัญญาณที่ผู้เล่นมองเห็น เลือกหลบหรือยืนตัดจังหวะตามระดับ
+// เส้นหมึกค้างอยู่หลังพุ่ง บอทต้องก้าวออกด้านข้างก่อนกลับไปไล่คู่ต่อสู้
+function inkExit(match, bot, now) {
+  for (const p of match.pending) {
+    if (!p.inked || !p.center || match.fighters[p.by].team === bot.team || p.at - now > 440) continue;
+    const x = bot.pose.x - p.center.x, z = bot.pose.z - p.center.z;
+    const sn = Math.sin(p.ry), cs = Math.cos(p.ry);
+    const along = x * sn + z * cs, side = x * cs - z * sn;
+    if (along < -BODY_RADIUS || along > p.over.length + BODY_RADIUS || Math.abs(side) > p.over.radius + BODY_RADIUS + .12) continue;
+    const dir = side < 0 ? -1 : 1;
+    return { x: bot.pose.x + cs * dir, z: bot.pose.z - sn * dir };
+  }
+}
+function respondSix(match, bot, enemy, now, brain) {
+  const other = enemy.six;
+  const aim = toward(bot.pose, enemy.pose);
+  if (onStag(bot)) onStag(bot).aim = aim;
+  if (brain.level === 'easy' || bot.blindUntil > now) return {};
+  const exit = inkExit(match, bot, now);
+  if (exit) return { walk: exit };
+  if (other.blooddoll?.target === bot.id && !other.blooddoll.kicks) return { walk: other.blooddoll.at };
+  if (other.bloodtrail?.target === bot.id && now > other.bloodtrail.born + BOT_LEVELS[brain.level].react) return { hold: true, guard: Boolean(other.bloodtrail.go) };
+  if (other.timedebt && now < other.timedebt.born + SKILLS.timedebt.deferMs) return { wait: true };
+  if (other.stillair?.release) return { evade: true };
+  const board = other.seesaw;
+  if (board?.flip && now >= board.flip.at - (brain.level === 'hard' ? 205 : 95) && gap(bot.pose, board.ends[1 - board.flip.side]) < SKILLS.seesaw.radius) return { evade: true };
+  const ghost = other.timeloop?.past[0];
+  if (ghost) return { walk: ghost, hit: ghost };
+  const arrow = other.stillair?.arrows.find(p => gap(p, bot.pose) < 1.7);
+  if (arrow) return { hit: arrow };
+  const stag = onStag(enemy);
+  if (stag) return { walk: { x: enemy.pose.x - Math.sin(stag.ry), z: enemy.pose.z - Math.cos(stag.ry) } };
+  return {};
+}
+
 export function stepBot(match, botId, now, dt) {
   const bot = match.fighters[botId];
   const brain = match.brain;
   const cfg = BOT_LEVELS[brain.level];
-  const them = foeOf(match, botId).pose;
+  const enemy = foeOf(match, botId);
+  const them = enemy.pose;
   const me = bot.pose;
   const events = [];
 
@@ -329,7 +375,15 @@ export function stepBot(match, botId, now, dt) {
     return events;
   }
 
+  const plan = respondSix(match, bot, enemy, now, brain);
   const dist = Math.hypot(them.x - me.x, them.z - me.z);
+  if (plan.guard && !bot.blocking) raiseGuard(match, botId, brain, now, events);
+  if (plan.evade && brain.dodgeUntil <= now && !held(bot, now)) {
+    const side = angleTo(me, them) + Math.PI / 2;
+    brain.dodgeDir = { x: Math.sin(side), z: Math.cos(side) };
+    brain.dodgeUntil = now + 380;
+    if (!me.y && !onStag(bot)) brain.vy = JUMP;
+  }
   // ปล่อยการ์ดเมื่อครบเวลา
   if (bot.blocking && now >= brain.blockUntil) {
     const res = act(match, botId, 'block', now, false);
@@ -361,7 +415,7 @@ export function stepBot(match, botId, now, dt) {
     // โดนอสูรบังตา: ไม่เห็นท่าที่กำลังมา และเล็งพลาดง่าย
     const blind = now < bot.blindUntil;
     const danger = blind ? null : threat(match, botId, me, now);
-    const slot = !bot.chargeFrom && now >= bot.readyAt ? pickSlot(match, botId, now, dist, danger, !blockedLine(me, them, match.obstacles)) : undefined;
+    const slot = !plan.wait && !plan.guard && !bot.chargeFrom && now >= bot.readyAt ? pickSlot(match, botId, now, dist, danger, !blockedLine(me, them, match.obstacles)) : undefined;
     // สกิล: เข้าจังหวะ + สุ่มผ่านตามระดับ → ใช้แทนการหลบรอบนี้ (สวนกลับ = รับท่าที่มา)
     const skilled = slot && brain.rand() < cfg.skill
       && useBotSkill(match, botId, brain, { ry: angleTo(me, them) + (brain.rand() - 0.5) * 2 * (cfg.aimErr + (blind ? BLIND_ERR : 0)), slot }, now, events);
@@ -415,13 +469,18 @@ export function stepBot(match, botId, now, dt) {
   const speed = (WALK + 1) * cfg.speed * WEAPONS[bot.weapon].move * (bot.blocking ? 0.5 : 1) * (drinking ? POTION.move : 1) * (bot.chargeFrom ? CHARGE.move : 1)
     * (now < bot.slowUntil ? SLOW_MOVE : 1) * (spinning ? spinMove(bot) : 1) * (now < bot.mireUntil ? MIRE_MOVE : 1) * Math.max(now < bot.windUntil ? PASSIVES.bow.move : 1, now < bot.galeUntil ? SKILLS.galeheart.move : 1, now < bot.moonUntil ? SKILLS.bloodmoon.move : 1)
     * (frozen || now < bot.parryUntil || now < bot.stillUntil || now < bot.leapUntil ? 0 : 1);
-  if (frozen) {
+  if (frozen || plan.hold || driven(bot)) {
     brain.dodgeUntil = 0;
+    if (driven(bot)) brain.vy = 0;
   } else if (now < brain.dodgeUntil && brain.dodgeDir) {
     const speed = brain.slideUntil === brain.dodgeUntil
       ? slideSpeed(now - (brain.dodgeUntil - ROLL_MS))
       : brain.rollSpeed || RUN * cfg.speed;
     step(me, brain.dodgeDir.x, brain.dodgeDir.z, speed, dt, match.obstacles, avoid);
+  } else if (plan.walk && gap(me, plan.walk) > 0.38) {
+    step(me, plan.walk.x - me.x, plan.walk.z - me.z, speed, dt, match.obstacles, avoid, memo, now);
+  } else if (plan.walk) {
+    brain.dodgeUntil = 0;
   } else if (orb) {
     step(me, orb.x - me.x, orb.z - me.z, speed, dt, match.obstacles, avoid, memo, now);
   } else {
@@ -436,7 +495,12 @@ export function stepBot(match, botId, now, dt) {
   }
 
   // หันหาคู่ + โจมตีเมื่อเข้าระยะ (เล็งพลาดได้ตามระดับ)
-  if (disabled(bot, now)) return events; // มึน/ลอย หันก็ไม่ได้
+  if (disabled(bot, now) || plan.wait || plan.guard) return events;
+  if (plan.hit && gap(me, plan.hit) < 2.6) {
+    const swing = attack(match, botId, angleTo(me, plan.hit), now);
+    if (swing) events.push({ type: 'swing', id: botId, ...swing });
+    if (!bot.chargeFrom) return events;
+  } // มึน/ลอย หันก็ไม่ได้
   me.ry = round(wrap(turnToward(me.ry, angleTo(me, them), 0.35)));
   botCharge(match, botId, brain, cfg, dist, now, events);
   if (botPlunge(match, botId, brain, cfg, dist, now, events)) return events;

@@ -106,10 +106,10 @@ export function createRealms(scene, core) {
   return {
     has: (key) => Boolean(REALMS[key]),
     // เตรียมฉากของท่าที่ใส่มา ไม่ให้กระตุกตอนกดไม้ตายครั้งแรก
-    warm(keys) {
+    warm(keys, refresh = false) {
       const fresh = keys.filter((k) => REALMS[k] && !made.has(k));
       for (const k of fresh) build(k);
-      if (fresh.length) warming = 3;
+      if (fresh.length || (refresh && made.size)) warming = 3;
     },
     // กางฉาก: owner = คนออกท่า, ry = หันไปทางไหน, wait = อีกกี่วินาทีเริ่มกาง, sec = อยู่นานเท่าไหร่หลังกาง
     open(key, owner, { ry, wait = 0, sec }) {

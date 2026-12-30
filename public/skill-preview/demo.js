@@ -4,10 +4,11 @@ import { aheadOf, attackSpec, BODY_RADIUS, crossOf, drakeStep, graspAt, linePoin
 import { skillOmens } from '../duel-omens.js';
 import { carryAt } from '../lounge-duelwonders.js';
 
+import { sixDemo } from './set6.js';
 const START = 250; // ให้เห็นท่ายืนก่อนแวบหนึ่ง
 const TAIL = 900; // ค้างดูควันหลงก่อนเริ่มรอบใหม่
 // ระยะยืนของคู่ (เมตร) ให้เห็นท่าเต็มระยะ · ไม่ระบุ = 3.2
-const GAP = { riftwave: 4, parry: 1.6, riftcut: 4, bloodrush: 1.7, shadow: 4.3, nightline: 4, riftstep: 2.6, bloodfan: 3.4, eruption: 3.8, galepush: 2.2, sandglass: 3.6, thrown: 4.2, leap: 4.2, faultline: 3.4, firewheel: 3, cyclone: 4.4, trap: 4, volley: 4.4, skybeam: 5, stormbird: 4.6, orbit: 3, rewind: 4,
+const GAP = { bloodtrail: 1.5, seesaw: 5, stillair: 5, windstag: 4.5, timeloop: 2, riftwave: 4, parry: 1.6, riftcut: 4, bloodrush: 1.7, shadow: 4.3, nightline: 4, riftstep: 2.6, bloodfan: 3.4, eruption: 3.8, galepush: 2.2, sandglass: 3.6, thrown: 4.2, leap: 4.2, faultline: 3.4, firewheel: 3, cyclone: 4.4, trap: 4, volley: 4.4, skybeam: 5, stormbird: 4.6, orbit: 3, rewind: 4,
   inkline: 2.6, sakura: 2.4, shadowchain: 4.6, nightbeast: 4, rockwall: 5.2, titanhand: 3.6, huntmark: 4.2, winddragon: 5, starjelly: 4, starchess: 4,
   voltleap: 4.4, thundergod: 4, windstep: 1.6, starfall: 5,
   inkworld: 4.6, inkring: 3.6, bloodmoon: 1.7, deathmark: 4, stormpillar: 3.4, galeheart: 5, hawk: 4.6, winddrake: 4.4, timestop: 3.6 };
@@ -314,6 +315,7 @@ export function createSkillDemo({ actors, vfx, feel, throwWeapon }) {
   };
   // ท่าที่มีหลายช่วง: บทของตัวเอง
   const SPECIAL = {
+    ...sixDemo({ A, B, at, pose, art, hurt, walk, place }),
     shadowchain(key, s, cast) {
       cast();
       const { bind, ms, to, after } = s.drag;

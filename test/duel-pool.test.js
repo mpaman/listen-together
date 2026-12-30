@@ -83,10 +83,12 @@ test('สัญญาณเตือนจบตรงเวลาที่ serv
     for (const key of Object.values(SKILL_POOL[cls]).flat()) {
       const s = SKILLS[key];
       const omens = skillOmens(s, { x: 0, z: 0 }, { windup: s.windup, ry: 0, at, points: [at, at], spots: [at, at], lines: [{ a: at, b: { x: 0, z: 8 } }] });
-      const zoned = ['around', 'leap', 'line', 'burst', 'loom', 'strip', 'area', 'grab', 'ink', 'stars', 'inkring', 'pillar'].includes(s.type);
+      const zoned = ['around', 'leap', 'line', 'burst', 'loom', 'strip', 'area', 'grab', 'ink', 'stars', 'inkring', 'pillar', 'seesaw', 'stillair', 'bloodtrail', 'blooddoll', 'timeloop', 'windstag'].includes(s.type);
       assert.equal(omens.length > 0, zoned, key);
       for (const o of omens) assert.ok(o.radius > 0 && (o.wait ?? 0) < o.ms && o.cls === cls, key);
       if (s.hits) assert.equal(omens[0].ms, s.windup + s.hits[0].at, key);
+      if (key === 'seesaw') assert.equal(omens[0].ms, s.windup + s.warn);
+      if (key === 'stillair') assert.equal(omens[0].ms, s.windup + s.readyMs + s.warn);
     }
   }
 });

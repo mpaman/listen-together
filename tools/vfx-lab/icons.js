@@ -7,7 +7,7 @@ import '/vfx/shapes.js';
 import '/vfx/shapes-ground.js';
 import '/vfx/shapes-ink.js';
 import { createModels } from '/vfx/models.js';
-import { ICON_NEW } from './icons-new.js';
+import { ICON_NEW, emblem } from './icons-new.js';
 
 const S = Number(new URLSearchParams(location.search).get('size')) || 192;
 const COLS = 5;
@@ -133,8 +133,10 @@ function draw(id) {
   pen.globalAlpha = 1;
   pen.globalCompositeOperation = 'source-over';
   pen.drawImage(renderer.domElement, 0, 0);
+  emblem(pen, id, S);
   return cv;
 }
+window.drawSkillIcon = draw;
 try {
   const only = new URLSearchParams(location.search).get('only');
   const ids = only === 'new' ? Object.keys(ICON_NEW) : Object.keys(ICON);

@@ -91,8 +91,11 @@ export function createSkillStage(canvas, { calm = () => false, look } = {}) {
       a.av.setHeld(kinds[i]);
     });
     const count = ghostsFor(Object.values(SKILL_POOL[cls]).flat());
-    vfx.warmRealms(SKILL_POOL[cls].ult);
-    vfx.cast(count ? [{ e: hero, kind: cls, look: hero.look, count }] : []);
+    const keys = Object.values(SKILL_POOL[cls]).flat();
+    vfx.warmRealms(keys);
+    const cast = count ? [{ e: hero, kind: cls, look: hero.look, count }] : [];
+    if (keys.includes('blooddoll')) cast.push({ e: foe, kind: foe.kind, look: foe.look, count: 1 });
+    vfx.cast(cast);
     for (let i = 0; i < 300 && !actors.every((a) => a.av.debugModel()); i += 1) await wait(20);
     // ชุดกับอาวุธโหลดแยกไฟล์ รอให้ครบก่อน ไม่งั้นภาพแรกมือเปล่า
     await Promise.all(actors.flatMap((a) => ['r', 'l'].flatMap((s) => a.av.debugModel().sockets[s].children.map((o) => o.userData.ready))));

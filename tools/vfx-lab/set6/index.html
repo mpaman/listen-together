@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>แล็บสกิล 06 · ฟังเพลงกับ chok</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="./lab.css">
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js","three/addons/":"/vendor/three-addons/"}}</script>
+</head>
+<body>
+<header>
+  <div class="brand"><img alt="" src="/favicon.svg" width="36" height="36"><h1>แล็บสกิล <span>ชุด 06</span></h1></div>
+  <div class="spacer"></div><output id="count">0 / 10</output>
+  <button id="copy" data-icon="copy">คัดลอกสรุป</button>
+</header>
+<main>
+  <aside>
+    <nav id="list" aria-label="สกิลทั้งสิบ"></nav>
+    <small id="credit"></small>
+  </aside>
+  <section>
+    <div class="heading">
+      <div><h2 id="title"></h2><p id="line"></p></div>
+      <div class="modes" role="group" aria-label="บทสาธิต">
+        <button id="hit">โดนเต็ม</button><button id="counter">สู้กลับ</button><button id="manual">ลองเอง</button>
+      </div>
+    </div>
+    <article>
+      <div class="screen">
+        <canvas aria-label="ตัวอย่างการต่อสู้สามมิติ"></canvas>
+        <div class="views"><select id="view" aria-label="มุมกล้อง"><option value="side">ด้านข้าง</option><option value="high">มุมสูง</option><option value="low">มุมต่ำ</option></select>
+        <select id="theme" aria-label="พื้นลาน"><option value="stone">ลานหิน</option><option value="snow">ทุ่งหิมะ</option></select></div>
+        <span id="caption"></span>
+        <div id="note" role="status">กำลังเตรียมตัวละคร…</div>
+      </div>
+      <div class="track"><input aria-label="เลื่อนเวลา" type="range" min="0" value="0" step="0.001" id="seek"><div id="ticks"></div></div>
+      <div class="toolbar">
+        <button id="play" data-icon="play" aria-label="เล่น" title="เล่น"></button>
+        <button id="restart" data-icon="restart" aria-label="เริ่มใหม่" title="เริ่มใหม่"></button>
+        <button id="prev" data-icon="prev" aria-label="ถอยหนึ่งเฟรม" title="ถอยหนึ่งเฟรม"></button>
+        <button id="next" data-icon="next" aria-label="เดินหนึ่งเฟรม" title="เดินหนึ่งเฟรม"></button>
+        <output id="clock"></output><div class="spacer"></div>
+        <button id="slow" title="ดูช้า 4 เท่า" aria-pressed="false">0.25×</button>
+        <button id="audio" data-icon="mute" title="เปิดเสียง" aria-label="เปิดเสียง" aria-pressed="false"></button>
+        <button id="lite" title="ลดเศษและแสงฟุ้ง" aria-pressed="false">โหมดเบา</button>
+      </div>
+    </article>
+    <div id="challenge" hidden>
+      <select id="bot" aria-label="ระดับบอท"><option value="0">บอทง่าย</option><option value="1" selected>บอทกลาง</option><option value="2">บอทยาก</option></select>
+      <p id="prompt"></p><button id="action"></button>
+    </div>
+    <div class="answer">
+      <div><h3>เลือกท่านี้ไหม</h3><div class="vote"><button id="yes" data-icon="yes">เอา</button><button id="no" data-icon="no">ไม่เอา</button></div></div>
+      <label for="comment">ข้อติชม <span id="saved"></span><textarea rows="2" id="comment" placeholder="เช่น เพิ่มเวลาง้าง หรือปรับสีให้เห็นชัดขึ้น"></textarea></label>
+    </div>
+    <div id="status" role="status"></div>
+    <textarea id="summary" rows="8" aria-label="สรุปผลสำหรับคัดลอก" readonly hidden></textarea>
+  </section>
+</main>
+<script type="module" src="./lab.js"></script>
+</body></html>

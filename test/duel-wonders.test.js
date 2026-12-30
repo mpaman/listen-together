@@ -34,10 +34,10 @@ const sum = (events, id) => hits(events, id).reduce((n, e) => n + e.dmg, 0);
 const arts = (events, step) => events.filter((e) => e.type === 'art' && e.step === step);
 const still = (x, z, y = 0) => (d) => { d.b.pose = { ...d.b.pose, x, y, z }; };
 
-test('คลังท่า: ทุกอาชีพเห็น 8 ช่อง นักธนู 9 (สกิลหลายรูปแบบนับเป็นช่องเดียว) · ไม่มีลูกเล่นซ้ำกันในชุดแรก', () => {
+test('คลังท่า: จำนวนช่องแยกตามอาชีพหลังเพิ่มชุด 6 (สกิลหลายรูปแบบนับเป็นช่องเดียว) · ไม่มีลูกเล่นซ้ำกันในชุดแรก', () => {
   const TRICKS = ['split', 'grow', 'shatter', 'glow', 'refund', 'gain', 'bomb', 'drain', 'brand', 'pin', 'execute', 'shock', 'tip', 'lava', 'shards', 'heat', 'quake', 'crash', 'far', 'ride', 'expose', 'bounce', 'swallow', 'cleanse', 'steal', 'tire', 'fling', 'snap', 'nova', 'undo', 'mimic', 'tether', 'recall', 'harvest', 'dives', 'blast', 'hop', 'stroke', 'seal'];
   for (const trick of TRICKS) assert.equal(Object.values(SKILLS).filter((s) => s[trick] !== undefined).length, 1, trick);
-  for (const cls of CLASS_KINDS) assert.deepEqual(Object.values(SKILL_POOL[cls]).map((keys) => poolTiles(keys).length), [cls === 'bow' ? 6 : 5, cls === 'sword' ? 4 : 3], cls);
+  for (const cls of CLASS_KINDS) assert.deepEqual(Object.values(SKILL_POOL[cls]).map((keys) => poolTiles(keys).length), {sword:[5,4], dagger:[6,4], hammer:[6,3], staff:[6,4], bow:[7,4]}[cls], cls);
 });
 
 // ---------- ท่าใหม่ ----------

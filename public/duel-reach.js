@@ -30,7 +30,24 @@ const fan = (from, ry, s, obstacles) => Array.from({ length: s.count ?? 1 }, (_,
 // ท่าหลายจังหวะที่ชั้นหลังกว้างกว่า: ชั้นนอกสุดเป็นผลรอง
 const outerOf = (s) => Math.max(0, ...(s.hits ?? []).map((h) => h.radius ?? 0), s.finish?.radius ?? 0);
 
+function clearReach(s, c) {
+  let d = 0;
+  const reach = s.reach ?? s.range;
+  for (let k = 0.05; k <= reach + 0.001; k += 0.05) {
+    const p = aheadOf(c.from, c.ry, k);
+    if (inPillar(p.x, p.z, 0.05, c.obstacles)) break;
+    d = k;
+  }
+  return Math.max(0.01, d);
+}
 const PLANS = {
+  bloodtrail: (s, c) => PLANS.melee({ ...s, range: Math.max(0.01, clearReach({ range: s.range }, c)) - BODY_RADIUS }, c),
+  blooddoll: (s, c) => ({ shapes: [box(c.from, aheadOf(c.from, c.ry, clearReach(s, c)), s.radius)] }),
+  seesaw: (s, c) => ({ ...aimed(s, c, at => [disc(at, s.radius)]), body: 0 }),
+  stillair: (s, c) => aimed(s, c, at => [disc(at, s.radius)]),
+  windstag: (s, c) => ({ shapes: [cap(c.from, aheadOf(c.from, c.ry, s.reach), s.radius)] }),
+  timedebt: (s, c) => ({ shapes: [], land: c.from }),
+  timeloop: (s, c) => ({ shapes: [disc(c.from, s.radius)], body: 0 }),
   shot: (s, c) => ({ shapes: fan(c.from, c.ry, s, c.obstacles) }),
   hop(s, c) {
     const land = farthestSpot(c.from, c.ry + Math.PI, s.back, c.obstacles);

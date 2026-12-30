@@ -7,6 +7,7 @@ import {
   hpMaxOf, BACKSTAB_BLEED, canPlunge, leapLanding, PLUNGE, plungeBusy, plungeSpec, plungeWindup, linePoints, inPillar, obstaclesOf, BIG_MAPS, halfOf, isBigMap, pickMap, POTION, RESULT_MS, ROLL_IFRAME_MS, ROLL_MS, SHOT_HEIGHT, SKILL_RECOVER_MS, SKILLS, SLAM_DODGE_Y, SPAWNS, STAMINA, SWAP_MS, WEAPON_KINDS, WEAPONS,
   chessCell, chessHits, localOf, onBoard, FFA, REVIVE, SLOTS, TEAM_FIGHT_MS, TEAM_SIZE, TEAM_SPAWNS,
 } from '../public/arena-rules.js';
+import { beginSix, bookSix, clearSix, deferDamage, driven, isSix, landedSix, onStag, propShot, propSwing, recordShot, sendSix, stepSix, viewSix } from './duel-set6.js';
 import { RESTS } from './avatar.js';
 import {
   afterHit, canSwap, castArt, fill, freeSkills, hasteOf, countCast, isArt, keyIn, newKit, openPull, publicKit, pushKitChanges, resetKit, resolveArt, shadowOut, skillPower, slotIn, slotReady, spendSlot, staleAfterWarp, stepArts, swapShadow,
@@ -210,7 +211,7 @@ export function createMatch(arena, players, now, extra = {}) {
     fighters[id] = {
       id, name, side, team: extra.teams && !extra.ffa ? team : side, kills: 0, place: 0, left: false, safeUntil: 0, reviveBy: null, reviveFrom: 0, hp: hpMaxOf(kind), cls: kind, weapon: kind, skills: picked, readyAt: 0, skillReadyAt: 0, parryUntil: 0, whiffUntil: 0, leapUntil: 0, spinUntil: 0,
       ...newStatuses(),
-      ...newKit(),
+      ...newKit(), six: {},
       combo: 0, comboUntil: 0, chargeFrom: 0, perfectUntil: 0, perfectReadyAt: 0, riposteUntil: 0,
       stamina: STAMINA.max, spentAt: 0, blocking: false, rollUntil: 0, potionReadyAt: 0, drinkUntil: 0,
       pose: { x: spawn.x, y: 0, z: spawn.z, ry: spawn.ry }, ...(look ? { look } : {}),
@@ -271,6 +272,7 @@ export function publicMatch(match, now) {
     }),
     weapons: match.weapons,
     field: publicField(match, now),
+    six: Object.values(match.fighters).flatMap(f => viewSix(f, now)),
     winner: match.winner,
     winnerTeam: match.winnerTeam ?? null,
     teams: Boolean(match.teams && !match.ffa),
@@ -289,6 +291,14 @@ export function setPose(match, id, raw, now = 0) {
   if (f.carry && match.phase === 'fight') return null; // ถูกโซ่ลาก/มือยกอยู่ server เป็นคนพาไป
   const { ry } = raw;
   if (![raw.x, raw.z, ry].every(Number.isFinite)) return null;
+  if (match.phase === 'fight' && driven(f)) {
+    const ride = onStag(f);
+    if (ride) {
+      if (Number.isFinite(raw.steer)) ride.aim = wrapAngle(raw.steer);
+      f.pose.ry = wrapAngle(ry);
+    }
+    return null;
+  }
   if (staleAfterWarp(f, raw, now)) return null;
   // ถูกตรึง: ขยับออกจากจุดที่โดนไม่ได้ (หันได้ · เผื่อเล็กน้อยเพราะเครื่องคนโดนอยู่ล้ำหน้า server นิดนึง)
   const stuck = match.phase === 'fight' && now < f.rootUntil && f.rootAt && Math.hypot(raw.x - f.rootAt.x, raw.z - f.rootAt.z) > ROOT_SLACK;
@@ -312,7 +322,7 @@ function spend(f, cost, now) {
   f.spentAt = now;
 }
 // ล้มอยู่ / มึน / ยังกลิ้งไม่จบท่า / กำลังดื่มยา = ทำอย่างอื่นไม่ได้
-const busy = (f, now) => f.hp <= 0 || disabled(f, now) || now < f.rollUntil + (ROLL_MS - ROLL_IFRAME_MS) || now < f.drinkUntil || now < f.leapUntil || (now >= f.parryUntil && now < f.whiffUntil);
+const busy = (f, now) => Boolean(f.six?.bloodtrail?.go) || f.hp <= 0 || disabled(f, now) || now < f.rollUntil + (ROLL_MS - ROLL_IFRAME_MS) || now < f.drinkUntil || now < f.leapUntil || (now >= f.parryUntil && now < f.whiffUntil);
 
 // ดื่มยาเติมเลือด: ไม่จำกัดขวด แต่ cd เริ่มนับทันทีที่ยกดื่ม · เลือดเข้าตอนดื่มเสร็จ (stepMatch → finishDrinks)
 // เลือดเต็มแล้วไม่ให้ดื่ม (กันกดพลาดแล้วเสีย cd ฟรี) · ซ้อมก็ติด cd เหมือนกัน จะได้ซ้อมจังหวะจริง
@@ -350,6 +360,7 @@ export function setPracticeWeapon(match, id, kind, now, skills, events = []) {
   match.field.rifts = match.field.rifts.filter((r) => r.by !== id);
   clearWonders(match, id, events);
   clearForge(match, id, events);
+  clearSix(match, id, events);
   breakFlow(f);
   f.blocking = false;
   f.readyAt = Math.max(f.readyAt, now + SWAP_MS);
@@ -395,7 +406,7 @@ function castSkill(match, id, rawRy, now, slot, aim) {
     return res;
   }
   if (!slotReady(match, f, slot, now)) return null;
-  if (isArt(s)) return useArt(match, f, { key, s, slot, ry, now });
+  if (isSix(key) || isArt(s)) return useArt(match, f, { key, s, slot, ry, now });
   spendSlot(f, slot, s, now);
   f.blocking = false;
   breakFlow(f);
@@ -446,7 +457,7 @@ function castSkill(match, id, rawRy, now, slot, aim) {
 
 // ท่าชุดที่ 3 (รูปแบบต่างกันมาก แยกไว้ duel-arts.js) · เงื่อนไขไม่ครบ = null ไม่เสียคูลดาวน์/เกจ
 function useArt(match, f, { key, s, slot, ry, now }) {
-  const res = castArt(match, f, key, s, ry, now, foesOf(match, f.id).map((foe) => foe.pose));
+  const res = isSix(key) ? bookSix(match, f, key, ry, now, s) : castArt(match, f, key, s, ry, now, foesOf(match, f.id).map((foe) => foe.pose));
   if (!res) return null;
   spendSlot(f, slot, s, now);
   f.blocking = false;
@@ -462,6 +473,7 @@ function useArt(match, f, { key, s, slot, ry, now }) {
 export function act(match, id, type, now, on = true) {
   const f = match?.fighters[id];
   if (!f || match.phase !== 'fight') return null;
+  if (onStag(f) && (type === 'roll' || (type === 'block' && on))) return null;
   if (type === 'block') {
     const next = Boolean(on) && !busy(f, now) && now >= f.guardOffUntil; // การ์ดเพิ่งแตก ยกไม่ได้
     if (next === f.blocking) return null;
@@ -509,7 +521,8 @@ export function attack(match, id, rawRy, now, { air = false } = {}) {
   const riposte = now < f.riposteUntil;
   const step = riposte ? 0 : nextComboStep(f.weapon, f.combo, now, f.comboUntil);
   const spec = attackSpec(f.weapon, step);
-  const windup = riposte ? Math.round(spec.windup * RIPOSTE.speed) : spec.windup;
+  const follow = f.weapon === 'hammer' && foesOf(match, id).some(g => g.flight6?.by === id && !g.flight6.bonus);
+  const windup = follow ? SKILLS.seesaw.followMs : riposte ? Math.round(spec.windup * RIPOSTE.speed) : spec.windup;
   f.riposteUntil = 0;
   f.readyAt = now + Math.round(spec.cooldown * hasteOf(f, now));
   f.combo = step;
@@ -673,25 +686,26 @@ function counterBack(match, by, target, spec, events, now) {
 // คืนผลของครั้งนี้: 'hit' | 'blocked' | 'dodge' | 'parry' (ท่าที่ต้องเกี่ยว/คว้าติดก่อนใช้ตัดสินช่วงถัดไป)
 function applyHit(match, by, target, rawSpec, from, events, now) {
   // ช่วงต้นของการกลิ้ง หรือเพิ่งถูกชุบ = อมตะ
-  if (now < target.rollUntil || now < target.safeUntil) {
+  if (!rawSpec.payment && (now < target.rollUntil || now < target.safeUntil)) {
     events.push({ type: 'dodge', by, target: target.id });
     return 'dodge';
   }
   // นักดาบตั้งท่าสวนกลับอยู่ (กับดักใต้เท้ารับไม่ได้) · ใช้ได้ครั้งเดียวต่อการตั้งท่า
-  if (!rawSpec.counter && !rawSpec.unblockable && now < target.parryUntil) {
+  if (!rawSpec.payment && !rawSpec.counter && !rawSpec.unblockable && now < target.parryUntil) {
     counterBack(match, by, target, rawSpec, events, now);
     return 'parry';
   }
-  const spec = sharpen(match, by, target, rawSpec, from, now);
+  const spec = rawSpec.fixedSix ? rawSpec : sharpen(match, by, target, rawSpec, from, now);
   let dmg = match.ffa ? Math.round(spec.dmg * FFA.hurt[spec.type === 'shot' ? 'far' : 'near'] * (FFA.guard[target.cls] ?? 1)) : spec.dmg;
+  if (spec.fixedSix) dmg = spec.payment ? spec.dmg : Math.min(spec.dmg, dmg);
   const full = dmg; // ก่อนหักบล็อก
   let knock = spec.knock;
   let blocked = false;
   let perfect = false;
   let stagger = 0;
-  const guarded = !spec.unblockable && guarding(target, from);
+  const guarded = !spec.payment && !spec.unblockable && guarding(target, from);
   // ยกการ์ดอยู่แต่โดนจากข้าง/หลัง = บอกหน้าเว็บ ให้ขึ้น "กันไม่ทัน!" (คนเล่นจะได้ไม่งงว่าทำไมการ์ดไม่ช่วย)
-  const guardMiss = !guarded && !spec.unblockable && target.blocking;
+  const guardMiss = !spec.payment && !guarded && !spec.unblockable && target.blocking;
   if (guarded && now < target.perfectUntil) {
     // ปัดจังหวะพอดี: ไม่เสียเลือด ไม่กระเด็น ไม่เสียสตามินา (ชนะทุกท่า แม้ท่าทะลุบล็อก เพราะต้องใช้ฝีมือ)
     // คนตีระยะประชิดเสียหลัก มึน + คอมโบขาด · ลูกยิงแค่ปัดทิ้ง เพราะคนยิงอยู่ไกล
@@ -720,11 +734,13 @@ function applyHit(match, by, target, rawSpec, from, events, now) {
     blocked = true;
   }
   if (spec.nonLethal) dmg = Math.max(0, Math.min(dmg, target.hp - 1));
+  const beforeDebt = dmg;
+  if (!spec.payment) dmg = deferDamage(target, by, dmg, now);
   target.hp = Math.max(0, target.hp - dmg);
   // มึน: บล็อกได้ = ไม่มึน (ยกการ์ดรับกระแทกโล่ทันก็ไม่เสียจังหวะ) · ช้า: โดนแม้บล็อก (น้ำแข็ง/มีดเฉี่ยวก็ยังช้า)
-  if (!blocked) breakFlow(target);
+  if (!blocked && !spec.payment) breakFlow(target);
   // โดนตีระหว่างดื่มยา = ยาหก ไม่ได้เลือด (Man 11-29) · cd ยังนับต่อ กันกดดื่มซ้ำทันทีกลางวงตี
-  const spilled = !blocked && target.drinkPending;
+  const spilled = !spec.payment && !blocked && target.drinkPending;
   if (spilled) {
     target.drinkPending = false;
     target.drinkUntil = 0;
@@ -744,11 +760,15 @@ function applyHit(match, by, target, rawSpec, from, events, now) {
     ...got, ...(spec.counter ? { counter: true } : {}), ...(spec.heavy ? { heavy: true } : {}), ...(spec.backstab ? { backstab: true } : {}), ...(spilled ? { spilled: true } : {}),
     ...(downed ? { down: true } : {}), ...(blocked ? { raw: full } : {}), ...(perfect ? { perfect: true } : {}), ...(stagger ? { stagger } : {}), ...(spec.riposte ? { riposte: true } : {}),
     ...(guardMiss ? { guardMiss: true } : {}), ...(spec.type === 'plunge' ? { plunge: true } : {}), ...(spec.executed ? { executed: true } : {}), ...(spec.exposed ? { exposed: true } : {}),
+    ...(beforeDebt > dmg ? { deferred: beforeDebt - dmg } : {}),
     ...knockbackOf(from, target.pose, knock),
   });
   const result = blocked ? 'blocked' : 'hit';
-  afterHit(match, by, target, spec, { dmg, blocked, perfect }, now, events);
-  reward(match, by, target, spec, { dmg, blocked }, now, events);
+  if (!spec.payment && !spec.indirect) {
+    afterHit(match, by, target, spec, { dmg, blocked, perfect }, now, events);
+    reward(match, by, target, spec, { dmg, blocked }, now, events);
+    if (!blocked && beforeDebt > 0 && target.hp) landedSix({ match, now, events }, match.fighters[by], target, spec, from);
+  }
   if (target.hp > 0) return result;
   if (match.teams) {
     outOfFight(match, target, by, 'ko', events, now);
@@ -756,6 +776,7 @@ function applyHit(match, by, target, rawSpec, from, events, now) {
   }
   // โหมดลองอาวุธ: หุ่นเลือดหมดแล้วฟื้นเต็ม ไม่จบแมตช์
   if (match.practice) {
+    clearSix(match, target.id, events);
     target.hp = hpMaxOf(target.cls);
     clearStatuses(target);
     events.push({ type: 'state' });
@@ -765,6 +786,7 @@ function applyHit(match, by, target, rawSpec, from, events, now) {
 
 function finish(match, winnerId, reason, events, now = match.phaseAt) {
   if (match.phase === 'over') return;
+  clearSix(match, null, events);
   match.phase = 'over';
   match.phaseAt = now;
   match.winner = winnerId ? match.fighters[winnerId].name : null;
@@ -783,6 +805,7 @@ function knockDown(match, f) {
 }
 // ล้มแล้ว: 2v2 รอเพื่อนชุบ ทีมไม่เหลือใคร = อีกทีมชนะ · เหลือคนสุดท้าย = ตกรอบเลย
 function outOfFight(match, f, by, reason, events, now) {
+  clearSix(match, f.id, events);
   knockDown(match, f);
   if (match.ffa) {
     const winner = fellOut(match, f, by, events);
@@ -828,6 +851,7 @@ const hpRatio = (f) => f.hp / hpMaxOf(f.cls);
 function finishTeam(match, team, reason, events, now = match.phaseAt) {
   if (match.phase === 'over') return;
   const winners = match.order.filter((id) => match.fighters[id].team === team && !match.fighters[id].left);
+  clearSix(match, null, events);
   match.phase = 'over';
   match.phaseAt = now;
   match.winnerTeam = team;
@@ -846,13 +870,22 @@ function teamOnTime(match) {
   return diff > 0 ? 0 : 1;
 }
 
+function sixContext(match, events, now) {
+  return { match, events, now, hit: hitter(match, events, now),
+    shoot: (p, at) => spawnShot(match, p, at, now, events) };
+}
 function resolvePending(match, now, events) {
+  const ctx = sixContext(match, events, now);
   const due = match.pending.filter((p) => p.at <= now);
   match.pending = match.pending.filter((p) => p.at > now);
   for (const p of due) {
     if (match.phase !== 'fight') break;
     const attacker = match.fighters[p.by];
     if (match.teams && attacker.hp <= 0) continue; // ล้มไปก่อนท่าจะออก (เช่น โดนสวนกลับใน tick เดียวกัน)
+    if (p.six) {
+      beginSix(ctx, attacker, p);
+      continue;
+    }
     if (resolveArt(match, p, attacker, now, events)) continue;
     if (resolveForge(match, p, attacker, now, events, hitter(match, events, now))) continue;
     const spec = specOf(p);
@@ -891,7 +924,9 @@ function resolvePending(match, now, events) {
         const ry = aim + (i - (count - 1) / 2) * (spec.spread ?? 0);
         const { fx, fz } = facingOf(ry);
         const from = p.mimic ? { ...p.center, y: 0 } : attacker.pose;
-        spawnShot(match, { ...p, born: p.at }, { x: from.x + fx * 0.5, y: from.y + SHOT_HEIGHT, z: from.z + fz * 0.5, ry }, now, events);
+        const origin = { x: from.x + fx * 0.5, y: from.y + SHOT_HEIGHT, z: from.z + fz * 0.5, ry };
+        recordShot(attacker, p, spec, ry, origin, now);
+        spawnShot(match, { ...p, born: p.at }, origin, now, events);
       }
       continue;
     }
@@ -900,6 +935,8 @@ function resolvePending(match, now, events) {
       if (match.phase !== 'fight' || (match.teams && attacker.hp <= 0)) break;
       strikeArea(match, p, spec, attacker, target, events, now);
     }
+    if (match.phase === 'fight') propSwing(ctx, attacker, p, at => touches(p, spec,
+      p.center ? { ...p.center, y: 0 } : attacker.pose, { ...at, y: 0 }));
     if (p.kind && !p.mimic && match.phase === 'fight') hitWall(match, attacker, spec, now, events);
     if (match.phase === 'fight') swingOnJelly(match, p.by, now, events, (at) => touches(p, spec, p.center ? { ...p.center, y: 0 } : { ...attacker.pose, y: 0 }, at));
   }
@@ -917,6 +954,7 @@ function spawnShot(match, p, at, now, events) {
   const { fx, fz } = facingOf(at.ry);
   match.shotSeq += 1;
   const shot = {
+    ...(p.echo6 !== undefined ? { echo6: p.echo6 } : {}),
     id: match.shotSeq, by: p.by, kind: p.kind ?? null, skill: p.skill ?? null, charge: p.charge ?? null, power: p.power, ...(p.boost ? { boost: p.boost } : {}), ...(p.over ? { over: p.over } : {}), ...(p.riposte ? { riposte: true } : {}), look: spec.look ?? p.kind, born: p.born,
     x: at.x, y: at.y ?? SHOT_HEIGHT, z: at.z, vx: fx * spec.speed, vz: fz * spec.speed,
   };
@@ -980,6 +1018,7 @@ function touches(p, spec, from, to) {
 function strike(match, p, spec, attacker, target, events, now) {
   // แทงหลัง: อยู่ข้างหลังคู่ = ดาเมจคูณ back
   // หลุมดำ: อยู่ครึ่งนอกของวงโดนแค่ส่วนเดียว (หนีออกขอบแล้วได้ผล)
+  if (target.flight6?.by === attacker.id && p.kind && attacker.weapon === 'hammer') return;
   const rim = spec.edge && p.center && Math.hypot(target.pose.x - p.center.x, target.pose.z - p.center.z) > spec.radius / 2;
   if (rim) {
     applyHit(match, p.by, target, { ...spec, dmg: Math.round(spec.dmg * spec.edge) }, p.center, events, now);
@@ -1009,7 +1048,14 @@ const SHOT_STEP = 0.2; // เดินลูกทีละไม่เกิน
 
 function moveShots(match, dt, now, events) {
   const alive = [];
+  const ctx = sixContext(match, events, now);
+  const props = Object.values(match.fighters).some(f => f.six.stillair || f.six.timeloop);
   for (const shot of match.shots) {
+    const replay = match.fighters[shot.by]?.six.timeloop;
+    if (shot.echo6 !== undefined && shot.echo6 !== replay?.born) {
+      events.push({ type: 'shotEnd', id: shot.id, x: shot.x, z: shot.z, why: 'away' });
+      continue;
+    }
     const weapon = shotSpec(shot);
     const steps = Math.max(1, Math.ceil((weapon.speed * dt) / SHOT_STEP));
     let gone = null;
@@ -1017,10 +1063,19 @@ function moveShots(match, dt, now, events) {
     for (let i = 0; i < steps && !gone; i += 1) {
       shot.x += (shot.vx * dt) / steps;
       shot.z += (shot.vz * dt) / steps;
+      if (props && propShot(ctx, shot, p => shotHits(shot, { ...p, y: 0 }, weapon.radius))) {
+        gone = 'hit';
+        break;
+      }
       const target = match.phase === 'fight' && foesOf(match, shot.by).find((f) => shotHits(shot, f.pose, weapon.radius));
       if (target) {
         const parried = now < target.parryUntil && now >= target.rollUntil && now >= target.safeUntil;
-        const got = applyHit(match, shot.by, target, { ...weapon, born: shot.born }, { x: shot.x - shot.vx, z: shot.z - shot.vz }, events, now);
+        const echo = shot.echo6 !== undefined;
+        const paid = echo ? replay.spent.get(target.id) ?? 0 : 0;
+        if (echo && paid >= SKILLS.timeloop.max) { gone = 'hit'; break; }
+        const damage = echo ? Math.min(SKILLS.timeloop.max - paid, weapon.dmg) : weapon.dmg;
+        const got = applyHit(match, shot.by, target, { ...weapon, dmg: damage, born: shot.born }, { x: shot.x - shot.vx, z: shot.z - shot.vz }, events, now);
+        if (echo && (got === 'hit' || got === 'blocked')) replay.spent.set(target.id, paid + damage);
         if (weapon.drag) chainLanded(match, shot, target, got, now, events);
         gone = parried ? 'reflect' : 'hit';
         if (parried) alive.push(reflectShot(match, shot, target, now, events, weapon));
@@ -1076,9 +1131,10 @@ function stepMatch(arena, match, now, dt) {
     stepWonders(match, now, dt, events, hitter(match, events, now));
     stepForge(match, now, dt, events, hitter(match, events, now));
     stepTraits(match, now, events);
+    stepSix(sixContext(match, events, now), dt);
     resolvePending(match, now, events);
     moveShots(match, dt, now, events);
-    stepDots(match, now, events);
+    stepDots(match, now, events, deferDamage);
     drinkDots(match, now, events);
     stepField(match, now, events, hitter(match, events, now));
     if (match.ffa) {
@@ -1090,6 +1146,7 @@ function stepMatch(arena, match, now, dt) {
   if (match.phase === 'fight') {
     pushStatusChanges(match, now, events);
     pushKitChanges(match, now, events);
+    sendSix(match, now, events);
   }
   if (match.phase === 'over') {
     if (events.some((e) => e.type === 'end')) {

@@ -125,6 +125,13 @@ export function createDuelWonders({ avatars, myId, vfx, toWorld, viewing, setWal
   }
 
   // เริ่มท่าที่กดซ้ำได้ / กดซ้ำสำเร็จแล้ว (server ยืนยันมากับ duel:skill)
+  function six(ev, now) {
+    if (!isMe(ev.by)) return;
+    if (ev.step === 'end' || (ev.step === 'state' && !ev.more)) shut(ev);
+    if (ev.step !== 'state' || !ev.more) return;
+    const sent = more.get(ev.skill)?.sent ?? -Infinity;
+    more.set(ev.skill, { from: now + ev.more.wait, until: now + ev.more.ms, sent });
+  }
   function cast(ev, now) {
     if (!isMe(ev.id)) return;
     if (ev.again) {
@@ -182,5 +189,5 @@ export function createDuelWonders({ avatars, myId, vfx, toWorld, viewing, setWal
     again = null;
     more.clear();
   }
-  return { art, cast, press, waiting, tick, sync, clear, forget: () => { again = null; more.clear(); }, carried: (id) => carries.has(id) };
+  return { art, six, cast, press, waiting, tick, sync, clear, forget: () => { again = null; more.clear(); }, carried: (id) => carries.has(id) };
 }

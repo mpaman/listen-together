@@ -14,6 +14,7 @@ const LENS = {
 export function createLens() {
   const pass = new ShaderPass(LENS);
   const u = pass.uniforms;
+  let prime = true;
   return {
     pass,
     // ไม่มีอะไรให้ทำ = ปิดชั้นนี้ไปเลย ไม่ต้องวาดจอซ้ำฟรี ๆ
@@ -24,7 +25,9 @@ export function createLens() {
       u.uKeep.value = keep; // ม้วนภาพหมึก: ขาวดำทั้งจอ เหลือสีแดงไว้สีเดียว
       u.uVig.value = (1 - dim) * 0.55;
       u.uC.value.copy(color);
-      pass.enabled = impact > 0 || split > 0 || grey > 0 || dim < 1;
+      // เฟรมแรกคงสีเดิม ใช้เตรียม shader แทนการรอจนมีดาเมจครั้งแรก
+      pass.enabled = prime || impact > 0 || split > 0 || grey > 0 || dim < 1;
+      prime = false;
     },
   };
 }

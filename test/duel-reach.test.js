@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { charge, createArena, joinQueue, setPose, stepDuel, useSkill } from '../server/duel.js';
-import { aimedSpec, ARENA_HALF, BODY_RADIUS, CHARGE, CHARGES, CLASS_CHARGE, CLASS_KINDS, COUNTDOWN_MS, GAUGE, inPillar, placeReach, SKILL_POOL, SKILLS } from '../public/arena-rules.js';
+import { aimedSpec, ARENA_HALF, BODY_RADIUS, CHARGE, CHARGES, clampArena, CLASS_CHARGE, CLASS_KINDS, COUNTDOWN_MS, GAUGE, halfOf, inPillar, placeReach, SKILL_POOL, SKILLS } from '../public/arena-rules.js';
 import { MAX_SHAPES, reachOf, shortOf } from '../public/duel-reach.js';
 import { createDuelAim } from '../public/lounge-duelaim.js';
 
@@ -65,7 +65,8 @@ const EDGE = 0.45;
 // ท่าที่โดนได้นอกเขตที่บอก (ของที่ตามมาทีหลังแล้วเล็งเอง) ไม่ใช้ตรวจฝั่ง "ไม่ถึง"
 const CHASES = new Set(['voltleap', 'riftwave', 'gravity', 'cyclone', 'blackhole', 'orbit', 'starchess', 'volley']);
 // วงหมึกโดนตอนข้ามเส้นหรือตอนวงหุบ พลังเสริมไม่มีเขต มังกรเลื้อยไปเอง: ตรวจใน duel-forge.test.js
-for (const key of ALL.filter((k) => !['parry', 'rewind', 'inkring', 'buff', 'drake', 'scroll'].includes(SKILLS[k].type))) {
+// ชุด 6 ที่ต้องกดต่อหรือรอหลายรอบ ตรวจตำแหน่งโดนจริงใน duel-set6.test.js
+for (const key of ALL.filter((k) => !['parry', 'rewind', 'inkring', 'buff', 'drake', 'scroll', 'seesaw', 'stillair', 'timedebt', 'timeloop', 'windstag'].includes(SKILLS[k].type))) {
   test(`${key}: บอกว่าถึง = โดนจริง · บอกว่าไม่ถึง = ไม่โดน`, () => {
     const rand = seeded(ALL.indexOf(key) * 97 + 11);
     const seen = { near: 0, far: 0 };
@@ -111,7 +112,7 @@ test('เล็งเอง: ลงตรงระยะที่เลือก
       match.fighters.a.gauge = GAUGE.max;
       const res = useSkill(match, 'a', 0, COUNTDOWN_MS, s.gauge ? 'v' : 'q', { put });
       const want = Math.min(put, s.reach);
-      assert.ok(Math.abs(res.x) < 0.02 && Math.abs(res.z - (from.z + want)) < 0.35, `${key} ${put} → ${res.x},${res.z}`);
+      assert.ok(Math.abs(res.x) < 0.02 && Math.abs(res.z - clampArena(from.z + want, halfOf(obstacles))) < 0.35, `${key} ${put} → ${res.x},${res.z}`);
       const plan = reachOf(key, { from, ry: 0, put, foes: [{ x: 0.6, z: from.z + 3.4 }], obstacles });
       const mid = plan.land ?? { x: (plan.shapes[0].a.x + plan.shapes[0].b.x) / 2, z: (plan.shapes[0].a.z + plan.shapes[0].b.z) / 2 };
       if (key !== 'loom') assert.ok(Math.hypot(mid.x - res.x, mid.z - res.z) < 0.05, key);

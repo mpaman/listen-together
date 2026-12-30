@@ -49,7 +49,7 @@ export function clearStatuses(f) {
 }
 
 // พิษ/เลือดไหล: ทุก DOT.every · ไม่ฆ่า (เหลือ 1)
-export function stepDots(match, now, events) {
+export function stepDots(match, now, events, defer = (f, by, dmg) => dmg) {
   for (const f of Object.values(match.fighters)) {
     if (!f.dotAt || now < f.dotAt) continue;
     const at = f.dotAt; // เช็คกับเวลาที่ควรตก ไม่ใช่เวลา tick → ครบ 4 ครั้งพอดีแม้ tick มาช้ากว่าเล็กน้อย
@@ -57,8 +57,9 @@ export function stepDots(match, now, events) {
     f.dotAt = DOTS.some((k) => at + DOT.every <= f[`${k}Until`]) ? at + DOT.every : 0;
     const dmg = Math.min(kinds.reduce((sum, k) => sum + DOT[k], 0), f.hp - 1);
     if (f.hp <= 0 || dmg <= 0) continue;
-    f.hp -= dmg;
-    events.push({ type: 'dot', target: f.id, kinds, dmg, hp: f.hp });
+    const due = defer(f, null, dmg, now);
+    f.hp -= due;
+    events.push({ type: 'dot', target: f.id, kinds, dmg: due, hp: f.hp });
   }
 }
 

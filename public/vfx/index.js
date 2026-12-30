@@ -21,7 +21,8 @@ import { createSword } from './sword.js';
 const OWNER = { thrust: 'sword', backstab: 'dagger', quake: 'hammer', snipe: 'bow', meteor: 'staff', parry: 'sword', storm: 'sword', venom: 'dagger', knife: 'dagger', leap: 'hammer', whirl: 'hammer', trap: 'bow', volley: 'bow', icegrip: 'staff', frost: 'staff' };
 export const VFX_KINDS = ['sword', 'dagger', 'hammer', 'bow', 'staff'];
 // ท่าที่ใช้ร่างเงา ต้องเตรียมโมเดลไว้กี่ตัว
-const GHOSTS = { shadow: 2, redmoon: 4, nightline: 4, rewind: 1, riftstep: 2, deathmark: 4 };
+import { createSix } from './arts-set6.js';
+const GHOSTS = { blooddoll: 1, timeloop: 1, shadow: 2, redmoon: 4, nightline: 4, rewind: 1, riftstep: 2, deathmark: 4 };
 // เงาที่ปล่อยไว้ยังยืนอยู่ตอนตราแตก จึงต้องมีร่างพอสำหรับทั้งสองท่า
 export const ghostsFor = (keys) => keys.reduce((n, key) => Math.max(n, GHOSTS[key] ?? 0), 0) + (keys.includes('shadow') && keys.includes('deathmark') ? 1 : 0);
 const SHOT_OWNER = { bow: 'bow', staff: 'staff', knife: 'dagger' };
@@ -37,6 +38,7 @@ export function createCombatVfx(scene, options = {}) {
   const arts = createArts(artFx, core, stage, kit);
   const reach = createReachView(scene);
   const cues = createRealmCues(stage.realms);
+  const six = createSix(scene, core, stage);
   const auras = new Map(); // คนที่กำลังชาร์จ → ของที่เกาะใต้เท้า
 
   function chargeStop(e) {
@@ -65,11 +67,12 @@ export function createCombatVfx(scene, options = {}) {
     },
     // ช่วงถัดไปของท่าที่ server ตัดสินแล้ว (ดู arts-wonders-*.js กับ arts-boost-2.js)
     art(key, step, ctx) {
+      six.receive(key, step, ctx);
       cues.art(key, step, ctx?.e);
       return arts.art(key, step, ctx);
     },
     // เตรียมฉากของไม้ตายที่คนในลานใส่มา
-    warmRealms: stage.realms.warm,
+    warmRealms(keys) { six.warm(keys); stage.realms.warm(keys); },
     // สัญญาณเตือนบนพื้น { x, z, radius, ms, cls, wait?, strip? { ry, length } } · คืน { end() }
     omen: arts.omen,
     // เขตของท่าตอนกดปุ่มค้าง { show(plan, o), hide() }
@@ -112,6 +115,7 @@ export function createCombatVfx(scene, options = {}) {
     update(dt) {
       core.update(dt);
       artFx.update();
+      six.update();
       stage.update(dt);
       reach.tick();
     },
@@ -123,19 +127,22 @@ export function createCombatVfx(scene, options = {}) {
       core.clear();
       artFx.clear();
       arts.clear();
+      six.clear();
       stage.clear();
     },
     warm() {
       core.warm();
       artFx.warm();
+      stage.warm();
     },
     setDetail: core.setDetail,
     stats() {
       const { pieces, draws } = core.stats();
-      return { realms: stage.realms.alive(), pieces: pieces + artFx.alive() + stage.models.alive(), draws: draws + artFx.draws() };
+      return { realms: stage.realms.alive(), pieces: pieces + artFx.alive() + stage.models.alive() + six.alive(), draws: draws + artFx.draws() };
     },
     dispose() {
       reach.dispose();
+      six.dispose();
       stage.dispose();
       artFx.dispose();
       core.dispose();

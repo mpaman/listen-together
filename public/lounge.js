@@ -11,6 +11,7 @@ import { buildChain, createDuoView } from './sky-duo.js';
 import { buildWingwright } from './lounge-wingwright.js';
 import { createTracks } from './tracks.js';
 import * as THREE from 'three';
+import { ridingPose } from './duel-vfx.js';
 import { gpuNameOf, isSoftwareGpu } from './gpu-check.js';
 import { HEAD_TOP, SEAT_HIP } from './lounge-avatar.js';
 import { createAvatar } from './lounge-model.js';
@@ -593,9 +594,10 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
   // ในลานประลอง: ส่งพิกัดในลาน (server ส่งต่อให้คู่ต่อสู้คนเดียว)
   let lastDuelSent = '';
   function sendDuelPose(entry, now) {
+    const steer = duel.rideAim();
     const { x, z } = duel.toLocal(entry.pos.x, entry.pos.z);
-    const pose = { x, y: entry.pos.y, z, ry: entry.ry, rest: entry.rest };
-    const key = `${x.toFixed(2)},${pose.y.toFixed(2)},${z.toFixed(2)},${pose.ry.toFixed(2)},${pose.rest}`;
+    const pose = { x, y: entry.pos.y, z, ry: entry.ry, rest: entry.rest, steer };
+    const key = `${x.toFixed(2)},${pose.y.toFixed(2)},${z.toFixed(2)},${pose.ry.toFixed(2)},${pose.rest},${pose.steer ?? ""}`;
     if (key === lastDuelSent) return;
     lastDuelSent = key;
     lastSendAt = now;
@@ -1302,7 +1304,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
         entry.tag.node.style.visibility = 'hidden';
         continue;
       }
-      headPoint.set(entry.pos.x, entry.viewY + HEAD_TOP + (entry.lastDrop ?? 0) * entry.av.sitAmount(), entry.pos.z).project(camera);
+      headPoint.set(entry.pos.x, entry.viewY + HEAD_TOP + (duel?.tagLift(id) ?? 0) + (entry.lastDrop ?? 0) * entry.av.sitAmount(), entry.pos.z).project(camera);
       const visible = headPoint.z < 1 && Math.abs(headPoint.x) < 1.1 && Math.abs(headPoint.y) < 1.1;
       entry.tag.node.style.visibility = visible ? 'visible' : 'hidden';
       if (!visible) continue;
@@ -1353,6 +1355,8 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       composer.addPass(new OutputPass()); // แปลงสีกลับเป็น sRGB เหมือนตอนวาดตรง
       bloom = { composer, lens };
       sizeBloom();
+      // เป้าหมายวาดเปลี่ยนจากจอเป็น render target ทำให้ WebGL ใช้โปรแกรมอีกชุด
+      if (wantsBloom()) duel.warmPipeline();
     } catch (err) {
       console.warn('bloom โหลดไม่ได้ วาดแบบปกติต่อ', err);
       bloom = 'off';
@@ -2008,6 +2012,23 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       const motion = trackMotion(entry, dt, seated);
       entry.av.update(animDt, { speed: entry.speed, seated, rest, swim: entry.swim ?? null, seat: seat?.kind ?? (rest === 'sit' ? 'floor' : undefined), seatHeight: seat?.h, ladder, ...motion });
       // ใช้น้ำหนักท่าจากเฟรมเดียวกับที่พับเข่าและชายผ้า ไม่ให้เท้าลอดพื้นตอนลุก
+      const flip = duel.dismount(id, now);
+      if (flip != null) {
+        // หมุนโมเดลรอบสะโพก ตำแหน่งต่อสู้ยังยึดจุดลงจากหลังที่เซิร์ฟเวอร์ส่งมา
+        const angle = -flip * 2 * Math.PI;
+        entry.av.root.rotation.x += angle;
+        entry.av.root.position.y += .91 * (1-flip) + 1.04 * Math.sin(flip*Math.PI) + .79 * (1-Math.cos(angle));
+        const shift = .79 * Math.sin(angle);
+        entry.av.root.position.x -= Math.sin(entry.ry) * shift;
+        entry.av.root.position.z -= Math.cos(entry.ry) * shift;
+      }
+      const bearing = duel.rider(id);
+      if (bearing != null) {
+        const turn = Math.atan2(Math.sin(entry.ry - bearing), Math.cos(entry.ry - bearing));
+        entry.av.root.rotation.y = bearing;
+        entry.av.root.position.y += 0.91;
+        ridingPose(entry.av.debugModel().bones, 1, turn);
+      }
       entry.av.root.position.y += (entry.lastDrop ?? 0) * entry.av.sitAmount();
       if (entry.swim) swimTrail(entry, dt);
       drawFishing(id, entry, now);
@@ -2473,6 +2494,7 @@ export function createLounge(container, { socket, onPose, onGesture, onNotice, o
       warp: (ev) => duel.warp(ev),
       kit: (ev) => duel.kit(ev),
       art: (ev) => duel.art(ev),
+      six: (ev) => duel.six(ev),
       stamina: (values) => duel.stamina(values),
       dodge: (ev) => duel.dodge(ev),
       healed: (ev) => duel.healed(ev),
